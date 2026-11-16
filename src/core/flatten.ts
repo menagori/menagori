@@ -220,10 +220,13 @@ export function strokeTriangles(lines: Polyline[], width: number, cap: Cap, join
   const tri = (a: Vec, b: Vec, c: Vec) => out.push(a.x, a.y, b.x, b.y, c.x, c.y);
   // Steps for a round piece: chord error below tol.
   const stepAngle = Math.max(0.05, 2 * Math.acos(Math.max(-1, Math.min(1, 1 - Math.min(tol, hw) / hw))));
-  const fan = (c: Vec, a0: number, a1: number) => {
+  /** A pie slice from angle a0 to a1; `shortest`: the shorter way round (joins), else exactly as given (caps). */
+  const fan = (c: Vec, a0: number, a1: number, shortest = true) => {
     let d = a1 - a0;
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
+    if (shortest) {
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+    }
     const n = Math.max(1, Math.ceil(Math.abs(d) / stepAngle));
     for (let k = 0; k < n; k++) {
       const u0 = a0 + (d * k) / n, u1 = a0 + (d * (k + 1)) / n;
@@ -231,13 +234,14 @@ export function strokeTriangles(lines: Polyline[], width: number, cap: Cap, join
     }
   };
   const dot = (c: Vec) => {
-    if (cap === 'round') { fan(c, 0, Math.PI); fan(c, Math.PI, 2 * Math.PI); }
+    if (cap === 'round') { fan(c, 0, Math.PI, false); fan(c, Math.PI, 2 * Math.PI, false); }
     else if (cap === 'square') { const a = { x: c.x - hw, y: c.y - hw }, b = { x: c.x + hw, y: c.y - hw }, d = { x: c.x + hw, y: c.y + hw }, e = { x: c.x - hw, y: c.y + hw }; tri(a, b, d); tri(a, d, e); }
   };
   for (const pl of lines) {
-    const pts = pl.points;
+    // Repeated points have no direction: drop them (a tiny dash may start or end on a corner).
+    const pts = dedupe(pl.points, pl.closed);
     if (pts.length === 0) continue;
-    if (pts.length === 1 || pts.every((p) => segLen(p, pts[0]) < 1e-9)) { if (!pl.closed) dot(pts[0]); continue; }
+    if (pts.length === 1) { if (!pl.closed) dot(pts[0]); continue; }
     const closed = pl.closed && pts.length > 2;
     const P = closed ? [...pts, pts[0]] : pts;
     const n = P.length;
@@ -278,7 +282,7 @@ export function strokeTriangles(lines: Polyline[], width: number, cap: Cap, join
         if (cap === 'butt') return;
         const nx = -d.y * hw, ny = d.x * hw;
         // Round: the half circle beyond the end (the normal turned towards -d at the start, +d at the end).
-        if (cap === 'round') { const a = Math.atan2(ny, nx); fan(p, a, a - Math.PI * startEnd); return; }
+        if (cap === 'round') { const a = Math.atan2(ny, nx); fan(p, a, a - Math.PI * startEnd, false); return; }
         const ex = d.x * hw * startEnd, ey = d.y * hw * startEnd;
         const a1 = { x: p.x + nx, y: p.y + ny }, a2 = { x: p.x - nx, y: p.y - ny };
         const b1 = { x: a1.x + ex, y: a1.y + ey }, b2 = { x: a2.x + ex, y: a2.y + ey };

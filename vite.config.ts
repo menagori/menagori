@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         keyfox: resolve(__dirname, 'index.html'),
         foxpack: resolve(__dirname, 'foxpack/index.html'),
+        'foxpack-parity': resolve(__dirname, 'foxpack/parity.html'),
       },
     },
   },

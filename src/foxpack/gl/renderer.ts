@@ -1,0 +1,380 @@
+// FoxPack's WebGL2 renderer: draws a draw list (the scene at one moment) with the GPU.
+// - Fills: "stencil, then cover". Each outline's triangle fan counts windings in the stencil
+//   buffer (SVG's nonzero rule), then one quad paints where the count isn't zero.
+// - Strokes: triangles for the outline, drawn through the stencil the same way, so where they
+//   overlap (joins, a line crossing itself) a see-through stroke never doubles up.
+// - Opacity of a group, echoes and masks: drawn into an offscreen buffer, then blended in, as
+//   SVG composites them. A layer holding just one plain shape skips that and fades its colour.
+// - Smooth edges: multisampling (4×). Colours are blended premultiplied, in sRGB like browsers.
+// - Text: drawn by the browser's 2D canvas into a texture, then blended in like a layer.
+
+import type { DrawItem, DrawLayer, DrawList, DrawShape, DrawText, Mat2D } from '../../core/drawList';
+import { layerMatrix, mulMat } from '../../core/drawList';
+import { paintColor, shapeOutline, shapePaint } from '../../core/drawGeometry';
+import { dashPolylines, fillFans, flatten, strokeTriangles, trimPolylines } from '../../core/flatten';
+import type { RGBA } from '../../core/color';
+import { letterAlpha } from '../../core/svgExport';
+
+const SOLID_VS = `#version 300 es
+in vec2 a_pos;
+uniform vec3 u_m0; uniform vec3 u_m1; uniform vec2 u_size;
+void main() {
+  vec2 p = vec2(dot(u_m0, vec3(a_pos, 1.0)), dot(u_m1, vec3(a_pos, 1.0)));
+  gl_Position = vec4(p.x / u_size.x * 2.0 - 1.0, 1.0 - p.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+const SOLID_FS = `#version 300 es
+precision mediump float;
+uniform vec4 u_color;
+out vec4 o;
+void main() { o = u_color; }`;
+const QUAD_VS = `#version 300 es
+in vec2 a_pos;
+void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
+// Blends an offscreen layer in: its pixels × opacity, × the mask's coverage when masked.
+const QUAD_FS = `#version 300 es
+precision mediump float;
+uniform sampler2D u_tex; uniform sampler2D u_mask;
+uniform float u_alpha; uniform int u_mask_mode; uniform int u_flip; uniform float u_h;
+out vec4 o;
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  if (u_flip == 1) c.y = int(u_h) - 1 - c.y;
+  vec4 col = texelFetch(u_tex, c, 0) * u_alpha;
+  if (u_mask_mode != 0) {
+    float m = texelFetch(u_mask, ivec2(gl_FragCoord.xy), 0).a;
+    col *= u_mask_mode == 1 ? m : 1.0 - m;
+  }
+  o = col;
+}`;
+
+interface Target { fb: WebGLFramebuffer; color: WebGLRenderbuffer; ds: WebGLRenderbuffer; rfb: WebGLFramebuffer; tex: WebGLTexture }
+
+export interface RenderOptions {
+  /** Pixel size of the output (the artboard is scaled to fit). */
+  width: number;
+  height: number;
+  /** Leave the background out (transparent pixels). */
+  transparent?: boolean;
+}
+
+export class GLRenderer {
+  readonly gl: WebGL2RenderingContext;
+  private solid: WebGLProgram;
+  private quad: WebGLProgram;
+  private buf: WebGLBuffer;
+  private quadBuf: WebGLBuffer;
+  private vao: WebGLVertexArrayObject;
+  private quadVao: WebGLVertexArrayObject;
+  private pool: Target[] = [];
+  private depth = 0;
+  private w = 0;
+  private h = 0;
+  private samples: number;
+  private textCanvas: OffscreenCanvas | HTMLCanvasElement | null = null;
+  private textTex: WebGLTexture | null = null;
+  private loc: { m0: WebGLUniformLocation; m1: WebGLUniformLocation; size: WebGLUniformLocation; color: WebGLUniformLocation; tex: WebGLUniformLocation; mask: WebGLUniformLocation; alpha: WebGLUniformLocation; mode: WebGLUniformLocation; flip: WebGLUniformLocation; qh: WebGLUniformLocation };
+
+  constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas, opts: { samples?: number } = {}) {
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, stencil: false, depth: false }) as WebGL2RenderingContext | null;
+    if (!gl) throw new Error('WebGL2 is not available in this browser.');
+    this.gl = gl;
+    this.samples = Math.min(opts.samples ?? 4, gl.getParameter(gl.MAX_SAMPLES) as number);
+    this.solid = program(gl, SOLID_VS, SOLID_FS);
+    this.quad = program(gl, QUAD_VS, QUAD_FS);
+    const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n)!;
+    this.loc = {
+      m0: u(this.solid, 'u_m0'), m1: u(this.solid, 'u_m1'), size: u(this.solid, 'u_size'), color: u(this.solid, 'u_color'),
+      tex: u(this.quad, 'u_tex'), mask: u(this.quad, 'u_mask'), alpha: u(this.quad, 'u_alpha'), mode: u(this.quad, 'u_mask_mode'), flip: u(this.quad, 'u_flip'), qh: u(this.quad, 'u_h'),
+    };
+    this.buf = gl.createBuffer()!;
+    this.vao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    const a = gl.getAttribLocation(this.solid, 'a_pos');
+    gl.enableVertexAttribArray(a);
+    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    this.quadBuf = gl.createBuffer()!;
+    this.quadVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.quadVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+    const qa = gl.getAttribLocation(this.quad, 'a_pos');
+    gl.enableVertexAttribArray(qa);
+    gl.vertexAttribPointer(qa, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+  }
+
+  /** Draws the list into the canvas (resized to the output size). */
+  render(list: DrawList, o: RenderOptions): void {
+    const gl = this.gl;
+    const W = Math.max(1, Math.round(o.width)), H = Math.max(1, Math.round(o.height));
+    if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
+    if (W !== this.w || H !== this.h) { this.freeTargets(); this.w = W; this.h = H; }
+    this.depth = 0;
+    const main = this.target(0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb);
+    gl.viewport(0, 0, W, H);
+    const bg = o.transparent ? null : paintColor(list.background);
+    if (bg) gl.clearColor(bg[0] * bg[3], bg[1] * bg[3], bg[2] * bg[3], bg[3]); else gl.clearColor(0, 0, 0, 0);
+    gl.clearStencil(0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    const view: Mat2D = [W / list.width, 0, 0, H / list.height, 0, 0];
+    this.items(list.items, view, 1, main);
+    // Multisampled → the canvas.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  // ---------- drawing ----------
+
+  private items(items: DrawItem[], m: Mat2D, alpha: number, into: Target): void {
+    for (const it of items) this.item(it, m, alpha, into);
+  }
+
+  private item(it: DrawItem, m: Mat2D, alpha: number, into: Target): void {
+    switch (it.kind) {
+      case 'shape': this.shape(it, m, alpha); return;
+      case 'text': this.text(it, m, alpha, into); return;
+      case 'layer': {
+        const lm = mulMat(m, layerMatrix(it));
+        const a = Math.max(0, Math.min(1, it.opacity));
+        if (a <= 0) return;
+        if (a >= 0.9999 || plain(it.body)) this.items(it.body, lm, alpha * a, into);
+        else this.offscreen(into, (t) => this.items(it.body, lm, 1, t), alpha * a);
+        return;
+      }
+      case 'fade': {
+        if (plain(it.body)) this.items(it.body, m, alpha * it.opacity, into);
+        else this.offscreen(into, (t) => this.items(it.body, m, 1, t), alpha * it.opacity);
+        return;
+      }
+      case 'masked': {
+        const mask = this.layerTarget();
+        this.drawInto(mask, () => this.items(it.mask, m, 1, mask));
+        this.offscreen(into, (t) => this.items(it.body, m, 1, t), alpha, mask, it.invert);
+        this.depth--;
+        return;
+      }
+    }
+  }
+
+  private shape(it: DrawShape, m: Mat2D, alpha: number): void {
+    const p = shapePaint(it);
+    if (!p.fill && !p.stroke) return;
+    const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+    const tol = 0.2 / s;
+    const lines = flatten(shapeOutline(it), tol);
+    if (p.fill && p.fillOpacity > 0) this.stencilCover(fillFans(lines), m, p.fill, p.fillOpacity * alpha, true);
+    if (p.stroke) {
+      let ls = lines;
+      if (p.draw < 0.9999) ls = trimPolylines(lines, p.draw);
+      else if (p.dash) ls = dashPolylines(lines, p.dash, p.dashOffset);
+      if (p.draw > 0) this.stencilCover(strokeTriangles(ls, p.strokeWidth, p.cap, p.join, tol), m, p.stroke, alpha, false);
+    }
+  }
+
+  /** Triangles into the stencil (windings for fills, plain coverage for strokes), then one colour quad over them. */
+  private stencilCover(tris: number[], m: Mat2D, c: RGBA, alpha: number, nonzero: boolean): void {
+    if (tris.length < 6) return;
+    const gl = this.gl;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < tris.length; i += 2) { const x = tris[i], y = tris[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    gl.useProgram(this.solid);
+    gl.bindVertexArray(this.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.uniform3f(this.loc.m0, m[0], m[2], m[4]);
+    gl.uniform3f(this.loc.m1, m[1], m[3], m[5]);
+    gl.uniform2f(this.loc.size, this.w, this.h);
+    gl.enable(gl.STENCIL_TEST);
+    gl.colorMask(false, false, false, false);
+    gl.stencilFunc(gl.ALWAYS, 0, 0xff);
+    if (nonzero) {
+      gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.INCR_WRAP);
+      gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.DECR_WRAP);
+    } else {
+      gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    }
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tris), gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, tris.length / 2);
+    // Cover: paint where the stencil says, and reset it on the way.
+    gl.colorMask(true, true, true, true);
+    gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
+    gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
+    const a = c[3] * alpha;
+    gl.uniform4f(this.loc.color, c[0] * a, c[1] * a, c[2] * a, a);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1]), gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.disable(gl.STENCIL_TEST);
+  }
+
+  /** Text: the browser lays it out and draws it (same font rules as SVG), then it is blended in. */
+  private text(it: DrawText, m: Mat2D, alpha: number, into: Target): void {
+    const { node, props: p } = it;
+    const g = node.geom;
+    const text = g.text ?? '';
+    if (!text) return;
+    const W = this.w, H = this.h;
+    if (!this.textCanvas) this.textCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const cv = this.textCanvas;
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const ctx = cv.getContext('2d') as CanvasRenderingContext2D | null;
+    if (!ctx) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    ctx.font = `${g.fontWeight ?? 400} ${g.fontSize ?? 16}px ${g.fontFamily ?? 'sans-serif'}`;
+    (ctx as unknown as { letterSpacing: string }).letterSpacing = `${g.letterSpacing ?? 0}px`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = g.textAnchor === 'middle' ? 'center' : g.textAnchor === 'end' ? 'right' : 'left';
+    const fill = paintColor(p.fill), stroke = p.strokeWidth > 0 ? paintColor(p.stroke) : null;
+    const css = (c: RGBA) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${c[3]})`;
+    if (stroke) { ctx.lineWidth = p.strokeWidth; ctx.strokeStyle = css(stroke); ctx.lineJoin = 'miter'; }
+    if (fill) ctx.fillStyle = css(fill);
+    const reveal = Math.min(1, Math.max(0, p.reveal ?? 1));
+    const x = g.x ?? 0, y = g.y ?? 0;
+    if (reveal >= 0.999) {
+      if (fill) { ctx.globalAlpha = Math.max(0, p.fillOpacity ?? 1); ctx.fillText(text, x, y); }
+      if (stroke) { ctx.globalAlpha = 1; ctx.strokeText(text, x, y); }
+    } else {
+      // Letter by letter, each with its own visibility, laid out like the whole line.
+      const chars = Array.from(text);
+      const full = ctx.measureText(text).width;
+      const left = ctx.textAlign === 'center' ? x - full / 2 : ctx.textAlign === 'right' ? x - full : x;
+      ctx.textAlign = 'left';
+      chars.forEach((ch, i) => {
+        const la = letterAlpha(node, reveal, i);
+        if (la <= 0) return;
+        const cx = left + ctx.measureText(chars.slice(0, i).join('')).width;
+        if (fill) { ctx.globalAlpha = la * Math.max(0, p.fillOpacity ?? 1); ctx.fillText(ch, cx, y); }
+        if (stroke) { ctx.globalAlpha = la; ctx.strokeText(ch, cx, y); }
+      });
+    }
+    ctx.globalAlpha = 1;
+    const gl = this.gl;
+    if (!this.textTex) this.textTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, this.textTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv as TexImageSource);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
+    // Canvas rows run top-down: flip while blending in.
+    this.blend(this.textTex!, alpha, null, false, true);
+  }
+
+  // ---------- offscreen layers ----------
+
+  /** Draws `draw` into a fresh offscreen buffer, then blends it into `into` (× alpha, × mask). */
+  private offscreen(into: Target, draw: (t: Target) => void, alpha: number, mask?: Target, invert = false): void {
+    const t = this.layerTarget();
+    this.drawInto(t, () => draw(t));
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
+    this.blend(t.tex, alpha, mask ? mask.tex : null, invert, false);
+    this.depth--;
+  }
+
+  private layerTarget(): Target { this.depth++; return this.target(this.depth); }
+
+  /** Clears the target, draws into it, then resolves it to its texture (a mask's coverage is its alpha). */
+  private drawInto(t: Target, draw: () => void): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    draw();
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.rfb);
+    gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }
+
+  private blend(tex: WebGLTexture, alpha: number, mask: WebGLTexture | null, invert: boolean, flip: boolean): void {
+    const gl = this.gl;
+    gl.viewport(0, 0, this.w, this.h);
+    gl.useProgram(this.quad);
+    gl.bindVertexArray(this.quadVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(this.loc.tex, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, mask);
+    gl.uniform1i(this.loc.mask, 1);
+    gl.uniform1f(this.loc.alpha, alpha);
+    gl.uniform1i(this.loc.mode, mask ? (invert ? 2 : 1) : 0);
+    gl.uniform1i(this.loc.flip, flip ? 1 : 0);
+    gl.uniform1f(this.loc.qh, this.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(this.vao);
+  }
+
+  private target(i: number): Target {
+    if (this.pool[i]) return this.pool[i];
+    const gl = this.gl;
+    const fb = gl.createFramebuffer()!, color = gl.createRenderbuffer()!, ds = gl.createRenderbuffer()!;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.RGBA8, this.w, this.h);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, ds);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, this.samples, gl.DEPTH24_STENCIL8, this.w, this.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, ds);
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.w, this.h);
+    const rfb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rfb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const t = { fb, color, ds, rfb, tex };
+    this.pool[i] = t;
+    return t;
+  }
+
+  private freeTargets(): void {
+    const gl = this.gl;
+    for (const t of this.pool) {
+      gl.deleteFramebuffer(t.fb); gl.deleteFramebuffer(t.rfb);
+      gl.deleteRenderbuffer(t.color); gl.deleteRenderbuffer(t.ds);
+      gl.deleteTexture(t.tex);
+    }
+    this.pool = [];
+  }
+
+  dispose(): void { this.freeTargets(); }
+}
+
+/**
+ * Can these items take a group's opacity directly (no offscreen buffer)? Only when nothing in
+ * them overlaps: one shape with one paint (fill or stroke), or text, possibly inside layers.
+ */
+function plain(items: DrawItem[]): boolean {
+  if (items.length !== 1) return false;
+  const it = items[0];
+  if (it.kind === 'text') return true;
+  if (it.kind === 'layer') return plain((it as DrawLayer).body);
+  if (it.kind !== 'shape') return false;
+  const p = shapePaint(it);
+  return !(p.fill && p.fillOpacity > 0 && p.stroke);
+}
+
+function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
+  const sh = (type: number, src: string) => {
+    const s = gl.createShader(type)!;
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) ?? 'shader');
+    return s;
+  };
+  const p = gl.createProgram()!;
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
+  return p;
+}
+

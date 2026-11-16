@@ -84,3 +84,17 @@ test('dashes and draw-on cut the outline like stroke-dasharray', () => {
   assert.ok(Math.abs(polylineLength(half[0]) - 20) < 1e-9);
   assert.deepEqual(half[0].points[half[0].points.length - 1], { x: 10, y: 10 });
 });
+
+test('a tiny dash that starts on a corner still gets two whole round caps (a dot, not a wedge)', () => {
+  const tris = strokeTriangles([{ points: [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0.01, y: 0 }], closed: false }], 8, 'round', 'round', 0.05);
+  for (const a of [0, 1, 2, 3, 4, 5]) assert.ok(covered(tris, { x: 3.8 * Math.cos(a), y: 3.8 * Math.sin(a) }), `angle ${a}`);
+});
+
+test('round caps of tiny dashes at any angle make whole dots', () => {
+  for (let k = 0; k < 64; k++) {
+    const a = (k / 64) * Math.PI * 2, c = { x: 400 + 70 * Math.cos(a), y: 140 + 70 * Math.sin(a) };
+    const pc = { points: [c, { x: c.x - 0.01 * Math.sin(a), y: c.y + 0.01 * Math.cos(a) }], closed: false };
+    const t = strokeTriangles([pc], 8, 'round', 'round', 0.05);
+    for (const b of [0, 1, 2, 3, 4, 5]) assert.ok(covered(t, { x: c.x + 3.7 * Math.cos(b), y: c.y + 3.7 * Math.sin(b) }), `k=${k} b=${b}`);
+  }
+});

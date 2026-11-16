@@ -38,7 +38,7 @@ function background(p: Project, o: SvgOptions): string {
   return o.transparent ? '' : `<rect x="0" y="0" width="${p.width}" height="${p.height}"${attr('fill', p.background)}/>`;
 }
 
-function pathD(node: SceneNode, strokeWidth: number, t = 0, g = node.geom): string {
+export function pathD(node: SceneNode, strokeWidth: number, t = 0, g = node.geom): string {
   const shapeKeys = node.tracks.shape;
   if (shapeKeys?.length) return morphDAt(shapeKeys, t);
   if (node.tracks.pathData?.length) return resolveProps(node, t).pathData ?? g.d ?? '';
