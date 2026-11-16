@@ -1,0 +1,135 @@
+// FoxPack scenes: Keyfox projects (assets) placed as instances, each playing one of its named
+// clips (or the whole animation) from a start time, at a speed, looping or not, at a depth.
+// A camera moves over the scene; layers further away move less (parallax) and zoom less.
+// sceneDrawList turns a scene at time t into a draw list, the same thing Keyfox draws, so
+// FoxPack's WebGL renderer draws scenes and single assets alike.
+
+import { drawList } from './drawList';
+import type { DrawItem, DrawLayer, DrawList } from './drawList';
+import { newId } from './ids';
+import { valueAt } from './interpolate';
+import type { Keyframe, Project } from './types';
+
+export type InstanceProp = 'x' | 'y' | 'scale' | 'rotation' | 'opacity';
+export type CameraProp = 'x' | 'y' | 'zoom' | 'rotation';
+
+export interface Instance {
+  id: string;
+  name: string;
+  /** The asset: a project in the library (its id). */
+  asset: string;
+  /** Which named clip it plays (clip id); none = the whole animation. */
+  clip?: string;
+  /** Scene time when it starts playing (seconds). Before that it shows its first frame. */
+  start: number;
+  /** Playback speed (1 = as made, 0.5 = half speed). */
+  speed: number;
+  loop: boolean;
+  /**
+   * Distance from the camera: 1 = the main plane (moves with the camera), 2 = twice as far
+   * (moves half as much), 0.5 = closer (moves twice as much). Far ones are drawn first.
+   */
+  depth: number;
+  /** Motion in steps: frames per second of its animation (e.g. 8 for a choppy hand-made look); none = smooth. */
+  step?: number;
+  hidden?: boolean;
+  /** Placement: where the asset's centre goes, its size, turn and opacity (keyframes override). */
+  base: Record<InstanceProp, number>;
+  tracks: Partial<Record<InstanceProp, Keyframe[]>>;
+}
+
+export interface Camera {
+  /** The scene point the camera looks at (the centre of the picture at rest is width/2, height/2). */
+  base: Record<CameraProp, number>;
+  tracks: Partial<Record<CameraProp, Keyframe[]>>;
+}
+
+export interface Scene {
+  format: 'foxpack';
+  version: 1;
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  fps: number;
+  duration: number;
+  background: string;
+  /** Motion in steps for the whole scene (frames per second); none = smooth. Instances can set their own. */
+  step?: number;
+  camera: Camera;
+  instances: Instance[];
+}
+
+export function newScene(name = 'Untitled scene'): Scene {
+  return {
+    format: 'foxpack', version: 1, id: newId('s'), name, width: 1920, height: 1080, fps: 30, duration: 5, background: '#e7e5e4',
+    camera: { base: { x: 960, y: 540, zoom: 1, rotation: 0 }, tracks: {} },
+    instances: [],
+  };
+}
+
+export function newInstance(scene: Scene, asset: Project, assetId: string): Instance {
+  const fit = Math.min(1, (scene.width * 0.5) / asset.width, (scene.height * 0.5) / asset.height);
+  return {
+    id: newId('i'), name: asset.name, asset: assetId, start: 0, speed: 1, loop: true, depth: 1,
+    base: { x: scene.width / 2, y: scene.height / 2, scale: Number(fit.toFixed(3)), rotation: 0, opacity: 1 },
+    tracks: {},
+  };
+}
+
+/** A value of an instance or the camera at time t. */
+export function propAt<P extends string>(o: { base: Record<P, number>; tracks: Partial<Record<P, Keyframe[]>> }, p: P, t: number): number {
+  return valueAt(o.tracks[p], t, o.base[p]) as number;
+}
+
+const stepped = (t: number, fps?: number) => (fps && fps > 0 ? Math.floor(t * fps + 1e-6) / fps : t);
+
+/** The moment of the asset an instance shows at scene time t (within its clip). */
+export function instanceTime(inst: Instance, asset: Project, t: number, sceneStep?: number): number {
+  const clip = inst.clip ? asset.clips?.find((c) => c.id === inst.clip) : undefined;
+  const from = clip ? clip.from : 0, to = clip ? clip.to : asset.duration;
+  const len = Math.max(1e-6, to - from);
+  let local = Math.max(0, (t - inst.start) * Math.max(0, inst.speed));
+  local = stepped(local, inst.step ?? sceneStep);
+  if (inst.loop) local = local % len;
+  else local = Math.min(local, len);
+  return from + local;
+}
+
+/** How strongly a layer at this depth follows the camera (1 at the main plane). */
+export const parallax = (depth: number) => 1 / Math.max(0.05, depth);
+
+/** The scene at time t as a draw list (assets that are missing are skipped). */
+export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Project>): DrawList {
+  const cam = (p: CameraProp) => propAt(scene.camera, p, stepped(t, scene.step));
+  const cx = cam('x'), cy = cam('y'), zoom = cam('zoom'), crot = cam('rotation');
+  const C = { x: scene.width / 2, y: scene.height / 2 };
+  // Far first; equal depths keep their order.
+  const order = scene.instances.map((inst, i) => ({ inst, i })).filter(({ inst }) => !inst.hidden).sort((a, b) => b.inst.depth - a.inst.depth || a.i - b.i);
+  const items: DrawItem[] = [];
+  for (const { inst } of order) {
+    const asset = assets.get(inst.asset);
+    if (!asset) continue;
+    const ti = stepped(t, inst.step ?? scene.step);
+    const at = instanceTime(inst, asset, t, scene.step);
+    const v = (p: InstanceProp) => propAt(inst, p, ti);
+    const placed: DrawLayer = {
+      kind: 'layer', id: inst.id,
+      x: v('x') - asset.width / 2, y: v('y') - asset.height / 2,
+      anchor: { x: asset.width / 2, y: asset.height / 2 },
+      rotation: v('rotation'), scale: v('scale'), opacity: v('opacity'),
+      body: drawList(asset, at).items,
+    };
+    // The camera, as this depth sees it: the point it looks at lands in the middle of the picture.
+    const k = parallax(inst.depth);
+    const look = { x: C.x + (cx - C.x) * k, y: C.y + (cy - C.y) * k };
+    const camera: DrawLayer = {
+      kind: 'layer', id: `cam-${inst.id}`,
+      x: C.x - look.x, y: C.y - look.y, anchor: look,
+      rotation: -crot, scale: 1 + (zoom - 1) * k, opacity: 1,
+      body: [placed],
+    };
+    items.push(camera);
+  }
+  return { width: scene.width, height: scene.height, background: scene.background, items };
+}
