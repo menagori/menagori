@@ -1,9 +1,10 @@
 // The browser's database (IndexedDB) for things too big for localStorage:
 //  - images: reference image data, for autosave
 //  - projects / projectMeta: the project library (every project autosaves here)
+//  - scenes: FoxPack scenes (they refer to library projects as their assets)
 
 const DB = 'keyfox';
-const VERSION = 2;
+const VERSION = 3;
 
 export function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -11,7 +12,7 @@ export function openDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB, VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const name of ['images', 'projects', 'projectMeta']) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      for (const name of ['images', 'projects', 'projectMeta', 'scenes']) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

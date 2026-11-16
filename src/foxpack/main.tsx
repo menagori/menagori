@@ -1,44 +1,332 @@
-// FoxPack: the scene editor. Scenes are built from Keyfox projects (assets with named clips)
-// and rendered to video with WebGL. This is the starting shell: it shares Keyfox's core and
-// project library, and lists what can be used as assets.
+// FoxPack: the scene editor. Scenes are built from Keyfox projects (assets with named clips),
+// previewed with the WebGL renderer, and (next) rendered to video.
 
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { listLibrary, loadFromLibrary } from '../state/library';
-import type { ProjectMeta } from '../state/library';
-import type { Project } from '../core/types';
+import { GLRenderer } from './gl/renderer';
+import { layerMatrix, mulMat } from '../core/drawList';
+import type { DrawLayer, Mat2D } from '../core/drawList';
+import { propAt, sceneDrawList } from '../core/scene';
+import type { CameraProp, Instance, InstanceProp, Scene } from '../core/scene';
+import type { Keyframe } from '../core/types';
+import {
+  addInstance, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
+  removeSelected, setCameraValue, setFP, setInstanceValue, setValue as setV, startFoxPack, toggleKey, undo, useFP,
+} from './store';
 import './foxpack.css';
 
-function Asset({ meta }: { meta: ProjectMeta }) {
-  const [p, setP] = useState<Project | null>(null);
-  useEffect(() => { void loadFromLibrary(meta.id).then((x) => setP(x ?? null)); }, [meta.id]);
+const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
+
+/** Where each instance's asset artboard lands in the picture (scene units), top first. */
+function instanceQuads(scene: Scene, t: number): { id: string; corners: { x: number; y: number }[] }[] {
+  const { assets } = getFP();
+  const list = sceneDrawList(scene, t, assets);
+  return (list.items as DrawLayer[]).map((cam) => {
+    const placed = cam.body[0] as DrawLayer;
+    const a = assets.get(scene.instances.find((i) => i.id === placed.id)?.asset ?? '');
+    const m = mulMat(layerMatrix(cam), layerMatrix(placed));
+    const w = a?.width ?? 0, h = a?.height ?? 0;
+    return { id: placed.id, corners: [ap(m, 0, 0), ap(m, w, 0), ap(m, w, h), ap(m, 0, h)] };
+  }).reverse();
+}
+
+function inQuad(q: { x: number; y: number }[], p: { x: number; y: number }): boolean {
+  let s = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = q[i], b = q[(i + 1) % 4];
+    const c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+    if (c !== 0) { if (s && Math.sign(c) !== s) return false; s = Math.sign(c); }
+  }
+  return true;
+}
+
+function Preview() {
+  const { scene, time, selected, assetsVersion } = useFP();
+  const wrap = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const renderer = useRef<GLRenderer | null>(null);
+  const [box, setBox] = useState({ w: 640, h: 360 });
+  const [err, setErr] = useState('');
+
+  useLayoutEffect(() => {
+    const el = wrap.current!;
+    const ro = new ResizeObserver(() => {
+      const r = el.getBoundingClientRect();
+      const k = Math.min((r.width - 32) / scene.width, (r.height - 32) / scene.height);
+      setBox({ w: Math.max(16, Math.floor(scene.width * k)), h: Math.max(16, Math.floor(scene.height * k)) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [scene.width, scene.height]);
+
+  useEffect(() => {
+    if (!canvas.current) return;
+    try {
+      if (!renderer.current) renderer.current = new GLRenderer(canvas.current);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr });
+      setErr('');
+    } catch (e) { setErr((e as Error).message); }
+  }, [scene, time, box, assetsVersion]);
+
+  const k = box.w / scene.width;
+  const quads = instanceQuads(scene, time);
+  const sel = quads.find((q) => q.id === selected);
+
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const p = { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
+    const hit = quads.find((q) => inQuad(q.corners, p));
+    setFP({ selected: hit?.id ?? null, playing: false });
+    if (!hit) return;
+    const s0 = getFP().scene;
+    const inst = s0.instances.find((i) => i.id === hit.id)!;
+    const x0 = propAt(inst, 'x', time), y0 = propAt(inst, 'y', time);
+    // A move on screen → a move in the instance's own plane (undo the camera's zoom and turn there).
+    const cam = (sceneDrawList(s0, time, getFP().assets).items as DrawLayer[]).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
+    const m = layerMatrix(cam), det = m[0] * m[3] - m[1] * m[2] || 1;
+    const sx = e.clientX, sy = e.clientY;
+    let began = false;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+      if (!began) { beginGesture(); began = true; }
+      const dx = (ev.clientX - sx) / k, dy = (ev.clientY - sy) / k;
+      const lx = (m[3] * dx - m[2] * dy) / det, ly = (-m[1] * dx + m[0] * dy) / det;
+      editScene((s) => { const i = s.instances.find((x) => x.id === hit.id); if (!i) return; const t = getFP().time; setV(i, 'x', Math.round(x0 + lx), t); setV(i, 'y', Math.round(y0 + ly), t); }, false);
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); if (began) endGesture(); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+
   return (
-    <li className="fp-asset">
-      <div className="fp-thumb" dangerouslySetInnerHTML={{ __html: meta.thumb }} />
-      <div>
-        <strong>{meta.name}</strong>
-        <span className="fp-muted">{meta.width} × {meta.height} · {meta.duration} s</span>
-        {p?.clips?.length ? <span className="fp-clips">{p.clips.map((c) => <span key={c.id}>{c.name}</span>)}</span> : <span className="fp-muted">no clips: plays as a whole</span>}
+    <div className="fp-stage" ref={wrap}>
+      <div className="fp-frame" style={{ width: box.w, height: box.h }} onPointerDown={onDown}>
+        <canvas ref={canvas} style={{ width: box.w, height: box.h }} />
+        {sel && (
+          <svg className="fp-overlay" width={box.w} height={box.h}>
+            <polygon points={sel.corners.map((c) => `${c.x * k},${c.y * k}`).join(' ')} />
+          </svg>
+        )}
+        {!scene.instances.length && <div className="fp-empty">Add an asset from the left to start the scene.</div>}
       </div>
-    </li>
+      {err && <p className="fp-error">{err}</p>}
+    </div>
+  );
+}
+
+function Playback() {
+  const { scene, time, playing } = useFP();
+  useEffect(() => {
+    if (!playing) return;
+    let last = performance.now(), raf = 0;
+    const tick = (now: number) => {
+      const s = getFP();
+      let t = s.time + (now - last) / 1000;
+      last = now;
+      if (t > s.scene.duration) t = 0;
+      setFP({ time: t });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+  const sel = getFP().selected;
+  const obj = sel === 'camera' ? scene.camera : scene.instances.find((i) => i.id === sel);
+  const keyTimes = obj ? [...new Set((Object.values(obj.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)))] : [];
+  const frame = 1 / scene.fps;
+  return (
+    <div className="fp-play">
+      <button type="button" className="fp-btn" onClick={() => setFP({ playing: !playing })} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+      <button type="button" className="fp-btn" onClick={() => setFP({ time: Math.max(0, time - frame), playing: false })} aria-label="Previous frame">‹</button>
+      <button type="button" className="fp-btn" onClick={() => setFP({ time: Math.min(scene.duration, time + frame), playing: false })} aria-label="Next frame">›</button>
+      <div className="fp-scrub">
+        {keyTimes.map((t) => <span key={t} className="fp-keymark" style={{ left: `${(t / scene.duration) * 100}%` }} />)}
+        <input type="range" min={0} max={scene.duration} step={frame / 4} value={time} onChange={(e) => setFP({ time: Number(e.target.value), playing: false })} aria-label="Playhead" />
+      </div>
+      <span className="fp-time">{time.toFixed(2)} / {scene.duration.toFixed(2)} s · frame {Math.round(time * scene.fps)}</span>
+    </div>
+  );
+}
+
+function NumField({ label, value, onChange, step = 1, keyed, onKey, title }: { label: string; value: number; onChange: (v: number) => void; step?: number; keyed?: boolean | null; onKey?: () => void; title?: string }) {
+  const [v, setV2] = useState(String(value));
+  useEffect(() => setV2(String(Number(value.toFixed(3)))), [value]);
+  const commit = () => { const n = parseFloat(v); if (Number.isFinite(n) && Math.abs(n - value) > 1e-9) onChange(n); else setV2(String(Number(value.toFixed(3)))); };
+  return (
+    <label className="fp-field" title={title}>
+      <span>{label}</span>
+      <input inputMode="decimal" value={v} step={step} onChange={(e) => setV2(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      {onKey && <button type="button" className={`fp-key${keyed ? ' on' : ''}`} onClick={onKey} title={keyed ? 'Remove the keyframe here' : 'Add a keyframe here'} aria-label={`${label} keyframe`}>{keyed ? '◆' : '◇'}</button>}
+    </label>
+  );
+}
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="fp-sec"><h3>{title}</h3>{children}</section>;
+
+function InstancePanel({ inst }: { inst: Instance }) {
+  const { time, assets } = useFP();
+  const a = assets.get(inst.asset);
+  const set = (fn: (i: Instance) => void) => editScene((s) => { const i = s.instances.find((x) => x.id === inst.id); if (i) fn(i); });
+  const keyed = (p: InstanceProp) => (inst.tracks[p]?.length ? hasKeyAt(inst, p, time) : false);
+  const field = (p: InstanceProp, label: string, step = 1) => (
+    <NumField label={label} value={propAt(inst, p, time)} step={step} keyed={keyed(p)} onChange={(v) => setInstanceValue(inst.id, p, v)}
+      onKey={() => editScene((s) => { const i = s.instances.find((x) => x.id === inst.id); if (i) toggleKey(i, p, getFP().time); })} />
+  );
+  return (
+    <>
+      <Section title="Instance">
+        <label className="fp-field wide"><span>Name</span><input value={inst.name} onChange={(e) => set((i) => { i.name = e.target.value; })} /></label>
+        <p className="fp-muted">Asset: {a ? a.name : 'missing from the library'}</p>
+        <label className="fp-field wide"><span>Plays</span>
+          <select value={inst.clip ?? ''} onChange={(e) => set((i) => { if (e.target.value) i.clip = e.target.value; else delete i.clip; })}>
+            <option value="">the whole animation{a ? ` (${a.duration} s)` : ''}</option>
+            {a?.clips?.map((c) => <option key={c.id} value={c.id}>clip “{c.name}” ({(c.to - c.from).toFixed(2)} s)</option>)}
+          </select>
+        </label>
+        <div className="fp-grid">
+          <NumField label="Start" value={inst.start} step={0.1} onChange={(v) => set((i) => { i.start = Math.max(0, v); })} title="Scene time when it starts playing (before that it shows its first frame)" />
+          <NumField label="Speed" value={inst.speed} step={0.1} onChange={(v) => set((i) => { i.speed = Math.max(0, v); })} />
+          <NumField label="Depth" value={inst.depth} step={0.1} onChange={(v) => set((i) => { i.depth = Math.max(0.05, v); })} title="1 = the main plane; 2 = twice as far (moves half as much with the camera); 0.5 = closer" />
+          <NumField label="Steps/s" value={inst.step ?? 0} step={1} onChange={(v) => set((i) => { if (v > 0) i.step = Math.round(v); else delete i.step; })} title="Motion in steps (e.g. 8 for a choppy hand-made look); 0 = as the scene" />
+        </div>
+        <label className="fp-check"><input type="checkbox" checked={inst.loop} onChange={(e) => set((i) => { i.loop = e.target.checked; })} /> Loop (off: holds its last frame)</label>
+        <label className="fp-check"><input type="checkbox" checked={!!inst.hidden} onChange={(e) => set((i) => { if (e.target.checked) i.hidden = true; else delete i.hidden; })} /> Hidden</label>
+      </Section>
+      <Section title="Placement">
+        <div className="fp-grid">{field('x', 'X')}{field('y', 'Y')}{field('scale', 'Scale', 0.05)}{field('rotation', 'Turn')}</div>
+        {field('opacity', 'Opacity', 0.05)}
+        <p className="fp-muted">Drag it in the picture to move it. ◇ keys a value at the playhead; once a value has keys, changing it keys it.</p>
+      </Section>
+      <button type="button" className="fp-btn danger" onClick={removeSelected}>Remove from scene</button>
+    </>
+  );
+}
+
+function CameraPanel() {
+  const { scene, time } = useFP();
+  const c = scene.camera;
+  const field = (p: CameraProp, label: string, step = 1) => (
+    <NumField label={label} value={propAt(c, p, time)} step={step} keyed={c.tracks[p]?.length ? hasKeyAt(c, p, time) : false} onChange={(v) => setCameraValue(p, v)}
+      onKey={() => editScene((s) => toggleKey(s.camera, p, getFP().time))} />
+  );
+  return (
+    <Section title="Camera">
+      <div className="fp-grid">{field('x', 'Look X')}{field('y', 'Look Y')}{field('zoom', 'Zoom', 0.05)}{field('rotation', 'Turn')}</div>
+      <p className="fp-muted">The point it looks at sits in the middle of the picture. Key a move: things further away (larger depth) move and zoom less.</p>
+    </Section>
+  );
+}
+
+const SIZES: [string, number, number][] = [['1080p 16:9', 1920, 1080], ['720p 16:9', 1280, 720], ['Square 1080', 1080, 1080], ['Vertical 1080×1920', 1080, 1920]];
+
+function ScenePanel() {
+  const { scene } = useFP();
+  const set = (fn: (s: Scene) => void) => editScene(fn);
+  const size = SIZES.find(([, w, h]) => w === scene.width && h === scene.height)?.[0] ?? 'custom';
+  return (
+    <Section title="Scene">
+      <label className="fp-field wide"><span>Name</span><input value={scene.name} onChange={(e) => set((s) => { s.name = e.target.value; })} /></label>
+      <label className="fp-field wide"><span>Size</span>
+        <select value={size} onChange={(e) => { const z = SIZES.find(([n]) => n === e.target.value); if (z) set((s) => { s.width = z[1]; s.height = z[2]; s.camera.base.x = z[1] / 2; s.camera.base.y = z[2] / 2; }); }}>
+          {SIZES.map(([n]) => <option key={n}>{n}</option>)}
+          {size === 'custom' && <option>custom</option>}
+        </select>
+      </label>
+      <div className="fp-grid">
+        <label className="fp-field"><span>Frame rate</span>
+          <select value={scene.fps} onChange={(e) => set((s) => { s.fps = Number(e.target.value); })}>{[8, 12, 24, 25, 30, 50, 60].map((f) => <option key={f} value={f}>{f} fps</option>)}</select>
+        </label>
+        <NumField label="Length" value={scene.duration} step={0.5} onChange={(v) => set((s) => { s.duration = Math.max(0.1, v); })} />
+        <NumField label="Steps/s" value={scene.step ?? 0} onChange={(v) => set((s) => { if (v > 0) s.step = Math.round(v); else delete s.step; })} title="Motion of everything in steps (e.g. 8); 0 = smooth. A 30 fps video then still looks choppy on purpose." />
+        <label className="fp-field"><span>Background</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(scene.background) ? scene.background : '#ffffff'} onChange={(e) => set((s) => { s.background = e.target.value; })} /></label>
+      </div>
+    </Section>
+  );
+}
+
+function Sidebar() {
+  const { library, scene, selected } = useFP();
+  const byDepth = [...scene.instances].sort((a, b) => a.depth - b.depth);
+  return (
+    <aside className="fp-left">
+      <h3>In the scene</h3>
+      <ul className="fp-list">
+        <li className={selected === 'camera' ? 'on' : ''} onClick={() => setFP({ selected: 'camera' })}>🎥 Camera</li>
+        {byDepth.map((i) => (
+          <li key={i.id} className={`${selected === i.id ? 'on' : ''}${i.hidden ? ' off' : ''}`} onClick={() => setFP({ selected: i.id })}>
+            {i.name} <span className="fp-muted">depth {i.depth}</span>
+          </li>
+        ))}
+      </ul>
+      <h3>Assets <button type="button" className="fp-link-btn" onClick={() => void refreshAssets()} title="Read the library again (after changes in Keyfox)">reload</button></h3>
+      <ul className="fp-assets">
+        {library.map((m) => {
+          const p = getFP().assets.get(m.id);
+          return (
+            <li key={m.id} className="fp-asset">
+              <div className="fp-thumb" dangerouslySetInnerHTML={{ __html: m.thumb }} />
+              <div className="fp-asset-text">
+                <strong>{m.name}</strong>
+                <span className="fp-muted">{p?.clips?.length ? p.clips.map((c) => c.name).join(' · ') : `${m.duration} s, no clips`}</span>
+              </div>
+              <button type="button" className="fp-btn small" onClick={() => addInstance(m.id)} title="Place it in the scene">+ Add</button>
+            </li>
+          );
+        })}
+        {!library.length && <li className="fp-muted">The library is empty: make something in Keyfox first.</li>}
+      </ul>
+    </aside>
+  );
+}
+
+function TopBar() {
+  const { scene, scenes } = useFP();
+  return (
+    <header className="fp-top">
+      <span className="fp-logo">FoxPack</span>
+      <select value={scene.id} onChange={(e) => void openScene(e.target.value)} aria-label="Scene">
+        {!scenes.some((s) => s.id === scene.id) && <option value={scene.id}>{scene.name}</option>}
+        {scenes.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+      <button type="button" className="fp-btn small" onClick={createScene}>New scene</button>
+      <button type="button" className="fp-btn small" onClick={() => { if (confirm(`Delete “${scene.name}”?`)) void deleteScene(); }}>Delete</button>
+      <span className="fp-muted">{scene.width} × {scene.height} · {scene.fps} fps{scene.step ? ` · moves in ${scene.step} steps/s` : ''}</span>
+      <a className="fp-link" href="../">Open Keyfox</a>
+    </header>
   );
 }
 
 function FoxPack() {
-  const [list, setList] = useState<ProjectMeta[] | null>(null);
-  useEffect(() => { void listLibrary().then(setList).catch(() => setList([])); }, []);
+  const { scene, selected } = useFP();
+  useEffect(() => {
+    void startFoxPack();
+    const onFocus = () => void refreshAssets();
+    window.addEventListener('focus', onFocus);
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest?.('input, select, textarea');
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if (typing) return;
+      if (e.key === ' ') { e.preventDefault(); setFP({ playing: !getFP().playing }); }
+      if (e.key === 'Delete' || e.key === 'Backspace') removeSelected();
+      if (e.key === 'Escape') setFP({ selected: null });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('keydown', onKey); };
+  }, []);
+  const inst = scene.instances.find((i) => i.id === selected);
   return (
     <div className="fp-app">
-      <header className="fp-top">
-        <span className="fp-logo">FoxPack</span>
-        <span className="fp-muted">Scenes from Keyfox assets, rendered to video</span>
-        <a className="fp-link" href="../">Open Keyfox</a>
-      </header>
-      <main className="fp-main">
-        <h2>Assets in your library</h2>
-        <p className="fp-muted">Every Keyfox project can be used as an asset; its named clips (idle, walk…) are what a scene can play.</p>
-        {list === null ? <p className="fp-muted">Loading…</p> : list.length ? <ul className="fp-assets">{list.map((m) => <Asset key={m.id} meta={m} />)}</ul> : <p className="fp-muted">Nothing yet: make something in Keyfox first.</p>}
-      </main>
+      <TopBar />
+      <div className="fp-body">
+        <Sidebar />
+        <main className="fp-center"><Preview /><Playback /></main>
+        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : <ScenePanel />}</aside>
+      </div>
     </div>
   );
 }
