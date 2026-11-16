@@ -1,0 +1,1247 @@
+import { optimizeProject, reportEmpty } from '../core/optimize';
+import { rememberColor } from './store';
+import { replaceColor } from '../core/palette';
+import type { Suggestion } from '../core/suggest';
+import type { OptimizeReport } from '../core/optimize';
+import { hasSize, sizeDetached } from '../core/size';
+import { importSvg } from '../core/importSvg';
+import { keyAt, setPropValue, toggleKeyAt, upsertKey, withShapeAt } from '../core/keyframes';
+import { positionAt } from '../core/interpolate';
+import { ensureEditablePoints } from '../core/shapes';
+import { allKeyRefs, deleteKeys, moveKeysFrom, setKeysEasing } from '../core/multiKey';
+import { clipRefs, removeEffect, stretchKeys } from '../core/effects';
+import { copyKeys, pasteKeys } from '../core/clipboard';
+import type { CopiedKey } from '../core/clipboard';
+import type { KeyRef } from '../core/multiKey';
+import { applyPreset, PRESETS } from '../core/presets';
+import { emptyProject, sampleProject } from '../core/sample';
+import { FILE_EXTENSION, parseProject, serializeProject } from '../core/projectFile';
+import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../core/tree';
+import { autoHandles, pathKeyTimes } from '../core/motion';
+import { cloneWithNewIds, layersFromClipboardText, layersToClipboardText, shiftPosition } from '../core/transformGeom';
+import { applyShift } from '../core/shift';
+import type { Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
+import { newId } from '../core/ids';
+import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
+import { outlineStroke } from '../core/outlineStroke';
+import { movePivot, parentToLocal } from '../core/transformGeom';
+import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
+import { shapeAt } from '../core/keyframes';
+import { resolveProps } from '../core/interpolate';
+import { edit, getState, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
+import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
+import type { ToolId, ToolOptions } from './store';
+
+/** Selects a layer. additive (Shift/⌘) adds or removes it from the current selection. */
+export function selectNode(id: string | null, additive = false): void {
+  const s = getState();
+  if (additive && id) {
+    const has = s.selectedIds.includes(id);
+    const ids = has ? s.selectedIds.filter((x) => x !== id) : [...s.selectedIds, id];
+    setUi({ selectedIds: ids, selectedId: has ? ids[ids.length - 1] ?? null : id, selectedPoints: [], selectedKeys: [] });
+    return;
+  }
+  setUi({ selectedId: id, selectedKeys: [] });
+}
+
+export function setTool(tool: ToolId): void {
+  setUi({ tool, selectedPoints: [] });
+}
+
+export function setToolOptions(patch: Partial<ToolOptions>): void {
+  setUi({ toolOptions: { ...getState().toolOptions, ...patch } });
+}
+
+/** Adds a new top-level layer (in front) and selects it. */
+export function addNode(node: SceneNode): void {
+  edit((p) => { p.nodes.push(node); });
+  setUi({ selectedId: node.id, selectedKeys: [] });
+}
+
+/** Changes one layer through a callback. history: false while dragging (after beginGesture). */
+export function editNode(id: string, fn: (n: SceneNode) => void, history = true): void {
+  edit((p) => {
+    const n = findNode(p.nodes, id);
+    if (n) fn(n);
+  }, { history });
+}
+
+/** Number of layers, used for default names like "Rectangle 4". */
+export function nextLayerNumber(): number {
+  let count = 0;
+  walk(getState().project.nodes, () => { count++; });
+  return count + 1;
+}
+
+/** Sets one property at the playhead (a key when it is animated). */
+function setPropOn(n: SceneNode, prop: PropName, value: PropValue, t: number): void {
+  // Position animated: changing X or Y keys both, so the keys stay on one motion path.
+  if ((prop === 'x' || prop === 'y') && (n.tracks.x?.length || n.tracks.y?.length)) {
+    const other = prop === 'x' ? 'y' : 'x';
+    const pos = positionAt(n, t);
+    upsertKey(n, prop, t, value);
+    upsertKey(n, other, t, Math.round(pos[other] * 100) / 100);
+    return;
+  }
+  setPropValue(n, prop, t, value);
+}
+
+/** Sets a property on one layer, or on several at once (one undo step). */
+export function setProp(nodeId: string | string[], prop: PropName, value: PropValue, history = true): void {
+  const t = getState().time;
+  const ids = Array.isArray(nodeId) ? nodeId : [nodeId];
+  edit((p) => {
+    for (const id of ids) {
+      const n = findNode(p.nodes, id);
+      if (n) setPropOn(n, prop, value, t);
+    }
+  }, { history });
+}
+
+/** Sets a property to a different value per layer (scrubbing several layers keeps their differences). */
+export function setPropEach(values: { id: string; value: PropValue }[], prop: PropName, history = true): void {
+  const t = getState().time;
+  edit((p) => {
+    for (const { id, value } of values) {
+      const n = findNode(p.nodes, id);
+      if (n) setPropOn(n, prop, value, t);
+    }
+  }, { history });
+}
+
+/**
+ * Keyframe button for several layers: when every one has a key here they are all removed,
+ * otherwise the ones without get one.
+ */
+export function toggleKeyMany(ids: string[], prop: PropName): void {
+  if (ids.length === 1) return toggleKey(ids[0], prop);
+  const t = getState().time;
+  const nodes = ids.map((id) => findNode(getState().project.nodes, id)).filter((n): n is SceneNode => !!n && !keyBlocked(n, prop));
+  if (!nodes.length) return;
+  const allOn = nodes.every((n) => !!keyAt(n.tracks[prop], t));
+  edit((p) => {
+    for (const n0 of nodes) {
+      const n = findNode(p.nodes, n0.id);
+      if (!n) continue;
+      const on = !!keyAt(n.tracks[prop], t);
+      if (allOn ? on : !on) toggleKeyOn(n, prop, t);
+    }
+  });
+}
+
+/** Toggles a key on one layer (inside an edit). */
+function toggleKeyOn(n: SceneNode, prop: PropName, t: number): void {
+  if (prop === 'shape') ensureEditablePoints(n);
+  // X and Y are keyed together, so position keys always line up into a motion path.
+  if (prop === 'x' || prop === 'y') {
+    const other = prop === 'x' ? 'y' : 'x';
+    const adding = !keyAt(n.tracks[prop], t);
+    const pos = positionAt(n, t);
+    toggleKeyAt(n, prop, t);
+    const has = !!keyAt(n.tracks[other], t);
+    if (adding && !has) upsertKey(n, other, t, Math.round(pos[other] * 100) / 100);
+    if (!adding && has) toggleKeyAt(n, other, t);
+    return;
+  }
+  toggleKeyAt(n, prop, t);
+}
+
+/** Why this layer can't get a key for this property (shown as a message), or null. */
+function keyBlocked(n: SceneNode, prop: PropName): string | null {
+  if (prop === 'shape' && sizeDetached(n)) return 'The size is animated. Remove the Width and Height keyframes to morph this shape.';
+  if ((prop === 'width' || prop === 'height') && !hasSize(n)) return 'Width and Height can’t be animated on this layer (it morphs, or it is not a shape).';
+  return null;
+}
+
+export function toggleKey(nodeId: string, prop: PropName): void {
+  const t = getState().time;
+  const n0 = findNode(getState().project.nodes, nodeId);
+  const why = n0 && keyBlocked(n0, prop);
+  if (why) { showToast(why); return; }
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (n) toggleKeyOn(n, prop, t);
+  });
+}
+
+/** Moves a layer's (or one property's) keyframes by dt, starting from a snapshot taken when the drag began. */
+export function shiftAnimation(nodeId: string, original: SceneNode, dt: number, prop?: PropName): void {
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (n) applyShift(n, original, dt, prop);
+  }, { history: false });
+}
+
+/** Deletes the selected keyframes (or the selected effect). Returns false when none are selected. */
+export function deleteSelectedKeys(): boolean {
+  const { selectedKeys: refs, selectedEffect } = getState();
+  if (!refs.length) return false;
+  edit((p) => {
+    if (selectedEffect) {
+      const n = findNode(p.nodes, selectedEffect.nodeId);
+      if (n) removeEffect(n, selectedEffect.effectId);
+    } else deleteKeys(p.nodes, refs);
+  });
+  setUi({ selectedKeys: [] });
+  return true;
+}
+
+/** Selects an effect bar: its layer and all its keyframes. */
+export function selectEffect(nodeId: string, effectId: string): void {
+  const n = findNode(getState().project.nodes, nodeId);
+  const clip = n?.effects?.find((c) => c.id === effectId);
+  if (!n || !clip) return;
+  setUi({ selectedId: nodeId, selectedKeys: clipRefs(n, clip), selectedEffect: { nodeId, effectId } });
+}
+
+export function removeEffectById(nodeId: string, effectId: string): void {
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (n) removeEffect(n, effectId);
+  });
+  const se = getState().selectedEffect;
+  if (se?.effectId === effectId) setUi({ selectedKeys: [] });
+}
+
+/** Time-stretches keyframes around an anchor during a drag (from a snapshot). */
+export function stretchSelected(nodeId: string, original: SceneNode, refs: KeyRef[], anchor: number, factor: number): void {
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (n) stretchKeys(n, original, refs, anchor, factor);
+  }, { history: false });
+}
+
+export function setSelectedKeysBezier(bezier: Bezier, history = true): void {
+  const refs = getState().selectedKeys;
+  if (!refs.length) return;
+  edit((p) => {
+    for (const r of refs) {
+      const k = findNode(p.nodes, r.nodeId)?.tracks[r.prop]?.find((x) => x.id === r.keyId);
+      if (k) { k.easing = 'custom'; k.bezier = [...bezier] as Bezier; }
+    }
+  }, { history });
+}
+
+let clipboard: CopiedKey[] = [];
+let lastCopyKind: 'keys' | 'layers' | null = null;
+
+export function copySelectedKeys(): boolean {
+  const s = getState();
+  if (!s.selectedKeys.length) return false;
+  clipboard = copyKeys(s.project.nodes, s.selectedKeys);
+  lastCopyKind = 'keys';
+  showToast(`Copied ${clipboard.length} keyframe${clipboard.length === 1 ? '' : 's'}. Paste with ⌘V at the playhead.`);
+  return true;
+}
+
+export function pasteKeysAtPlayhead(): void {
+  if (!clipboard.length) return;
+  const s = getState();
+  // Paste onto the selected layer if exactly one is selected, else back onto the original layers.
+  const target = s.selectedIds.length === 1 ? s.selectedIds[0] : undefined;
+  let refs: KeyRef[] = [];
+  edit((p) => { refs = pasteKeys(p.nodes, clipboard, s.time, p.duration, target); });
+  setUi({ selectedKeys: refs });
+  if (!refs.length) showToast('Nothing to paste onto. Select a layer first.');
+}
+
+export function setSelectedKeysEasing(easing: EasingName): void {
+  const refs = getState().selectedKeys;
+  if (refs.length) edit((p) => setKeysEasing(p.nodes, refs, easing));
+}
+
+/** Moves the selected keyframes by dt, from a snapshot taken when the drag began. */
+export function moveSelectedKeys(original: SceneNode[], refs: KeyRef[], dt: number): void {
+  edit((p) => moveKeysFrom(p.nodes, original, refs, dt), { history: false });
+}
+
+export function selectAllKeys(): void {
+  const s = getState();
+  setUi({ selectedKeys: allKeyRefs(s.project.nodes) });
+}
+
+export function deleteSelectedNode(): void {
+  const ids = getState().selectedIds;
+  if (!ids.length) return;
+  edit((p) => {
+    for (const id of ids) removeNode(p.nodes, id);
+  });
+  setUi({ selectedId: null, selectedKeys: [] });
+}
+
+export function toggleHidden(nodeId: string): void {
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (n) n.hidden = !n.hidden;
+  });
+}
+
+export function renameNode(nodeId: string, name: string): void {
+  const clean = name.trim();
+  if (!clean) return;
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (n) n.name = clean;
+  });
+}
+
+/**
+ * Applies an effect to every selected layer at the playhead.
+ * With several layers, each starts `stagger` seconds after the previous one (in layer-list order).
+ */
+export function applyPresetToSelection(presetId: string, stagger = 0, order?: string[]): void {
+  const s = getState();
+  const preset = PRESETS.find((x) => x.id === presetId);
+  if (!preset) return;
+  if (!s.selectedIds.length) {
+    showToast('Select a layer first, then pick an effect.');
+    return;
+  }
+  order ??= flattenForPanel(s.project).map((r) => r.node.id).filter((id) => s.selectedIds.includes(id));
+  let made = 0;
+  edit((p) => {
+    order.forEach((id, i) => {
+      const n = findNode(p.nodes, id);
+      if (n) made += applyPreset(n, preset, s.time + i * stagger, p.duration).length;
+    });
+  });
+  if (!made) {
+    showToast(preset.textOnly ? `${preset.label} works on text layers. Add one with the Text tool (T).` : `${preset.label} could not be added here.`);
+    return;
+  }
+  setUi({ expanded: { ...getState().expanded, ...Object.fromEntries(order.map((id) => [id, true])) } });
+  const where = order.length > 1 ? ` to ${order.length} layers${stagger ? `, ${stagger}s apart` : ''}` : '';
+  showToast(`${preset.label} added${where} at ${s.time.toFixed(2)}s.`);
+}
+
+export function togglePlay(): void {
+  const s = getState();
+  if (!s.playing && s.time >= s.project.duration - 1e-6) setTime(0);
+  setUi({ playing: !getState().playing });
+}
+
+export function stepFrames(n: number): void {
+  const s = getState();
+  setUi({ playing: false });
+  setTime(s.time + n / s.project.fps);
+}
+
+/** Starts a new project. The one that was open stays in the library (Projects). */
+export function newProject(withSample = false): void {
+  // The save takes its snapshot right away; the new project opens without waiting for it.
+  void saveCurrentToLibrary();
+  replaceProject(withSample ? sampleProject() : emptyProject());
+}
+
+/** Opens a project from the library (the current one is saved first). */
+export async function switchProject(id: string): Promise<void> {
+  if (id === getState().projectId) { setUi({ projectsOpen: false }); return; }
+  await saveCurrentToLibrary();
+  const p = await loadFromLibrary(id);
+  if (!p) { showToast('That project could not be found in this browser.', 'error'); return; }
+  replaceProject(p, id);
+  setUi({ projectsOpen: false });
+  void hydrateReferences();
+}
+
+/** A copy of a library project, opened right away. */
+export async function duplicateLibraryProject(id: string): Promise<void> {
+  await saveCurrentToLibrary();
+  const p = await loadFromLibrary(id);
+  if (!p) return;
+  replaceProject({ ...structuredClone(p), name: `${p.name} copy` });
+  setUi({ projectsOpen: false });
+  void hydrateReferences();
+  showToast(`Opened a copy: ${p.name} copy`);
+}
+
+/** Deletes a project from the library; deleting the open one opens the most recent other (or a new one). */
+export async function deleteLibraryProject(id: string): Promise<void> {
+  await removeFromLibrary(id);
+  if (id !== getState().projectId) return;
+  const rest = await listLibrary();
+  const next = rest.find((m) => m.id !== id);
+  const p = next ? await loadFromLibrary(next.id) : null;
+  if (next && p) { replaceProject(p, next.id); void hydrateReferences(); }
+  else replaceProject(emptyProject());
+}
+
+export function renameProject(name: string): void {
+  const clean = name.trim();
+  if (clean) edit((p) => { p.name = clean; });
+}
+
+export function setDuration(seconds: number): void {
+  if (!(seconds > 0)) return;
+  edit((p) => { p.duration = Math.min(600, seconds); });
+  if (getState().time > getState().project.duration) setTime(getState().project.duration);
+}
+
+// ---- Files ----
+
+function download(filename: string, text: string, type: string): void {
+  const blob = new Blob([text], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function saveProjectFile(): void {
+  const p = getState().project;
+  download(`${p.name || 'untitled'}${FILE_EXTENSION}`, serializeProject(p), 'application/json');
+}
+
+export async function openProjectFile(file: File): Promise<void> {
+  try {
+    await saveCurrentToLibrary();
+    replaceProject(parseProject(await file.text()));
+    showToast(`Opened ${file.name}. It is now in Projects too.`);
+  } catch (e) {
+    showToast((e as Error).message, 'error');
+  }
+}
+
+export async function importSvgFile(file: File): Promise<void> {
+  try {
+    const { width, height, duration: projectDuration } = getState().project;
+    const { node, skipped, duration, notes } = importSvg(await file.text(), width, height, projectDuration);
+    node.name = file.name.replace(/\.svg$/i, '') || 'imported';
+    const longer = duration > projectDuration + 1e-6;
+    edit((p) => {
+      p.nodes.push(node);
+      // The animation needs the time it takes.
+      if (longer) p.duration = Math.round(duration * 1000) / 1000;
+    });
+    setUi({ selectedId: node.id, selectedIds: [node.id], selectedKeys: [] });
+    const parts = [duration ? `Imported ${file.name} with its animation${longer ? ` (the project is now ${Math.round(duration * 100) / 100} s long)` : ''}` : `Imported ${file.name}`];
+    if (notes.length) parts.push(`Not brought in exactly: ${notes.join(', ')}`);
+    if (skipped.length) parts.push(`Not supported yet, skipped: ${skipped.join(', ')}`);
+    showToast(parts.join('. '));
+  } catch (e) {
+    showToast((e as Error).message, 'error');
+  }
+}
+
+/** Edits a layer's outline at the playhead (goes into a shape keyframe when the shape is animated). */
+export function editShape(id: string, fn: (s: ShapeValue) => void, history = true): void {
+  const t = getState().time;
+  edit((p) => {
+    const n = findNode(p.nodes, id);
+    if (n) withShapeAt(n, t, fn);
+  }, { history });
+}
+
+/** Changes where a shape keyframe's morph starts (rotates the matching of points). */
+export function shiftMorphStart(nodeId: string, keyId: string, delta: number): void {
+  edit((p) => {
+    const k = findNode(p.nodes, nodeId)?.tracks.shape?.find((x) => x.id === keyId);
+    if (k) k.morphOffset = (k.morphOffset ?? 0) + delta;
+  });
+}
+
+/** Folds the timeline down to its toolbar and ruler, or opens it again (remembered between sessions). */
+export function toggleTimelineCollapsed(): void {
+  const next = !getState().timelineCollapsed;
+  setUi({ timelineCollapsed: next });
+  try { localStorage.setItem('keyfox.ui.timelineCollapsed', next ? '1' : '0'); } catch { /* storage unavailable */ }
+}
+
+/** Switches the whole editor in and out of the browser's full screen. */
+export function toggleFullscreen(): void {
+  if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  else if (document.documentElement.requestFullscreen) void document.documentElement.requestFullscreen().catch(() => showToast('This browser would not go full screen.'));
+  else showToast('Full screen is not available in this browser.');
+}
+
+const remember = (key: string, on: boolean) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* storage unavailable */ } };
+
+/** Pen tablet mode on/off (side buttons: lower opens the quick menu, upper undoes). */
+export function toggleTabletMode(): void {
+  const next = !getState().tabletMode;
+  setUi({ tabletMode: next, quickMenu: null });
+  remember('keyfox.ui.tabletMode', next);
+  showToast(next ? 'Tablet mode on: lower pen button opens the quick menu, upper button undoes.' : 'Tablet mode off.');
+}
+
+export function setPenBarOpen(open: boolean): void {
+  setUi({ penBarOpen: open });
+  remember('keyfox.ui.penBarOpen', open);
+}
+
+// ---------- Duplicate, copy and paste layers ----------
+
+/** Selected layers without those whose group is selected too (the group brings them along). */
+function topSelected(): SceneNode[] {
+  const s = getState();
+  const ids = new Set(s.selectedIds);
+  const out: SceneNode[] = [];
+  walk(s.project.nodes, (n, _d, parent) => {
+    if (!ids.has(n.id)) return;
+    let p = parent, covered = false;
+    while (p) { if (ids.has(p.id)) { covered = true; break; } p = findParentOf(s.project.nodes, p.id); }
+    if (!covered) out.push(n);
+  });
+  return out;
+}
+
+function findParentOf(nodes: SceneNode[], id: string): SceneNode | null {
+  let found: SceneNode | null = null;
+  walk(nodes, (n, _d, parent) => { if (n.id === id) found = parent; });
+  return found;
+}
+
+const PASTE_OFFSET = 16;
+
+/** ⌘D: copies of the selected layers (with their animation), slightly offset, right above them. */
+export function duplicateSelection(): void {
+  const originals = topSelected();
+  if (!originals.length) { showToast('Select a layer to duplicate.'); return; }
+  const made: string[] = [];
+  edit((p) => {
+    for (const o of originals) {
+      const c = cloneWithNewIds(o);
+      c.name = copyName(o.name);
+      shiftPosition(c, PASTE_OFFSET, PASTE_OFFSET);
+      insertAfter(p.nodes, o.id, [c]);
+      made.push(c.id);
+    }
+  });
+  setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedKeys: [] });
+}
+
+const copyName = (name: string) => (/ copy( \d+)?$/.test(name) ? name.replace(/ copy( (\d+))?$/, (_m, _a, n) => ` copy ${n ? Number(n) + 1 : 2}`) : `${name} copy`);
+
+let layerClipboard: SceneNode[] = [];
+
+/** Copies the selected layers; returns the clipboard text (for other tabs / projects), or null. */
+export function copySelectedLayers(): string | null {
+  const nodes = topSelected();
+  if (!nodes.length) return null;
+  layerClipboard = structuredClone(nodes);
+  lastCopyKind = 'layers';
+  showToast(`Copied ${nodes.length} layer${nodes.length === 1 ? '' : 's'}.`);
+  return layersToClipboardText(layerClipboard);
+}
+
+/** Pastes layers (from clipboard text, or the last layers copied in this tab) above the selection. */
+export function pasteLayers(text?: string): boolean {
+  const nodes = (text ? layersFromClipboardText(text) : null) ?? (layerClipboard.length ? layerClipboard : null);
+  if (!nodes) return false;
+  const s = getState();
+  const after = s.selectedIds.length ? s.selectedIds[s.selectedIds.length - 1] : null;
+  const made: string[] = [];
+  edit((p) => {
+    const added = nodes.map((n) => {
+      const c = cloneWithNewIds(n);
+      // Pasting next to the originals: offset so the copy is visible.
+      if (findNode(p.nodes, n.id)) shiftPosition(c, PASTE_OFFSET, PASTE_OFFSET);
+      made.push(c.id);
+      return c;
+    });
+    insertAfter(p.nodes, after, added);
+  });
+  setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedKeys: [] });
+  return true;
+}
+
+/** What ⌘C copied last: keyframes or layers (decides what ⌘V pastes). */
+export const KEYS_CLIPBOARD_TEXT = '{"keyfox-keyframes":1}';
+
+/** Copy for buttons (pen bar): keyframes if any are selected, else layers. */
+export function copySelection(): void {
+  if (!copySelectedKeys()) copySelectedLayers();
+}
+
+/** Paste for buttons (pen bar): whatever was copied last in this tab. */
+export function pasteLast(): void {
+  if (lastCopyKind === 'layers') pasteLayers();
+  else if (lastCopyKind === 'keys') pasteKeysAtPlayhead();
+  else showToast('Nothing copied yet.');
+}
+
+// ---------- Guides ----------
+
+export function addGuide(axis: 'x' | 'y', pos: number): void {
+  edit((p) => { p.guides = [...(p.guides ?? []), { id: newId('g'), axis, pos: Math.round(pos * 100) / 100 }]; });
+}
+export function moveGuide(id: string, pos: number): void {
+  edit((p) => { p.guides = (p.guides ?? []).map((g) => (g.id === id ? { ...g, pos: Math.round(pos * 10) / 10 } : g)); });
+}
+export function removeGuide(id: string): void {
+  edit((p) => { p.guides = (p.guides ?? []).filter((g) => g.id !== id); });
+}
+export function clearGuides(): void {
+  if (!getState().project.guides?.length) return;
+  edit((p) => { p.guides = []; });
+}
+
+// ---------- Drawing assistants ----------
+
+const rv = (v: { x: number; y: number }) => ({ x: Math.round(v.x * 100) / 100, y: Math.round(v.y * 100) / 100 });
+
+export function addAssistant(kind: Assistant['kind'], a: { x: number; y: number }, b: { x: number; y: number }): string {
+  const id = newId('as');
+  edit((p) => { p.assistants = [...(p.assistants ?? []), { id, kind, a: rv(a), b: rv(b) }]; });
+  setUi({ selectedAssistant: id });
+  return id;
+}
+/** Moves an assistant's points. history false while dragging (after beginGesture). */
+export function updateAssistant(id: string, patch: Partial<Pick<Assistant, 'a' | 'b'>>, history = true): void {
+  edit((p) => {
+    p.assistants = (p.assistants ?? []).map((x) => (x.id === id ? { ...x, ...(patch.a ? { a: rv(patch.a) } : {}), ...(patch.b ? { b: rv(patch.b) } : {}) } : x));
+  }, { history });
+}
+export function removeAssistant(id: string): void {
+  edit((p) => { p.assistants = (p.assistants ?? []).filter((x) => x.id !== id); });
+  if (getState().selectedAssistant === id) setUi({ selectedAssistant: null });
+}
+export function clearAssistants(): void {
+  if (!getState().project.assistants?.length) return;
+  edit((p) => { p.assistants = []; });
+  setUi({ selectedAssistant: null });
+}
+
+// ---------- Reference images ----------
+
+const MAX_REF_SIDE = 2400;
+
+/** Reads an image file into a data URL, shrinking very large images so projects stay manageable. */
+function loadImageFile(file: File): Promise<{ src: string; w: number; h: number }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the image.'));
+    reader.onload = () => {
+      const src = reader.result as string;
+      const img = new Image();
+      img.onerror = () => reject(new Error('This file is not an image Keyfox can show.'));
+      img.onload = () => {
+        const w = img.naturalWidth, h = img.naturalHeight;
+        const k = Math.min(1, MAX_REF_SIDE / Math.max(w, h));
+        if (k >= 1 && file.size < 4_000_000) { resolve({ src, w, h }); return; }
+        const c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+        resolve({ src: c.toDataURL('image/webp', 0.9), w: c.width, h: c.height });
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/** Adds a reference image, fitted inside the artboard (centred, or centred on `at`). */
+export async function addReferenceImage(file: File, at?: { x: number; y: number }): Promise<void> {
+  try {
+    const { src, w, h } = await loadImageFile(file);
+    const { width: W, height: H } = getState().project;
+    const k = Math.min(1, W / w, H / h);
+    const rw = Math.round(w * k), rh = Math.round(h * k);
+    const cx = at?.x ?? W / 2, cy = at?.y ?? H / 2;
+    const ref: RefImage = {
+      id: newId('ref'), name: file.name.replace(/\.[a-z0-9]+$/i, '') || 'reference', src,
+      x: Math.round(cx - rw / 2), y: Math.round(cy - rh / 2), width: rw, height: rh,
+      opacity: 0.5, visible: true, locked: true,
+    };
+    edit((p) => { p.references = [...(p.references ?? []), ref]; });
+    if (!getState().canvasPrefs.showRefs) setCanvasPrefs({ showRefs: true });
+    showToast('Reference image added. It is locked and never exported; change it under Reference images in Properties.');
+  } catch (e) {
+    showToast((e as Error).message, 'error');
+  }
+}
+
+export function editReference(id: string, patch: Partial<RefImage>, history = true): void {
+  edit((p) => { p.references = (p.references ?? []).map((r) => (r.id === id ? { ...r, ...patch } : r)); }, { history });
+}
+export function removeReference(id: string): void {
+  edit((p) => { p.references = (p.references ?? []).filter((r) => r.id !== id); });
+}
+
+// ---------- Motion paths ----------
+
+export function setAutoOrient(nodeId: string, on: boolean): void {
+  edit((p) => { const n = findNode(p.nodes, nodeId); if (n) n.autoOrient = on || undefined; });
+}
+
+/** Smooth curves through every motion path point, or (smooth = false) straight lines. */
+export function shapeMotionPath(nodeId: string, smooth: boolean): void {
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (!n?.tracks.x || !n.tracks.y) return;
+    const times = pathKeyTimes(n);
+    const pts = times.map((t) => ({ t, p: positionAt(n, t) }));
+    n.tracks.x = n.tracks.x.map((k) => {
+      const { pathIn: _i, pathOut: _o, ...rest } = k;
+      const i = times.findIndex((t) => Math.abs(t - k.time) < 1e-6);
+      return smooth && i >= 0 ? { ...rest, ...autoHandles(pts, i) } : rest;
+    });
+  });
+}
+
+// ---------- Masks ----------
+
+/** The list a layer lives in (its siblings), anywhere in the tree. */
+export function siblingsOf(nodes: SceneNode[], id: string): SceneNode[] | null {
+  if (nodes.some((n) => n.id === id)) return nodes;
+  for (const n of nodes) {
+    const hit = n.children ? siblingsOf(n.children, id) : null;
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Masks `targetId` with `maskId` (a layer of the same group), or removes its mask (null). */
+export function setMask(targetId: string, maskId: string | null, invert = false): void {
+  edit((p) => {
+    const t = findNode(p.nodes, targetId);
+    if (!t) return;
+    if (!maskId) { delete t.mask; return; }
+    t.mask = { id: maskId, ...(invert ? { invert: true } : {}) };
+    // A mask layer cannot be masked itself.
+    const m = findNode(p.nodes, maskId);
+    if (m?.mask) delete m.mask;
+  });
+}
+
+/** Stops using a layer as a mask (everything it masked shows in full again). */
+export function releaseMask(maskId: string): void {
+  edit((p) => walk(p.nodes, (n) => { if (n.mask?.id === maskId) delete n.mask; }));
+}
+
+/** Two layers of the same group selected: the one in front becomes the mask of the other. */
+export function maskWithFront(): void {
+  const s = getState();
+  if (s.selectedIds.length !== 2) return;
+  const list = siblingsOf(s.project.nodes, s.selectedIds[0]);
+  if (!list || !list.some((n) => n.id === s.selectedIds[1])) { showToast('Both layers need to be in the same group to mask one with the other.', 'error'); return; }
+  const [a, b] = s.selectedIds.map((id) => list.findIndex((n) => n.id === id));
+  const front = list[Math.max(a, b)], back = list[Math.min(a, b)];
+  setMask(back.id, front.id);
+  setUi({ selectedId: back.id, selectedIds: [back.id] });
+  showToast(`${back.name} now shows only inside ${front.name}.`);
+}
+
+// ---------- Stroke styles ----------
+
+/** Changes the stroke style of the selected layers (or one layer). */
+export function setStrokeStyle(patch: Partial<StrokeStyle>, ids = getState().selectedIds): void {
+  edit((p) => {
+    for (const id of ids) {
+      const n = findNode(p.nodes, id);
+      if (!n || n.type === 'group') continue;
+      const next: StrokeStyle = { ...n.strokeStyle, ...patch };
+      for (const k of Object.keys(next) as (keyof StrokeStyle)[]) if (next[k] === undefined) delete next[k];
+      if (!next.dash?.length) delete next.dash;
+      n.strokeStyle = Object.keys(next).length ? next : undefined;
+      if (!n.strokeStyle) delete n.strokeStyle;
+    }
+  });
+}
+
+// ---------- Width profiles ----------
+
+/** Sets (or with null removes) the width profile of the selected strokes. */
+export function setWidthProfile(points: WidthPoint[] | null, ids = getState().selectedIds): void {
+  edit((p) => {
+    for (const id of ids) {
+      const n = findNode(p.nodes, id);
+      if (!n || n.type === 'group' || n.type === 'text') continue;
+      if (points?.length) n.widthProfile = points.map((q) => ({ ...q }));
+      else delete n.widthProfile;
+    }
+  });
+}
+
+// ---------- Artboard ----------
+
+export const ARTBOARD_PRESETS: { label: string; w: number; h: number }[] = [
+  { label: 'HD 1920 × 1080', w: 1920, h: 1080 },
+  { label: 'HD 1280 × 720', w: 1280, h: 720 },
+  { label: 'Wide 800 × 450', w: 800, h: 450 },
+  { label: 'Square 1080 × 1080', w: 1080, h: 1080 },
+  { label: 'Portrait 4:5 · 1080 × 1350', w: 1080, h: 1350 },
+  { label: 'Story 1080 × 1920', w: 1080, h: 1920 },
+  { label: 'Social card 1200 × 630', w: 1200, h: 630 },
+  { label: 'Icon 512 × 512', w: 512, h: 512 },
+  { label: 'Banner 728 × 90', w: 728, h: 90 },
+];
+
+/**
+ * Changes the artboard size. With `keepCentred`, everything (layers, guides, reference images)
+ * moves by half the change so it stays in the middle; otherwise it stays put from the top-left.
+ */
+export function setArtboardSize(width: number, height: number, keepCentred = true): void {
+  const w = Math.round(Math.min(8192, Math.max(16, width)));
+  const h = Math.round(Math.min(8192, Math.max(16, height)));
+  edit((p) => {
+    const dx = keepCentred ? (w - p.width) / 2 : 0, dy = keepCentred ? (h - p.height) / 2 : 0;
+    p.width = w; p.height = h;
+    if (!dx && !dy) return;
+    for (const n of p.nodes) shiftPosition(n, dx, dy);
+    p.guides = p.guides?.map((g) => ({ ...g, pos: Math.round((g.pos + (g.axis === 'x' ? dx : dy)) * 100) / 100 }));
+    p.references = p.references?.map((r) => ({ ...r, x: Math.round(r.x + dx), y: Math.round(r.y + dy) }));
+    p.assistants = p.assistants?.map((s) => ({ ...s, a: rv({ x: s.a.x + dx, y: s.a.y + dy }), b: rv({ x: s.b.x + dx, y: s.b.y + dy }) }));
+  });
+  setUi({ view: { fit: true, zoom: 1, x: 0, y: 0 } });
+}
+
+export function setFps(fps: number): void {
+  if (!(fps >= 1 && fps <= 120)) return;
+  edit((p) => { p.fps = Math.round(fps); });
+}
+
+export function setBackground(color: string): void {
+  edit((p) => { p.background = color; });
+}
+
+/**
+ * Swaps fill and stroke colours of the selected layers (inside groups too), keyframes included,
+ * like Shift+X in Illustrator. A stroke that gets a colour but has no width gets a visible one.
+ */
+export function swapFillStroke(): void {
+  const ids = getState().selectedIds;
+  if (!ids.length) return;
+  edit((p) => {
+    const seen = new Set<string>();
+    const swap = (n: SceneNode) => {
+      if (seen.has(n.id)) return;
+      seen.add(n.id);
+      if (n.type === 'group') { n.children?.forEach(swap); return; }
+      const { fill, stroke } = n.base;
+      n.base.fill = stroke;
+      n.base.stroke = fill;
+      const tf = n.tracks.fill, ts = n.tracks.stroke;
+      if (ts) n.tracks.fill = ts; else delete n.tracks.fill;
+      if (tf) n.tracks.stroke = tf; else delete n.tracks.stroke;
+      const visible = (c: string) => !!c && c !== 'none' && c !== 'transparent';
+      if (visible(n.base.stroke) && !(n.base.strokeWidth > 0) && !n.tracks.strokeWidth?.length) n.base.strokeWidth = 2;
+    };
+    for (const id of ids) { const n = findNode(p.nodes, id); if (n) swap(n); }
+  });
+}
+
+/**
+ * Simplify: rebuilds the selected paths (inside groups too) from straight lines and circular arcs,
+ * at the playhead. Uses the pencil's Tidiness setting, in artboard pixels. One undo step.
+ */
+export function simplifySelection(): void {
+  const st = getState();
+  if (!st.selectedIds.length) { showToast('Select a path to simplify.'); return; }
+  const tol = linesArcsTolerance(st.toolOptions.smoothing);
+  let before = 0, after = 0, done = 0;
+  edit((p) => {
+    const seen = new Set<string>();
+    const run = (n: SceneNode) => {
+      if (seen.has(n.id)) return;
+      seen.add(n.id);
+      if (n.type === 'group') { n.children?.forEach(run); return; }
+      if (n.type === 'text' || !ensureEditablePoints(n)) return;
+      withShapeAt(n, st.time, (sh) => {
+        const res = simplifyToLinesAndArcs(sh, tol);
+        if (!res) return;
+        before += sh.points.length;
+        after += res.points.length;
+        done++;
+        sh.points = res.points;
+        sh.closed = res.closed;
+      });
+    };
+    for (const id of st.selectedIds) { const n = findNode(p.nodes, id); if (n) run(n); }
+  });
+  setUi({ selectedPoints: [] });
+  showToast(done ? `Simplified to lines and arcs: ${before} → ${after} points` : 'Nothing to simplify here.');
+}
+
+// ---------- Layer order ----------
+
+/** The list a layer sits in (the project's top level or its group's children), in a draft project. */
+function siblingList(nodes: SceneNode[], id: string): SceneNode[] | null {
+  if (nodes.some((n) => n.id === id)) return nodes;
+  for (const n of nodes) {
+    const r = n.children ? siblingList(n.children, id) : null;
+    if (r) return r;
+  }
+  return null;
+}
+
+/**
+ * Moves the selected layers in the stacking order, each within its own group:
+ * to the front, one step forward, one step backward, or to the back.
+ */
+export function arrangeSelection(how: 'front' | 'forward' | 'backward' | 'back'): void {
+  const ids = topSelected().map((n) => n.id);
+  if (!ids.length) { showToast('Select a layer to reorder.'); return; }
+  edit((p) => {
+    const lists = new Set<SceneNode[]>();
+    for (const id of ids) { const l = siblingList(p.nodes, id); if (l) lists.add(l); }
+    for (const list of lists) {
+      const picked = list.filter((n) => ids.includes(n.id)), rest = list.filter((n) => !ids.includes(n.id));
+      let next: SceneNode[];
+      if (how === 'front') next = [...rest, ...picked];
+      else if (how === 'back') next = [...picked, ...rest];
+      else {
+        next = [...list];
+        // Step each picked layer past its neighbour; go from the far side so they do not pass each other.
+        const order = how === 'forward' ? [...next.keys()].reverse() : [...next.keys()];
+        for (const i of order) {
+          const j = how === 'forward' ? i + 1 : i - 1;
+          if (!ids.includes(next[i].id) || j < 0 || j >= next.length || ids.includes(next[j].id)) continue;
+          [next[i], next[j]] = [next[j], next[i]];
+        }
+      }
+      list.splice(0, list.length, ...next);
+    }
+  });
+}
+
+/**
+ * Drag and drop in the Layers panel: puts the layers above or below the target row (above is
+ * nearer the front), or into a group as its front-most layer. A group cannot go into itself.
+ */
+export function moveLayers(ids: string[], targetId: string, where: 'above' | 'below' | 'into'): void {
+  const st = getState();
+  const set = new Set(ids);
+  const moving = topSelectedOf(st.project.nodes, set);
+  if (!moving.length || set.has(targetId)) return;
+  // Not into (or next to something inside) one of the layers being moved.
+  for (const m of moving) if (findNode(m.children ?? [], targetId)) { showToast('A group cannot be moved into itself.'); return; }
+  edit((p) => {
+    const taken: SceneNode[] = [];
+    for (const m of moving) { const n = findNode(p.nodes, m.id); if (n && removeNode(p.nodes, m.id)) taken.push(n); }
+    const target = findNode(p.nodes, targetId);
+    if (!target) return;
+    if (where === 'into' && target.type === 'group') { (target.children ??= []).push(...taken); return; }
+    const list = siblingList(p.nodes, targetId);
+    if (!list) return;
+    const i = list.findIndex((n) => n.id === targetId);
+    list.splice(where === 'above' ? i + 1 : i, 0, ...taken);
+  });
+}
+
+/** The given layers without those already inside another given layer, in stacking order. */
+function topSelectedOf(nodes: SceneNode[], ids: Set<string>): SceneNode[] {
+  const out: SceneNode[] = [];
+  const visit = (list: SceneNode[]) => { for (const n of list) { if (ids.has(n.id)) out.push(n); else if (n.children) visit(n.children); } };
+  visit(nodes);
+  return out;
+}
+
+// ---------- Groups ----------
+
+/** Puts the selected layers into a new group, in their place in the stacking order (⌘G). */
+export function groupSelection(): void {
+  const picked = topSelected();
+  if (!picked.length) { showToast('Select the layers to group.'); return; }
+  const ids = new Set(picked.map((n) => n.id));
+  const gid = newId();
+  let ok = false;
+  const name = `Group ${nextLayerNumber()}`;
+  edit((p) => {
+    const list = siblingList(p.nodes, picked[0].id);
+    if (!list || !picked.every((n) => list.some((x) => x.id === n.id))) return;
+    const members = list.filter((n) => ids.has(n.id)); // stacking order kept
+    const at = list.findIndex((n) => n.id === members[members.length - 1].id) - (members.length - 1);
+    const cx = members.reduce((t, n) => t + n.anchor.x + n.base.x, 0) / members.length;
+    const cy = members.reduce((t, n) => t + n.anchor.y + n.base.y, 0) / members.length;
+    const group: SceneNode = { id: gid, name, type: 'group', base: { ...members[0].base, x: 0, y: 0, rotation: 0, scale: 1, opacity: 1 }, anchor: { x: Math.round(cx * 100) / 100, y: Math.round(cy * 100) / 100 }, geom: {}, tracks: {}, children: members };
+    const rest = list.filter((n) => !ids.has(n.id));
+    rest.splice(Math.max(0, Math.min(rest.length, at)), 0, group);
+    list.splice(0, list.length, ...rest);
+    ok = true;
+  });
+  if (!ok) { showToast('Layers in different groups cannot be grouped together. Move them into the same group first.'); return; }
+  setUi({ selectedIds: [gid], selectedId: gid, selectedKeys: [] });
+}
+
+/**
+ * Takes the layers out of the selected groups and removes the groups (⇧⌘G). A group that was only
+ * moved hands its offset to its layers; one that is rotated, scaled, faded, animated, masked or
+ * has effects stays, because its layers would look different without it.
+ */
+export function ungroupSelection(): void {
+  const groups = topSelected().filter((n) => n.type === 'group');
+  if (!groups.length) { showToast('Select a group to ungroup.'); return; }
+  const freed: string[] = [];
+  let kept = 0;
+  edit((p) => {
+    const maskIds = new Set<string>();
+    walk(p.nodes, (n) => { if (n.mask) maskIds.add(n.mask.id); });
+    for (const g0 of groups) {
+      const g = findNode(p.nodes, g0.id);
+      const list = siblingList(p.nodes, g0.id);
+      if (!g || !list) continue;
+      const plain = g.base.rotation === 0 && g.base.scale === 1 && g.base.opacity === 1 && !g.geom.transform
+        && !Object.values(g.tracks).some((k) => k && k.length) && !g.effects?.length && !g.mask && !maskIds.has(g.id);
+      if (!plain) { kept++; continue; }
+      const kids = g.children ?? [];
+      for (const c of kids) shiftPosition(c, g.base.x, g.base.y);
+      list.splice(list.findIndex((n) => n.id === g.id), 1, ...kids);
+      freed.push(...kids.map((c) => c.id));
+    }
+  });
+  if (freed.length) setUi({ selectedIds: freed, selectedId: freed[freed.length - 1], selectedKeys: [] });
+  if (kept) showToast(kept === groups.length ? 'This group is rotated, scaled, faded, animated, masked or has effects, so ungrouping would change how its layers look. Reset those first.' : `${kept} group${kept > 1 ? 's were' : ' was'} kept: rotated, scaled, animated or masked groups cannot be ungrouped.`);
+}
+
+/** Cut (⌘X): copies the selected layers and removes them. Returns the clipboard text, or null. */
+export function cutSelectedLayers(): string | null {
+  const text = copySelectedLayers();
+  if (text) deleteSelectedNode();
+  return text;
+}
+
+/** Locks or unlocks a layer (locked layers cannot be clicked or moved on the canvas). */
+export function toggleLocked(nodeId: string): void {
+  edit((p) => {
+    const n = findNode(p.nodes, nodeId);
+    if (n) { if (n.locked) delete n.locked; else n.locked = true; }
+  });
+}
+
+/** Locks the selected layers, or unlocks them when all are locked already. */
+export function toggleLockSelection(): void {
+  const ids = getState().selectedIds;
+  if (!ids.length) return;
+  edit((p) => {
+    const nodes = ids.map((id) => findNode(p.nodes, id)).filter(Boolean) as SceneNode[];
+    const allLocked = nodes.every((n) => n.locked);
+    for (const n of nodes) { if (allLocked) delete n.locked; else n.locked = true; }
+  });
+}
+
+export function toggleHideSelection(): void {
+  const ids = getState().selectedIds;
+  if (!ids.length) return;
+  edit((p) => {
+    const nodes = ids.map((id) => findNode(p.nodes, id)).filter(Boolean) as SceneNode[];
+    const allHidden = nodes.every((n) => n.hidden);
+    for (const n of nodes) n.hidden = !allHidden;
+  });
+}
+
+/** Cut for menus and buttons: copies the selected layers in this tab, then removes them. */
+export function cutSelection(): void {
+  if (copySelectedLayers()) deleteSelectedNode();
+}
+
+// ---------- Path tools ----------
+
+const paints = (c: string | undefined) => !!c && c !== 'none' && c !== 'transparent';
+
+/**
+ * Outline stroke: turns the stroke of the selected paths into a filled, editable shape (as the
+ * stroke looks at the playhead: width, width profile, line ends and corners). A layer that also
+ * has a fill keeps it, and the outline becomes a new layer above it.
+ */
+export function outlineStrokeSelection(): void {
+  const st = getState();
+  if (!st.selectedIds.length) { showToast('Select a path with a stroke.'); return; }
+  const made: string[] = [];
+  edit((p) => {
+    const seen = new Set<string>();
+    const run = (n: SceneNode) => {
+      if (seen.has(n.id)) return;
+      seen.add(n.id);
+      if (n.type === 'group') { [...(n.children ?? [])].forEach(run); return; }
+      if (n.type === 'text') return;
+      const props = resolveProps(n, st.time);
+      if (!paints(props.stroke) || !(props.strokeWidth > 0)) return;
+      const copy = structuredClone(n);
+      if (!ensureEditablePoints(copy)) return;
+      const shape = shapeAt(copy, st.time);
+      const res = shape ? outlineStroke(shape, props.strokeWidth, { cap: n.strokeStyle?.cap ?? DEFAULT_CAP, join: n.strokeStyle?.join ?? DEFAULT_JOIN }, n.widthProfile) : null;
+      const list = siblingList(p.nodes, n.id);
+      if (!res || !list) return;
+      const keepFill = paints(props.fill);
+      const out: SceneNode = {
+        ...copy,
+        id: keepFill ? newId() : n.id,
+        name: keepFill ? `${n.name} outline` : n.name,
+        type: 'path',
+        geom: { points: res.points, closed: true, ...(n.geom.transform ? { transform: n.geom.transform } : {}) },
+        base: { ...n.base, fill: props.stroke, fillOpacity: 1, stroke: 'none', draw: 1, dashOffset: 0 },
+        tracks: Object.fromEntries(Object.entries(n.tracks).filter(([k]) => ['x', 'y', 'rotation', 'scale', 'opacity'].includes(k))),
+      };
+      if (n.tracks.stroke) out.tracks.fill = n.tracks.stroke;
+      delete out.strokeStyle;
+      delete out.widthProfile;
+      if (keepFill) { delete out.effects; delete out.mask; }
+      const i = list.findIndex((x) => x.id === n.id);
+      if (keepFill) {
+        // The original keeps its fill and loses its stroke.
+        n.base.stroke = 'none';
+        delete n.tracks.stroke;
+        delete n.widthProfile;
+        list.splice(i + 1, 0, out);
+      } else list.splice(i, 1, out);
+      made.push(out.id);
+    };
+    for (const id of st.selectedIds) { const n = findNode(p.nodes, id); if (n) run(n); }
+  });
+  if (!made.length) { showToast('Nothing to outline: the selected layers have no visible stroke.'); return; }
+  setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedPoints: [], selectedKeys: [] });
+  showToast(made.length > 1 ? `${made.length} strokes turned into shapes.` : 'Stroke turned into a shape.');
+}
+
+/**
+ * Cut the selected path at its selected point (Point select): a closed path opens there; an
+ * open path splits into two layers.
+ */
+export function cutPathAtPoint(): void {
+  const st = getState();
+  const id = st.selectedId;
+  const i = st.selectedPoints[0];
+  const node = id ? findNode(st.project.nodes, id) : null;
+  const shape = node ? shapeAt(node, st.time) : null;
+  if (!id || !node || !shape || i === undefined || st.selectedPoints.length !== 1) { showToast('Select one point of a path to cut it there.'); return; }
+  const n = shape.points.length;
+  if (!shape.closed && (i === 0 || i === n - 1)) { showToast('That is an end of the path already. Pick a point in between.'); return; }
+  let second: string | null = null;
+  edit((p) => {
+    const nd = findNode(p.nodes, id);
+    const list = siblingList(p.nodes, id);
+    if (!nd || !list || !ensureEditablePoints(nd)) return;
+    if (shape.closed) {
+      withShapeAt(nd, st.time, (sh) => {
+        const at = sh.points[i];
+        const a: PathPoint = { ...at }, b: PathPoint = { ...at };
+        delete a.in; delete b.out; delete a.radius; delete b.radius;
+        sh.points = [a, ...sh.points.slice(i + 1), ...sh.points.slice(0, i), b];
+        sh.closed = false;
+      });
+      return;
+    }
+    const rest = cloneWithNewIds(nd);
+    let tail: PathPoint[] = [];
+    withShapeAt(nd, st.time, (sh) => {
+      tail = sh.points.slice(i).map((q) => ({ ...q }));
+      sh.points = sh.points.slice(0, i + 1).map((q) => ({ ...q }));
+      delete sh.points[i].out; delete sh.points[i].radius;
+    });
+    delete tail[0].in; delete tail[0].radius;
+    delete rest.tracks.shape;
+    rest.geom = { ...rest.geom, points: tail, closed: false };
+    rest.name = `${nd.name} 2`;
+    delete rest.widthProfile;
+    delete nd.widthProfile;
+    list.splice(list.findIndex((x) => x.id === id) + 1, 0, rest);
+    second = rest.id;
+  });
+  setUi({ selectedPoints: [] });
+  showToast(shape.closed ? 'The path is open at that point now.' : second ? 'Cut into two paths.' : 'Could not cut this path.');
+}
+
+// ---------- Play range ----------
+
+/** Sets the start or end of the play range at the playhead (the other edge defaults to the start / end of the project). */
+export function setPlayRangeEdge(edge: 'from' | 'to'): void {
+  const s = getState();
+  const t = Math.round(s.time * s.project.fps) / s.project.fps;
+  const cur = s.playRange ?? { from: 0, to: s.project.duration };
+  let next = edge === 'from' ? { from: t, to: cur.to } : { from: cur.from, to: t };
+  if (next.to - next.from < 1 / s.project.fps) next = edge === 'from' ? { from: t, to: s.project.duration } : { from: 0, to: t };
+  if (next.to - next.from < 1 / s.project.fps) { showToast('Move the playhead first: the play range needs some length.'); return; }
+  setUi({ playRange: next });
+}
+
+// ---------- Pivot ----------
+
+/**
+ * Moves a layer's pivot to `local` (its own coordinates) without moving the layer at the playhead.
+ * history false while dragging (after beginGesture).
+ */
+export function setPivotLocal(id: string, local: { x: number; y: number }, history = true): void {
+  const t = getState().time;
+  edit((p) => {
+    const n = findNode(p.nodes, id);
+    if (!n) return;
+    const props = resolveProps(n, t);
+    movePivot(n, local, props.rotation, props.scale);
+  }, { history });
+}
+
+/** Moves a layer's pivot to a point given in its parent's coordinates (the Pivot X / Y fields). */
+export function setPivotInParent(id: string, at: { x: number; y: number }): void {
+  const s = getState();
+  const n = findNode(s.project.nodes, id);
+  if (!n) return;
+  const props = resolveProps(n, s.time);
+  setPivotLocal(id, parentToLocal(n, at, props.x, props.y, props.rotation, props.scale));
+}
+
+/**
+ * Optimize, step 1: the safe changes that leave the animation looking the same (one undo step).
+ * Returns what was done, or null when there was nothing to do.
+ */
+export function optimizeAnimation(): OptimizeReport | null {
+  const { project, report } = optimizeProject(getState().project);
+  if (reportEmpty(report)) return null;
+  edit((p) => { p.nodes = project.nodes; });
+  // Selections may point at layers or keys that are gone.
+  const st = getState();
+  const ids = st.selectedIds.filter((id) => findNode(st.project.nodes, id));
+  setUi({ selectedIds: ids, selectedId: st.selectedId && ids.includes(st.selectedId) ? st.selectedId : ids[ids.length - 1] ?? null, selectedPoints: [], selectedKeys: [] });
+  return report;
+}
+
+/** Applies one optimize suggestion (one undo step). */
+export function applySuggestion(s: Suggestion): void {
+  if (!s.fix) return;
+  edit((p) => s.fix!(p));
+  setUi({ selectedPoints: [], selectedKeys: [] });
+}
+
+/** Applies several suggestions as one undo step. */
+export function applySuggestions(list: Suggestion[]): void {
+  edit((p) => { for (const s of list) s.fix?.(p); });
+  setUi({ selectedPoints: [], selectedKeys: [] });
+}
+
+/** Replaces a colour everywhere (or only in these layers), as one undo step. */
+export function replaceColorEverywhere(from: string, to: string, ids?: string[]): number {
+  let count = 0;
+  edit((p) => { count = replaceColor(p, from, to, ids); });
+  if (count) showToast(`Replaced in ${count} ${count === 1 ? 'place' : 'places'}`);
+  rememberColor(to);
+  return count;
+}
+
+/**
+ * Closes the selected open paths (joins the last point to the first), in every shape keyframe
+ * too. If the two ends sit on the same spot they become one point.
+ */
+export function closeSelection(): void {
+  const st = getState();
+  let done = 0;
+  const close = (sh: { points: SceneNode['geom']['points'] & object; closed: boolean }) => {
+    const pts = sh.points;
+    if (pts.length > 2) {
+      const a = pts[0], b = pts[pts.length - 1];
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 0.5) { if (b.in) a.in = b.in; pts.pop(); }
+    }
+    sh.closed = true;
+  };
+  edit((p) => {
+    const seen = new Set<string>();
+    const run = (n: SceneNode) => {
+      if (seen.has(n.id)) return;
+      seen.add(n.id);
+      if (n.type === 'group') { n.children?.forEach(run); return; }
+      if (n.type !== 'path' || !n.geom.points || n.geom.points.length < 2) return;
+      const keys = n.tracks.shape ?? [];
+      const open = !n.geom.closed || keys.some((k) => !(k.value as ShapeValue).closed);
+      if (!open) return;
+      if (!n.geom.closed) { const sh = { points: n.geom.points, closed: false }; close(sh); n.geom.closed = true; }
+      for (const k of keys) { const v = k.value as ShapeValue; if (!v.closed) close(v); }
+      delete n.geom.arrow;
+      done++;
+    };
+    for (const id of st.selectedIds) { const n = findNode(p.nodes, id); if (n) run(n); }
+  });
+  showToast(done ? `Closed ${done} ${done === 1 ? 'shape' : 'shapes'}` : 'Nothing to close: select an open path.');
+}

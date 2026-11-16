@@ -1,0 +1,639 @@
+// Turning a project into SVG text: one still frame, or a self-contained animated SVG (pure CSS).
+// The still frame mirrors ui/SceneSvg.tsx exactly; PNG, GIF and video exports draw these frames.
+
+import { EASING_BEZIERS } from './easing';
+import { bakeMotion, resolveProps } from './interpolate';
+import { bezierPoint, curvedSegments } from './motion';
+import { pointsToD } from './pathPoints';
+import type { BaseProps, Keyframe, Project, PropName, PropValue, SceneNode } from './types';
+import { morphDAt, normalizeTrack, cubicsToD } from './morph';
+import { MASK_FILTERS_SVG, listMarkup, usesMasks } from './masks';
+import { expandStrokeAlign, strokeStyleAttrs } from './strokes';
+import { expandWidthStroke, hasWidthProfile } from './widthStroke';
+import { drawnGeom, geomAtSize, pivotFraction, sizeAnimated, staticBox } from './size';
+import { mergedFrom, mergeSiblings } from './mergeShapes';
+import { ECHO_FADE, echoCount, echoGap, trailFrames, trailNodesAt, trailSource } from './smear';
+import { pathDataMatch } from './pathData';
+
+const n = (v: number) => String(Number(v.toFixed(3)));
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const attr = (name: string, v: string | number | undefined | null) => (v == null || v === '' ? '' : ` ${name}="${esc(String(v))}"`);
+
+export interface SvgOptions {
+  /** Leave out the background colour. */
+  transparent?: boolean;
+  /** Output size multiplier (the viewBox stays the same). */
+  scale?: number;
+}
+
+function open(p: Project, o: SvgOptions): string {
+  const s = o.scale ?? 1;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${p.width} ${p.height}" width="${n(p.width * s)}" height="${n(p.height * s)}">`;
+}
+
+function background(p: Project, o: SvgOptions): string {
+  return o.transparent ? '' : `<rect x="0" y="0" width="${p.width}" height="${p.height}"${attr('fill', p.background)}/>`;
+}
+
+function pathD(node: SceneNode, strokeWidth: number, t = 0, g = node.geom): string {
+  const shapeKeys = node.tracks.shape;
+  if (shapeKeys?.length) return morphDAt(shapeKeys, t);
+  if (node.tracks.pathData?.length) return resolveProps(node, t).pathData ?? g.d ?? '';
+  return g.points ? pointsToD(g.points, !!g.closed, g.arrow, strokeWidth) : g.d ?? '';
+}
+
+function styleAttrs(node: SceneNode, p: Pick<BaseProps, 'draw' | 'dashOffset'>, drawAnimated = false): string {
+  return Object.entries(strokeStyleAttrs(node.strokeStyle, p, drawAnimated)).map(([k, v]) => attr(k, k === 'stroke-dashoffset' ? n(Number(v)) : v)).join('');
+}
+
+/** Shape element (no transform) with its paint. `extra` adds attributes (class, dash settings). */
+function shapeEl(node: SceneNode, p: BaseProps, extra = '', paintOverride?: string, t = 0, inner = ''): string {
+  const g = drawnGeom(node, p);
+  const draw = Math.min(1, Math.max(0, p.draw));
+  const paint = paintOverride ??
+    attr('fill', p.fill) +
+    (p.fillOpacity < 0.999 ? attr('fill-opacity', n(Math.max(0, p.fillOpacity))) : '') +
+    attr('stroke', p.stroke) + attr('stroke-width', n(p.strokeWidth)) +
+    styleAttrs(node, p) +
+    (draw < 0.9999 ? ` pathLength="1" stroke-dasharray="${n(draw)} 1"` : '');
+  switch (node.type) {
+    case 'path': return inner ? `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}>${inner}</path>` : `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}/>`;
+    case 'rect': return `<rect${attr('x', g.x)}${attr('y', g.y)}${attr('width', g.width)}${attr('height', g.height)}${attr('rx', g.rx)}${attr('ry', g.ry)}${paint}${extra}${inner ? `>${inner}</rect>` : '/>'}`;
+    case 'ellipse': return `<ellipse${attr('cx', g.cx)}${attr('cy', g.cy)}${attr('rx', g.rx)}${attr('ry', g.ry)}${paint}${extra}${inner ? `>${inner}</ellipse>` : '/>'}`;
+    default: return '';
+  }
+}
+
+function textAttrs(node: SceneNode): string {
+  const g = node.geom;
+  return attr('x', g.x) + attr('y', g.y) + attr('font-size', g.fontSize) + attr('font-family', g.fontFamily) +
+    attr('font-weight', g.fontWeight) + attr('letter-spacing', g.letterSpacing) + attr('text-anchor', g.textAnchor) +
+    ' style="white-space:pre"';
+}
+
+/** Per-letter visibility while "reveal" animates (same rule as the editor). */
+export function letterAlpha(node: SceneNode, reveal: number, i: number): number {
+  const count = Array.from(node.geom.text ?? '').length;
+  if (node.geom.revealMode === 'fade') return Math.min(1, Math.max(0, reveal * (count + 1.5) - i));
+  return i < Math.floor(reveal * count + 1e-6) ? 1 : 0;
+}
+
+/** A layer with its echoes behind it (fading copies at earlier moments). */
+function staticNode(nd: SceneNode, t: number, fps: number): string {
+  const count = nd.hidden ? 0 : echoCount(nd);
+  if (!count) return staticOne(nd, t, fps);
+  const src = trailSource.get(nd) ?? nd;
+  let out = '';
+  for (let k = count; k >= 1; k--) {
+    const g = staticOne(src, Math.max(0, t - (k * echoGap(nd)) / fps), fps);
+    if (g) out += `<g opacity="${n(ECHO_FADE ** k)}">${g}</g>`;
+  }
+  return out + staticOne(nd, t, fps);
+}
+
+function staticOne(original: SceneNode, t: number, fps: number): string {
+  if (original.hidden) return '';
+  const node = hasWidthProfile(original) ? expandWidthStroke(original, t) : expandStrokeAlign(original);
+  const p = resolveProps(node, t);
+  const a = node.anchor;
+  const transform = `translate(${n(p.x)} ${n(p.y)}) translate(${n(a.x)} ${n(a.y)}) rotate(${n(p.rotation)}) scale(${n(p.scale)}) translate(${n(-a.x)} ${n(-a.y)})`;
+  let inner = '';
+  if (node.type === 'group') inner = listMarkup(node.children ?? [], (c) => staticNode(c, t, fps));
+  else if (node.type === 'text') {
+    const reveal = Math.min(1, Math.max(0, p.reveal ?? 1));
+    const chars = Array.from(node.geom.text ?? '');
+    const body = reveal >= 0.999
+      ? esc(node.geom.text ?? '')
+      : chars.map((c, i) => `<tspan fill-opacity="${n(letterAlpha(node, reveal, i) * (p.fillOpacity ?? 1))}" stroke-opacity="${n(letterAlpha(node, reveal, i))}">${esc(c)}</tspan>`).join('');
+    const fo = reveal >= 0.999 && p.fillOpacity < 0.999 ? attr('fill-opacity', n(p.fillOpacity)) : '';
+    inner = `<text${textAttrs(node)}${attr('fill', p.fill)}${fo}${attr('stroke', p.stroke)}${attr('stroke-width', n(p.strokeWidth))}>${body}</text>`;
+  } else inner = shapeEl(node, p, '', undefined, t);
+  const wrapped = node.geom.transform ? `<g transform="${esc(node.geom.transform)}">${inner}</g>` : inner;
+  return `<g transform="${transform}"${p.opacity < 0.9999 ? attr('opacity', n(p.opacity)) : ''}>${wrapped}</g>`;
+}
+
+/** One frame of the animation as a standalone SVG document. */
+export function staticSvg(project: Project, t: number, o: SvgOptions = {}): string {
+  const defs = usesMasks(project.nodes) ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
+  return `${open(project, o)}${defs}${background(project, o)}${listMarkup(trailNodesAt(project.nodes, t, project.fps), (nd) => staticNode(nd, t, project.fps))}</svg>`;
+}
+
+// ---------------------------------------------------------------------------
+// Animated SVG with CSS keyframes
+
+export interface AnimatedSvgOptions extends SvgOptions {
+  loop?: boolean;
+  /**
+   * Decimals in path data. 'auto' (default) picks them from the artboard size so rounding stays
+   * far below a pixel even at 4× (1 decimal from 200 px up); 'high' keeps everything (3).
+   */
+  precision?: 'auto' | 'high';
+  /** Write neighbouring same-painted layers as one path (default on). */
+  merge?: boolean;
+}
+
+/** Decimals for path coordinates on this artboard. */
+export function pathDecimals(p: Project, precision: 'auto' | 'high' = 'auto'): number {
+  if (precision === 'high') return 3;
+  const size = Math.max(p.width, p.height);
+  return size >= 200 ? 1 : size >= 20 ? 2 : 3;
+}
+
+/** Rounds the numbers in path data (d attributes and morph values) to `dec` decimals. */
+export function roundPathData(svg: string, dec: number): string {
+  const num = (m: string) => { const v = Number(Number(m).toFixed(dec)); return Object.is(v, -0) ? '0' : String(v); };
+  const fix = (d: string) => d.replace(/-?\d*\.\d+(?:e-?\d+)?/g, num);
+  return svg
+    .replace(/ d="([^"]*)"/g, (_, d) => ` d="${fix(d)}"`)
+    .replace(/(<animate attributeName="d"[^>]*? values=")([^"]*)"/g, (_, a, v) => `${a}${fix(v)}"`);
+}
+
+function timing(k: Keyframe): string {
+  if (k.easing === 'linear') return 'linear';
+  if (k.easing === 'hold') return 'steps(1, end)';
+  const b = k.easing === 'custom' ? k.bezier ?? [0.25, 0.1, 0.25, 1] : EASING_BEZIERS[k.easing];
+  return `cubic-bezier(${b.map(n).join(',')})`;
+}
+
+const pct = (t: number, d: number) => `${Number(((t / d) * 100).toFixed(4))}%`;
+
+/** CSS declaration for one property value. */
+function decl(prop: PropName, v: PropValue): string {
+  if (typeof v === 'object') return '';
+  const x = typeof v === 'number' ? v : 0;
+  switch (prop) {
+    case 'x': return `transform:translateX(${n(x)}px)`;
+    case 'y': return `transform:translateY(${n(x)}px)`;
+    case 'rotation': return `transform:rotate(${n(x)}deg)`;
+    case 'scale': return `transform:scale(${n(x)})`;
+    case 'opacity': return `opacity:${n(x)}`;
+    case 'fill': return `fill:${v}`;
+    case 'stroke': return `stroke:${v}`;
+    case 'strokeWidth': return `stroke-width:${n(x)}px`;
+    case 'fillOpacity': return `fill-opacity:${n(x)}`;
+    case 'draw': return `stroke-dashoffset:${n(1 - Math.min(1, Math.max(0, x)))}`;
+    case 'dashOffset': return `stroke-dashoffset:${n(x)}px`;
+    default: return '';
+  }
+}
+
+/** Same keyframe times and easing: such tracks can share one @keyframes block. */
+function sameTiming(a: Keyframe[], b: Keyframe[]): boolean {
+  return a.length === b.length && a.every((k, i) => Math.abs(k.time - b[i].time) < 1e-6 && timing(k) === timing(b[i]));
+}
+
+/**
+ * The body of an @keyframes block for tracks that share their timing (the first one's keys set it):
+ * holds before the first and after the last key; each segment keeps its own easing (linear is the
+ * default set on the element, so it is not written).
+ */
+function keyframesBody(keys: Keyframe[], declAt: (i: number) => string, duration: number): string {
+  const blocks: string[] = [];
+  const tf = (k: Keyframe) => { const t = timing(k); return t === 'linear' ? '' : `;animation-timing-function:${t}`; };
+  if (keys[0].time > 0) blocks.push(`0%{${declAt(0)}}`);
+  keys.forEach((k, i) => {
+    const last = i === keys.length - 1;
+    blocks.push(`${pct(k.time, duration)}{${declAt(i)}${last ? '' : tf(k)}}`);
+  });
+  if (keys[keys.length - 1].time < duration) blocks.push(`100%{${declAt(keys.length - 1)}}`);
+  return blocks.join('');
+}
+
+interface Ctx {
+  css: string[];
+  counter: number;
+  duration: number;
+  iter: string;
+  fps: number;
+  /** @keyframes body → its name (identical animations are written once). */
+  kf: Map<string, string>;
+  /** class rule body → class name (identical rules are written once). */
+  rules: Map<string, string>;
+  /** Decimals in path data. */
+  dec: number;
+  merge: boolean;
+  /** Echoes: everything inside plays this many seconds late. */
+  delay: number;
+  /** Keeps mask ids of echo copies apart. */
+  idp: string;
+}
+
+/** Name of an @keyframes block with this body, writing it on first use. */
+function keyframesName(ctx: Ctx, body: string): string {
+  let name = ctx.kf.get(body);
+  if (!name) {
+    name = `a${ctx.kf.size.toString(36)}`;
+    ctx.kf.set(body, name);
+    ctx.css.push(`@keyframes ${name}{${body}}`);
+  }
+  return name;
+}
+
+/** A class that runs these @keyframes together (plus extra declarations), shared when identical. */
+function animClass(ctx: Ctx, names: string[], extra = ''): string {
+  const body = `animation:${names.map((nm) => `${nm} ${n(ctx.duration)}s linear ${ctx.delay ? `${n(ctx.delay)}s ` : ''}${ctx.iter} both`).join(',')}${extra}`;
+  let cls = ctx.rules.get(body);
+  if (!cls) {
+    cls = `c${ctx.rules.size.toString(36)}`;
+    ctx.rules.set(body, cls);
+    ctx.css.push(`.${cls}{${body}}`);
+  }
+  return cls;
+}
+
+/** Tracks on one element: grouped by timing, one @keyframes per group. Returns the @keyframes names. */
+function trackAnimations(ctx: Ctx, tracks: { prop: PropName; keys: Keyframe[] }[]): string[] {
+  const groups: { prop: PropName; keys: Keyframe[] }[][] = [];
+  for (const t of tracks) {
+    const g = groups.find((gr) => sameTiming(gr[0].keys, t.keys));
+    if (g) g.push(t); else groups.push([t]);
+  }
+  return groups.map((g) => keyframesName(ctx, keyframesBody(g[0].keys, (i) => g.map((t) => decl(t.prop, t.keys[i].value)).filter(Boolean).join(';'), ctx.duration)));
+}
+
+/** CSS transform functions for one moment of a combined transform. */
+function transformAt(parts: { prop: PropName; keys: Keyframe[] }[], i: number): string {
+  const v = (p: PropName) => parts.find((x) => x.prop === p)?.keys[i].value as number | undefined;
+  const x = v('x'), y = v('y'), r = v('rotation'), sc = v('scale');
+  const out: string[] = [];
+  if (x != null && y != null) out.push(`translate(${n(x)}px,${n(y)}px)`);
+  else if (x != null) out.push(`translateX(${n(x)}px)`);
+  else if (y != null) out.push(`translateY(${n(y)}px)`);
+  if (r != null) out.push(`rotate(${n(r)}deg)`);
+  if (sc != null) out.push(`scale(${n(sc)})`);
+  return `transform:${out.join(' ')}`;
+}
+
+/**
+ * Curved motion paths (and turning along them) as one SVG <animateMotion>, instead of a move per
+ * frame: the path through the X / Y keyframes, with keyPoints at each keyframe (the share of
+ * the length travelled) and each stretch's easing as a key spline, which is exactly how Keyfox
+ * moves along a curve (speed measured along the length). Null when the motion can't be written
+ * that way (X and Y keyed at different times, different easings on straight stretches, easings
+ * that overshoot or hold): then it is written per frame as before.
+ */
+function motionSmil(node: SceneNode, ctx: Ctx, shift: { x: number; y: number }): string | null {
+  const X = node.tracks.x, Y = node.tracks.y;
+  if (!X || !Y || X.length < 2 || X.length !== Y.length) return null;
+  if (X.some((k, i) => Math.abs(k.time - Y[i].time) > 1e-6)) return null;
+  const curved = new Map(curvedSegments(node).map((sg) => [sg.k0.id, sg]));
+  const splineOf = (k: Keyframe): string | null => {
+    if (k.easing === 'hold') return null;
+    const bz = k.easing === 'custom' ? k.bezier ?? [0.25, 0.1, 0.25, 1] : EASING_BEZIERS[k.easing];
+    if (bz.some((v) => v < 0 || v > 1)) return null;
+    return bz.map(n).join(' ');
+  };
+  const pt = (x: number, y: number) => `${n(x + shift.x)} ${n(y + shift.y)}`;
+  let d = `M${pt(X[0].value as number, Y[0].value as number)}`;
+  const lens: number[] = [];
+  const splines: string[] = [];
+  for (let i = 0; i < X.length - 1; i++) {
+    const sp = splineOf(X[i]);
+    if (!sp) return null;
+    const sg = curved.get(X[i].id);
+    const p0 = { x: X[i].value as number, y: Y[i].value as number }, p3 = { x: X[i + 1].value as number, y: Y[i + 1].value as number };
+    if (sg) {
+      d += `C${pt(sg.c1.x, sg.c1.y)} ${pt(sg.c2.x, sg.c2.y)} ${pt(p3.x, p3.y)}`;
+      let L = 0, prev = sg.p0;
+      for (let k = 1; k <= 64; k++) { const q = bezierPoint(sg, k / 64); L += Math.hypot(q.x - prev.x, q.y - prev.y); prev = q; }
+      lens.push(L);
+    } else {
+      // Straight: X and Y must ease alike to move along the line.
+      if (X[i].easing !== Y[i].easing || JSON.stringify(X[i].bezier ?? null) !== JSON.stringify(Y[i].bezier ?? null)) return null;
+      d += `L${pt(p3.x, p3.y)}`;
+      lens.push(Math.hypot(p3.x - p0.x, p3.y - p0.y));
+    }
+    splines.push(sp);
+  }
+  const total = lens.reduce((a, b) => a + b, 0);
+  if (total < 1e-6) return null;
+  const D = ctx.duration;
+  const times: number[] = [], points: number[] = [], spl: string[] = [];
+  let acc = 0;
+  if (X[0].time > 0) { times.push(0); points.push(0); spl.push('0 0 1 1'); }
+  X.forEach((k, i) => {
+    times.push(k.time / D);
+    points.push(acc / total);
+    if (i < lens.length) { acc += lens[i]; spl.push(splines[i]); }
+  });
+  if (X[X.length - 1].time < D) { times.push(1); points.push(1); spl.push('0 0 1 1'); }
+  const repeat = ctx.iter === 'infinite' ? ' repeatCount="indefinite"' : ' fill="freeze"';
+  const rotate = node.autoOrient ? ' rotate="auto"' : '';
+  return `<animateMotion dur="${n(D)}s" begin="${n(ctx.delay)}s"${repeat}${rotate} calcMode="spline" path="${d}" keyTimes="${times.map((t) => n(Math.min(1, Math.max(0, t)))).join(';')}" keyPoints="${points.map((v) => n(Math.min(1, v))).join(';')}" keySplines="${spl.join(';')}"/>`;
+}
+
+/**
+ * A merged path is kept only when it is clearly smaller than its layers written one by one
+ * (an ellipse, for one, takes more characters as path data than as an <ellipse>).
+ */
+function renderMaybeMerged(nd: SceneNode, ctx: Ctx): string {
+  const parts = mergedFrom.get(nd);
+  if (!parts) {
+    // Echoes: the same layer again, playing a little late and fading (its keyframes are shared).
+    const count = nd.hidden ? 0 : echoCount(nd);
+    if (!count) return animatedNode(nd, ctx);
+    const src = trailSource.get(nd) ?? nd;
+    let out = '';
+    for (let k = count; k >= 1; k--) {
+      const g = animatedNode(src, { ...ctx, delay: ctx.delay + (k * echoGap(nd)) / ctx.fps, idp: `${ctx.idp}e${k}-` });
+      if (g) out += `<g opacity="${n(ECHO_FADE ** k)}">${g}</g>`;
+    }
+    return out + animatedNode(nd, ctx);
+  }
+  const merged = animatedNode(nd, ctx);
+  const separate = parts.map((p) => animatedNode(p, ctx)).join('');
+  const rounded = (x: string) => roundPathData(x, ctx.dec).length;
+  return rounded(merged) <= rounded(separate) * 0.85 ? merged : separate;
+}
+
+function animatedNode(original: SceneNode, ctx: Ctx): string {
+  if (original.hidden) return '';
+  const expanded = hasWidthProfile(original) ? expandWidthStroke(original, 0, { fps: ctx.fps, duration: ctx.duration }) : expandStrokeAlign(original);
+  // Curves and turning along the path: one <animateMotion> when possible, else a move per frame.
+  // With auto-orient the motion path runs through the pivot (the layer turns around it).
+  const wantsPath = !!curvedSegments(expanded).length || (!!expanded.autoOrient && !!(expanded.tracks.x?.length || expanded.tracks.y?.length));
+  const motion = wantsPath && !ctx.delay ? motionSmil(expanded, ctx, expanded.autoOrient ? expanded.anchor : { x: 0, y: 0 }) : null;
+  const node = motion ? { ...expanded, tracks: { ...expanded.tracks, x: undefined, y: undefined }, autoOrient: false } as SceneNode : bakeMotion(expanded, ctx.fps, ctx.duration);
+  if (motion) { delete node.tracks.x; delete node.tracks.y; node.base = { ...node.base, x: 0, y: 0 }; }
+  const has = (p: PropName) => (node.tracks[p]?.length ?? 0) > 0;
+  const b = resolveProps(node, 0);
+  const a = node.anchor;
+  const track = (p: PropName) => node.tracks[p]!;
+
+  // Content (shape, text or children)
+  let inner: string;
+  if (node.type === 'group') inner = listMarkup(ctx.merge ? mergeSiblings(node.children ?? []) : node.children ?? [], (c) => renderMaybeMerged(c, ctx), `kfm-${ctx.idp}`);
+  else if (node.type === 'text') inner = animatedText(node, ctx);
+  else {
+    const dashed = !!node.strokeStyle?.dash?.length && !has('draw') && node.base.draw >= 0.9999;
+    const paintTracks = (['fill', 'stroke', 'strokeWidth', 'fillOpacity', 'draw', ...(dashed ? ['dashOffset'] : [])] as PropName[]).filter(has).map((p) => ({ prop: p, keys: track(p) }));
+    // Animated paint lives in CSS; static values stay as attributes. Draw uses a dash pattern on a unit-length path.
+    const drawAnimated = has('draw');
+    const staticDraw = Math.min(1, Math.max(0, node.base.draw));
+    const paint =
+      (has('fill') ? '' : attr('fill', node.base.fill)) +
+      (has('fillOpacity') || node.base.fillOpacity >= 0.999 ? '' : attr('fill-opacity', n(node.base.fillOpacity))) +
+      (has('stroke') ? '' : attr('stroke', node.base.stroke)) +
+      (has('strokeWidth') || node.base.stroke === 'none' && !has('stroke') ? '' : attr('stroke-width', n(node.base.strokeWidth))) +
+      styleAttrs(node, node.base, drawAnimated) +
+      (drawAnimated ? ' pathLength="1" stroke-dasharray="1 1"' : staticDraw < 0.9999 ? ` pathLength="1" stroke-dasharray="${n(staticDraw)} 1"` : '');
+    const css0 = paintTracks.length ? attr('class', animClass(ctx, trackAnimations(ctx, paintTracks))) : '';
+    const smil = node.geom.dFrames ? framesSmil(node.geom.dFrames, ctx)
+      : node.type === 'path' && has('shape') ? morphSmil(node.tracks.shape!, ctx)
+      : node.type === 'path' && has('pathData') ? pathDataSmil(node.tracks.pathData!, ctx)
+      : sizeSmil(node, ctx);
+    inner = shapeEl(node, b, css0, paint, 0, smil);
+  }
+  if (node.geom.transform) inner = `<g transform="${esc(node.geom.transform)}">${inner}</g>`;
+
+  // Transform, outermost first: X · Y · rotation · scale. Animated parts that follow each other
+  // and share their timing become one wrapper with one @keyframes block; static parts are plain
+  // transform attributes; default values are left out.
+  type Part = { kind: 'anim'; parts: { prop: PropName; keys: Keyframe[] }[] } | { kind: 'static'; transform: string };
+  const items: Part[] = [];
+  const order: PropName[] = ['x', 'y', 'rotation', 'scale'];
+  const staticOf = (p: PropName): string | null => {
+    if (p === 'x') return b.x !== 0 ? `translate(${n(b.x)} 0)` : null;
+    if (p === 'y') return b.y !== 0 ? `translate(0 ${n(b.y)})` : null;
+    if (p === 'rotation') return b.rotation !== 0 ? `rotate(${n(b.rotation)} ${n(a.x)} ${n(a.y)})` : null;
+    return b.scale !== 1 ? `translate(${n(a.x)} ${n(a.y)}) scale(${n(b.scale)}) translate(${n(-a.x)} ${n(-a.y)})` : null;
+  };
+  for (const p of order) {
+    if (has(p)) {
+      const last = items[items.length - 1];
+      if (last?.kind === 'anim' && sameTiming(last.parts[0].keys, track(p))) last.parts.push({ prop: p, keys: track(p) });
+      else items.push({ kind: 'anim', parts: [{ prop: p, keys: track(p) }] });
+    } else {
+      const st = staticOf(p);
+      if (st) items.push({ kind: 'static', transform: st });
+    }
+  }
+  // Opacity goes on the outermost wrapper (or the shape itself when there is none).
+  const opacityAnim = has('opacity') ? trackAnimations(ctx, [{ prop: 'opacity', keys: track('opacity') }]) : [];
+  const staticOpacity = !has('opacity') && b.opacity < 0.9999 ? attr('opacity', n(b.opacity)) : '';
+  let out = inner;
+  for (let k = items.length - 1; k >= 0; k--) {
+    const it = items[k];
+    const outermost = k === 0;
+    const extraAnims = outermost ? opacityAnim : [];
+    const op = outermost ? staticOpacity : '';
+    if (it.kind === 'static') {
+      out = `<g transform="${it.transform}"${extraAnims.length ? attr('class', animClass(ctx, extraAnims)) : ''}${op}>${out}</g>`;
+    } else {
+      const turns = it.parts.some((q) => q.prop === 'rotation' || q.prop === 'scale');
+      const origin = turns ? `;transform-box:view-box;transform-origin:${n(a.x)}px ${n(a.y)}px` : '';
+      const name = keyframesName(ctx, keyframesBody(it.parts[0].keys, (i) => transformAt(it.parts, i), ctx.duration));
+      out = `<g class="${animClass(ctx, [name, ...extraAnims], origin)}"${op}>${out}</g>`;
+    }
+  }
+  if (motion) {
+    // The motion goes outside everything else (it moves in the parent's space); opacity rides along.
+    if (expanded.autoOrient) out = `<g transform="translate(${n(-a.x)} ${n(-a.y)})">${out}</g>`;
+    const op = items.length ? '' : staticOpacity;
+    const cls = !items.length && opacityAnim.length ? attr('class', animClass(ctx, opacityAnim)) : '';
+    return `<g${cls}${op}>${motion}${out}</g>`;
+  }
+  if (!items.length && (opacityAnim.length || staticOpacity)) {
+    out = `<g${opacityAnim.length ? attr('class', animClass(ctx, opacityAnim)) : ''}${staticOpacity}>${out}</g>`;
+  }
+  return out;
+}
+
+/** Text: colours animate on the <text>; a reveal animates each letter's visibility. */
+function animatedText(node: SceneNode, ctx: Ctx): string {
+  const has = (p: PropName) => (node.tracks[p]?.length ?? 0) > 0;
+  const tracks = (['fill', 'stroke', 'strokeWidth', 'fillOpacity'] as PropName[]).filter(has).map((p) => ({ prop: p, keys: node.tracks[p]! }));
+  const cls = tracks.length ? animClass(ctx, trackAnimations(ctx, tracks)) : '';
+  const paint = (has('fill') ? '' : attr('fill', node.base.fill)) +
+    (has('stroke') ? '' : attr('stroke', node.base.stroke)) +
+    (has('strokeWidth') || node.base.stroke === 'none' && !has('stroke') ? '' : attr('stroke-width', n(node.base.strokeWidth))) +
+    (has('fillOpacity') || node.base.fillOpacity >= 0.999 ? '' : attr('fill-opacity', n(node.base.fillOpacity)));
+  const text = node.geom.text ?? '';
+  let body = esc(text);
+  if (has('reveal') || (node.base.reveal ?? 1) < 0.999) {
+    // Sample the reveal once per frame and write each letter's visibility as stepped keyframes
+    // (only the frames where it changes).
+    const chars = Array.from(text);
+    const frames = Math.max(1, Math.round(ctx.duration * ctx.fps));
+    const stepped = node.geom.revealMode !== 'fade';
+    body = chars.map((c, i) => {
+      const blocks: string[] = [];
+      let prev: number | null = null;
+      let prevWritten = -1;
+      const block = (f: number, a: number) => `${pct((f / frames) * ctx.duration, ctx.duration)}{fill-opacity:${a};stroke-opacity:${a}}`;
+      for (let f = 0; f <= frames; f++) {
+        const t = (f / frames) * ctx.duration;
+        const alpha = Number(letterAlpha(node, resolveProps(node, t).reveal ?? 1, i).toFixed(3));
+        if (alpha !== prev || f === frames) {
+          // Fading: the value held until the frame before, so the blend starts at the right moment.
+          if (!stepped && prev !== null && prevWritten !== f - 1) blocks.push(block(f - 1, prev));
+          blocks.push(block(f, alpha));
+          prevWritten = f;
+        }
+        prev = alpha;
+      }
+      const name = keyframesName(ctx, blocks.join(''));
+      const body2 = `animation:${name} ${n(ctx.duration)}s ${stepped ? 'steps(1,end)' : 'linear'} ${ctx.delay ? `${n(ctx.delay)}s ` : ''}${ctx.iter} both`;
+      let lc = ctx.rules.get(body2);
+      if (!lc) { lc = `c${ctx.rules.size.toString(36)}`; ctx.rules.set(body2, lc); ctx.css.push(`.${lc}{${body2}}`); }
+      return `<tspan class="${lc}">${esc(c)}</tspan>`;
+    }).join('');
+  }
+  return `<text${textAttrs(node)}${paint}${cls ? attr('class', cls) : ''}>${body}</text>`;
+}
+
+/**
+ * The whole animation as one self-contained SVG file, animated with CSS only.
+ * Works in browsers, also inside an <img> tag, with no scripts.
+ */
+export function animatedSvg(project: Project, o: AnimatedSvgOptions = {}): string {
+  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: '' };
+  // Neighbouring layers painted the same way are written as one path (the project is unchanged).
+  const nodes = trailFrames(project.nodes, project.fps, project.duration);
+  const body = listMarkup(ctx.merge ? mergeSiblings(nodes) : nodes, (nd) => renderMaybeMerged(nd, ctx));
+  const style = ctx.css.length
+    ? `<style>${ctx.css.join('')}@media (prefers-reduced-motion:reduce){*{animation-play-state:paused!important}}</style>`
+    : '';
+  const defs = usesMasks(project.nodes) ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
+  const svg = `${open(project, o)}<title>${esc(project.name)}</title>${defs}${style}${background(project, o)}${body}</svg>`;
+  return roundPathData(svg, pathDecimals(project, o.precision));
+}
+
+/** Outlines that change every frame (variable-width strokes that animate): one path per frame. */
+function framesSmil(frames: string[], ctx: Ctx): string {
+  const D = ctx.duration;
+  // Discrete: a value holds until the next one, so only frames that change are written.
+  const fix = (d: string) => roundPathData(` d="${d || 'M0 0'}"`, ctx.dec).slice(4, -1);
+  const times: string[] = [];
+  const values: string[] = [];
+  frames.forEach((d, f) => {
+    const v = fix(d);
+    if (values.length && values[values.length - 1] === v) return;
+    times.push(n(Math.min(1, f / ctx.fps / D)));
+    values.push(v);
+  });
+  if (values.length === 1) { times.push('1'); values.push(values[0]); }
+  const repeat = ctx.iter === 'infinite' ? ' repeatCount="indefinite"' : ' fill="freeze"';
+  return `<animate attributeName="d" dur="${n(D)}s" begin="${n(ctx.delay)}s"${repeat} calcMode="discrete" keyTimes="${times.join(';')}" values="${values.join(';')}"/>`;
+}
+
+/**
+ * Morphs use SMIL <animate> on the path data: every keyframe has the same number of segments,
+ * so browsers blend them exactly like the editor does. Works without scripts, also in <img>.
+ */
+function morphSmil(keys: Keyframe[], ctx: Ctx): string {
+  const norm = normalizeTrack(keys);
+  return splineSmil('d', keys, (i) => cubicsToD(norm.lists[i], norm.closed), ctx);
+}
+
+/**
+ * Imported path data keyframes: blended where neighbouring keys match (spline timing), or
+ * stepped when any don't (Keyfox holds those, and SVG can only step them).
+ */
+function pathDataSmil(keys: Keyframe[], ctx: Ctx): string {
+  const blend = keys.every((k, i) => i === 0 || pathDataMatch(keys[i - 1].value as string, k.value as string));
+  if (blend) return splineSmil('d', keys, (i) => keys[i].value as string, ctx);
+  return splineSmil('d', keys.map((k) => ({ ...k, easing: 'hold' as const })), (i) => keys[i].value as string, ctx).replace('calcMode="spline"', 'calcMode="discrete"').replace(/ keySplines="[^"]*"/, '');
+}
+
+/**
+ * Width / Height of rectangles and ellipses: SMIL <animate> on the geometry attributes, sized
+ * around the pivot (the position attribute moves with the size on the same timing, so the pivot
+ * stays put). Corner radius and stroke width are untouched.
+ */
+function sizeSmil(node: SceneNode, ctx: Ctx): string {
+  const box = staticBox(node);
+  if (!box || !sizeAnimated(node)) return '';
+  if (node.type === 'path') return pathSizeSmil(node, box, ctx);
+  const { fx, fy } = pivotFraction(node, box);
+  const a = node.anchor;
+  const el = node.type === 'ellipse';
+  const out: string[] = [];
+  const axis = (keys: Keyframe[] | undefined, pos: string, size: string, frac: number, piv: number) => {
+    if (!keys?.length) return;
+    const v = (i: number) => Math.max(0, keys[i].value as number);
+    out.push(splineSmil(pos, keys, (i) => String(n(piv - frac * v(i) + (el ? v(i) / 2 : 0))), ctx));
+    out.push(splineSmil(size, keys, (i) => String(n(el ? v(i) / 2 : v(i))), ctx));
+  };
+  axis(node.tracks.width, el ? 'cx' : 'x', el ? 'rx' : 'width', fx, a.x);
+  axis(node.tracks.height, el ? 'cy' : 'y', el ? 'ry' : 'height', fy, a.y);
+  return out.join('');
+}
+
+/**
+ * Paths with animated size: the path data animates. Points move in proportion to the size, so
+ * interpolating the data between keys matches the editor exactly when Width and Height share
+ * their keyframe times and easing (or only one is animated); otherwise it is written per frame.
+ */
+function pathSizeSmil(node: SceneNode, box: { w: number; h: number }, ctx: Ctx): string {
+  const g = node.geom;
+  const W = node.tracks.width, H = node.tracks.height;
+  const sw = node.base.strokeWidth;
+  const dAt = (w: number, h: number) => pointsToD(geomAtSize(node, w, h).points!, !!g.closed, g.arrow, sw);
+  const same = !W?.length || !H?.length || (W.length === H.length && W.every((k, i) => Math.abs(k.time - H[i].time) < 1e-6 && k.easing === H[i].easing && JSON.stringify(k.bezier) === JSON.stringify(H[i].bezier)));
+  if (same) {
+    const keys = (W?.length ? W : H)!;
+    return splineSmil('d', keys, (i) => {
+      const p = resolveProps(node, keys[i].time);
+      return dAt(p.width ?? box.w, p.height ?? box.h);
+    }, ctx);
+  }
+  const frames = Math.max(1, Math.round(ctx.duration * ctx.fps));
+  const ds: string[] = [];
+  for (let f = 0; f <= frames; f++) { const p = resolveProps(node, (f / frames) * ctx.duration); ds.push(dAt(p.width ?? box.w, p.height ?? box.h)); }
+  return framesSmil(ds, ctx);
+}
+
+/** One SMIL <animate> over a track's keyframes, each segment with its own easing (holds before and after). */
+function splineSmil(attrName: string, keys: Keyframe[], valueOf: (i: number) => string, ctx: Ctx): string {
+  const D = ctx.duration;
+  const times: number[] = [];
+  const values: string[] = [];
+  const splines: string[] = [];
+  const spline = (k: Keyframe) => {
+    if (k.easing === 'linear') return '0 0 1 1';
+    if (k.easing === 'hold') return '1 0 1 0';
+    const bz = k.easing === 'custom' ? k.bezier ?? [0.25, 0.1, 0.25, 1] : EASING_BEZIERS[k.easing];
+    return bz.map((v) => n(Math.min(1, Math.max(0, v)))).join(' ');
+  };
+  if (keys[0].time > 0) { times.push(0); values.push(valueOf(0)); splines.push('0 0 1 1'); }
+  keys.forEach((k, i) => {
+    times.push(k.time / D);
+    values.push(valueOf(i));
+    if (i < keys.length - 1) splines.push(spline(k));
+  });
+  if (keys[keys.length - 1].time < D) { splines.push('0 0 1 1'); times.push(1); values.push(valueOf(keys.length - 1)); }
+  const keyTimes = times.map((t) => n(Math.min(1, Math.max(0, t)))).join(';');
+  const repeat = ctx.iter === 'infinite' ? ' repeatCount="indefinite"' : ' fill="freeze"';
+  return `<animate attributeName="${attrName}" dur="${n(D)}s" begin="${n(ctx.delay)}s"${repeat} calcMode="spline" keyTimes="${keyTimes}" keySplines="${splines.join(';')}" values="${values.join(';')}"/>`;
+}
+
+// ---------------------------------------------------------------------------
+
+export type ExportFormat = 'svg' | 'mp4' | 'webm' | 'gif' | 'webp' | 'apng' | 'png' | 'png-seq' | 'sprite';
+
+/** Things that will not come out as expected in a format. */
+export function exportCheck(project: Project, format: ExportFormat): string[] {
+  const notes: string[] = [];
+  const fonts = new Set<string>();
+  let hasText = false;
+  const visit = (nodes: SceneNode[]) => nodes.forEach((nd) => {
+    if (nd.type === 'text' && !nd.hidden) { hasText = true; if (nd.geom.fontFamily) fonts.add(nd.geom.fontFamily.split(',')[0].replace(/"/g, '').trim()); }
+    if (nd.children) visit(nd.children);
+  });
+  visit(project.nodes);
+  if (hasText) {
+    const custom = [...fonts].filter((f) => !['system-ui', 'Arial', 'Georgia', 'Courier New'].includes(f));
+    if (format === 'svg' && custom.length) notes.push(`Text uses ${custom.join(', ')}. People without that font installed will see a similar fallback font.`);
+    if (format !== 'svg' && custom.length) notes.push(`Text is drawn with ${custom.join(', ')} if it is installed on this computer, otherwise a fallback font.`);
+  }
+  if (format === 'gif') notes.push('GIF has at most 256 colours and no partial transparency; soft gradients may band slightly.');
+  if (format === 'webp') notes.push('Animated WebP plays in all current browsers and most apps; a few older ones show only the first frame.');
+  if (format === 'apng') notes.push('APNG keeps full quality and transparency but files are big. Browsers play it; some apps show only the first frame.');
+  if (format === 'mp4' || format === 'webm' || format === 'gif' || format === 'webp' || format === 'apng' || format === 'sprite') {
+    const frames = Math.round(project.duration * project.fps);
+    if (frames > 1800) notes.push(`That is ${frames} frames; this may take a while.`);
+  }
+  if ((format === 'mp4') && (project.width % 2 || project.height % 2)) notes.push('MP4 needs even sizes; the video is 1 pixel smaller.');
+  return notes;
+}

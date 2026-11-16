@@ -1,0 +1,263 @@
+// Tablet mode: pen side buttons, the round quick menu and the floating pen bar.
+//   Lower side button (sent as a right-click)  -> quick menu (while drawing with the pencil: place a point)
+//   Upper side button (sent as a middle-click) -> click: undo (pen tool mid-path: remove the last point)
+//                                                 drag over the canvas: pan
+//                                                 pencil mid-stroke: remove the last placed point, never pan
+
+import { useEffect, useState } from 'react';
+import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, pasteLast, selectNode, setPenBarOpen, setTool, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
+import { findNode } from '../core/tree';
+import { shapeAt } from '../core/keyframes';
+import { canRedo, canUndo, getState, redo, setUi, undo, useEditor } from '../state/store';
+import { canvasCommands } from './canvasCommands';
+import { Icon, ICONS } from './Icon';
+import { SHAPE_ICONS, TOOLS } from './Tools';
+
+/** Upper button: undo, or take back the last pen point while a path is being drawn. */
+function penUndo() {
+  if (getState().tool === 'pen' && canvasCommands.penRemoveLast?.()) return;
+  undo();
+}
+
+/** Delete whatever is selected: points (Point select), else keyframes, else the layer. */
+function deleteSelection() {
+  if (canvasCommands.deletePoints?.()) return;
+  if (!deleteSelectedKeys()) deleteSelectedNode();
+}
+
+/** Upper button: a click undoes; a drag that starts over the canvas pans it. */
+function startUpperButton(e: PointerEvent) {
+  setUi({ quickMenu: null });
+  const overCanvas = !!(e.target as Element | null)?.closest?.('.canvas');
+  let lx = e.clientX, ly = e.clientY;
+  let panned = false;
+  const move = (ev: PointerEvent) => {
+    if (!overCanvas) return;
+    if (!panned && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
+    panned = true;
+    canvasCommands.panBy?.(ev.clientX - lx, ev.clientY - ly);
+    lx = ev.clientX; ly = ev.clientY;
+  };
+  const end = (ev: PointerEvent) => {
+    if (ev.type === 'pointerup' && ev.button !== 1 && ev.buttons & 4) return;
+    window.removeEventListener('pointermove', move, true);
+    window.removeEventListener('pointerup', end, true);
+    window.removeEventListener('pointercancel', end, true);
+    if (!panned && ev.type === 'pointerup') penUndo();
+  };
+  window.addEventListener('pointermove', move, true);
+  window.addEventListener('pointerup', end, true);
+  window.addEventListener('pointercancel', end, true);
+}
+
+/** Window-wide side-button handling while tablet mode is on. Mount once. */
+export function useTabletButtons() {
+  const { tabletMode } = useEditor();
+  useEffect(() => {
+    if (!tabletMode) return;
+    const inMenu = (e: Event) => !!(e.target as Element | null)?.closest?.('.quick-menu');
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 1 && e.button !== 2) return;
+      if (getState().exportOpen) return;
+      e.preventDefault();
+      e.stopPropagation();
+      // Mid pencil stroke both buttons only place / take back points.
+      if (canvasCommands.pencilMark?.(e.button === 2 ? 'corner' : 'undo')) return;
+      if (e.button === 1) { startUpperButton(e); return; }
+      if (inMenu(e)) return;
+      setUi({ quickMenu: getState().quickMenu ? null : { x: e.clientX, y: e.clientY } });
+    };
+    // Middle-click would start the browser's auto-scroll; right-click its context menu.
+    const onMouseDown = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+    const onContext = (e: MouseEvent) => { if (!getState().exportOpen) e.preventDefault(); };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('mousedown', onMouseDown, true);
+    window.addEventListener('contextmenu', onContext, true);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('mousedown', onMouseDown, true);
+      window.removeEventListener('contextmenu', onContext, true);
+    };
+  }, [tabletMode]);
+}
+
+interface MenuItem { id: string; label: string; icon: string; on?: boolean; run: () => void }
+
+const RADIUS = 96;
+
+/** Round menu at the pen tip: tools around the ring, plus play, redo and fit. */
+export function QuickMenu() {
+  const { quickMenu, tool, toolOptions, playing, tabletMode } = useEditor();
+  const [hover, setHover] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!quickMenu) return;
+    const close = (e: PointerEvent) => {
+      if (e.button !== 0) return; // side buttons are handled by useTabletButtons
+      if (!(e.target as Element | null)?.closest?.('.quick-menu')) setUi({ quickMenu: null });
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setUi({ quickMenu: null }); } };
+    window.addEventListener('pointerdown', close, true);
+    window.addEventListener('keydown', esc, true);
+    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('keydown', esc, true); };
+  }, [quickMenu]);
+
+  if (!quickMenu || !tabletMode) return null;
+
+  const items: MenuItem[] = [
+    ...TOOLS.map((t) => ({
+      id: t.id,
+      label: t.label,
+      icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon,
+      on: tool === t.id,
+      run: () => setTool(t.id),
+    })),
+    { id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? ICONS.pause : ICONS.play, run: togglePlay },
+    { id: 'redo', label: 'Redo', icon: ICONS.redo, run: () => canRedo() && redo() },
+    { id: 'duplicate', label: 'Duplicate', icon: ICONS.duplicate, run: duplicateSelection },
+    { id: 'fit', label: 'Fit to screen', icon: ICONS.maximize, run: () => canvasCommands.fit?.() },
+  ];
+
+  // Keep the whole ring on screen.
+  const m = RADIUS + 30;
+  const cx = Math.min(window.innerWidth - m, Math.max(m, quickMenu.x));
+  const cy = Math.min(window.innerHeight - m, Math.max(m, quickMenu.y));
+  const centerLabel = hover ? items.find((i) => i.id === hover)?.label : 'Close';
+
+  return (
+    <div className="quick-menu" role="menu" aria-label="Quick menu" style={{ left: cx, top: cy }}>
+      <div className="qm-ring" aria-hidden="true" />
+      <button type="button" className="qm-center" role="menuitem" aria-label="Close quick menu" onClick={() => setUi({ quickMenu: null })}>
+        {centerLabel}
+      </button>
+      {items.map((it, i) => {
+        const a = -Math.PI / 2 + (i / items.length) * Math.PI * 2;
+        return (
+          <button
+            key={it.id}
+            type="button"
+            role="menuitem"
+            className={`qm-item${it.on ? ' on' : ''}`}
+            aria-label={it.label}
+            title={it.label}
+            style={{ left: Math.cos(a) * RADIUS, top: Math.sin(a) * RADIUS }}
+            onPointerEnter={() => setHover(it.id)}
+            onPointerLeave={() => setHover((h) => (h === it.id ? null : h))}
+            onClick={() => { setUi({ quickMenu: null }); it.run(); }}
+          >
+            <Icon d={it.icon} size={20} fill={it.id === 'play' && !playing ? 'currentColor' : undefined} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function BarBtn({ label, icon, onClick, disabled, pressed, text }: { label: string; icon?: string; onClick: () => void; disabled?: boolean; pressed?: boolean; text?: string }) {
+  return (
+    <button type="button" className={`pb-btn${text ? ' wide' : ''}${pressed ? ' on' : ''}`} aria-label={label} title={label} disabled={disabled} aria-pressed={pressed} onClick={onClick}>
+      {icon && <Icon d={icon} size={20} />}
+      {text && <span>{text}</span>}
+    </button>
+  );
+}
+
+/** Floating bar of big buttons for working without a keyboard. Lives inside the canvas. */
+const Z_MIN = -4.32; // about 5%
+const Z_MAX = 5; // 3200%
+
+/** Rotation slider value, pulled onto 0 and the 45° steps when close. */
+function snapAngle(v: number): number {
+  const near = Math.round(v / 45) * 45;
+  if (Math.abs(v - near) <= (near === 0 ? 4 : 2)) return near === -180 ? 180 : near;
+  return v;
+}
+
+export function PenBar({ scale }: { scale: number }) {
+  const { tabletMode, penBarOpen, tool, playing, timelineCollapsed, viewRotation, pivotBig } = useEditor();
+  const rot = viewRotation || 0;
+  if (!tabletMode) return null;
+  if (!penBarOpen) {
+    return (
+      <button type="button" className="pen-bar-open" aria-label="Show pen bar" title="Show pen bar" onClick={() => setPenBarOpen(true)}>
+        <Icon d={ICONS.tablet} size={18} />
+      </button>
+    );
+  }
+  return (
+    <div className="pen-bar" role="toolbar" aria-label="Pen bar">
+      <BarBtn label="Undo" icon={ICONS.undo} disabled={!canUndo()} onClick={undo} />
+      <BarBtn label="Redo" icon={ICONS.redo} disabled={!canRedo()} onClick={redo} />
+      <BarBtn label="Delete" icon={ICONS.trash} onClick={deleteSelection} />
+      <BarBtn label="Duplicate" icon={ICONS.duplicate} onClick={duplicateSelection} />
+      <BarBtn label="Copy" text="Copy" onClick={copySelection} />
+      <BarBtn label="Paste" text="Paste" onClick={pasteLast} />
+      <BarBtn label="Bigger pivot marker, easier to grab with the pen" text="Pivot" pressed={pivotBig} onClick={() => setUi({ pivotBig: !pivotBig })} />
+      <span className="pb-sep" />
+      <BarBtn label={playing ? 'Pause' : 'Play'} icon={playing ? ICONS.pause : ICONS.play} onClick={togglePlay} />
+      <span className="pb-sep" />
+      <div className="pb-slider" title="Zoom">
+        <Icon d={ICONS.zoomView} size={18} />
+        <input
+          type="range"
+          aria-label="Zoom"
+          min={Z_MIN}
+          max={Z_MAX}
+          step={0.01}
+          value={Math.log2(scale)}
+          onChange={(e) => { const z = 2 ** Number(e.target.value); canvasCommands.zoomTo?.(Math.abs(z - 1) < 0.04 ? 1 : z); }}
+        />
+        <span className="pb-val">{Math.round(scale * 100)}%</span>
+        <BarBtn label="Fit to screen" text="Fit" onClick={() => canvasCommands.fit?.()} />
+      </div>
+      <span className="pb-sep" />
+      <div className="pb-slider" title="Rotate the canvas (view only, not exported)">
+        <Icon d={ICONS.rotateView} size={18} />
+        <input
+          type="range"
+          aria-label="Rotate canvas"
+          min={-180}
+          max={180}
+          step={1}
+          value={rot}
+          onChange={(e) => setUi({ viewRotation: snapAngle(Number(e.target.value)) })}
+        />
+        <span className="pb-val">{rot}°</span>
+        <BarBtn label="Reset rotation" text="Reset" disabled={!rot} onClick={() => setUi({ viewRotation: 0 })} />
+      </div>
+      <span className="pb-sep" />
+      <BarBtn label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'} icon={timelineCollapsed ? ICONS.chevronUp : ICONS.chevronDown} onClick={toggleTimelineCollapsed} />
+      <BarBtn label="Full screen" icon={ICONS.maximize} onClick={toggleFullscreen} />
+      {tool === 'pen' && (
+        <>
+          <span className="pb-sep" />
+          <BarBtn label="Remove last point" text="Remove last" onClick={() => canvasCommands.penRemoveLast?.()} />
+          <BarBtn label="Finish path" text="Finish" onClick={() => canvasCommands.penFinish?.()} />
+        </>
+      )}
+      {tool === 'pencil' && (
+        <>
+          <span className="pb-sep" />
+          <span className="pb-hint">While drawing: lower button adds a point, upper removes the last. Press harder for a wider line.</span>
+          <PencilEditButtons />
+        </>
+      )}
+      <span className="pb-sep" />
+      <BarBtn label="Hide pen bar" icon={ICONS.close} onClick={() => setPenBarOpen(false)} />
+    </div>
+  );
+}
+
+/** Pencil, while a drawing is being edited: close it, or finish it. */
+function PencilEditButtons() {
+  const { selectedId, project, time } = useEditor();
+  const node = selectedId ? findNode(project.nodes, selectedId) : null;
+  const shape = node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
+  if (!node || !shape) return null;
+  return (
+    <>
+      <BarBtn label="Close path" text="Close" disabled={shape.closed} onClick={() => editShape(node.id, (sh) => { sh.closed = true; })} />
+      <BarBtn label="Done: the next stroke starts a new drawing" text="Done" onClick={() => selectNode(null)} />
+    </>
+  );
+}

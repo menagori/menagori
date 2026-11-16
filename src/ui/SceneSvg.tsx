@@ -1,0 +1,205 @@
+import { ECHO_FADE, echoCount, echoGap, trailNodesAt, trailSource } from '../core/smear';
+import { drawnGeom } from '../core/size';
+import { Fragment } from 'react';
+import type { ReactNode } from 'react';
+import { MASK_REGION, maskPlan } from '../core/masks';
+import { expandStrokeAlign, strokeStyleAttrs } from '../core/strokes';
+import { expandWidthStroke, hasWidthProfile } from '../core/widthStroke';
+import { resolveProps } from '../core/interpolate';
+import { pointsToD } from '../core/pathPoints';
+import { morphDAt } from '../core/morph';
+import type { Project, SceneNode } from '../core/types';
+
+/**
+ * Draws the whole scene at time t.
+ * The same function will drive preview, scrubbing and (later) PNG/MP4 export,
+ * so what you see is always what you get.
+ */
+export function SceneContent({ project, time, under, over, outlineIds }: { project: Project; time: number; under?: ReactNode; over?: ReactNode; outlineIds?: string[] }) {
+  return (
+    <>
+      <MaskFilters />
+      <rect x={0} y={0} width={project.width} height={project.height} fill={project.background} />
+      {under}
+      <NodeList nodes={trailNodesAt(project.nodes, time, project.fps)} time={time} fps={project.fps} />
+      {over}
+      {outlineIds?.length ? <MaskOutlines nodes={project.nodes} time={time} ids={outlineIds} /> : null}
+    </>
+  );
+}
+
+/** Colour filters used by masks (defined once per document). */
+export function MaskFilters() {
+  return (
+    <defs>
+      <filter id="kf-mask-white" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0" /></filter>
+      <filter id="kf-mask-black" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" /></filter>
+    </defs>
+  );
+}
+
+interface ListProps {
+  nodes: SceneNode[];
+  time: number;
+  /** Copies (onion skins, mask contents): no layer ids, so measuring and clicking ignore them. */
+  ghost?: boolean;
+  /** Keeps mask ids unique when the scene is drawn more than once. */
+  prefix?: string;
+  /** Frame rate (echoes are spaced in frames). */
+  fps?: number;
+}
+
+/** A layer with its echoes behind it. */
+function WithEchoes({ node, time, ghost, prefix, fps }: { node: SceneNode; time: number; ghost?: boolean; prefix: string; fps: number }) {
+  const count = node.hidden ? 0 : echoCount(node);
+  const main = <NodeView node={node} time={time} ghost={ghost} prefix={prefix} fps={fps} />;
+  if (!count) return main;
+  const src = trailSource.get(node) ?? node;
+  const copies: ReactNode[] = [];
+  for (let k = count; k >= 1; k--) {
+    copies.push(<g key={k} opacity={ECHO_FADE ** k} pointerEvents="none"><NodeView node={src} time={Math.max(0, time - (k * echoGap(node)) / fps)} ghost prefix={`${prefix}e${k}-`} fps={fps} /></g>);
+  }
+  return <>{copies}{main}</>;
+}
+
+/** Sibling layers, with masks applied. Mask layers are kept (invisible) so they can still be measured. */
+export function NodeList({ nodes, time, ghost, prefix = '', fps = 30 }: ListProps) {
+  const plan = maskPlan(nodes);
+  const r = MASK_REGION;
+  return (
+    <>
+      {nodes.map((n) => {
+        if (plan.sources.has(n.id)) {
+          return ghost ? null : <g key={n.id} visibility="hidden" pointerEvents="none"><NodeView node={n} time={time} prefix={prefix} /></g>;
+        }
+        const view = <WithEchoes node={n} time={time} ghost={ghost} prefix={prefix} fps={fps} />;
+        const m = plan.targets.get(n.id);
+        if (!m) return <Fragment key={n.id}>{view}</Fragment>;
+        const id = `${prefix}kfm-${n.id}`;
+        const invert = !!n.mask!.invert;
+        return (
+          <Fragment key={n.id}>
+            <mask id={id} maskUnits="userSpaceOnUse" x={r.x} y={r.y} width={r.w} height={r.h}>
+              {invert && <rect x={r.x} y={r.y} width={r.w} height={r.h} fill="#fff" />}
+              <g filter={`url(#kf-mask-${invert ? 'black' : 'white'})`}><NodeView node={m} time={time} ghost prefix={`${prefix}m-`} /></g>
+            </mask>
+            <g mask={`url(#${id})`}>{view}</g>
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+/** Dashed outlines of (otherwise invisible) mask layers, so you can see what you are editing. */
+function MaskOutlines({ nodes, time, ids }: { nodes: SceneNode[]; time: number; ids: string[] }) {
+  const found: { node: SceneNode; path: SceneNode[] }[] = [];
+  const visit = (list: SceneNode[], parents: SceneNode[]) => {
+    for (const n of list) {
+      if (ids.includes(n.id)) found.push({ node: n, path: parents });
+      if (n.children) visit(n.children, [...parents, n]);
+    }
+  };
+  visit(nodes, []);
+  return (
+    <g className="mask-outlines" pointerEvents="none">
+      {found.map(({ node, path }) => {
+        // Re-create the parents' transforms around the outline.
+        const inner = <NodeView node={node} time={time} ghost outline prefix="o-" />;
+        return <Fragment key={node.id}>{path.reduceRight<ReactNode>((acc, g) => <ParentFrame node={g} time={time}>{acc}</ParentFrame>, inner)}</Fragment>;
+      })}
+    </g>
+  );
+}
+
+function ParentFrame({ node, time, children }: { node: SceneNode; time: number; children: ReactNode }) {
+  const p = resolveProps(node, time);
+  const a = node.anchor;
+  return <g transform={`translate(${p.x} ${p.y}) translate(${a.x} ${a.y}) rotate(${p.rotation}) scale(${p.scale}) translate(${-a.x} ${-a.y})`}>{node.geom.transform ? <g transform={node.geom.transform}>{children}</g> : children}</g>;
+}
+
+export function NodeView({ node: original, time, ghost, outline, prefix = '', fps = 30 }: { node: SceneNode; time: number; ghost?: boolean; outline?: boolean; prefix?: string; fps?: number }) {
+  if (original.hidden) return null;
+  // Inside / outside strokes become a small masked group (its parts are not separate layers).
+  const node = outline ? original : hasWidthProfile(original) ? expandWidthStroke(original, time) : expandStrokeAlign(original);
+  const expanded = node !== original;
+  const p = resolveProps(node, time);
+  const a = node.anchor;
+  const transform = `translate(${p.x} ${p.y}) translate(${a.x} ${a.y}) rotate(${p.rotation}) scale(${p.scale}) translate(${-a.x} ${-a.y})`;
+  const g = drawnGeom(node, p);
+
+  const paint = outline
+    ? { fill: 'none', fillOpacity: undefined, stroke: '#0ea5e9', strokeWidth: 1.5, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const, strokeDasharray: '5 4', vectorEffect: 'non-scaling-stroke' as const }
+    : (() => {
+        const st = strokeStyleAttrs(node.strokeStyle, p);
+        return {
+          fill: p.fill,
+          fillOpacity: p.fillOpacity < 0.999 ? Math.max(0, p.fillOpacity) : undefined,
+          stroke: p.stroke,
+          strokeWidth: p.strokeWidth,
+          strokeLinejoin: st['stroke-linejoin'] as 'round',
+          strokeLinecap: st['stroke-linecap'] as 'round',
+          strokeDasharray: st['stroke-dasharray'],
+          strokeDashoffset: st['stroke-dashoffset'],
+        };
+      })();
+  // "Draw" reveals the outline: dash = visible part, gap = the rest.
+  const draw = Math.min(1, Math.max(0, p.draw));
+  const dash = draw < 0.9999 && !outline ? { pathLength: 1, strokeDasharray: `${draw} 1` } : {};
+
+  let inner: React.ReactNode = null;
+  switch (node.type) {
+    case 'group':
+      inner = <NodeList nodes={node.children ?? []} time={time} ghost={ghost || expanded} prefix={expanded ? `${prefix}s-` : prefix} fps={fps} />;
+      break;
+    case 'path':
+      inner = <path d={node.tracks.shape?.length ? morphDAt(node.tracks.shape, time) : node.tracks.pathData?.length ? p.pathData : g.points ? pointsToD(g.points, !!g.closed, g.arrow, p.strokeWidth) : g.d} {...paint} {...dash} />;
+      break;
+    case 'rect':
+      inner = <rect x={g.x} y={g.y} width={g.width} height={g.height} rx={g.rx} ry={g.ry} {...paint} {...dash} />;
+      break;
+    case 'ellipse':
+      inner = <ellipse cx={g.cx} cy={g.cy} rx={g.rx} ry={g.ry} {...paint} {...dash} />;
+      break;
+    case 'text': {
+      // While "reveal" animates, letters appear one by one (typewriter) or fade in one by one.
+      const chars = Array.from(g.text ?? '');
+      const reveal = Math.min(1, Math.max(0, p.reveal ?? 1));
+      const n = chars.length;
+      const letterAlpha = (i: number) =>
+        g.revealMode === 'fade' ? Math.min(1, Math.max(0, reveal * (n + 1.5) - i)) / 1 : i < Math.floor(reveal * n + 1e-6) ? 1 : 0;
+      const content = reveal >= 0.999
+        ? g.text
+        : chars.map((c, i) => {
+            const a = letterAlpha(i) * (p.fillOpacity ?? 1);
+            return <tspan key={i} fillOpacity={a} strokeOpacity={letterAlpha(i)}>{c}</tspan>;
+          });
+      inner = (
+        <text
+          x={g.x}
+          y={g.y}
+          fontSize={g.fontSize}
+          fontFamily={g.fontFamily}
+          fontWeight={g.fontWeight}
+          letterSpacing={g.letterSpacing}
+          textAnchor={g.textAnchor}
+          style={{ whiteSpace: 'pre' }}
+          fill={outline ? 'none' : p.fill}
+          fillOpacity={reveal >= 0.999 ? paint.fillOpacity : undefined}
+          stroke={outline ? '#0ea5e9' : p.stroke}
+          strokeWidth={outline ? 1 : p.strokeWidth}
+          vectorEffect={outline ? 'non-scaling-stroke' : undefined}
+        >
+          {content}
+        </text>
+      );
+      break;
+    }
+  }
+
+  return (
+    <g data-node-id={ghost ? undefined : node.id} data-locked={original.locked && !ghost ? '' : undefined} pointerEvents={original.locked && !ghost ? 'none' : undefined} transform={transform} opacity={outline ? 1 : p.opacity}>
+      {g.transform ? <g transform={g.transform}>{inner}</g> : inner}
+    </g>
+  );
+}

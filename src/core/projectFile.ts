@@ -1,0 +1,45 @@
+import type { Project } from './types';
+
+export const FILE_EXTENSION = '.keyfox.json';
+
+export function serializeProject(p: Project): string {
+  return JSON.stringify(p, null, 2);
+}
+
+/** Parses a project file and checks the basics. Throws a readable error if it is not a Keyfox project. */
+export function parseProject(text: string): Project {
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('This file is not valid JSON.');
+  }
+  const p = data as Partial<Project>;
+  if (!p || p.format !== 'keyfox') throw new Error('This is not a Keyfox project file.');
+  if (p.version !== 1) throw new Error(`Unsupported project version: ${String(p.version)}.`);
+  if (!Array.isArray(p.nodes) || typeof p.width !== 'number' || typeof p.height !== 'number') {
+    throw new Error('The project file is damaged (missing size or layers).');
+  }
+  return {
+    format: 'keyfox',
+    version: 1,
+    name: p.name ?? 'untitled',
+    width: p.width,
+    height: p.height,
+    fps: p.fps ?? 30,
+    duration: p.duration ?? 3,
+    background: p.background ?? '#ffffff',
+    nodes: p.nodes,
+    ...(Array.isArray(p.assistants) ? { assistants: p.assistants.filter(isAssistant) } : {}),
+    ...(Array.isArray(p.guides) ? { guides: p.guides.filter((g) => g && (g.axis === 'x' || g.axis === 'y') && Number.isFinite(g.pos)) } : {}),
+    ...(Array.isArray(p.references)
+      ? { references: p.references.filter((r) => r && typeof r.src === 'string' && [r.x, r.y, r.width, r.height].every(Number.isFinite)) }
+      : {}),
+  };
+}
+
+const isVec = (v: unknown): boolean => !!v && typeof v === 'object' && Number.isFinite((v as { x: number }).x) && Number.isFinite((v as { y: number }).y);
+function isAssistant(a: unknown): boolean {
+  const o = a as { id?: unknown; kind?: unknown; a?: unknown; b?: unknown } | null;
+  return !!o && typeof o.id === 'string' && (o.kind === 'line' || o.kind === 'circle') && isVec(o.a) && isVec(o.b);
+}

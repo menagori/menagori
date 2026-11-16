@@ -1,0 +1,68 @@
+// Right-click menu for the selected layers (canvas and Layers panel).
+
+import { useEffect } from 'react';
+import { findNode } from '../core/tree';
+import { outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection } from '../state/actions';
+import { setUi, useEditor } from '../state/store';
+import { flipSelection, joinSelectedPaths } from './measure';
+
+type Item = { label: string; keys?: string; run: () => void; off?: boolean } | 'sep';
+
+export function ContextMenu() {
+  const { contextMenu, selectedIds, project } = useEditor();
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setUi({ contextMenu: null });
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const onDown = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('.ctx-menu')) close(); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('blur', close);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown, true); window.removeEventListener('blur', close); };
+  }, [contextMenu]);
+  if (!contextMenu) return null;
+
+  const nodes = selectedIds.map((id) => findNode(project.nodes, id)).filter(Boolean);
+  const none = nodes.length === 0;
+  const hasGroup = nodes.some((n) => n!.type === 'group');
+  const allLocked = !none && nodes.every((n) => n!.locked);
+  const allHidden = !none && nodes.every((n) => n!.hidden);
+  const items: Item[] = [
+    { label: 'Cut', keys: '⌘X', run: cutSelection, off: none },
+    { label: 'Copy', keys: '⌘C', run: copySelection, off: none },
+    { label: 'Paste', keys: '⌘V', run: pasteLast },
+    { label: 'Duplicate', keys: '⌘D', run: duplicateSelection, off: none },
+    { label: 'Delete', keys: '⌫', run: deleteSelectedNode, off: none },
+    'sep',
+    { label: 'Group', keys: '⌘G', run: groupSelection, off: none },
+    { label: 'Ungroup', keys: '⇧⌘G', run: ungroupSelection, off: !hasGroup },
+    'sep',
+    { label: 'Bring to front', keys: '⇧⌘]', run: () => arrangeSelection('front'), off: none },
+    { label: 'Bring forward', keys: '⌘]', run: () => arrangeSelection('forward'), off: none },
+    { label: 'Send backward', keys: '⌘[', run: () => arrangeSelection('backward'), off: none },
+    { label: 'Send to back', keys: '⇧⌘[', run: () => arrangeSelection('back'), off: none },
+    'sep',
+    { label: 'Flip horizontal', keys: '⇧H', run: () => flipSelection('h'), off: none },
+    { label: 'Flip vertical', keys: '⇧V', run: () => flipSelection('v'), off: none },
+    'sep',
+    { label: 'Join paths', keys: '⌘J', run: joinSelectedPaths, off: nodes.length !== 2 },
+    { label: 'Outline stroke', run: outlineStrokeSelection, off: none },
+    { label: 'Simplify to lines & arcs', run: simplifySelection, off: none },
+    'sep',
+    { label: allLocked ? 'Unlock' : 'Lock', keys: '⌘L', run: toggleLockSelection, off: none },
+    { label: allHidden ? 'Show' : 'Hide', run: toggleHideSelection, off: none },
+  ];
+  // Keep the menu on screen.
+  const W = 230, H = 560;
+  const x = Math.min(contextMenu.x, window.innerWidth - W - 8), y = Math.max(8, Math.min(contextMenu.y, window.innerHeight - H - 8));
+  return (
+    <div className="ctx-menu" role="menu" aria-label="Layer menu" style={{ left: x, top: y, width: W }} onContextMenu={(e) => e.preventDefault()}>
+      {items.map((it, i) => it === 'sep' ? <div key={i} className="ctx-sep" role="separator" /> : (
+        <button key={i} type="button" role="menuitem" disabled={it.off} onClick={() => { setUi({ contextMenu: null }); it.run(); }}>
+          <span>{it.label}</span>
+          {it.keys && <kbd>{it.keys}</kbd>}
+        </button>
+      ))}
+    </div>
+  );
+}

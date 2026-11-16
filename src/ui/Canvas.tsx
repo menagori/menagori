@@ -1,0 +1,1730 @@
+import { canvasCommands } from './canvasCommands';
+import { PenBar } from './PenUi';
+import { measureFrame, startResize, startRotate } from './transformHandles';
+import { buildSnapper } from './snapping';
+import { RefImages, RulersAndGuides, ViewMenu, startRefDrag, startRefResize } from './CanvasAids';
+import { MotionPathOverlay } from './MotionPathOverlay';
+import { WidthToolOverlay } from './WidthToolOverlay';
+import type { Snapper } from './snapping';
+import type { DragLabel, Frame } from './transformHandles';
+import { apply as applyMat, inv as invMat } from '../core/transformGeom';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { gridPath, isPoint, pencilToPath, pointsToD, strokeSegments } from '../core/pathPoints';
+import type { StrokeEvent } from '../core/pathPoints';
+import { ensureEditablePoints, LINE_STROKE, LOGO_SIZE, makeShape, makeText, pathNode, SHAPE_LABELS } from '../core/shapes';
+import { findNode, walk } from '../core/tree';
+import type { Assistant, PathPoint, SceneNode, Vec } from '../core/types';
+import { pressureProfile } from '../core/widthStroke';
+import { assistTracker, assistedPath } from '../core/assistants';
+import { fitLinesAndArcs, linesArcsTolerance } from '../core/lineArcFit';
+import type { AssistedPoint } from '../core/assistants';
+import { AssistantsLayer } from './AssistantsLayer';
+import type { PressurePoint } from '../core/widthStroke';
+import { dragThreshold } from './dragGuard';
+import { setPivotLocal, addAssistant, addNode, addReferenceImage, removeAssistant, updateAssistant, editNode, editShape, importSvgFile, nextLayerNumber, selectNode, setTool, togglePlay } from '../state/actions';
+import { shapeAt, withShapeAt } from '../core/keyframes';
+import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
+import { joinProfiles, shapeLength } from '../core/widthStroke';
+import { beginGesture, getState, setUi, showToast, useEditor } from '../state/store';
+import { moveByScreen, nodeEl, screenBox, union } from './measure';
+import type { Box } from './measure';
+import { NodeView, SceneContent } from './SceneSvg';
+import { OnionSkins } from './OnionSkins';
+import { ToolOptionsBar } from './Tools';
+import { applyBuilder, computeBuilder } from './builder';
+import type { BuilderState } from './builder';
+import { ringsToD } from '../core/arrangement';
+import { sizeDetached } from '../core/size';
+import { arcRun, bendCurve, bendRun, bendSnaps, reshapeArcs, sagitta, segmentArc, sweepThrough } from '../core/arcEdit';
+
+type Draft =
+  | { kind: 'shape'; a: Vec; b: Vec }
+  | { kind: 'pen'; points: PathPoint[]; hover: Vec | null; cont?: PenCont }
+  | { kind: 'pencil'; raw: StrokeEvent[] }
+  | { kind: 'assist'; as: Assistant };
+
+/** Pen continuing an existing open path from one of its ends. */
+interface PenCont { id: string; atStart: boolean }
+
+/** What the Pen or Pencil would do on an existing path under the pointer. */
+type PathHint = { x: number; y: number; kind: 'add' | 'remove' | 'continue' | 'close' | 'redraw' | 'replace' | 'bend'; text?: string } | null;
+/** Point select: an arc's centre and a spot on it (wrap coordinates), with its radius, while editing it. */
+type ArcGuide = { c: Vec; p: Vec; r: number } | null;
+
+interface Rect { left: number; top: number; width: number; height: number }
+interface PointView { x: number; y: number; in?: Vec; out?: Vec; selected: boolean; pin?: string }
+
+export function Canvas() {
+  const { project, time, selectedId, selectedIds, selectedPoints, tool, toolOptions, view, viewRotation, canvasPrefs, selectedAssistant, selectedRef, pivotBig } = useEditor();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ w: 800, h: 500 });
+  const [boxes, setBoxes] = useState<Rect[]>([]);
+  const [unionBox, setUnionBox] = useState<Rect | null>(null);
+  /** Select tool: the resize frame (screen coordinates) and its corners in canvas coordinates. */
+  const [frame, setFrame] = useState<{ f: Frame; pts: Vec[] } | null>(null);
+  const [dragLabel, setDragLabel] = useState<DragLabel>(null);
+  const [pointsView, setPointsView] = useState<PointView[] | null>(null);
+  const [arcGuide, setArcGuide] = useState<ArcGuide>(null);
+  const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const draftRef = useRef<Draft | null>(null);
+  draftRef.current = draft;
+  /** The assistant the current pencil stroke follows (highlighted while drawing). */
+  const [activeAssist, setActiveAssist] = useState<string | null>(null);
+  /** The pencil stroke being drawn (pointer moves plus Space/Backspace presses). */
+  const strokeRef = useRef<StrokeEvent[] | null>(null);
+
+  // Fit the artboard into the available space.
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    setSize({ w: el.clientWidth, h: el.clientHeight });
+    return () => ro.disconnect();
+  }, []);
+  const fitScale = Math.max(0.05, Math.min((size.w - 96) / project.width, (size.h - 140) / project.height, 4));
+  const scale = view.fit ? fitScale : view.zoom;
+  // Where the artboard's top-left corner sits inside the canvas, in screen pixels.
+  const ox = view.fit ? (size.w - project.width * fitScale) / 2 : view.x;
+  const oy = view.fit ? (size.h - project.height * fitScale) / 2 + 14 : view.y;
+  const rot = viewRotation || 0;
+  const viewRef = useRef({ scale, ox, oy, fitScale, size, rot });
+  viewRef.current = { scale, ox, oy, fitScale, size, rot };
+  /** The canvas turns around its middle: undo that turn for a canvas-pixel point or a screen distance. */
+  const unrotate = (x: number, y: number, isVector = false): Vec => {
+    const v = viewRef.current;
+    if (!v.rot) return { x, y };
+    const a = (-v.rot * Math.PI) / 180;
+    const cx = isVector ? 0 : v.size.w / 2, cy = isVector ? 0 : v.size.h / 2;
+    const dx = x - cx, dy = y - cy;
+    return { x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) };
+  };
+
+  /** Zooms so the artboard point under (cx, cy) — canvas pixels — stays put. */
+  const zoomTo = (z: number, cx?: number, cy?: number) => {
+    const v = viewRef.current;
+    const zoom = Math.min(32, Math.max(0.05, z));
+    const u = unrotate(cx ?? v.size.w / 2, cy ?? v.size.h / 2);
+    const px = u.x;
+    const py = u.y;
+    const ax = (px - v.ox) / v.scale;
+    const ay = (py - v.oy) / v.scale;
+    setUi({ view: { fit: false, zoom, x: px - ax * zoom, y: py - ay * zoom } });
+  };
+  const panBy = (sdx: number, sdy: number) => {
+    const v = viewRef.current;
+    const { x: dx, y: dy } = unrotate(sdx, sdy, true);
+    setUi({ view: { fit: false, zoom: v.scale, x: v.ox + dx, y: v.oy + dy } });
+  };
+  const fitView = () => setUi({ view: { fit: true, zoom: 1, x: 0, y: 0 } });
+  const zoomStep = (dir: 1 | -1) => {
+    const steps = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+    const cur = viewRef.current.scale;
+    const next = dir > 0 ? steps.find((s) => s > cur * 1.01) ?? 32 : [...steps].reverse().find((s) => s < cur * 0.99) ?? 0.05;
+    zoomTo(next);
+  };
+  const [zoomMenu, setZoomMenu] = useState(false);
+  const spaceRef = useRef({ held: false, panned: false });
+  const [handCursor, setHandCursor] = useState(false);
+  const [builder, setBuilder] = useState<BuilderState | null>(null);
+  const builderRef = useRef<BuilderState | null>(null);
+  builderRef.current = builder;
+  const [picked, setPicked] = useState<{ ids: number[]; remove: boolean } | null>(null);
+
+  // Wheel: ⌘/Ctrl + wheel or trackpad pinch zooms at the pointer; plain wheel / two-finger scroll pans.
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest?.('.tool-options, .zoom-control, .zoom-menu, .pen-bar, .pen-bar-open, .quick-menu, .ruler, .view-menu-wrap')) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) {
+        // Trackpad pinch sends small deltas with ctrlKey; mouse wheels send big steps.
+        const k = Math.abs(e.deltaY) < 40 ? 0.012 : 0.0025;
+        zoomTo(viewRef.current.scale * Math.exp(-e.deltaY * k), e.clientX - r.left, e.clientY - r.top);
+      } else {
+        const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX;
+        const dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
+        panBy(-dx, -dy);
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const wrapRect = () => wrapRef.current!.getBoundingClientRect();
+  const toArt = (cx: number, cy: number): Vec => {
+    const ctm = svgRef.current!.getScreenCTM()!;
+    const p = new DOMPoint(cx, cy).matrixTransform(ctm.inverse());
+    return { x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10 };
+  };
+  const toWrap = (b: Box): Rect => {
+    const w = wrapRect();
+    return { left: b.left - w.left, top: b.top - w.top, width: b.right - b.left, height: b.bottom - b.top };
+  };
+
+  /**
+   * Drawing and point editing: the pointer snapped to guides, grid and other layers (⌘/Ctrl
+   * held turns it off). Shows the snap line(s). Built once per change of the scene.
+   */
+  const snapCache = useRef<{ key: unknown; snapper: Snapper } | null>(null);
+  const snapClient = (cx: number, cy: number, ev?: { metaKey: boolean; ctrlKey: boolean }, exclude: string[] = []): { x: number; y: number } => {
+    if (ev && (ev.metaKey || ev.ctrlKey)) { setGuides({}); return { x: cx, y: cy }; }
+    const s = getState();
+    const key = [s.project, s.time, s.view, s.viewRotation, s.canvasPrefs, exclude.join(','), size.w, size.h];
+    const hit = snapCache.current;
+    if (!hit || (hit.key as unknown[]).some((v, i) => v !== key[i])) snapCache.current = { key, snapper: buildSnapper(exclude) };
+    const r = snapCache.current!.snapper.point(cx, cy);
+    const w = wrapRect();
+    setGuides({ x: r.lineX !== undefined ? r.lineX - w.left : undefined, y: r.lineY !== undefined ? r.lineY - w.top : undefined });
+    return { x: r.x, y: r.y };
+  };
+  const snapArt = (cx: number, cy: number, ev?: { metaKey: boolean; ctrlKey: boolean }) => { const p = snapClient(cx, cy, ev); return toArt(p.x, p.y); };
+
+  /** The <path> element that draws an editable layer, for mapping its points to the screen. */
+  const pathElOf = (id: string): SVGGraphicsElement | null => {
+    const el = nodeEl(id);
+    if (!el) return null;
+    return (el.querySelector(':scope > path, :scope > g > path') as SVGGraphicsElement | null);
+  };
+
+  // Selection outlines and point handles follow the layers at the current time.
+  useLayoutEffect(() => {
+    if (!wrapRef.current) return;
+    const bs = selectedIds.map((id) => { const el = nodeEl(id); return el ? screenBox(el) : null; }).filter(Boolean) as Box[];
+    setBoxes(bs.map(toWrap));
+    const u = union(bs);
+    setUnionBox(u ? toWrap(u) : null);
+    const fr = tool === 'select' && selectedIds.length ? measureFrame(selectedIds) : null;
+    if (fr) {
+      const w = wrapRect();
+      const { x, y, w: bw, h: bh } = fr.box;
+      // 0..3: corners clockwise from top-left; 4: top middle; 5: centre.
+      const pts = [[x, y], [x + bw, y], [x + bw, y + bh], [x, y + bh], [x + bw / 2, y], [x + bw / 2, y + bh / 2]]
+        .map(([px, py]) => { const q = applyMat(fr.F, { x: px, y: py }); return { x: q.x - w.left, y: q.y - w.top }; });
+      setFrame({ f: fr, pts });
+    } else setFrame(null);
+
+    const node = selectedId ? findNode(project.nodes, selectedId) : null;
+    const pts = node ? shapeAt(node, time)?.points : undefined;
+    const pathEl = selectedId ? pathElOf(selectedId) : null;
+    if (tool === 'direct' && pts && pathEl && node && !sizeDetached(node)) {
+      const ctm = pathEl.getScreenCTM();
+      const w = wrapRect();
+      if (ctm) {
+        const map = (v: Vec): Vec => { const q = new DOMPoint(v.x, v.y).matrixTransform(ctm); return { x: q.x - w.left, y: q.y - w.top }; };
+        setPointsView(pts.map((p, i) => ({ ...map(p), in: p.in && map(p.in), out: p.out && map(p.out), selected: selectedPoints.includes(i), pin: p.pin })));
+        return;
+      }
+    }
+    setPointsView(null);
+  }, [project, time, selectedId, selectedIds, selectedPoints, tool, scale, size, ox, oy]);
+
+  // Select tool: the pivot of the one selected layer, on screen (wrap coordinates).
+  const [pivot, setPivot] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [pivotSnap, setPivotSnap] = useState<Vec | null>(null);
+  useLayoutEffect(() => {
+    const id = tool === 'select' && selectedIds.length === 1 ? selectedIds[0] : null;
+    const n = id ? findNode(project.nodes, id) : null;
+    const m = id ? nodeEl(id)?.getScreenCTM() : null;
+    if (!id || !n || !m || n.locked) { setPivot(null); return; }
+    const w = wrapRect();
+    const q = new DOMPoint(n.anchor.x, n.anchor.y).matrixTransform(m);
+    setPivot({ id, x: q.x - w.left, y: q.y - w.top });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, time, selectedIds, tool, scale, size, ox, oy, viewRotation]);
+
+  /**
+   * Drags the pivot: the layer stays where it is. Snaps to the layer's corners, edge middles and
+   * centre, its own points, and other layers' pivots (joints line up); Alt drags freely.
+   */
+  const startPivotDrag = (e: React.PointerEvent, id: string) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const el = nodeEl(id);
+    const m = el?.getScreenCTM();
+    if (!el || !m) return;
+    const inv = m.inverse();
+    const toScreen = (v: Vec) => { const q = new DOMPoint(v.x, v.y).matrixTransform(m); return { x: q.x, y: q.y }; };
+    const targets: Vec[] = [];
+    try {
+      const b = (el as SVGGraphicsElement).getBBox();
+      for (const fx of [0, 0.5, 1]) for (const fy of [0, 0.5, 1]) targets.push(toScreen({ x: b.x + b.width * fx, y: b.y + b.height * fy }));
+    } catch { /* not measurable */ }
+    const ep = editablePath(id);
+    if (ep) for (const p of ep.shape.points) targets.push(ep.toScreen(p));
+    walk(getState().project.nodes, (n) => {
+      if (n.id === id || n.hidden) return;
+      const mm = nodeEl(n.id)?.getScreenCTM();
+      if (mm) { const q = new DOMPoint(n.anchor.x, n.anchor.y).matrixTransform(mm); targets.push({ x: q.x, y: q.y }); }
+    });
+    const target = e.currentTarget as Element;
+    (target as Element & { setPointerCapture(id: number): void }).setPointerCapture(e.pointerId);
+    let began = false;
+    const w = wrapRect();
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < dragThreshold(e)) return;
+      if (!began) { beginGesture(); began = true; }
+      let sx = ev.clientX, sy = ev.clientY;
+      let snapped: Vec | null = null;
+      if (!ev.altKey) {
+        let best = 9;
+        for (const t of targets) { const d = Math.hypot(t.x - sx, t.y - sy); if (d < best) { best = d; snapped = t; } }
+        if (snapped) { sx = snapped.x; sy = snapped.y; }
+      }
+      setPivotSnap(snapped ? { x: snapped.x - w.left, y: snapped.y - w.top } : null);
+      const q = new DOMPoint(sx, sy).matrixTransform(inv);
+      setPivotLocal(id, { x: q.x, y: q.y }, false);
+    };
+    const up = () => {
+      target.removeEventListener('pointermove', move as EventListener);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      setPivotSnap(null);
+    };
+    target.addEventListener('pointermove', move as EventListener);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  };
+
+  // Select tool: corners of the reference image being edited, on screen.
+  const [refFrame, setRefFrame] = useState<{ id: string; pts: Vec[] } | null>(null);
+  useLayoutEffect(() => {
+    const r = selectedRef ? project.references?.find((x) => x.id === selectedRef) : undefined;
+    const art = svgRef.current?.getScreenCTM();
+    if (tool !== 'select' || !r || r.locked || !r.visible || canvasPrefs.showRefs === false || !art) { setRefFrame(null); return; }
+    const w = wrapRect();
+    const pts = [{ x: r.x, y: r.y }, { x: r.x + r.width, y: r.y }, { x: r.x + r.width, y: r.y + r.height }, { x: r.x, y: r.y + r.height }]
+      .map((p) => { const q = new DOMPoint(p.x, p.y).matrixTransform(art); return { x: q.x - w.left, y: q.y - w.top }; });
+    setRefFrame({ id: r.id, pts });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, selectedRef, tool, scale, size, ox, oy, viewRotation, canvasPrefs.showRefs]);
+
+  // Pen and Pencil: mark the ends of the selected (open) path, where strokes continue it.
+  const [editEnds, setEditEnds] = useState<Vec[] | null>(null);
+  useLayoutEffect(() => {
+    const ep = tool === 'pencil' || tool === 'pen' ? editablePath(selectedId) : null;
+    if (!ep || ep.shape.closed) { setEditEnds(null); return; }
+    const w = wrapRect();
+    setEditEnds([ep.shape.points[0], ep.shape.points[ep.shape.points.length - 1]].map((p) => { const q = ep.toScreen(p); return { x: q.x - w.left, y: q.y - w.top }; }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, time, selectedId, tool, scale, size, ox, oy, viewRotation]);
+
+  useEffect(() => { setPathHint(null); setArcGuide(null); }, [tool]);
+
+  // Point select: make the selected layer's outline editable as points (once).
+  useEffect(() => {
+    if (tool !== 'direct' || !selectedId) return;
+    const node = findNode(getState().project.nodes, selectedId);
+    if (node && sizeDetached(node)) { showToast('Its Width / Height is animated (or zero), so its points can’t be edited. Remove those keyframes or give it a size first.'); return; }
+    if (!node || node.geom.points || node.type === 'group') return;
+    if (ensureEditablePoints(structuredClone(node))) editNode(selectedId, (n) => ensureEditablePoints(n));
+    else showToast('This layer can’t be edited as points yet (text, and paths made of several parts).');
+  }, [tool, selectedId]);
+
+  // Shape builder: cut the selected shapes into regions whenever they change.
+  useLayoutEffect(() => {
+    if (tool !== 'builder') { if (builderRef.current) setBuilder(null); return; }
+    setBuilder(computeBuilder());
+  }, [tool, selectedIds, project, time, scale, ox, oy]);
+
+  /** Point select: removes the selected points (a path keeps at least two). */
+  const deleteSelectedPoints = (): boolean => {
+    const s = getState();
+    if (s.tool !== 'direct' || !s.selectedPoints.length || !s.selectedId) return false;
+    const node = findNode(s.project.nodes, s.selectedId);
+    const pts = node ? shapeAt(node, s.time)?.points : undefined;
+    if (!pts) return false;
+    if (pts.length - s.selectedPoints.length < 2) { showToast('A path needs at least two points.'); return true; }
+    editShape(s.selectedId, (sh) => { sh.points = sh.points.filter((_, i) => !s.selectedPoints.includes(i)); });
+    setUi({ selectedPoints: [] });
+    return true;
+  };
+
+  // ---------- Pen ----------
+  /** Layer ids from the top level down to the layer. */
+  const chainOf = (leafId: string): string[] => {
+    const find = (list: SceneNode[], trail: string[]): string[] | null => {
+      for (const n of list) {
+        const t = [...trail, n.id];
+        if (n.id === leafId) return t;
+        const r = n.children ? find(n.children, t) : null;
+        if (r) return r;
+      }
+      return null;
+    };
+    return find(getState().project.nodes, []) ?? [leafId];
+  };
+  /**
+   * What a click on a layer selects: its outermost group. When something inside a group is
+   * selected already, layers in that same group are picked directly (you are "inside" it).
+   */
+  const resolveClick = (leafId: string, selected = getState().selectedIds): string => {
+    const chain = chainOf(leafId);
+    let depth = 0;
+    for (const sid of selected) {
+      const parents = chainOf(sid).slice(0, -1);
+      if (parents.length < chain.length && parents.every((p, i) => chain[i] === p)) depth = Math.max(depth, parents.length);
+    }
+    return chain[Math.min(depth, chain.length - 1)];
+  };
+  const [pathHint, setPathHint] = useState<PathHint>(null);
+  /** Selection box being dragged on empty canvas (wrap coordinates). */
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  /**
+   * Drags a selection box from the pointer. `pick` gets the box in screen coordinates on every move.
+   * A click without dragging calls `onClick`.
+   */
+  const startMarquee = (e: React.PointerEvent, pick: (box: Box) => void, onClick: () => void) => {
+    const wrap = wrapRef.current!;
+    const w = wrapRect();
+    wrap.setPointerCapture(e.pointerId);
+    let began = false;
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+      began = true;
+      const box = { left: Math.min(e.clientX, ev.clientX), top: Math.min(e.clientY, ev.clientY), right: Math.max(e.clientX, ev.clientX), bottom: Math.max(e.clientY, ev.clientY) };
+      setMarquee({ x: box.left - w.left, y: box.top - w.top, w: box.right - box.left, h: box.bottom - box.top });
+      pick(box);
+    };
+    const up = () => {
+      wrap.removeEventListener('pointermove', move);
+      wrap.removeEventListener('pointerup', up);
+      wrap.removeEventListener('pointercancel', up);
+      setMarquee(null);
+      if (!began) onClick();
+    };
+    wrap.addEventListener('pointermove', move);
+    wrap.addEventListener('pointerup', up);
+    wrap.addEventListener('pointercancel', up);
+  };
+  /** Lines & arcs: the tidied stroke while drawing. */
+  const [shapePreview, setShapePreview] = useState<{ points: PathPoint[]; closed: boolean } | null>(null);
+
+  /**
+   * The selected layer as an editable path, with maps between its own coordinates, the screen
+   * and the artboard. Null for groups, text and layers without points.
+   */
+  const editablePath = (id: string | null) => {
+    if (!id) return null;
+    const s = getState();
+    const node = findNode(s.project.nodes, id);
+    if (!node || node.type === 'group' || node.type === 'text' || node.hidden || sizeDetached(node)) return null;
+    const shape = shapeAt(node, s.time);
+    const ctm = pathElOf(id)?.getScreenCTM();
+    const art = svgRef.current?.getScreenCTM();
+    if (!shape || shape.points.length < 2 || !ctm || !art) return null;
+    const inv = ctm.inverse();
+    const toScreen = (v: Vec): Vec => { const q = new DOMPoint(v.x, v.y).matrixTransform(ctm); return { x: q.x, y: q.y }; };
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const artToLocal = (v: Vec): Vec => { const sp = new DOMPoint(v.x, v.y).matrixTransform(art); const q = sp.matrixTransform(inv); return { x: r2(q.x), y: r2(q.y) }; };
+    const pointToLocal = (p: PathPoint): PathPoint => ({ ...p, ...artToLocal(p), ...(p.in ? { in: artToLocal(p.in) } : {}), ...(p.out ? { out: artToLocal(p.out) } : {}) });
+    return { id, node, shape, toScreen, artToLocal, pointToLocal };
+  };
+  type EditablePath = NonNullable<ReturnType<typeof editablePath>>;
+  /** An end of the open path within reach of the pointer. */
+  const endHit = (ep: EditablePath, cx: number, cy: number, reach = 10): { atStart: boolean } | null => {
+    if (ep.shape.closed) return null;
+    const a = ep.toScreen(ep.shape.points[0]), b = ep.toScreen(ep.shape.points[ep.shape.points.length - 1]);
+    const da = Math.hypot(a.x - cx, a.y - cy), db = Math.hypot(b.x - cx, b.y - cy);
+    if (Math.min(da, db) > reach) return null;
+    return { atStart: da <= db };
+  };
+  const pointHit = (ep: EditablePath, cx: number, cy: number): number => ep.shape.points.findIndex((p) => { const q = ep.toScreen(p); return Math.hypot(q.x - cx, q.y - cy) <= 7; });
+  const segmentHit = (ep: EditablePath, cx: number, cy: number) => nearestOnSegments(ep.shape.points, ep.shape.closed, ep.toScreen, cx, cy, 7);
+  /** The far end of the path a pen draft continues, on screen. */
+  const otherEnd = (cont: PenCont): Vec | null => {
+    const ep = editablePath(cont.id);
+    if (!ep) return null;
+    return ep.toScreen(cont.atStart ? ep.shape.points[ep.shape.points.length - 1] : ep.shape.points[0]);
+  };
+  /** Adds a point on the selected path where the pointer is. True when it did. */
+  const addPointUnder = (cx: number, cy: number): boolean => {
+    const ep = editablePath(getState().selectedId);
+    const hit = ep && pointHit(ep, cx, cy) < 0 ? segmentHit(ep, cx, cy) : null;
+    if (!ep || !hit) return false;
+    editShape(ep.id, (sh) => { sh.points = insertPointAt(sh.points, hit.seg, hit.t); });
+    setUi({ selectedPoints: [hit.seg + 1] });
+    return true;
+  };
+
+  /**
+   * Pencil: replaces part of the selected path with a new stroke that started on it at `from`.
+   * Ending on the path replaces the stretch in between; ending off an open path replaces the
+   * stretch from `from` to the end the stroke heads for. False when neither applies.
+   */
+  const redrawPart = (ep: EditablePath, from: { seg: number; t: number }, artPts: PathPoint[], raw: StrokeEvent[], startC: Vec, endC: Vec): boolean => {
+    const local = artPts.map(ep.pointToLocal);
+    const { points, closed } = ep.shape;
+    const to = nearestOnSegments(points, closed, ep.toScreen, endC.x, endC.y, 12);
+    const art = svgRef.current!.getScreenCTM()!;
+    const strokeScreen = (raw.filter(isPoint) as Vec[]).filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 60)) === 0).map((v) => new DOMPoint(v.x, v.y).matrixTransform(art));
+    if (to && (to.seg !== from.seg || Math.abs(to.t - from.t) > 1e-3)) {
+      // How close a stretch of the path runs to the new stroke (for closed paths: which side to replace).
+      const score = (stretch: PathPoint[]) => {
+        const probes: Vec[] = [];
+        for (let i = 0; i < stretch.length; i++) {
+          probes.push(stretch[i]);
+          if (i + 1 < stretch.length) { const c = segmentCubic(stretch, i); probes.push({ x: (c[0].x + 3 * c[1].x + 3 * c[2].x + c[3].x) / 8, y: (c[0].y + 3 * c[1].y + 3 * c[2].y + c[3].y) / 8 }); }
+        }
+        let sum = 0;
+        for (const p of probes) { const q = ep.toScreen(p); sum += Math.min(...strokeScreen.map((s) => Math.hypot(s.x - q.x, s.y - q.y))); }
+        return sum / probes.length;
+      };
+      editShape(ep.id, (sh) => {
+        const r = replaceSection(sh.points, sh.closed, from, to, local, score);
+        sh.points = r.points;
+        sh.closed = r.closed;
+      });
+      return true;
+    }
+    if (closed) return false;
+    // Off the path at the end: which way along the path was the stroke heading?
+    const c = segmentCubic(points, from.seg);
+    const at = (t: number) => { const u = 1 - t; return { x: u * u * u * c[0].x + 3 * u * u * t * c[1].x + 3 * u * t * t * c[2].x + t * t * t * c[3].x, y: u * u * u * c[0].y + 3 * u * u * t * c[1].y + 3 * u * t * t * c[2].y + t * t * t * c[3].y }; };
+    const s0 = ep.toScreen(at(Math.max(0, from.t - 0.02))), s1 = ep.toScreen(at(Math.min(1, from.t + 0.02)));
+    const ahead = strokeScreen.find((p) => Math.hypot(p.x - startC.x, p.y - startC.y) > 12) ?? endC;
+    const towardEnd = (s1.x - s0.x) * (ahead.x - startC.x) + (s1.y - s0.y) * (ahead.y - startC.y) >= 0;
+    editShape(ep.id, (sh) => { sh.points = replaceToEnd(sh.points, from, local, towardEnd); });
+    return true;
+  };
+
+  const finishPen = (closed: boolean) => {
+    const d = draftRef.current;
+    setDraft(null);
+    if (!d || d.kind !== 'pen') return;
+    if (d.cont) {
+      // Continue the existing path: its end is the draft's first point.
+      const ep = editablePath(d.cont.id);
+      if (!ep || (d.points.length < 2 && !closed)) return;
+      const cont = d.cont;
+      const local = d.points.map(ep.pointToLocal);
+      editShape(cont.id, (sh) => {
+        sh.points = continuePath(sh.points, local, cont.atStart);
+        if (closed) sh.closed = true;
+      });
+      return;
+    }
+    if (d.points.length < 2) return;
+    addNode(pathNode(`Path ${nextLayerNumber()}`, d.points, closed, { fill: 'none', stroke: LINE_STROKE, strokeWidth: 3 }));
+  };
+
+  /**
+   * Pencil, mid-stroke: place a point or take back the last one. The pen's side buttons can arrive
+   * twice (as a button change on the drawing pointer and as a separate click), so a repeat of
+   * the same mark within a moment is ignored.
+   */
+  const lastMark = useRef({ kind: '', t: 0 });
+  const pencilMark = (kind: 'corner' | 'undo'): boolean => {
+    const stroke = strokeRef.current;
+    if (!stroke) return false;
+    const now = performance.now();
+    if (lastMark.current.kind === kind && now - lastMark.current.t < 150) return true;
+    lastMark.current = { kind, t: now };
+    stroke.push(kind);
+    setDraft({ kind: 'pencil', raw: [...stroke] });
+    return true;
+  };
+
+  // Pen bar and quick menu reach these.
+  Object.assign(canvasCommands, {
+    zoomIn: () => zoomStep(1),
+    zoomOut: () => zoomStep(-1),
+    fit: fitView,
+    zoomTo: (z: number) => zoomTo(z),
+    panBy,
+    pencilMark: (kind: 'corner' | 'undo') => pencilMark(kind),
+    penFinish: () => { if (draftRef.current?.kind !== 'pen') return false; finishPen(false); return true; },
+    penRemoveLast: () => {
+      const d = draftRef.current;
+      if (d?.kind !== 'pen') return false;
+      if (d.points.length <= 1) setDraft(null); else setDraft({ ...d, points: d.points.slice(0, -1) });
+      return true;
+    },
+    deletePoints: deleteSelectedPoints,
+  });
+
+  // Finish a pen path when switching tools.
+  useEffect(() => {
+    if (tool !== 'pen' && draftRef.current?.kind === 'pen') finishPen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool]);
+
+  // Keys that belong to the canvas while drawing or editing points.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+      if (getState().exportOpen) return;
+      // Pencil, while the button is held: Space places a point, Backspace removes the last one, Esc cancels.
+      const stroke = strokeRef.current;
+      if (stroke) {
+        if (e.key === ' ' || e.key === 'Backspace' || e.key === 'Delete' || e.key === 'Escape') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (e.key === 'Escape') { strokeRef.current = null; setDraft(null); return; }
+          if (e.repeat && e.key === ' ') return;
+          stroke.push(e.key === ' ' ? 'corner' : 'undo');
+          setDraft({ kind: 'pencil', raw: [...stroke] });
+        }
+        return;
+      }
+      // Pencil: Enter or Esc finishes the drawing being edited (deselects it), so the next stroke starts a new one.
+      if ((e.key === 'Enter' || e.key === 'Escape') && getState().tool === 'pencil' && getState().selectedId) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        selectNode(null);
+        setPathHint(null);
+        return;
+      }
+      // View: ⌘+ / ⌘− zoom, ⌘0 fit, ⌘1 100%.
+      if ((e.metaKey || e.ctrlKey) && ['=', '+', '-', '_', '0', '1'].includes(e.key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.key === '=' || e.key === '+') zoomStep(1);
+        else if (e.key === '-' || e.key === '_') zoomStep(-1);
+        else if (e.key === '0') fitView();
+        else zoomTo(1);
+        return;
+      }
+      // Space: hold and drag to pan; a quick tap still plays / pauses (on key up).
+      if (e.key === ' ' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (!e.repeat && !spaceRef.current.held) { spaceRef.current = { held: true, panned: false }; setHandCursor(true); }
+        return;
+      }
+      const d = draftRef.current;
+      if (d?.kind === 'pen') {
+        if (e.key === 'Enter' || e.key === 'Escape') { finishPen(false); e.preventDefault(); e.stopImmediatePropagation(); }
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          setDraft({ ...d, points: d.points.slice(0, -1) });
+          e.preventDefault(); e.stopImmediatePropagation();
+        }
+        return;
+      }
+      {
+        const s = getState();
+        if (s.tool === 'assistant' && s.selectedAssistant) {
+          if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopImmediatePropagation(); removeAssistant(s.selectedAssistant); return; }
+          if (e.key === 'Escape') { setUi({ selectedAssistant: null }); return; }
+        }
+      }
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        const s = getState();
+        if (s.tool === 'direct' && s.selectedPoints.length && s.selectedId) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          deleteSelectedPoints();
+        }
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || !spaceRef.current.held) return;
+      const panned = spaceRef.current.panned;
+      spaceRef.current = { held: false, panned: false };
+      setHandCursor(false);
+      if (!panned && !strokeRef.current) togglePlay();
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKeyUp, true); };
+  }, []);
+
+  // ---------- Pointer handling ----------
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest?.('.tool-options, .zoom-control, .zoom-menu, .pen-bar, .pen-bar-open, .quick-menu, .ruler, .view-menu-wrap')) return;
+    // Pen side buttons while a pencil stroke is being drawn: lower places a point, upper takes the last one back.
+    if (strokeRef.current && (e.button === 1 || e.button === 2)) {
+      e.preventDefault();
+      pencilMark(e.button === 2 ? 'corner' : 'undo');
+      return;
+    }
+    // Pan: middle mouse button, or Space held down.
+    if (e.button === 1 || (e.button === 0 && spaceRef.current.held && !strokeRef.current)) {
+      e.preventDefault();
+      const wrapEl = e.currentTarget;
+      wrapEl.setPointerCapture(e.pointerId);
+      let lx = e.clientX, ly = e.clientY;
+      spaceRef.current.panned = true;
+      const move = (ev: PointerEvent) => { panBy(ev.clientX - lx, ev.clientY - ly); lx = ev.clientX; ly = ev.clientY; };
+      const up = () => { wrapEl.removeEventListener('pointermove', move); wrapEl.removeEventListener('pointerup', up); };
+      wrapEl.addEventListener('pointermove', move);
+      wrapEl.addEventListener('pointerup', up);
+      return;
+    }
+    if (e.button !== 0) return;
+    setZoomMenu(false);
+    // No text selection or native dragging while drawing and moving things.
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    const wrap = e.currentTarget;
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+
+    if (tool === 'shape') {
+      const a = snapArt(e.clientX, e.clientY, e);
+      setDraft({ kind: 'shape', a, b: a });
+      wrap.setPointerCapture(e.pointerId);
+      let last = { a, b: a };
+      const move = (ev: PointerEvent) => {
+        let b = ev.shiftKey ? toArt(ev.clientX, ev.clientY) : snapArt(ev.clientX, ev.clientY, ev);
+        if (ev.shiftKey) setGuides({});
+        let start = a;
+        const kind = getState().toolOptions.shape;
+        if (ev.shiftKey) {
+          const dx = b.x - a.x, dy = b.y - a.y;
+          if (kind === 'line' || kind === 'arrow') {
+            const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+            const l = Math.hypot(dx, dy);
+            b = { x: a.x + Math.cos(ang) * l, y: a.y + Math.sin(ang) * l };
+          } else if (kind === 'logo') {
+            // Keep the logo's own proportions.
+            const k = Math.max(Math.abs(dx) / LOGO_SIZE.w, Math.abs(dy) / LOGO_SIZE.h);
+            b = { x: a.x + Math.sign(dx || 1) * k * LOGO_SIZE.w, y: a.y + Math.sign(dy || 1) * k * LOGO_SIZE.h };
+          } else {
+            const m = Math.max(Math.abs(dx), Math.abs(dy));
+            b = { x: a.x + Math.sign(dx || 1) * m, y: a.y + Math.sign(dy || 1) * m };
+          }
+        }
+        if (ev.altKey && kind !== 'line' && kind !== 'arrow') start = { x: 2 * a.x - b.x, y: 2 * a.y - b.y };
+        last = { a: start, b };
+        setDraft({ kind: 'shape', a: start, b });
+      };
+      const up = () => {
+        wrap.removeEventListener('pointermove', move);
+        wrap.removeEventListener('pointerup', up);
+        setDraft(null);
+        setGuides({});
+        const o = getState().toolOptions;
+        let { a: p, b: q } = last;
+        if (Math.hypot(q.x - p.x, q.y - p.y) < 3) {
+          // A click without dragging makes a default-size shape.
+          q = o.shape === 'line' || o.shape === 'arrow' ? { x: p.x + 120, y: p.y } : o.shape === 'logo' ? { x: p.x + LOGO_SIZE.w, y: p.y + LOGO_SIZE.h } : { x: p.x + 100, y: p.y + 100 };
+        }
+        addNode(makeShape(o.shape, p, q, o, `${SHAPE_LABELS[o.shape]} ${nextLayerNumber()}`));
+        setTool('select');
+      };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      return;
+    }
+
+    if (tool === 'assistant') {
+      const t = e.target as Element;
+      const handle = t.closest?.('[data-assist-handle]');
+      const body = handle ? null : t.closest?.('[data-assist-id]');
+      wrap.setPointerCapture(e.pointerId);
+      if (handle || body) {
+        // Drag a defining point, or the whole assistant.
+        const id = handle ? handle.getAttribute('data-assist-handle')! : body!.getAttribute('data-assist-id')!;
+        const which = handle?.getAttribute('data-which') as 'a' | 'b' | undefined;
+        const as0 = getState().project.assistants?.find((x) => x.id === id);
+        if (!as0) return;
+        setUi({ selectedAssistant: id });
+        const start = toArt(e.clientX, e.clientY);
+        let began = false;
+        const move = (ev: PointerEvent) => {
+          if (!began && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < dragThreshold(e)) return;
+          if (!began) { beginGesture(); began = true; }
+          if (which) { updateAssistant(id, { [which]: snapArt(ev.clientX, ev.clientY, ev) }, false); return; }
+          const c = toArt(ev.clientX, ev.clientY);
+          const dx = c.x - start.x, dy = c.y - start.y;
+          updateAssistant(id, { a: { x: as0.a.x + dx, y: as0.a.y + dy }, b: { x: as0.b.x + dx, y: as0.b.y + dy } }, false);
+        };
+        const up = () => { wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); setGuides({}); };
+        wrap.addEventListener('pointermove', move);
+        wrap.addEventListener('pointerup', up);
+        return;
+      }
+      // Drag on empty canvas: a new ruler through two points, or a circle from its centre.
+      const kind = getState().toolOptions.assistKind ?? 'line';
+      const a = snapArt(e.clientX, e.clientY, e);
+      let b = a;
+      setDraft({ kind: 'assist', as: { id: 'draft', kind, a, b } });
+      const move = (ev: PointerEvent) => {
+        b = snapArt(ev.clientX, ev.clientY, ev);
+        setDraft({ kind: 'assist', as: { id: 'draft', kind, a, b } });
+      };
+      const up = (ev: PointerEvent) => {
+        wrap.removeEventListener('pointermove', move);
+        wrap.removeEventListener('pointerup', up);
+        setDraft(null);
+        setGuides({});
+        if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) { setUi({ selectedAssistant: null }); return; }
+        addAssistant(kind, a, b);
+      };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      return;
+    }
+
+    if (tool === 'builder') {
+      const b = builderRef.current;
+      const first = (e.target as Element).closest?.('[data-region]');
+      if (!b || !first) {
+        // Not on a region: select shapes like the Select tool would (Shift adds).
+        const hit = (e.target as Element).closest?.('svg.artboard [data-node-id]')?.getAttribute('data-node-id') ?? null;
+        if (hit) selectNode(hit, additive); else if (!additive) selectNode(null);
+        return;
+      }
+      const ids = [Number(first.getAttribute('data-region'))];
+      let remove = e.altKey;
+      setPicked({ ids: [...ids], remove });
+      wrap.setPointerCapture(e.pointerId);
+      const move = (ev: PointerEvent) => {
+        remove = ev.altKey;
+        const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-region]');
+        const i = el ? Number(el.getAttribute('data-region')) : -1;
+        if (i >= 0 && !ids.includes(i)) ids.push(i);
+        setPicked({ ids: [...ids], remove });
+      };
+      const up = () => {
+        wrap.removeEventListener('pointermove', move);
+        wrap.removeEventListener('pointerup', up);
+        setPicked(null);
+        applyBuilder(b, ids, remove);
+      };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      return;
+    }
+
+    if (tool === 'text') {
+      const hit = (e.target as Element).closest?.('svg.artboard [data-node-id]');
+      const hitId = hit?.getAttribute('data-node-id');
+      const hitNode = hitId ? findNode(getState().project.nodes, hitId) : null;
+      if (hitNode?.type === 'text') {
+        selectNode(hitNode.id);
+      } else {
+        addNode(makeText(snapArt(e.clientX, e.clientY, e), `Text ${nextLayerNumber()}`)); setGuides({});
+      }
+      setTool('select');
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('keyfox:edit-text')));
+      return;
+    }
+
+    if (tool === 'pencil') {
+      // From a pen, each point also keeps its pressure.
+      const isPen = e.pointerType === 'pen';
+      // Drawing assistants: the stroke follows the one nearest where it starts, lets go when the pen
+      // moves away, and picks up another when the pen runs along it (see assistTracker).
+      // ⌘/Ctrl held draws freely.
+      const s0 = getState();
+      const o0 = s0.toolOptions;
+      const assists = o0.assistSnap !== false && s0.canvasPrefs.showAssistants !== false && !o0.pencilGrid ? s0.project.assistants ?? [] : [];
+      const tracker = assists.length ? assistTracker(assists, toArt(e.clientX, e.clientY), 1 / scale, e.metaKey || e.ctrlKey) : null;
+      let usedAssist = false;
+      const samples = (ev: PointerEvent | React.PointerEvent): PressurePoint[] => {
+        const at = toArt(ev.clientX, ev.clientY);
+        const pts: AssistedPoint[] = tracker ? tracker.push(at, ev.metaKey || ev.ctrlKey) : [at];
+        if (tracker) { const cur = tracker.current; if (cur) usedAssist = true; setActiveAssist(cur?.id ?? null); }
+        if (isPen) for (const q of pts) q.p = ev.pressure;
+        return pts;
+      };
+      const raw: StrokeEvent[] = [...samples(e)];
+      strokeRef.current = raw;
+      lastMark.current = { kind: '', t: 0 };
+      // Starting at an end of the selected open path continues that path.
+      setPathHint(null);
+      const contPath = editablePath(getState().selectedId);
+      const contEnd = contPath && !e.altKey ? endHit(contPath, e.clientX, e.clientY) : null; // Alt: a separate drawing
+      // Starting on the selected path elsewhere redraws part of it: up to where the stroke ends on
+      // the path again, or (open paths) on to the end it heads for.
+      const redrawFrom = contPath && !contEnd && !e.altKey ? nearestOnSegments(contPath.shape.points, contPath.shape.closed, contPath.toScreen, e.clientX, e.clientY, 12) : null;
+      const startClient = { x: e.clientX, y: e.clientY };
+      let lastClient = startClient;
+      let travelled = 0;
+      // Where ending the stroke closes the path: the far end when continuing, else the stroke's own start.
+      const closeAt: Vec | null = contEnd && contPath ? contPath.toScreen(contEnd.atStart ? contPath.shape.points[contPath.shape.points.length - 1] : contPath.shape.points[0]) : redrawFrom ? null : startClient;
+      setDraft({ kind: 'pencil', raw: [...raw] });
+      let lastPreview = 0;
+      setShapePreview(null);
+      wrap.setPointerCapture(e.pointerId);
+      let held = e.buttons;
+      const move = (ev: PointerEvent) => {
+        if (strokeRef.current !== raw) return; // cancelled with Esc
+        // Lines & arcs: show the tidied result while drawing (now and then; it takes a moment).
+        if (o0.pencilShapes && !o0.pencilGrid && !usedAssist && performance.now() - lastPreview > 90) {
+          lastPreview = performance.now();
+          setShapePreview(fitLinesAndArcs(strokeSegments(raw), 1 / scale, linesArcsTolerance(o0.smoothing)));
+        }
+        // Pen side buttons pressed while drawing: lower (right) places a point like Space,
+        // upper (middle) removes the last one like Backspace.
+        const pressed = ev.buttons & ~held;
+        held = ev.buttons;
+        if (pressed & 2) pencilMark('corner');
+        if (pressed & 4) pencilMark('undo');
+        // No new points while a side button is down (the tip is often lifted then).
+        if (ev.buttons & 6) return;
+        const evs = typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : [];
+        for (const ce of evs.length ? evs : [ev]) raw.push(...samples(ce));
+        setDraft({ kind: 'pencil', raw: [...raw] });
+        travelled += Math.hypot(ev.clientX - lastClient.x, ev.clientY - lastClient.y);
+        lastClient = { x: ev.clientX, y: ev.clientY };
+        // Say what lifting the pen here will do.
+        const w = wrapRect();
+        let hint: PathHint = null;
+        if (closeAt && travelled > 40 && Math.hypot(ev.clientX - closeAt.x, ev.clientY - closeAt.y) < 12) hint = { x: closeAt.x - w.left, y: closeAt.y - w.top, kind: 'close' };
+        else if (redrawFrom && contPath && travelled > 15 && nearestOnSegments(contPath.shape.points, contPath.shape.closed, contPath.toScreen, ev.clientX, ev.clientY, 12)) hint = { x: ev.clientX - w.left, y: ev.clientY - w.top, kind: 'replace' };
+        setPathHint((h) => (h?.kind === hint?.kind && h?.x === hint?.x && h?.y === hint?.y ? h : hint));
+      };
+      const up = () => {
+        wrap.removeEventListener('pointermove', move);
+        wrap.removeEventListener('pointerup', up);
+        const cancelled = strokeRef.current !== raw;
+        strokeRef.current = null;
+        setDraft(null);
+        setActiveAssist(null);
+        setShapePreview(null);
+        setPathHint(null);
+        if (cancelled) return;
+        const o = getState().toolOptions;
+        let res: { points: PathPoint[]; closed: boolean };
+        if (usedAssist) {
+          // Exact lines and arcs where it ran on assistants, a smoothed freehand line elsewhere.
+          const r = assistedPath(strokeSegments(raw) as AssistedPoint[][], assists, (pts) =>
+            o.pencilShapes ? fitLinesAndArcs([pts], 1 / scale, linesArcsTolerance(o.smoothing)).points : pencilToPath(pts, o.pencilMode, o.smoothing).points);
+          if (!r) return;
+          res = r;
+        } else if (o.pencilGrid) {
+          // Tidy, regular shape: grid points and 0/45/90/135° lines; rounded corners in "points with radius" mode.
+          const gp = gridPath(raw, o.gridSize);
+          const radius = o.pencilMode === 'radius' ? Math.round((o.smoothing / 100) * o.gridSize * 2) : 0;
+          res = { points: gp.points.map((p) => ({ ...p, radius: radius > 0 ? radius : undefined })), closed: gp.closed };
+        } else {
+          res = o.pencilShapes ? fitLinesAndArcs(strokeSegments(raw), 1 / scale, linesArcsTolerance(o.smoothing)) : pencilToPath(raw, o.pencilMode, o.smoothing);
+        }
+        if (res.points.length < 2) return;
+        const prof = isPen && o.pencilPressure !== false ? pressureProfile(strokeSegments(raw).flat() as PressurePoint[]) : null;
+        if (contPath && redrawFrom && travelled > 15) {
+          const ep = editablePath(contPath.id);
+          if (ep && redrawPart(ep, redrawFrom, res.points, raw, startClient, lastClient)) return;
+        }
+        // A new drawing that ends where it started is closed (like clicking the first point with the Pen).
+        if (!contPath || (!contEnd && !redrawFrom)) {
+          if (closeAt && travelled > 40 && Math.hypot(lastClient.x - closeAt.x, lastClient.y - closeAt.y) < 12 && !res.closed && res.points.length > 2) {
+            const pts = res.points;
+            const f = pts[0], l = pts[pts.length - 1];
+            res = { points: Math.hypot(f.x - l.x, f.y - l.y) * scale < 12 ? pts.slice(0, -1) : pts, closed: true };
+          }
+        }
+        if (contPath && contEnd) {
+          // Join onto the path: the stroke starts at its end; ending on its other end closes it.
+          const ep = editablePath(contPath.id);
+          if (!ep) return;
+          let local = res.points.map(ep.pointToLocal);
+          const far = ep.toScreen(contEnd.atStart ? ep.shape.points[ep.shape.points.length - 1] : ep.shape.points[0]);
+          const lastArt = res.points[res.points.length - 1];
+          const lastScreen = new DOMPoint(lastArt.x, lastArt.y).matrixTransform(svgRef.current!.getScreenCTM()!);
+          const close = local.length > 2 && Math.hypot(lastScreen.x - far.x, lastScreen.y - far.y) < 12;
+          if (close) local = local.slice(0, -1);
+          const addLen = shapeLength({ points: local, closed: false });
+          editNode(ep.id, (n) => {
+            const baseLen = shapeLength(shapeAt(n, getState().time) ?? ep.shape);
+            withShapeAt(n, getState().time, (sh) => {
+              sh.points = continuePath(sh.points, local, contEnd.atStart);
+              if (close) sh.closed = true;
+            });
+            const wp = prof || n.widthProfile?.length ? joinProfiles(n.widthProfile, baseLen, prof, addLen, contEnd.atStart) : undefined;
+            if (wp) n.widthProfile = wp;
+          });
+          return;
+        }
+        const node = pathNode(`Drawing ${nextLayerNumber()}`, res.points, res.closed, { fill: 'none', stroke: LINE_STROKE, strokeWidth: o.pencilWidth ?? 3 });
+        if (prof) node.widthProfile = prof;
+        addNode(node);
+      };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      return;
+    }
+
+    if (tool === 'pen') {
+      let p = snapArt(e.clientX, e.clientY, e);
+      let d = draftRef.current?.kind === 'pen' ? (draftRef.current as Extract<Draft, { kind: 'pen' }>) : null;
+      setPathHint(null);
+      if (!d) {
+        // On the selected path: an end continues it, a point is removed, a segment gets a new point.
+        const ep = e.altKey ? null : editablePath(getState().selectedId); // Alt: a new, separate path
+        if (ep) {
+          const end = endHit(ep, e.clientX, e.clientY);
+          if (end) {
+            const v = ep.shape.points[end.atStart ? 0 : ep.shape.points.length - 1];
+            const sp = ep.toScreen(v);
+            p = toArt(sp.x, sp.y);
+            d = { kind: 'pen', points: [], hover: null, cont: { id: ep.id, atStart: end.atStart } };
+          } else {
+            const pi = pointHit(ep, e.clientX, e.clientY);
+            if (pi >= 0) {
+              if (ep.shape.points.length <= 2) { showToast('A path needs at least two points.'); return; }
+              editShape(ep.id, (sh) => { sh.points = sh.points.filter((_, i) => i !== pi); });
+              return;
+            }
+            if (addPointUnder(e.clientX, e.clientY)) return;
+          }
+        }
+      }
+      if (d?.cont && d.points.length >= 1) {
+        // Continuing: a click on the path's other end closes it.
+        const o = otherEnd(d.cont);
+        if (o && Math.hypot(o.x - e.clientX, o.y - e.clientY) < 10) { finishPen(true); return; }
+      } else if (d && d.points.length >= 2) {
+        const first = d.points[0];
+        const ctm = svgRef.current!.getScreenCTM()!;
+        const fs = new DOMPoint(first.x, first.y).matrixTransform(ctm);
+        if (Math.hypot(fs.x - e.clientX, fs.y - e.clientY) < 10) { finishPen(true); return; }
+      }
+      const r = getState().toolOptions.penRadius;
+      const cont = d?.cont;
+      const pts: PathPoint[] = [...(d?.points ?? []), { x: p.x, y: p.y, radius: r > 0 && !(cont && !d?.points.length) ? r : undefined }];
+      setDraft({ kind: 'pen', points: pts, hover: null, cont });
+      wrap.setPointerCapture(e.pointerId);
+      const move = (ev: PointerEvent) => {
+        const c = toArt(ev.clientX, ev.clientY);
+        if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+        const last: PathPoint = { x: p.x, y: p.y, out: c, in: { x: 2 * p.x - c.x, y: 2 * p.y - c.y } };
+        setDraft({ kind: 'pen', points: [...pts.slice(0, -1), last], hover: null, cont });
+      };
+      const up = () => { wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); setGuides({}); };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      return;
+    }
+
+    // Select and Point select: find the layer under the pointer.
+    const target = (e.target as Element).closest?.('svg.artboard [data-node-id]');
+    let id = target?.getAttribute('data-node-id') ?? null;
+
+    if (tool === 'direct') {
+      // On a segment of the selected path (not on a point): drag to bend it.
+      {
+        const ep = editablePath(getState().selectedId);
+        const hit = ep && !e.shiftKey && pointHit(ep, e.clientX, e.clientY) < 0 ? segmentHit(ep, e.clientX, e.clientY) : null;
+        if (ep && hit) { startBendDrag(e, ep, hit); return; }
+      }
+      if (!id) {
+        // Drag a box over the selected path's points to select them (Shift adds to the selection).
+        const ep = editablePath(getState().selectedId);
+        const had = additive ? getState().selectedPoints : [];
+        startMarquee(e, (box) => {
+          if (!ep) return;
+          const inBox = ep.shape.points.map((p, i) => ({ q: ep.toScreen(p), i })).filter(({ q }) => q.x >= box.left && q.x <= box.right && q.y >= box.top && q.y <= box.bottom).map(({ i }) => i);
+          setUi({ selectedPoints: [...new Set([...had, ...inBox])] });
+        }, () => { if (!additive) setUi({ selectedPoints: [] }); });
+        return;
+      }
+      if (id !== getState().selectedId) selectNode(id);
+      return;
+    }
+
+    // Select tool: a click picks the outermost group (or a layer of the group you are inside).
+    if (id) id = resolveClick(id);
+
+    // Select tool: an unlocked reference image under the pointer (and no layer) moves.
+    const refId = !id && tool === 'select' ? (e.target as Element).closest?.('[data-ref-id]')?.getAttribute('data-ref-id') : null;
+    const refImg = refId ? getState().project.references?.find((r) => r.id === refId) : undefined;
+    if (refImg && !refImg.locked) {
+      // It shows resize handles from now on (layers are deselected so the two frames don't mix).
+      if (getState().selectedIds.length) selectNode(null);
+      setUi({ selectedRef: refImg.id });
+      startRefDrag(e.nativeEvent, refImg, scale);
+      return;
+    }
+    if (tool === 'select' && getState().selectedRef) setUi({ selectedRef: null });
+
+    // Select tool. Pressing inside the current selection's frame drags the selection, even where
+    // nothing visible is under the pointer (mask layers, layers behind others). A click there
+    // without dragging still selects what is under the pointer.
+    const fr = frame?.f;
+    const insideFrame = !additive && !!fr && getState().selectedIds.length > 0 && (() => {
+      const q = applyMat(invMat(fr.F), { x: e.clientX, y: e.clientY });
+      const pad = 4 / Math.max(1e-6, Math.sqrt(Math.abs(fr.F[0] * fr.F[3] - fr.F[1] * fr.F[2])));
+      return q.x >= fr.box.x - pad && q.x <= fr.box.x + fr.box.w + pad && q.y >= fr.box.y - pad && q.y <= fr.box.y + fr.box.h + pad;
+    })();
+    let clickSelect: string | null = null;
+    if (insideFrame) {
+      if (id && !getState().selectedIds.includes(id)) clickSelect = id;
+    } else {
+      if (!id) {
+        // Drag a box on empty canvas: every layer it touches is selected (Shift adds to the selection).
+        const had = additive ? getState().selectedIds : [];
+        const leaves: { id: string; box: Box }[] = [];
+        const masks = new Set<string>();
+        walk(getState().project.nodes, (n) => { if (n.mask) masks.add(n.mask.id); });
+        const before = getState().selectedIds;
+        walk(getState().project.nodes, (n) => {
+          if (n.type === 'group' || n.hidden || masks.has(n.id)) return; // mask layers are not drawn, so a box does not pick them
+          const el = nodeEl(n.id);
+          if (!el || el.closest('[data-locked]')) return; // locked layers (or layers in a locked group) are left alone
+          const b = screenBox(el);
+          // Like a click: whole groups, unless you are inside one.
+          if (b) leaves.push({ id: resolveClick(n.id, before), box: b });
+        });
+        startMarquee(e, (box) => {
+          const hit = leaves.filter(({ box: b }) => b.left <= box.right && b.right >= box.left && b.top <= box.bottom && b.bottom >= box.top).map((l) => l.id);
+          const ids = [...new Set([...had, ...hit])];
+          setUi({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null, selectedPoints: [], selectedKeys: [] });
+        }, () => { if (!additive) selectNode(null); });
+        return;
+      }
+      if (additive) { selectNode(id, true); return; }
+      if (!getState().selectedIds.includes(id)) selectNode(id);
+    }
+    const ids = getState().selectedIds;
+
+    // Snap candidates: guides, grid, the artboard and every other visible layer.
+    const startBoxes = ids.map((x) => { const el = nodeEl(x); return el ? screenBox(el) : null; }).filter(Boolean) as Box[];
+    const start = union(startBoxes);
+    const snapper = buildSnapper(ids, false);
+
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let applied = { x: 0, y: 0 };
+    let began = false;
+    wrap.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      let dx = ev.clientX - sx;
+      let dy = ev.clientY - sy;
+      if (!began && Math.hypot(dx, dy) < dragThreshold(e)) return;
+      if (!began) { beginGesture(); began = true; }
+      if (ev.shiftKey) (Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0));
+      const g: { x?: number; y?: number } = {};
+      if (start && !ev.ctrlKey && !ev.metaKey) {
+        const r = snapper.box(
+          ev.shiftKey && dx === 0 ? [] : [start.left + dx, (start.left + start.right) / 2 + dx, start.right + dx],
+          ev.shiftKey && dy === 0 ? [] : [start.top + dy, (start.top + start.bottom) / 2 + dy, start.bottom + dy],
+        );
+        if (r.lineX !== undefined) { dx += r.dx; g.x = r.lineX - wrapRect().left; }
+        if (r.lineY !== undefined) { dy += r.dy; g.y = r.lineY - wrapRect().top; }
+      }
+      setGuides(g);
+      const step = { x: dx - applied.x, y: dy - applied.y };
+      if (Math.abs(step.x) < 0.01 && Math.abs(step.y) < 0.01) return;
+      applied = { x: dx, y: dy };
+      moveByScreen(ids.map((x) => ({ id: x, dx: step.x, dy: step.y })), false);
+    };
+    const up = () => {
+      wrap.removeEventListener('pointermove', move);
+      wrap.removeEventListener('pointerup', up);
+      setGuides({});
+      if (!began && clickSelect) selectNode(clickSelect);
+    };
+    wrap.addEventListener('pointermove', move);
+    wrap.addEventListener('pointerup', up);
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = draftRef.current;
+    if ((tool === 'pen' || tool === 'pencil') && e.buttons === 0) {
+      // On the selected path: show what a click (pen) or a stroke (pencil) would do there.
+      const w = wrapRect();
+      let hint: PathHint = null;
+      const ep = editablePath(getState().selectedId);
+      if (d?.kind === 'pen' && d.cont) {
+        const o = otherEnd(d.cont);
+        if (o && d.points.length >= 1 && Math.hypot(o.x - e.clientX, o.y - e.clientY) < 10) hint = { x: o.x - w.left, y: o.y - w.top, kind: 'close' };
+      } else if (ep && !d) {
+        if (endHit(ep, e.clientX, e.clientY)) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'continue' };
+        else if (tool === 'pen' && pointHit(ep, e.clientX, e.clientY) >= 0) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'remove' };
+        else if (tool === 'pen' && segmentHit(ep, e.clientX, e.clientY)) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'add' };
+        else if (tool === 'pencil' && !e.altKey && nearestOnSegments(ep.shape.points, ep.shape.closed, ep.toScreen, e.clientX, e.clientY, 12)) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'redraw' };
+      }
+      setPathHint((h) => (h?.kind === hint?.kind && h?.x === hint?.x && h?.y === hint?.y ? h : hint));
+    }
+    if (tool === 'direct' && e.buttons === 0) {
+      // On a segment of the selected path: say what it is and that it can be bent.
+      const ep = editablePath(getState().selectedId);
+      const hit = ep && pointHit(ep, e.clientX, e.clientY) < 0 ? segmentHit(ep, e.clientX, e.clientY) : null;
+      let hint: PathHint = null;
+      if (ep && hit) {
+        const w = wrapRect();
+        const a = segmentArc(ep.shape.points, hit.seg);
+        const what = !a ? 'Curve' : a.sweep === 0 ? 'Line' : `Arc r ${Math.round(a.r * 10) / 10}`;
+        hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'bend', text: `${what} · drag to bend` };
+      }
+      setPathHint((h) => (h?.text === hint?.text && h?.x === hint?.x && h?.y === hint?.y ? h : hint));
+    }
+    if (tool === 'pen' && e.buttons === 0) {
+      // Show where the next pen point would snap, also before the first click.
+      const h = snapArt(e.clientX, e.clientY, e);
+      if (d?.kind === 'pen') setDraft({ ...d, hover: h });
+    } else if ((tool === 'shape' || tool === 'text') && e.buttons === 0) snapClient(e.clientX, e.clientY, e);
+  };
+
+  // ---------- Point handles (Point select tool) ----------
+  const startPointDrag = (e: React.PointerEvent<SVGElement>, index: number, part: 'point' | 'in' | 'out') => {
+    e.stopPropagation();
+    e.preventDefault();
+    if (e.button !== 0 || !selectedId) return;
+    const id = selectedId;
+    const s = getState();
+    // Shift / ⌘ with a click (no drag) adds or removes the point; Shift held while dragging locks the axis.
+    const toggleOnClick = part === 'point' && (e.shiftKey || e.metaKey);
+    const sel = part === 'point' && !s.selectedPoints.includes(index)
+      ? (toggleOnClick ? [...s.selectedPoints, index] : [index])
+      : s.selectedPoints.includes(index) ? s.selectedPoints : [index];
+    if (!toggleOnClick) setUi({ selectedPoints: sel });
+    const pathEl = pathElOf(id);
+    const ctm = pathEl?.getScreenCTM();
+    const node = findNode(s.project.nodes, id);
+    const startShape = node ? shapeAt(node, s.time) : null;
+    if (!ctm || !startShape) return;
+    const inv = ctm.inverse();
+    const toLocal = (cx: number, cy: number) => { const q = new DOMPoint(cx, cy).matrixTransform(inv); return { x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 }; };
+    const original = structuredClone(startShape.points);
+    const startLocal = toLocal(e.clientX, e.clientY);
+    const pullHandles = part === 'point' && e.altKey;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    let began = false;
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < dragThreshold(e)) return;
+      if (!began) {
+        beginGesture();
+        began = true;
+        if (toggleOnClick) setUi({ selectedPoints: sel }); // dragging with Shift: move the selection (and the grabbed point)
+      }
+      // Shift: only along the screen's horizontal or vertical, whichever the drag follows most.
+      let px = ev.clientX, py = ev.clientY;
+      if (ev.shiftKey && part === 'point') {
+        if (Math.abs(px - e.clientX) > Math.abs(py - e.clientY)) py = e.clientY; else px = e.clientX;
+      }
+      let c = toLocal(px, py);
+      if (ev.shiftKey && part !== 'point' && !pullHandles) {
+        // Handles: Shift keeps them at 45° steps around their point.
+        const pt = new DOMPoint(original[index].x, original[index].y).matrixTransform(ctm);
+        const a = Math.round(Math.atan2(ev.clientY - pt.y, ev.clientX - pt.x) / (Math.PI / 4)) * (Math.PI / 4);
+        const len = Math.hypot(ev.clientX - pt.x, ev.clientY - pt.y);
+        c = toLocal(pt.x + Math.cos(a) * len, pt.y + Math.sin(a) * len);
+      } else if (part === 'point' && !pullHandles) {
+        // Snap where the grabbed point would land, not the pointer (on the free axis only when locked).
+        const want = new DOMPoint(original[index].x + c.x - startLocal.x, original[index].y + c.y - startLocal.y).matrixTransform(ctm);
+        const sp = snapClient(want.x, want.y, ev, [id]);
+        const lockX = ev.shiftKey && px === e.clientX, lockY = ev.shiftKey && py === e.clientY;
+        const l = toLocal(lockX ? want.x : sp.x, lockY ? want.y : sp.y);
+        c = { x: startLocal.x + l.x - original[index].x, y: startLocal.y + l.y - original[index].y };
+      }
+      editShape(id, (sh) => {
+        const pts = structuredClone(original);
+        if (pullHandles) {
+          const p = pts[index];
+          p.out = c;
+          p.in = { x: 2 * p.x - c.x, y: 2 * p.y - c.y };
+          delete p.radius;
+        } else if (part === 'point') {
+          const dx = c.x - startLocal.x, dy = c.y - startLocal.y;
+          for (const i of sel) {
+            const p = pts[i];
+            if (!p) continue;
+            p.x = Math.round((p.x + dx) * 100) / 100; p.y = Math.round((p.y + dy) * 100) / 100;
+            if (p.in) p.in = { x: p.in.x + dx, y: p.in.y + dy };
+            if (p.out) p.out = { x: p.out.x + dx, y: p.out.y + dy };
+          }
+          // Arcs touching the moved points stay round (⌘/Ctrl: move freely, as plain curves).
+          if (!ev.metaKey && !ev.ctrlKey) {
+            const kept = reshapeArcs(original, pts, startShape.closed, sel);
+            sh.points = kept;
+            showArcAt(kept, index, ctm);
+            return;
+          }
+          setArcGuide(null);
+        } else {
+          const p = pts[index];
+          p[part] = c;
+          const other = part === 'in' ? 'out' : 'in';
+          const o = p[other];
+          if (o && !ev.altKey) {
+            // Keep the point smooth: the opposite handle turns with this one, keeping its length.
+            const l = Math.hypot(o.x - p.x, o.y - p.y);
+            const vx = p.x - c.x, vy = p.y - c.y;
+            const vl = Math.hypot(vx, vy) || 1;
+            p[other] = { x: p.x + (vx / vl) * l, y: p.y + (vy / vl) * l };
+          }
+        }
+        sh.points = pts;
+      }, false);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      setGuides({});
+      setArcGuide(null);
+      if (!began && toggleOnClick) {
+        const cur = getState().selectedPoints;
+        setUi({ selectedPoints: cur.includes(index) ? cur.filter((i) => i !== index) : [...cur, index] });
+      }
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+
+  /** Shows the centre and radius of an arc next to point `index` (the first one found), or hides it. */
+  const showArcAt = (pts: PathPoint[], index: number, ctm: DOMMatrix, seg?: number) => {
+    const w = wrapRect();
+    const scr = (v: Vec) => { const q = new DOMPoint(v.x, v.y).matrixTransform(ctm); return { x: q.x - w.left, y: q.y - w.top }; };
+    const N = pts.length;
+    for (const sIdx of seg != null ? [seg] : [index, (index - 1 + N) % N]) {
+      const a = segmentArc(pts, sIdx);
+      if (!a?.center) continue;
+      const touches = seg != null || sIdx === index || (sIdx + 1) % N === index;
+      if (!touches) continue;
+      const at = seg != null ? pts[sIdx] : pts[index];
+      setArcGuide({ c: scr(a.center), p: scr(at), r: a.r });
+      return;
+    }
+    setArcGuide(null);
+  };
+
+  /**
+   * Point select: drag a segment of the selected path to bend it. A line or arc (or a run of
+   * arcs on one circle) becomes one circular arc through the pointer; it snaps to straight and
+   * to tangent with the segments it joins. A free curve bends by its handles. ⌘/Ctrl: no snapping.
+   */
+  const startBendDrag = (e: React.PointerEvent, ep: EditablePath, hit: { seg: number; t: number }) => {
+    const id = ep.id;
+    const s = getState();
+    const node = findNode(s.project.nodes, id);
+    const startShape = node ? shapeAt(node, s.time) : null;
+    const ctm = pathElOf(id)?.getScreenCTM();
+    if (!startShape || !ctm) return;
+    const original = structuredClone(startShape.points);
+    const closed = startShape.closed;
+    const inv = ctm.inverse();
+    const toLocal = (cx: number, cy: number) => { const q = new DOMPoint(cx, cy).matrixTransform(inv); return { x: q.x, y: q.y }; };
+    const px = Math.hypot(ctm.a, ctm.b) || 1; // screen px per local unit
+    const run = arcRun(original, closed, hit.seg);
+    const c = segmentCubic(original, hit.seg);
+    const u = 1 - hit.t;
+    const grabbed = { x: u * u * u * c[0].x + 3 * u * u * hit.t * c[1].x + 3 * u * hit.t * hit.t * c[2].x + hit.t ** 3 * c[3].x, y: u * u * u * c[0].y + 3 * u * u * hit.t * c[1].y + 3 * u * hit.t * hit.t * c[2].y + hit.t ** 3 * c[3].y };
+    const startLocal = toLocal(e.clientX, e.clientY);
+    const wrap = wrapRef.current!;
+    wrap.setPointerCapture(e.pointerId);
+    let began = false;
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < dragThreshold(e)) return;
+      if (!began) { beginGesture(); began = true; setPathHint(null); }
+      const l = toLocal(ev.clientX, ev.clientY);
+      const q = { x: grabbed.x + l.x - startLocal.x, y: grabbed.y + l.y - startLocal.y };
+      let pts: PathPoint[];
+      let label: string;
+      if (run) {
+        const N = original.length;
+        const p0 = original[run.first], p3 = original[(run.first + run.count) % N];
+        const chord = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+        let sweep = sweepThrough(p0, q, p3);
+        let snapped = '';
+        if (!ev.metaKey && !ev.ctrlKey) {
+          const signed = (sw: number) => Math.sign(sw) * sagitta(chord, sw);
+          let best = 6 / px;
+          for (const cand of bendSnaps(original, closed, run)) {
+            const dd = Math.abs(signed(cand.sweep) - signed(sweep));
+            if (dd < best && Math.abs(cand.sweep) < 1.95 * Math.PI) { best = dd; sweep = cand.sweep; snapped = cand.label; }
+          }
+        }
+        pts = bendRun(original, run, sweep);
+        const r = sweep === 0 ? Infinity : chord / (2 * Math.sin(Math.abs(sweep) / 2));
+        label = sweep === 0 ? 'Straight' : `r ${Math.round(r * 10) / 10} · ${Math.round(Math.abs(sweep) * 180 / Math.PI)}°${snapped ? ` · ${snapped}` : ''}`;
+        const idx = pts.findIndex((p) => p.x === p0.x && p.y === p0.y);
+        if (sweep !== 0 && idx >= 0) showArcAt(pts, idx, ctm, idx); else setArcGuide(null);
+      } else {
+        pts = bendCurve(original, hit.seg, hit.t, { x: q.x - grabbed.x, y: q.y - grabbed.y });
+        label = 'Curve';
+        setArcGuide(null);
+      }
+      editShape(id, (sh) => { sh.points = pts; }, false);
+      setDragLabel({ x: ev.clientX, y: ev.clientY, text: label });
+    };
+    const up = () => {
+      wrap.removeEventListener('pointermove', move);
+      wrap.removeEventListener('pointerup', up);
+      setArcGuide(null);
+      setDragLabel(null);
+      if (began) {
+        const now = editablePath(id)?.shape.points.length;
+        if (now !== original.length) setUi({ selectedPoints: [] });
+      }
+    };
+    wrap.addEventListener('pointermove', move);
+    wrap.addEventListener('pointerup', up);
+  };
+
+  /** Double-click a point: corner ⇄ smooth. */
+  const togglePointType = (index: number) => {
+    if (!selectedId) return;
+    editShape(selectedId, (sh) => {
+      const pts = sh.points;
+      const p = pts[index];
+      if (!p) return;
+      if (p.in || p.out) { delete p.in; delete p.out; return; }
+      const prev = pts[(index - 1 + pts.length) % pts.length];
+      const next = pts[(index + 1) % pts.length];
+      const tx = (next.x - prev.x) / 6, ty = (next.y - prev.y) / 6;
+      p.in = { x: p.x - tx, y: p.y - ty };
+      p.out = { x: p.x + tx, y: p.y + ty };
+      delete p.radius;
+    });
+  };
+
+
+  // ---------- Draft previews (in artboard units) ----------
+  const px = 1 / scale; // one screen pixel in artboard units
+  let draftView: React.ReactNode = null;
+  if (draft?.kind === 'shape') {
+    const o = toolOptions;
+    const preview = makeShape(o.shape, draft.a, draft.b, o, 'preview');
+    draftView = <g opacity={0.85}><NodeView node={preview} time={0} /></g>;
+  } else if (draft?.kind === 'pencil' && toolOptions.pencilGrid) {
+    // Live preview of the tidied shape, plus guides through the current point.
+    const gp = gridPath(draft.raw, toolOptions.gridSize);
+    const from = gp.anchor; // guides start at the last fixed corner
+    const L = Math.max(project.width, project.height) * 2;
+    const activeAngle = gp.dir ? ((Math.round((Math.atan2(gp.dir.y, gp.dir.x) * 180) / Math.PI) % 180) + 180) % 180 : null;
+    draftView = (
+      <g>
+        <polyline points={draft.raw.filter(isPoint).map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--accent)" strokeOpacity={0.35} strokeWidth={1.5 * px} strokeLinejoin="round" strokeLinecap="round" />
+        {[0, 45, 90, 135].map((a) => {
+          const r = (a * Math.PI) / 180;
+          const on = activeAngle === a;
+          return <line key={a} className={`pencil-guide${on ? ' active' : ''}`} x1={from.x - Math.cos(r) * L} y1={from.y - Math.sin(r) * L} x2={from.x + Math.cos(r) * L} y2={from.y + Math.sin(r) * L} strokeWidth={(on ? 1.5 : 1) * px} strokeDasharray={on ? undefined : `${4 * px} ${4 * px}`} />;
+        })}
+        <circle cx={from.x} cy={from.y} r={5 * px} fill="none" stroke="#db2777" strokeWidth={1.5 * px} />
+        <path d={pointsToD(gp.points, gp.closed)} fill="none" stroke={LINE_STROKE} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+        {gp.points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={3 * px} fill="var(--accent)" />)}
+      </g>
+    );
+  } else if (draft?.kind === 'pencil') {
+    const segs = strokeSegments(draft.raw) as PressurePoint[][];
+    const pressured = toolOptions.pencilPressure !== false && segs.some((s) => s.some((q) => typeof q.p === 'number'));
+    const lw = toolOptions.pencilWidth ?? 3;
+    draftView = (
+      <g>
+        {pressured && segs.map((seg, i) => (
+          <g key={`p${i}`} stroke={LINE_STROKE} strokeLinecap="round" opacity={0.85}>
+            {seg.slice(1).map((q, j) => <line key={j} x1={seg[j].x} y1={seg[j].y} x2={q.x} y2={q.y} strokeWidth={Math.max(0.3, lw * (0.12 + 1.78 * (q.p ?? 0.5)))} />)}
+          </g>
+        ))}
+        {segs.map((seg, i) => <polyline key={i} points={seg.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--accent)" strokeOpacity={shapePreview ? 0.35 : 1} strokeWidth={2 * px} strokeLinejoin="round" strokeLinecap="round" />)}
+        {shapePreview && shapePreview.points.length > 1 && <path d={pointsToD(shapePreview.points, shapePreview.closed)} fill="none" stroke={LINE_STROKE} strokeWidth={Math.max(2 * px, toolOptions.pencilWidth ?? 3)} strokeLinejoin="round" strokeLinecap="round" />}
+        {segs.slice(1).map((seg, i) => <rect key={`c${i}`} x={seg[0].x - 4 * px} y={seg[0].y - 4 * px} width={8 * px} height={8 * px} fill="#fff" stroke="var(--accent)" strokeWidth={1.5 * px} />)}
+      </g>
+    );
+  } else if (draft?.kind === 'pen') {
+    const last = draft.points[draft.points.length - 1];
+    draftView = (
+      <g>
+        <path d={pointsToD(draft.points, false)} fill="none" stroke={LINE_STROKE} strokeWidth={3} strokeLinejoin="round" />
+        {draft.hover && last && <line x1={last.x} y1={last.y} x2={draft.hover.x} y2={draft.hover.y} stroke="var(--accent)" strokeWidth={1.5 * px} strokeDasharray={`${4 * px} ${3 * px}`} />}
+        {draft.points.map((p, i) => (
+          <g key={i}>
+            {p.out && <line x1={p.in!.x} y1={p.in!.y} x2={p.out.x} y2={p.out.y} stroke="var(--accent)" strokeWidth={px} />}
+            <rect x={p.x - 4 * px} y={p.y - 4 * px} width={8 * px} height={8 * px} fill={i === 0 ? 'var(--accent)' : '#fff'} stroke="var(--accent)" strokeWidth={1.5 * px} />
+          </g>
+        ))}
+      </g>
+    );
+  }
+
+  // Mask layers are invisible: outline the ones that belong to the selection.
+  const maskOutlineIds: string[] = [];
+  if (tool === 'select' || tool === 'direct') {
+    walk(project.nodes, (n) => {
+      if (n.mask && selectedIds.includes(n.id)) maskOutlineIds.push(n.mask.id);
+      if (n.mask && selectedIds.includes(n.mask.id) && !maskOutlineIds.includes(n.mask.id)) maskOutlineIds.push(n.mask.id);
+    });
+  }
+  const onionView = <OnionSkins project={project} time={time} />;
+
+  const drawing = tool === 'pen' || tool === 'pencil' || tool === 'shape' || tool === 'text' || tool === 'assistant';
+  const artStyle = { left: ox, top: oy, ...(rot ? { transform: `rotate(${rot}deg)`, transformOrigin: `${size.w / 2 - ox}px ${size.h / 2 - oy}px` } : {}) };
+  const showUnion = tool === 'select' && unionBox;
+
+  return (
+    <main
+      className={`canvas${drawing ? ' drawing' : ''}${handCursor ? ' panning' : ''}${canvasPrefs.rulers && !rot ? ' with-rulers' : ''}`}
+      ref={wrapRef}
+      aria-label="Canvas"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerLeave={() => { setPathHint(null); if (!draftRef.current && !strokeRef.current) setGuides({}); }}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+      onDrop={(e) => {
+        const files = Array.from(e.dataTransfer.files);
+        if (!files.length) return;
+        e.preventDefault();
+        const at = toArt(e.clientX, e.clientY);
+        for (const f of files) {
+          if (f.type === 'image/svg+xml' || /\.svg$/i.test(f.name)) importSvgFile(f);
+          else if (/^image\/(png|jpeg|webp|gif)$/.test(f.type)) addReferenceImage(f, at);
+          else showToast(`${f.name}: drop SVG files to import them, or PNG/JPG to add a reference image.`, 'error');
+        }
+      }}
+      onDoubleClick={(e) => {
+        if (draftRef.current?.kind === 'pen') { finishPen(false); return; }
+        // Point select: double-click on a segment of the selected path adds a point there.
+        if (tool === 'direct' && addPointUnder(e.clientX, e.clientY)) return;
+        // The pointer is captured by the canvas while pressed, so look up what is under it.
+        const under = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.('svg.artboard [data-node-id]')).find(Boolean);
+        const id = under?.getAttribute('data-node-id');
+        if (!id) return;
+        if (tool === 'select') {
+          // Double-click a group: go one level inside it, to the layer under the pointer.
+          const chain = chainOf(id);
+          const at = chain.findIndex((x) => getState().selectedIds.includes(x));
+          if (at >= 0 && at < chain.length - 1) { selectNode(chain[at + 1]); return; }
+        }
+        const n = findNode(getState().project.nodes, id);
+        if (n?.type === 'text') window.dispatchEvent(new CustomEvent('keyfox:edit-text'));
+      }}
+      onContextMenu={(e) => {
+        // Right-click: a menu for the layers (tablet mode has its own quick menu on this button).
+        if (getState().tabletMode || tool !== 'select') return;
+        e.preventDefault();
+        const leaf = (e.target as Element).closest?.('svg.artboard [data-node-id]')?.getAttribute('data-node-id');
+        if (leaf) { const pick = resolveClick(leaf); if (!getState().selectedIds.includes(pick)) selectNode(pick); }
+        setUi({ contextMenu: { x: e.clientX, y: e.clientY } });
+      }}
+    >
+      <div className="canvas-meta">
+        {project.width} × {project.height} · {project.fps} fps · {project.duration}s
+      </div>
+      <ToolOptionsBar />
+      <PenBar scale={scale} />
+      {rot !== 0 && (
+        <div className="canvas-rotated" role="status">
+          View rotated {rot}° · snapping and rulers are off
+          <button type="button" onClick={() => setUi({ viewRotation: 0 })}>Reset</button>
+        </div>
+      )}
+      <svg
+        ref={svgRef}
+        className="artboard"
+        style={artStyle}
+        width={project.width * scale}
+        height={project.height * scale}
+        viewBox={`0 0 ${project.width} ${project.height}`}
+        role="img"
+        aria-label={`Artboard of ${project.name}`}
+      >
+        <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+        {tool === 'builder' && builder && (
+          <g className="builder-regions">
+            {builder.regions.map((r, i) => (
+              <path
+                key={i}
+                data-region={i}
+                d={ringsToD(r.rings)}
+                className={`region${picked?.ids.includes(i) ? (picked.remove ? ' removing' : ' picked') : ''}`}
+                strokeWidth={1 / scale}
+              />
+            ))}
+          </g>
+        )}
+        {((tool === 'pencil' && toolOptions.pencilGrid) || canvasPrefs.grid) && (
+          <g className="grid-overlay" aria-hidden="true">
+            <defs>
+              <pattern id="kf-grid" width={toolOptions.gridSize} height={toolOptions.gridSize} patternUnits="userSpaceOnUse">
+                <path d={`M${toolOptions.gridSize} 0 H0 V${toolOptions.gridSize}`} fill="none" stroke="#a8a29e" strokeOpacity={0.45} strokeWidth={px} />
+              </pattern>
+            </defs>
+            <rect x={0} y={0} width={project.width} height={project.height} fill="url(#kf-grid)" />
+          </g>
+        )}
+        {draftView}
+      </svg>
+      {canvasPrefs.showAssistants !== false || tool === 'assistant' ? (
+        <AssistantsLayer
+          assistants={project.assistants ?? []}
+          draft={draft?.kind === 'assist' ? draft.as : null}
+          px={px}
+          reach={(Math.hypot(size.w, size.h) * 2) / scale + Math.max(project.width, project.height) * 2}
+          editing={tool === 'assistant'}
+          selectedId={selectedAssistant}
+          activeId={activeAssist}
+          style={artStyle}
+          width={project.width * scale}
+          height={project.height * scale}
+          viewBox={`0 0 ${project.width} ${project.height}`}
+        />
+      ) : null}
+
+      {!rot && <RulersAndGuides ox={ox} oy={oy} scale={scale} width={size.w} height={size.h} interactive={tool === 'select' || tool === 'direct'} canvasEl={() => wrapRef.current} />}
+      <ViewMenu />
+      <MotionPathOverlay canvasEl={() => wrapRef.current} />
+      <WidthToolOverlay canvasEl={() => wrapRef.current} />
+      <svg className="overlay" aria-hidden="true">
+        {pivot && !draft && (() => {
+          const r = pivotBig ? 11 : 6;
+          return (
+            <g className={`pivot-mark${pivotBig ? ' big' : ''}`} transform={`translate(${pivot.x} ${pivot.y})`}>
+              {pivotSnap && <circle className="pivot-snap" cx={pivotSnap.x - pivot.x} cy={pivotSnap.y - pivot.y} r={r + 5} />}
+              <circle className="pivot-ring" r={r} />
+              <path className="pivot-cross" d={`M${-r - 4} 0H${r + 4}M0 ${-r - 4}V${r + 4}`} />
+              <circle
+                className="pivot-hit"
+                r={pivotBig ? r + 6 : r + 3}
+                aria-label="Pivot: drag to move it"
+                onPointerDown={(e) => { if (e.button === 0) startPivotDrag(e, pivot.id); }}
+              >
+                <title>Pivot: the layer turns and scales around this point. Drag to move it (Alt: no snapping).</title>
+              </circle>
+            </g>
+          );
+        })()}
+        {marquee && <rect className="marquee" x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} />}
+        {editEnds && !draft && editEnds.map((p, i) => <circle key={`end${i}`} className="edit-end" cx={p.x} cy={p.y} r={5} />)}
+        {refFrame && (() => {
+          const ref = project.references?.find((x) => x.id === refFrame.id);
+          if (!ref) return null;
+          const [tl, tr] = refFrame.pts;
+          const ang = (Math.atan2(tr.y - tl.y, tr.x - tl.x) * 180) / Math.PI;
+          const cursor = (i: number) => { const a = ((((i % 2 === 0 ? 45 : 135) + ang) % 180) + 180) % 180; return a < 22.5 || a >= 157.5 ? 'ew-resize' : a < 67.5 ? 'nwse-resize' : a < 112.5 ? 'ns-resize' : 'nesw-resize'; };
+          return (
+            <g className="ref-frame">
+              <polygon className="sel-box" points={refFrame.pts.map((p) => `${p.x},${p.y}`).join(' ')} />
+              {refFrame.pts.map((p, i) => (
+                <rect
+                  key={i}
+                  className="sel-handle live"
+                  x={p.x - 5}
+                  y={p.y - 5}
+                  width={10}
+                  height={10}
+                  style={{ cursor: cursor(i) }}
+                  aria-label="Resize reference image"
+                  onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.preventDefault(); startRefResize(e.nativeEvent, ref, i); }}
+                />
+              ))}
+            </g>
+          );
+        })()}
+        {boxes.length > 1 && tool !== 'builder' && boxes.map((b, i) => (
+          <rect key={i} x={b.left - 1} y={b.top - 1} width={b.width + 2} height={b.height + 2} className="sel-outline" />
+        ))}
+        {tool === 'direct' && boxes.length === 1 && !pointsView && (
+          <rect x={boxes[0].left - 1} y={boxes[0].top - 1} width={boxes[0].width + 2} height={boxes[0].height + 2} className="sel-outline" />
+        )}
+        {showUnion && frame && (() => {
+          const [tl, tr, br, bl, top, mid] = frame.pts;
+          const lerp = (a: Vec, b: Vec, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+          // Knob sits 26px beyond the top edge, along the frame's own "up".
+          const len = Math.hypot(top.x - mid.x, top.y - mid.y) || 1;
+          const knob = { x: top.x + ((top.x - mid.x) / len) * 26, y: top.y + ((top.y - mid.y) / len) * 26 };
+          const handles: [number, number, Vec][] = [
+            [0, 0, tl], [0.5, 0, lerp(tl, tr, 0.5)], [1, 0, tr], [1, 0.5, lerp(tr, br, 0.5)],
+            [1, 1, br], [0.5, 1, lerp(br, bl, 0.5)], [0, 1, bl], [0, 0.5, lerp(bl, tl, 0.5)],
+          ];
+          const ang = (Math.atan2(tr.y - tl.y, tr.x - tl.x) * 180) / Math.PI;
+          const cursor = (hx: number, hy: number) => {
+            const base = hx === 0.5 ? 90 : hy === 0.5 ? 0 : (hx === hy ? 45 : 135);
+            const a = (((base + ang) % 180) + 180) % 180;
+            return a < 22.5 || a >= 157.5 ? 'ew-resize' : a < 67.5 ? 'nwse-resize' : a < 112.5 ? 'ns-resize' : 'nesw-resize';
+          };
+          const ids = selectedIds;
+          return (
+            <g className="xform">
+              <polygon className="sel-box" points={[tl, tr, br, bl].map((p) => `${p.x},${p.y}`).join(' ')} />
+              <line className="rot-stem" x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} />
+              <circle
+                className="rot-knob"
+                cx={knob.x}
+                cy={knob.y}
+                r={6}
+                aria-label="Rotate"
+                onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.preventDefault(); startRotate(e.nativeEvent, ids, frame.f, setDragLabel); }}
+              />
+              {handles.map(([hx, hy, p]) => (
+                <rect
+                  key={`${hx}-${hy}`}
+                  className="sel-handle live"
+                  x={p.x - 5}
+                  y={p.y - 5}
+                  width={10}
+                  height={10}
+                  style={{ cursor: cursor(hx, hy) }}
+                  data-handle={`${hx},${hy}`}
+                  onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); e.preventDefault(); startResize(e.nativeEvent, ids, frame.f, hx, hy, setDragLabel); }}
+                />
+              ))}
+            </g>
+          );
+        })()}
+        {dragLabel?.lines?.x != null && <line className="guide" x1={dragLabel.lines.x - wrapRect().left} x2={dragLabel.lines.x - wrapRect().left} y1={0} y2="100%" />}
+        {dragLabel?.lines?.y != null && <line className="guide" y1={dragLabel.lines.y - wrapRect().top} y2={dragLabel.lines.y - wrapRect().top} x1={0} x2="100%" />}
+        {guides.x != null && <line className="guide" x1={guides.x} x2={guides.x} y1={0} y2="100%" />}
+        {guides.y != null && <line className="guide" y1={guides.y} y2={guides.y} x1={0} x2="100%" />}
+        {arcGuide && (
+          <g className="arc-guide" aria-label={`Arc radius ${Math.round(arcGuide.r * 10) / 10}`}>
+            <line x1={arcGuide.c.x} y1={arcGuide.c.y} x2={arcGuide.p.x} y2={arcGuide.p.y} />
+            <path d={`M${arcGuide.c.x - 5} ${arcGuide.c.y}h10M${arcGuide.c.x} ${arcGuide.c.y - 5}v10`} />
+            <text x={(arcGuide.c.x + arcGuide.p.x) / 2 + 6} y={(arcGuide.c.y + arcGuide.p.y) / 2 - 6}>r {Math.round(arcGuide.r * 10) / 10}</text>
+          </g>
+        )}
+        {pointsView && (
+          <g className="points">
+            {pointsView.map((p, i) => p.selected && (
+              <g key={`h${i}`}>
+                {p.in && <line className="handle-line" x1={p.x} y1={p.y} x2={p.in.x} y2={p.in.y} />}
+                {p.out && <line className="handle-line" x1={p.x} y1={p.y} x2={p.out.x} y2={p.out.y} />}
+                {p.in && <circle className="handle-dot" cx={p.in.x} cy={p.in.y} r={4} onPointerDown={(e) => startPointDrag(e, i, 'in')} />}
+                {p.out && <circle className="handle-dot" cx={p.out.x} cy={p.out.y} r={4} onPointerDown={(e) => startPointDrag(e, i, 'out')} />}
+              </g>
+            ))}
+            {pointsView.map((p, i) => (
+              <rect
+                key={`p${i}`}
+                className={`point${p.selected ? ' selected' : ''}${p.in || p.out ? ' smooth' : ''}`}
+                x={p.x - 5}
+                y={p.y - 5}
+                width={10}
+                height={10}
+                rx={p.in || p.out ? 5 : 1.5}
+                onPointerDown={(e) => startPointDrag(e, i, 'point')}
+                onDoubleClick={(e) => { e.stopPropagation(); togglePointType(i); }}
+              />
+            ))}
+            {pointsView.map((p, i) => p.pin && (
+              <g key={`pin${i}`} className="pin-badge" aria-label={`Morph pin ${p.pin}`}>
+                <rect x={p.x + 6} y={p.y - 20} width={14} height={14} rx={7} />
+                <text x={p.x + 13} y={p.y - 13}>{p.pin}</text>
+              </g>
+            ))}
+          </g>
+        )}
+      </svg>
+
+      {pathHint && (
+        <span className={`path-hint ${pathHint.kind}`} style={{ left: pathHint.x + 12, top: pathHint.y + 10 }}>
+          {pathHint.text ?? { add: '+ Add point', remove: '− Remove point', close: 'Close path', continue: 'Continue path', redraw: 'Redraw from here', replace: 'Replace up to here', bend: 'Drag to bend' }[pathHint.kind]}
+        </span>
+      )}
+      {dragLabel && (
+        <span className="drag-label" style={{ left: dragLabel.x - wrapRect().left + 14, top: dragLabel.y - wrapRect().top + 14 }}>{dragLabel.text}</span>
+      )}
+      {showUnion && selectedIds.length === 1 && unionBox && selectedId && (
+        <span className="selection-label" style={{ left: unionBox.left + unionBox.width + 10, top: unionBox.top - 26 }}>
+          {findNode(project.nodes, selectedId)?.name}
+        </span>
+      )}
+      {tool === 'builder' && builder?.message && <div className="builder-message" role="status">{builder.message}</div>}
+      {project.nodes.length === 0 && !draft && <div className="canvas-empty">Draw something, or import an SVG to start animating.</div>}
+      <div className="zoom-control" role="group" aria-label="Zoom">
+        <button type="button" aria-label="Zoom out (⌘−)" title="Zoom out (⌘−)" onClick={() => zoomStep(-1)}>−</button>
+        <button type="button" className="zoom-value" aria-haspopup="menu" aria-expanded={zoomMenu} title="Zoom options" onClick={() => setZoomMenu(!zoomMenu)}>{Math.round(scale * 100)}%</button>
+        <button type="button" aria-label="Zoom in (⌘+)" title="Zoom in (⌘+)" onClick={() => zoomStep(1)}>+</button>
+      </div>
+      {zoomMenu && (
+        <div className="zoom-menu" role="menu">
+          <button type="button" role="menuitem" onClick={() => { fitView(); setZoomMenu(false); }}>Fit to window <kbd>⌘0</kbd></button>
+          {[0.5, 1, 2, 4].map((z) => (
+            <button key={z} type="button" role="menuitem" onClick={() => { zoomTo(z); setZoomMenu(false); }}>{z * 100}%{z === 1 && <kbd>⌘1</kbd>}</button>
+          ))}
+          <p className="zoom-hint">Pinch or ⌘ + scroll to zoom · Scroll or Space + drag to pan</p>
+        </div>
+      )}
+    </main>
+  );
+}

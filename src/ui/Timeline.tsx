@@ -1,0 +1,475 @@
+import { dragThreshold } from './dragGuard';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { animatedProps } from '../core/interpolate';
+import { assignLanes, clipRange, clipRefs, liveEffects, looseKeyRange } from '../core/effects';
+import { clampShift, keyRange } from '../core/shift';
+import { flattenForPanel, walk } from '../core/tree';
+import type { EffectClip, PropName, SceneNode } from '../core/types';
+import { PROP_LABELS } from '../core/types';
+import { sameKey, timesOf } from '../core/multiKey';
+import type { KeyRef } from '../core/multiKey';
+import { moveSelectedKeys, selectEffect, selectNode, stretchSelected, toggleTimelineCollapsed, togglePlay, setPlayRangeEdge } from '../state/actions';
+import { beginGesture, getState, setCanvasPrefs, setTime, setUi, useEditor } from '../state/store';
+import { Icon, ICONS } from './Icon';
+import { GraphRow } from './GraphEditor';
+
+const NAME_W = 220;
+const PAD = 16;
+const SNAP_PX = 7;
+
+/** Ruler label spacing: round seconds in seconds mode, round frame counts in frames mode. */
+function pickStep(pxPerSec: number, fps: number, unit: 'seconds' | 'frames'): number {
+  const steps = unit === 'frames'
+    ? [1, 2, 5, 10, 15, 30, 60, 150, 300].map((f) => f / fps)
+    : [0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60];
+  return steps.find((s) => s * pxPerSec >= 56) ?? steps[steps.length - 1];
+}
+
+export function Timeline() {
+  const { project, time, playing, loop, unit, expanded, collapsed, selectedId, selectedKeys, selectedEffect, timelineSnap, timelineZoom, timelineCollapsed, canvasPrefs, timelineMode, playRange, playSpeed } = useEditor();
+  const [snapLine, setSnapLine] = useState<number | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const selectedSet = new Set(selectedKeys.map((r) => r.keyId));
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [viewW, setViewW] = useState(900);
+  const [viewH, setViewH] = useState(250);
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => { setViewW(el.clientWidth); setViewH(el.clientHeight); });
+    ro.observe(el);
+    setViewW(el.clientWidth);
+    setViewH(el.clientHeight);
+    return () => ro.disconnect();
+  }, []);
+
+  const laneW = Math.max(200, (viewW - NAME_W - PAD * 2) * timelineZoom);
+  const pps = laneW / project.duration;
+  const xOf = (t: number) => t * pps;
+  const fmtTime = (t: number) => (unit === 'frames' ? `${Math.round(t * project.fps)}` : `${t.toFixed(2)} s`);
+  const totalText = unit === 'frames' ? `${Math.round(time * project.fps)} / ${Math.round(project.duration * project.fps)} f` : `${time.toFixed(2)} s / ${project.duration.toFixed(2)} s`;
+
+  /** Time under the pointer, from any element inside a lane. */
+  const timeFromEvent = (clientX: number, lane: HTMLElement) => {
+    const r = lane.getBoundingClientRect();
+    return Math.min(project.duration, Math.max(0, (clientX - r.left) / pps));
+  };
+
+  /** Ruler: click or drag to move the playhead. */
+  const startScrub = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const lane = e.currentTarget;
+    setUi({ playing: false });
+    setTime(timeFromEvent(e.clientX, lane));
+    lane.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => setTime(timeFromEvent(ev.clientX, lane));
+    const up = () => { lane.removeEventListener('pointermove', move); lane.removeEventListener('pointerup', up); };
+    lane.addEventListener('pointermove', move);
+    lane.addEventListener('pointerup', up);
+  };
+
+  /** Empty track space: a click moves the playhead, a drag draws a selection box. */
+  const startLaneDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const lane = e.currentTarget;
+    const content = contentRef.current;
+    if (!content) return;
+    const additive = e.shiftKey || e.metaKey;
+    const initial = additive ? getState().selectedKeys : [];
+    const sx = e.clientX;
+    const sy = e.clientY;
+    let boxing = false;
+    lane.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (!boxing && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+      boxing = true;
+      const x1 = Math.min(sx, ev.clientX), x2 = Math.max(sx, ev.clientX);
+      const y1 = Math.min(sy, ev.clientY), y2 = Math.max(sy, ev.clientY);
+      const c = content.getBoundingClientRect();
+      setMarquee({ left: x1 - c.left, top: y1 - c.top, width: x2 - x1, height: y2 - y1 });
+      const hits: KeyRef[] = [];
+      content.querySelectorAll<HTMLElement>('[data-key]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.right >= x1 && r.left <= x2 && r.bottom >= y1 && r.top <= y2) {
+          hits.push({ nodeId: el.dataset.node!, prop: el.dataset.prop as PropName, keyId: el.dataset.key! });
+        }
+      });
+      const merged = [...initial];
+      for (const h of hits) if (!merged.some((m) => sameKey(m, h))) merged.push(h);
+      setUi({ selectedKeys: merged, playing: false });
+    };
+    const up = (ev: PointerEvent) => {
+      lane.removeEventListener('pointermove', move);
+      lane.removeEventListener('pointerup', up);
+      setMarquee(null);
+      if (!boxing) {
+        setUi({ playing: false, ...(additive ? {} : { selectedKeys: [] }) });
+        setTime(timeFromEvent(ev.clientX, lane));
+      }
+    };
+    lane.addEventListener('pointermove', move);
+    lane.addEventListener('pointerup', up);
+  };
+
+  /** Times a drag can snap to: the playhead, start, end and every keyframe not being moved. */
+  const snapTargets = (exclude: Set<string>): number[] => {
+    const s = getState();
+    const out = [s.time, 0, s.project.duration];
+    walk(s.project.nodes, (n) => {
+      for (const keys of Object.values(n.tracks)) for (const k of keys ?? []) if (!exclude.has(k.id)) out.push(k.time);
+    });
+    return out;
+  };
+
+  /** Nudges a time offset so one of the moving edges lands on a snap target. */
+  const snapOffset = (dt: number, edges: number[], targets: number[], off: boolean): number => {
+    setSnapLine(null);
+    if (!getState().timelineSnap || off) return dt;
+    const tol = SNAP_PX / pps;
+    let best: { d: number; at: number } | null = null;
+    for (const e of edges) for (const t of targets) {
+      const d = t - (e + dt);
+      if (Math.abs(d) <= tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, at: t };
+    }
+    if (!best) return dt;
+    setSnapLine(best.at);
+    return dt + best.d;
+  };
+
+  /**
+   * Drags a set of keyframes in time (one keyframe, a selection, an effect bar, a layer or group bar).
+   * Snaps to the playhead and other keyframes; hold Alt to drag freely.
+   */
+  const startRefsDrag = (e: React.PointerEvent<HTMLElement>, refs: KeyRef[], onClick?: () => void) => {
+    if (e.button !== 0 || !refs.length) return;
+    e.stopPropagation();
+    setUi({ playing: false });
+    const snapshot = structuredClone(getState().project.nodes);
+    const times = timesOf(snapshot, refs);
+    if (!times.length) return;
+    const range: [number, number] = [Math.min(...times), Math.max(...times)];
+    const targets = snapTargets(new Set(refs.map((r) => r.keyId)));
+    const startX = e.clientX;
+    let began = false;
+    let lastDt = 0;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.abs(ev.clientX - startX) < dragThreshold(e)) return;
+      if (!began) { beginGesture(); began = true; }
+      const { duration, fps } = getState().project;
+      const raw = (ev.clientX - startX) / pps;
+      const dt = clampShift(snapOffset(raw, range, targets, ev.altKey), range, duration, fps);
+      if (dt === lastDt) return;
+      lastDt = dt;
+      moveSelectedKeys(snapshot, refs, dt);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      setSnapLine(null);
+      if (!began) onClick?.();
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+
+  /** Keyframes: click selects (Shift adds/removes), drag moves every selected keyframe together. */
+  const startKeyDrag = (e: React.PointerEvent<HTMLButtonElement>, node: SceneNode, prop: PropName, keyId: string) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const ref: KeyRef = { nodeId: node.id, prop, keyId };
+    const current = getState().selectedKeys;
+    const already = current.some((r) => sameKey(r, ref));
+    if (e.shiftKey || e.metaKey) {
+      setUi({ selectedKeys: already ? current.filter((r) => !sameKey(r, ref)) : [...current, ref], playing: false });
+      return;
+    }
+    const refs = already ? current : [ref];
+    setUi({ selectedId: node.id, selectedKeys: refs, playing: false });
+    startRefsDrag(e, refs, () => {
+      // A plain click selects just this key and jumps the playhead to it.
+      setUi({ selectedKeys: [ref] });
+      const k = node.tracks[prop]?.find((x) => x.id === keyId);
+      if (k) setTime(k.time);
+    });
+  };
+
+  /** All keyframe refs of a layer (and, for groups, everything inside), optionally one property only. */
+  const refsOf = (node: SceneNode, deep: boolean, prop?: PropName, onlyLoose = false): KeyRef[] => {
+    const owned = onlyLoose ? new Set(liveEffects(node).flatMap((c) => c.keys.map((k) => k.keyId))) : null;
+    const out: KeyRef[] = [];
+    const visit = (n: SceneNode) => {
+      for (const [p, keys] of Object.entries(n.tracks) as [PropName, { id: string }[]][]) {
+        if (prop && p !== prop) continue;
+        for (const k of keys ?? []) if (!owned?.has(k.id)) out.push({ nodeId: n.id, prop: p, keyId: k.id });
+      }
+      if (deep && !prop) n.children?.forEach(visit);
+    };
+    visit(node);
+    return out;
+  };
+
+  /** Effect bar edges: drag to make the effect faster or slower (keyframes scale in time). */
+  const startStretch = (e: React.PointerEvent<HTMLElement>, node: SceneNode, clip: EffectClip, side: 'left' | 'right') => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    const range = clipRange(node, clip);
+    if (!range || range[1] - range[0] < 1e-6) return;
+    selectEffect(node.id, clip.id);
+    const snapshot = structuredClone(node);
+    const refs = clipRefs(node, clip);
+    const [lo, hi] = range;
+    const anchor = side === 'left' ? hi : lo;
+    const edge0 = side === 'left' ? lo : hi;
+    const targets = snapTargets(new Set(refs.map((r) => r.keyId)));
+    const startX = e.clientX;
+    let began = false;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.abs(ev.clientX - startX) < dragThreshold(e)) return;
+      if (!began) { beginGesture(); began = true; }
+      const { duration, fps } = getState().project;
+      const raw = (ev.clientX - startX) / pps;
+      let edge = edge0 + snapOffset(raw, [edge0], targets, ev.altKey);
+      edge = Math.round(edge * fps) / fps;
+      const minLen = 1 / fps;
+      edge = side === 'left' ? Math.min(hi - minLen, Math.max(0, edge)) : Math.max(lo + minLen, Math.min(duration, edge));
+      const factor = side === 'left' ? (hi - edge) / (hi - lo) : (edge - lo) / (hi - lo);
+      stretchSelected(node.id, snapshot, refs, anchor, factor);
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      setSnapLine(null);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+
+  const rows = flattenForPanel(project, collapsed);
+  const step = pickStep(pps, project.fps, unit);
+  const ticks: { t: number; major: boolean }[] = [];
+  const minor = step / 5;
+  if (minor * pps >= 8) {
+    for (let i = 0; i * minor <= project.duration + 1e-9; i++) ticks.push({ t: i * minor, major: i % 5 === 0 });
+  } else {
+    for (let i = 0; i * step <= project.duration + 1e-9; i++) ticks.push({ t: i * step, major: true });
+  }
+  const tickLabel = (t: number) => (unit === 'frames' ? String(Math.round(t * project.fps)) : `${Number(t.toFixed(2))}s`);
+
+  return (
+    <section className={`timeline${timelineCollapsed ? ' collapsed' : ''}`} aria-label="Timeline">
+      <div className="tl-toolbar">
+        <button type="button" className="icon-btn" aria-label="Go to start" title="Go to start (Home)" onClick={() => { setUi({ playing: false }); setTime(0); }}><Icon d={ICONS.toStart} /></button>
+        <button type="button" className="play-btn" aria-label={playing ? 'Pause' : 'Play'} title="Play / pause (Space)" onClick={togglePlay}>
+          <Icon d={playing ? ICONS.pause : ICONS.play} size={14} fill="#fff" stroke="none" />
+        </button>
+        <button type="button" className={`icon-btn${loop ? ' active' : ''}`} aria-label="Loop playback" aria-pressed={loop} title="Loop" onClick={() => setUi({ loop: !loop })}><Icon d={ICONS.loop} /></button>
+        <div className="seg play-range" role="group" aria-label="Play range">
+          <button type="button" title="Start the play range at the playhead ([)" aria-label="Set play range start" onClick={() => setPlayRangeEdge('from')}>[</button>
+          <button type="button" title="End the play range at the playhead (])" aria-label="Set play range end" onClick={() => setPlayRangeEdge('to')}>]</button>
+          {playRange && <button type="button" className="on" title="Play the whole timeline again" aria-label="Clear play range" onClick={() => setUi({ playRange: null })}>×</button>}
+        </div>
+        <select className="speed" aria-label="Playback speed" title="Playback speed in the editor (exports are always real time)" value={String(playSpeed)} onChange={(e) => setUi({ playSpeed: parseFloat(e.target.value) })}>
+          <option value="0.25">¼×</option>
+          <option value="0.5">½×</option>
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+        </select>
+        <div className="time-readout" aria-live="off">{totalText}</div>
+        <div className="seg" role="group" aria-label="Time units">
+          <button type="button" className={unit === 'seconds' ? 'on' : ''} aria-pressed={unit === 'seconds'} onClick={() => setUi({ unit: 'seconds' })}>Seconds</button>
+          <button type="button" className={unit === 'frames' ? 'on' : ''} aria-pressed={unit === 'frames'} onClick={() => setUi({ unit: 'frames' })}>Frames</button>
+        </div>
+        <div className="seg" role="group" aria-label="Timeline view">
+          <button type="button" className={timelineMode === 'bars' ? 'on' : ''} aria-pressed={timelineMode === 'bars'} title="Keyframes and effect bars" onClick={() => setUi({ timelineMode: 'bars' })}>Bars</button>
+          <button type="button" className={timelineMode === 'curves' ? 'on' : ''} aria-pressed={timelineMode === 'curves'} title="Graph editor: the selected layer's values as curves (G)" onClick={() => setUi({ timelineMode: 'curves' })}>Curves</button>
+        </div>
+        <div className="spacer" />
+        <button type="button" className={`btn-chip${timelineSnap ? ' on' : ''}`} aria-pressed={timelineSnap} title="Snap to playhead and keyframes (hold Alt while dragging to ignore)" onClick={() => setUi({ timelineSnap: !timelineSnap })}>
+          <Icon d={ICONS.magnet} size={15} /> Snap
+        </button>
+        <button type="button" className={`btn-chip${canvasPrefs.onion ? ' on' : ''}`} aria-pressed={canvasPrefs.onion} title="Onion skin: faint frames before (orange) and after (blue) the playhead (O)" onClick={() => setCanvasPrefs({ onion: !canvasPrefs.onion })}>
+          <Icon d={ICONS.onion} size={15} /> Onion
+        </button>
+        <label className="zoom">
+          Zoom
+          <input type="range" min={1} max={8} step={0.25} value={timelineZoom} onChange={(e) => setUi({ timelineZoom: parseFloat(e.target.value) })} />
+        </label>
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'}
+          aria-expanded={!timelineCollapsed}
+          title={timelineCollapsed ? 'Expand timeline (\\)' : 'Collapse timeline (\\)'}
+          onClick={toggleTimelineCollapsed}
+        >
+          <Icon d={timelineCollapsed ? ICONS.chevronUp : ICONS.chevronDown} />
+        </button>
+      </div>
+
+      <div className="tl-scroll" ref={scrollRef}>
+        <div className="tl-content" ref={contentRef} style={{ width: NAME_W + laneW + PAD * 2 }}>
+          {/* Ruler */}
+          <div className="tl-row ruler">
+            <div className="tl-name ruler-name">{rows.length} layers</div>
+            <div className="tl-lane-wrap">
+              <div className="tl-lane" style={{ width: laneW }} onPointerDown={startScrub}>
+                {playRange && <span className="play-range-bar" title="Play range" style={{ left: xOf(playRange.from), width: Math.max(2, xOf(playRange.to) - xOf(playRange.from)) }} />}
+                {ticks.map(({ t, major }) => (
+                  <span key={t} className={`tick${major ? ' major' : ''}`} style={{ left: xOf(t) }} />
+                ))}
+                {ticks.filter((x) => x.major).map(({ t }) => (
+                  <span key={`l${t}`} className="tick-label" style={{ left: xOf(t) }}>{tickLabel(t)}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {timelineMode === 'curves' ? (
+            <GraphRow laneW={laneW} height={viewH - 30} xOf={xOf} pps={pps} nameW={NAME_W} />
+          ) : rows.map(({ node, depth }) => {
+            const props = animatedProps(node);
+            const isGroup = node.type === 'group';
+            const open = expanded[node.id] && props.length > 0;
+            const sel = node.id === selectedId;
+
+            // Bars on this row: one per effect, one for loose keyframes; groups get one bar for everything inside.
+            type Bar = { kind: 'effect' | 'loose' | 'group'; range: [number, number]; clip?: EffectClip };
+            const bars: Bar[] = [];
+            if (isGroup) {
+              const r = keyRange(node, true);
+              if (r) bars.push({ kind: 'group', range: r });
+            } else {
+              for (const clip of liveEffects(node)) {
+                const r = clipRange(node, clip);
+                if (r) bars.push({ kind: 'effect', range: r, clip });
+              }
+              const loose = looseKeyRange(node);
+              if (loose) bars.push({ kind: 'loose', range: loose });
+            }
+            const lanes = assignLanes(bars.map((b) => [xOf(b.range[0]) - 6, xOf(b.range[1]) + 6]), 2);
+            const laneCount = Math.max(1, ...lanes.map((l) => l + 1));
+            const rowH = 8 + laneCount * 22;
+
+            return (
+              <div key={node.id} className="tl-group">
+                <div className={`tl-row${sel ? ' selected' : ''}`} style={{ height: rowH }}>
+                  <div className="tl-name" style={{ paddingLeft: 8 + depth * 14 }}>
+                    {props.length > 0 ? (
+                      <button type="button" className="mini-btn" aria-label={open ? `Collapse ${node.name}` : `Expand ${node.name}`} aria-expanded={!!open} onClick={() => setUi({ expanded: { ...expanded, [node.id]: !open } })}>
+                        <Icon d={open ? ICONS.chevronDown : ICONS.chevronRight} size={12} width={2.2} />
+                      </button>
+                    ) : <span className="mini-spacer" />}
+                    <button type="button" className="tl-name-btn" onClick={(e) => selectNode(node.id, e.shiftKey || e.metaKey)}>{node.name}</button>
+                  </div>
+                  <div className="tl-lane-wrap">
+                    <div className="tl-lane" style={{ width: laneW }} onPointerDown={startLaneDown}>
+                      {bars.map((b, i) => {
+                        const left = xOf(b.range[0]) - 6;
+                        const width = Math.max(12, xOf(b.range[1] - b.range[0]) + 12);
+                        const top = 4 + lanes[i] * 22;
+                        if (b.kind === 'effect' && b.clip) {
+                          const clip = b.clip;
+                          const fxSel = selectedEffect?.effectId === clip.id;
+                          const canStretch = b.range[1] - b.range[0] > 1e-6;
+                          return (
+                            <div
+                              key={clip.id}
+                              className={`span-bar effect${sel ? ' selected' : ''}${fxSel ? ' fx-selected' : ''}`}
+                              style={{ left, width, top }}
+                              title={`${clip.label} · ${fmtTime(b.range[0])}–${fmtTime(b.range[1])} · drag to move, drag the edges to change speed`}
+                              onPointerDown={(e) => {
+                                if (e.button !== 0) return;
+                                selectEffect(node.id, clip.id);
+                                startRefsDrag(e, clipRefs(node, clip));
+                              }}
+                            >
+                              {canStretch && <span className="edge left" onPointerDown={(e) => startStretch(e, node, clip, 'left')} />}
+                              <span className="span-label">{clip.label}</span>
+                              {canStretch && <span className="edge right" onPointerDown={(e) => startStretch(e, node, clip, 'right')} />}
+                            </div>
+                          );
+                        }
+                        const refs = b.kind === 'group' ? refsOf(node, true) : refsOf(node, false, undefined, true);
+                        const label = b.kind === 'group' ? 'Group animation' : liveEffects(node).length ? 'Keyframes' : props.map((pp) => PROP_LABELS[pp]).join(', ');
+                        return (
+                          <div
+                            key={b.kind}
+                            className={`span-bar${sel ? ' selected' : ''}${b.kind === 'group' ? ' group' : ''}`}
+                            style={{ left, width, top }}
+                            title={b.kind === 'group' ? 'Drag to move the whole group’s animation' : 'Drag to move these keyframes'}
+                            onPointerDown={(e) => { if (e.button !== 0) return; setUi({ selectedId: node.id, selectedKeys: refs }); startRefsDrag(e, refs); }}
+                          >
+                            <span className="span-label">{label}</span>
+                          </div>
+                        );
+                      })}
+                      {!open && props.flatMap((prop) => (node.tracks[prop] ?? []).map((k) => (
+                        <span key={`${prop}-${k.id}`} className={`dot${selectedSet.has(k.id) ? ' selected' : ''}`} style={{ left: xOf(k.time), top: rowH - 6 }} data-node={node.id} data-prop={prop} data-key={k.id} />
+                      )))}
+                    </div>
+                  </div>
+                </div>
+                {open && props.map((prop) => (
+                  <div key={prop} className={`tl-row sub${sel ? ' selected' : ''}`}>
+                    <div className="tl-name sub-name" style={{ paddingLeft: 34 + depth * 14 }}>{PROP_LABELS[prop]}</div>
+                    <div className="tl-lane-wrap">
+                      <div className="tl-lane" style={{ width: laneW }} onPointerDown={startLaneDown}>
+                        {(() => {
+                          const r = keyRange(node, false, prop);
+                          return r && r[1] > r[0] ? (
+                            <span
+                              className="prop-range"
+                              style={{ left: xOf(r[0]), width: xOf(r[1] - r[0]) }}
+                              title={`Drag to move all ${PROP_LABELS[prop]} keyframes`}
+                              onPointerDown={(e) => { if (e.button !== 0) return; const refs = refsOf(node, false, prop); setUi({ selectedId: node.id, selectedKeys: refs }); startRefsDrag(e, refs); }}
+                            />
+                          ) : null;
+                        })()}
+                        {(node.tracks[prop] ?? []).map((k, i, arr) => (
+                          <span key={`seg-${k.id}`}>
+                            {i < arr.length - 1 && <span className="seg-line" style={{ left: xOf(k.time), width: xOf(arr[i + 1].time - k.time) }} />}
+                          </span>
+                        ))}
+                        {(node.tracks[prop] ?? []).map((k) => {
+                          const isSel = selectedSet.has(k.id);
+                          return (
+                            <button
+                              key={k.id}
+                              type="button"
+                              className={`key${isSel ? ' selected' : ''}`}
+                              data-node={node.id}
+                              data-prop={prop}
+                              data-key={k.id}
+                              style={{ left: xOf(k.time) }}
+                              aria-label={`${PROP_LABELS[prop]} keyframe at ${fmtTime(k.time)}`}
+                              title={`${PROP_LABELS[prop]} · ${fmtTime(k.time)} · drag to move`}
+                              onPointerDown={(e) => startKeyDrag(e, node, prop, k.id)}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+
+          {marquee && <div className="marquee" style={marquee} aria-hidden="true" />}
+          {snapLine != null && <div className="snap-line" style={{ left: NAME_W + PAD + xOf(snapLine) }} aria-hidden="true" />}
+          <div className="playhead" style={{ left: NAME_W + PAD + xOf(time) }} aria-hidden="true">
+            <span className="playhead-cap" />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

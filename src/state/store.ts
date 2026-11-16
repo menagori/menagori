@@ -1,0 +1,378 @@
+// A small store: one state object, immutable project snapshots, undo/redo.
+// Projects are small, so every edit clones the project and mutates the clone.
+
+import { getImage, putImage } from './imageStore';
+import { saveToLibrary } from './library';
+import { staticSvg } from '../core/svgExport';
+import { useSyncExternalStore } from 'react';
+import { snapTime } from '../core/keyframes';
+import { sampleProject } from '../core/sample';
+import { liveRefs } from '../core/multiKey';
+import type { PencilMode } from '../core/pathPoints';
+import type { ShapeKind, ShapeOptions } from '../core/shapes';
+import type { KeyRef } from '../core/multiKey';
+import type { Project } from '../core/types';
+
+export type TimeUnit = 'seconds' | 'frames';
+export type ToolId = 'select' | 'direct' | 'pen' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant';
+
+export interface ToolOptions extends ShapeOptions {
+  shape: ShapeKind;
+  penRadius: number;
+  pencilMode: PencilMode;
+  smoothing: number;
+  /** Pencil snaps to a grid and only draws 0/45/90/135° lines. */
+  pencilGrid: boolean;
+  /** Pencil turns strokes into straight lines and circular arcs only (any angle). */
+  pencilShapes: boolean;
+  gridSize: number;
+  /** Pencil line width (before pressure). */
+  pencilWidth: number;
+  /** Pen pressure changes the pencil line's width (a width profile on the new path). */
+  pencilPressure: boolean;
+  /** Assistant tool: what a drag makes. */
+  assistKind: 'line' | 'circle';
+  /** Pencil and pen strokes snap to drawing assistants. */
+  assistSnap: boolean;
+}
+
+export type { KeyRef } from '../core/multiKey';
+
+export interface CanvasPrefs {
+  rulers: boolean;
+  /** General grid (its size is toolOptions.gridSize, shared with the pencil). */
+  grid: boolean;
+  snap: boolean;
+  snapGrid: boolean;
+  snapGuides: boolean;
+  /** Edges, centres and points of other layers, and the artboard. */
+  snapLayers: boolean;
+  showRefs: boolean;
+  /** Drawing assistants (rulers and circles from the Assistant tool). */
+  showAssistants: boolean;
+  /** Onion skin: faint copies of earlier (orange) and later (blue) moments. */
+  onion: boolean;
+  onionBefore: number;
+  onionAfter: number;
+  /** Frames between onion copies. */
+  onionStep: number;
+}
+
+const CANVAS_PREFS_KEY = 'keyfox.ui.canvas';
+const DEFAULT_CANVAS_PREFS: CanvasPrefs = { rulers: false, grid: false, snap: true, snapGrid: true, snapGuides: true, snapLayers: true, showRefs: true, showAssistants: true, onion: false, onionBefore: 2, onionAfter: 2, onionStep: 3 };
+function loadCanvasPrefs(): CanvasPrefs {
+  try { return { ...DEFAULT_CANVAS_PREFS, ...JSON.parse(localStorage.getItem(CANVAS_PREFS_KEY) ?? '{}') }; } catch { return DEFAULT_CANVAS_PREFS; }
+}
+export function setCanvasPrefs(patch: Partial<CanvasPrefs>): void {
+  const next = { ...state.canvasPrefs, ...patch };
+  try { localStorage.setItem(CANVAS_PREFS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  setUi({ canvasPrefs: next });
+}
+
+export interface EditorState {
+  project: Project;
+  /** Library id of the open project (autosaves under it). */
+  projectId: string;
+  /** Projects window open. */
+  projectsOpen: boolean;
+  /** The primary selected layer (shown in Properties). */
+  selectedId: string | null;
+  /** Every selected layer, including the primary one. */
+  selectedIds: string[];
+  /** Selected point indexes of the primary layer (Point select tool). */
+  selectedPoints: number[];
+  tool: ToolId;
+  toolOptions: ToolOptions;
+  /** Selected keyframes in the timeline (any layers). */
+  selectedKeys: KeyRef[];
+  /** The effect bar whose keyframes are selected, if the selection came from one. */
+  selectedEffect: { nodeId: string; effectId: string } | null;
+  /** Snap timeline drags to the playhead and other keyframes. */
+  timelineSnap: boolean;
+  time: number;
+  playing: boolean;
+  loop: boolean;
+  /** Only this part of the timeline plays (and loops), in seconds. Not saved, not exported. */
+  playRange: { from: number; to: number } | null;
+  /** Playback speed in the editor (1 = real time). Not exported. */
+  playSpeed: number;
+  /** Pen bar: a bigger pivot marker, easier to grab with a pen. */
+  pivotBig: boolean;
+  unit: TimeUnit;
+  /** Timeline rows opened to show their property tracks. */
+  expanded: Record<string, boolean>;
+  /** Layer groups folded in the layers panel. */
+  collapsed: Record<string, boolean>;
+  timelineZoom: number;
+  /** Timeline shows bars (keyframes) or curves (graph editor). */
+  timelineMode: 'bars' | 'curves';
+  /** Timeline folded down to its toolbar and ruler. Remembered between sessions. */
+  timelineCollapsed: boolean;
+  /** Pen tablet mode: side buttons open the quick menu / undo, and the pen bar is offered. Remembered. */
+  tabletMode: boolean;
+  /** Pen bar shown (tablet mode only). Remembered. */
+  penBarOpen: boolean;
+  /** Round quick menu open at this screen point (tablet mode). */
+  quickMenu: { x: number; y: number } | null;
+  /** Right-click menu for the selected layers (screen position). */
+  contextMenu: { x: number; y: number } | null;
+  /** Colours used lately, newest first (remembered between sessions). */
+  recentColors: string[];
+  exportOpen: boolean;
+  /** Rulers, grid, snapping, reference images. Remembered between sessions. */
+  canvasPrefs: CanvasPrefs;
+  /** Canvas view: fit to the window, or a zoom level with the artboard's top-left at (x, y) inside the canvas. */
+  view: { fit: boolean; zoom: number; x: number; y: number };
+  /** Canvas rotation in degrees, around the middle of the canvas. A view aid only; never exported. */
+  viewRotation: number;
+  /** Assistant tool: the selected drawing assistant. */
+  selectedAssistant: string | null;
+  /** Select tool: the reference image showing resize handles (only when it is unlocked). */
+  selectedRef: string | null;
+  toast: { text: string; kind: 'info' | 'error' } | null;
+}
+
+const AUTOSAVE_KEY = 'keyfox.autosave.v1';
+const HISTORY_LIMIT = 200;
+
+function loadAutosave(): Project | null {
+  try {
+    const raw = localStorage.getItem(AUTOSAVE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Project;
+    return p && p.format === 'keyfox' && Array.isArray(p.nodes) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+const CURRENT_ID_KEY = 'keyfox.currentProjectId';
+const makeProjectId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+function loadCurrentId(): string {
+  try { return localStorage.getItem(CURRENT_ID_KEY) || makeProjectId(); } catch { return makeProjectId(); }
+}
+
+let state: EditorState = {
+  project: loadAutosave() ?? sampleProject(),
+  projectId: loadCurrentId(),
+  projectsOpen: false,
+  selectedId: null,
+  selectedIds: [],
+  selectedPoints: [],
+  tool: 'select',
+  toolOptions: { shape: 'rect', cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5, penRadius: 8, pencilMode: 'curves', smoothing: 50, pencilGrid: false, pencilShapes: false, gridSize: 20, pencilWidth: 3, pencilPressure: true, assistKind: 'line', assistSnap: true },
+  selectedKeys: [],
+  selectedEffect: null,
+  timelineSnap: true,
+  time: 0,
+  playing: false,
+  loop: true,
+  playRange: null,
+  playSpeed: 1,
+  pivotBig: false,
+  unit: 'seconds',
+  expanded: {},
+  collapsed: {},
+  timelineZoom: 1,
+  tabletMode: (() => { try { return localStorage.getItem('keyfox.ui.tabletMode') === '1'; } catch { return false; } })(),
+  penBarOpen: (() => { try { return localStorage.getItem('keyfox.ui.penBarOpen') !== '0'; } catch { return true; } })(),
+  quickMenu: null,
+  contextMenu: null,
+  recentColors: (() => { try { const v = JSON.parse(localStorage.getItem('keyfox.ui.recentColors') ?? '[]'); return Array.isArray(v) ? v.filter((c) => typeof c === 'string').slice(0, 8) : []; } catch { return []; } })(),
+  timelineMode: 'bars',
+  timelineCollapsed: (() => { try { return localStorage.getItem('keyfox.ui.timelineCollapsed') === '1'; } catch { return false; } })(),
+  exportOpen: false,
+  canvasPrefs: loadCanvasPrefs(),
+  view: { fit: true, zoom: 1, x: 0, y: 0 },
+  viewRotation: 0,
+  selectedAssistant: null,
+  selectedRef: null,
+  toast: null,
+};
+
+let past: Project[] = [];
+let future: Project[] = [];
+const listeners = new Set<() => void>();
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function emit() {
+  for (const l of listeners) l();
+}
+
+/** Reference images already copied to IndexedDB (their data never changes after import). */
+const storedImages = new Set<string>();
+
+function scheduleAutosave() {
+  clearTimeout(autosaveTimer);
+  autosaveTimer = setTimeout(() => {
+    const refs = state.project.references ?? [];
+    for (const r of refs) {
+      if (r.src.startsWith('idb:') || storedImages.has(r.id)) continue;
+      storedImages.add(r.id);
+      putImage(r.id, r.src).catch(() => storedImages.delete(r.id));
+    }
+    try {
+      const slim = refs.length ? { ...state.project, references: refs.map((r) => ({ ...r, src: `idb:${r.id}` })) } : state.project;
+      localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(slim));
+    } catch {
+      /* storage full or unavailable: ignore */
+    }
+    scheduleLibrarySave();
+  }, 400);
+}
+
+/** Project library: the open project is saved under its id a moment after it changes. */
+let libraryTimer: ReturnType<typeof setTimeout> | undefined;
+let librarySaving: Promise<void> = Promise.resolve();
+function scheduleLibrarySave(delay = 1200) {
+  clearTimeout(libraryTimer);
+  libraryTimer = setTimeout(() => { void saveCurrentToLibrary(); }, delay);
+}
+/** Saves the open project to the library right away (before switching projects). */
+export function saveCurrentToLibrary(): Promise<void> {
+  clearTimeout(libraryTimer);
+  const { project, projectId } = state;
+  const t = Math.min(project.duration, project.duration * 0.6);
+  let thumb = '';
+  try { thumb = staticSvg(project, t, { scale: Math.min(1, 240 / Math.max(project.width, project.height)) }); } catch { /* no picture */ }
+  librarySaving = librarySaving.then(() => saveToLibrary(projectId, project, thumb)).catch(() => {});
+  return librarySaving;
+}
+
+function rememberCurrentId(id: string) {
+  try { localStorage.setItem(CURRENT_ID_KEY, id); } catch { /* ignore */ }
+}
+rememberCurrentId(state.projectId);
+// Make sure the project open at start is in the library (first run after the update, too).
+setTimeout(() => scheduleLibrarySave(300), 0);
+
+/** After a reload, fetches the reference images that autosave parked in IndexedDB. */
+export async function hydrateReferences() {
+  const refs = state.project.references;
+  if (!refs?.some((r) => r.src.startsWith('idb:'))) return;
+  const filled = await Promise.all(refs.map(async (r) => {
+    if (!r.src.startsWith('idb:')) return r;
+    const src = await getImage(r.id).catch(() => null);
+    if (src) storedImages.add(r.id);
+    return src ? { ...r, src } : r;
+  }));
+  const ids = new Set(filled.map((r) => r.id));
+  const cur = state.project.references ?? [];
+  // Keep any edits made meanwhile; only swap in the image data.
+  const merged = cur.map((r) => (r.src.startsWith('idb:') && ids.has(r.id) ? { ...r, src: filled.find((f) => f.id === r.id)!.src } : r));
+  state = { ...state, project: { ...state.project, references: merged } };
+  past = past.map((p) => (p.references ? { ...p, references: p.references.map((r) => merged.find((m) => m.id === r.id && r.src.startsWith('idb:')) ?? r) } : p));
+  emit();
+}
+setTimeout(() => { hydrateReferences().catch(() => {}); }, 0);
+
+export function getState(): EditorState {
+  return state;
+}
+
+/** UI-only changes (selection, playhead…). Not undoable. */
+export function setUi(patch: Partial<EditorState>): void {
+  // Keep the multi-selection in step when only the primary layer is set.
+  if ('selectedId' in patch && !('selectedIds' in patch)) {
+    patch = { ...patch, selectedIds: patch.selectedId ? [patch.selectedId] : [] };
+  }
+  if ('selectedId' in patch && patch.selectedId !== state.selectedId && !('selectedPoints' in patch)) {
+    patch = { ...patch, selectedPoints: [] };
+  }
+  // Any other change of keyframe selection drops the effect highlight.
+  if ('selectedKeys' in patch && !('selectedEffect' in patch)) patch = { ...patch, selectedEffect: null };
+  state = { ...state, ...patch };
+  emit();
+}
+
+export interface EditOptions {
+  /** false = do not create an undo step (used while dragging; call beginGesture first). */
+  history?: boolean;
+}
+
+/** Changes the project. The callback receives a fresh copy it may mutate. */
+export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void {
+  const draft = structuredClone(state.project);
+  fn(draft);
+  if (opts.history !== false) {
+    past.push(state.project);
+    if (past.length > HISTORY_LIMIT) past.shift();
+    future = [];
+  }
+  state = { ...state, project: draft };
+  scheduleAutosave();
+  emit();
+}
+
+/** Saves one undo step at the start of a drag; the drag then edits with history: false. */
+export function beginGesture(): void {
+  past.push(state.project);
+  if (past.length > HISTORY_LIMIT) past.shift();
+  future = [];
+}
+
+export function undo(): void {
+  const prev = past.pop();
+  if (!prev) return;
+  future.push(state.project);
+  state = { ...state, project: prev, selectedKeys: liveRefs(prev.nodes, state.selectedKeys) };
+  scheduleAutosave();
+  emit();
+}
+
+export function redo(): void {
+  const next = future.pop();
+  if (!next) return;
+  past.push(state.project);
+  state = { ...state, project: next, selectedKeys: liveRefs(next.nodes, state.selectedKeys) };
+  scheduleAutosave();
+  emit();
+}
+
+export function canUndo(): boolean {
+  return past.length > 0;
+}
+export function canRedo(): boolean {
+  return future.length > 0;
+}
+
+/** Replaces the whole project (open file, new project). Clears history. */
+export function replaceProject(project: Project, projectId: string = makeProjectId()): void {
+  past = [];
+  future = [];
+  rememberCurrentId(projectId);
+  state = { ...state, project, projectId, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  scheduleAutosave();
+  emit();
+}
+
+export function setTime(t: number): void {
+  const p = state.project;
+  setUi({ time: snapTime(t, p.fps, p.duration) });
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+export function showToast(text: string, kind: 'info' | 'error' = 'info'): void {
+  clearTimeout(toastTimer);
+  setUi({ toast: { text, kind } });
+  toastTimer = setTimeout(() => setUi({ toast: null }), kind === 'error' ? 6000 : 3000);
+}
+
+export function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+export function useEditor(): EditorState {
+  return useSyncExternalStore(subscribe, getState, getState);
+}
+
+/** Remembers a colour for the "recent colours" row. */
+export function rememberColor(color: string): void {
+  const c = color.trim().toLowerCase();
+  if (!c || c === 'none') return;
+  const next = [c, ...state.recentColors.filter((x) => x !== c)].slice(0, 8);
+  if (next.join() === state.recentColors.join()) return;
+  setUi({ recentColors: next });
+  try { localStorage.setItem('keyfox.ui.recentColors', JSON.stringify(next)); } catch { /* ignore */ }
+}

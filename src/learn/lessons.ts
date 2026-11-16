@@ -1,0 +1,454 @@
+// Hands-on lessons. Every step asks the learner to do something in the real editor; `done`
+// watches the editor state and the lesson moves on by itself when it is true. Steps without
+// `done` show a "Next" button (things Keyfox cannot see, like a file download).
+
+import type { EditorState } from '../state/store';
+import type { SceneNode, ShapeValue } from '../core/types';
+import { walk } from '../core/tree';
+
+export interface StepCtx {
+  /** Editor state when this step started. */
+  start: EditorState;
+  /** Editor state when the lesson started. */
+  lessonStart: EditorState;
+}
+
+type Dyn<T> = T | ((s: EditorState) => T);
+
+export interface Step {
+  /** What to do. **bold** is supported. */
+  text: Dyn<string>;
+  /** CSS selector of the thing to highlight (optional). */
+  target?: Dyn<string | undefined>;
+  /** Finished? Leave out for steps the learner confirms with "Next". */
+  done?: (s: EditorState, ctx: StepCtx) => boolean;
+  /** Step can be skipped (it shows "Skip" more prominently). */
+  optional?: boolean;
+}
+
+export interface Lesson {
+  id: string;
+  title: string;
+  summary: string;
+  minutes: number;
+  steps: Step[];
+  /** Lesson to suggest when this one is finished. */
+  next?: string;
+}
+
+// ---------- helpers ----------
+export const allNodes = (s: EditorState): SceneNode[] => {
+  const out: SceneNode[] = [];
+  walk(s.project.nodes, (n) => out.push(n));
+  return out;
+};
+const byId = (s: EditorState, id: string | null | undefined) => (id ? allNodes(s).find((n) => n.id === id) : undefined);
+const sel = (s: EditorState) => byId(s, s.selectedId);
+const addedSince = (s: EditorState, from: EditorState) => {
+  const ids = new Set(allNodes(from).map((n) => n.id));
+  return allNodes(s).filter((n) => !ids.has(n.id));
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const pathTimes = (n: SceneNode) => (n.tracks.x ?? []).filter((k) => (n.tracks.y ?? []).some((y) => Math.abs(y.time - k.time) < 1e-6)).length;
+const keyCount = (n: SceneNode | undefined) => (n ? Object.values(n.tracks).reduce((t, k) => t + (k?.length ?? 0), 0) : 0);
+const drawable = (n: SceneNode) => n.type !== 'group' && n.type !== 'text';
+/** Short "keyboard or pen" wording. */
+const kp = (s: EditorState, keys: string, pen: string) => (s.tabletMode ? pen : keys);
+const tool = (label: string) => `.toolbar button[aria-label^="${label} ("]`;
+const quick = (s: EditorState) => (s.tabletMode ? ' (or the quick menu: lower pen button)' : '');
+
+const selectLayer: Step = {
+  text: 'Select a layer: click it on the canvas or in **Layers**.',
+  target: '.layer-list',
+  done: (s) => !!sel(s) && sel(s)!.type !== 'group',
+};
+
+export const LESSONS: Lesson[] = [
+  {
+    id: 'basics',
+    title: 'Draw, move and play',
+    summary: 'The editor in two minutes: draw a shape, move it, colour it, play.',
+    minutes: 2,
+    next: 'transform',
+    steps: [
+      { text: (s) => `Pick the **Shapes** tool in the top bar${quick(s)}.`, target: tool('Shapes'), done: (s) => s.tool === 'shape' },
+      { text: 'Drag on the white artboard to draw a shape.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
+      {
+        text: (s) => `Switch to **Select** (${kp(s, 'V', 'top bar or quick menu')}) and drag your shape somewhere else.`,
+        target: tool('Select'),
+        done: (s, c) => s.tool === 'select' && !!sel(s) && !same(sel(s)!.base, byId(c.start, s.selectedId)?.base ?? sel(s)!.base) ,
+      },
+      { text: 'Give it a new colour: **Fill** under Appearance on the right.', target: '#f-fill', done: (s, c) => !!sel(s) && byId(c.start, s.selectedId)?.base.fill !== sel(s)!.base.fill },
+      { text: (s) => `Press **Play** at the bottom left${s.tabletMode ? '' : ' (or Space)'}. Your new shape doesn’t move yet: that is the next lesson.`, target: '.play-btn', done: (s) => s.playing },
+    ],
+  },
+  {
+    id: 'transform',
+    title: 'Resize, rotate and duplicate',
+    summary: 'Handles on the canvas, and copies of layers with their animation.',
+    minutes: 2,
+    next: 'tweens',
+    steps: [
+      { text: (s) => `Use **Select** (${kp(s, 'V', 'top bar or quick menu')}) and click a shape.`, target: tool('Select'), done: (s) => s.tool === 'select' && !!sel(s) && sel(s)!.type !== 'group' },
+      {
+        text: 'Drag a **square handle** on the frame to resize. The outline itself changes; stroke and rounded corners keep their size.',
+        target: '.sel-handle.live[data-handle="1,1"]',
+        done: (s, c) => !!sel(s) && !same(sel(s)!.geom, byId(c.start, s.selectedId)?.geom),
+      },
+      { text: (s) => (s.tabletMode ? 'Hold **Shift** while dragging a corner to keep the proportions, or skip this if your keyboard is away.' : 'Now hold **Shift** while dragging a corner: the proportions stay the same. **Alt** resizes from the centre.'), target: '.sel-handle.live[data-handle="1,1"]', optional: true, done: (s, c) => !!sel(s) && !same(sel(s)!.geom, byId(c.start, s.selectedId)?.geom) },
+      { text: 'Drag the **round knob** to rotate. Shift snaps to 15° steps.', target: '.rot-knob', done: (s, c) => !!sel(s) && (sel(s)!.base.rotation !== byId(c.start, s.selectedId)?.base.rotation || (sel(s)!.tracks.rotation?.length ?? 0) !== (byId(c.start, s.selectedId)?.tracks.rotation?.length ?? 0)) },
+      { text: (s) => `Duplicate the layer with ${kp(s, '**⌘D**', '**Duplicate** in the pen bar')}. The copy keeps its animation and effects.`, target: (s) => (s.tabletMode ? '.pen-bar button[aria-label="Duplicate"]' : '.layer-list'), done: (s, c) => allNodes(s).length > allNodes(c.start).length },
+      { text: (s) => (s.tabletMode ? 'Copy and Paste in the pen bar work the same way. Press **Next**.' : '**⌘C** and **⌘V** copy and paste layers, even into another project or browser tab. Try it, then press **Next**.') },
+    ],
+  },
+  {
+    id: 'tweens',
+    title: 'Animate with keyframes',
+    summary: 'Key a property, change it later in time, and Keyfox fills in the motion.',
+    minutes: 3,
+    next: 'motion',
+    steps: [
+      selectLayer,
+      { text: (s) => `Put the playhead at the start: press **Go to start** (⏮) at the bottom left${s.tabletMode ? '' : ' or Home'}.`, target: 'button[aria-label="Go to start"]', done: (s) => s.time < 0.001 },
+      { text: 'Click the **◇** next to **X** in Properties. It turns solid: X is keyed at 0 s.', target: 'button[aria-label="Add X keyframe"]', done: (s) => (sel(s)?.tracks.x?.length ?? 0) >= 1 },
+      { text: 'Click the ruler around **1.5s** to move the playhead.', target: '.tl-row.ruler .tl-lane', done: (s, c) => s.time > 0.3 && Math.abs(s.time - c.start.time) > 0.05 },
+      { text: 'Now change **X**: type a new value or drag the layer. A second keyframe appears by itself.', target: '#f-x', done: (s) => (sel(s)?.tracks.x?.length ?? 0) >= 2 },
+      { text: 'Press **Play** and watch it move.', target: '.play-btn', done: (s) => s.playing },
+      {
+        text: 'Open the layer in the timeline with the small **›** in front of its name to see its keyframes.',
+        target: (s) => (sel(s) ? `button[aria-label="Expand ${sel(s)!.name}"]` : undefined),
+        done: (s) => !!s.selectedId && !!s.expanded[s.selectedId],
+      },
+      { text: 'Click one of the **X** keyframes (◆) in the timeline.', target: 'button[aria-label^="X keyframe at"]', done: (s) => s.selectedKeys.some((k) => k.prop === 'x') },
+      {
+        text: 'Pick a different **Easing** in Properties and play again: same move, different feel.',
+        target: '#key-easing',
+        done: (s, c) => { const a = sel(s)?.tracks.x, b = byId(c.start, s.selectedId)?.tracks.x; return !!a && !!b && a.some((k) => b.find((o) => o.id === k.id)?.easing !== k.easing); },
+      },
+      { text: 'Every property with a **◇** works the same way: rotation, scale, opacity, colours… Try one more on your own, then press **Next**.' },
+    ],
+  },
+  {
+    id: 'motion',
+    title: 'Motion paths',
+    summary: 'Curve the route a layer travels, and let it turn along the way.',
+    minutes: 3,
+    next: 'effects',
+    steps: [
+      selectLayer,
+      { text: (s) => `Put the playhead at the start (**Go to start**${s.tabletMode ? '' : ' or Home'}).`, target: 'button[aria-label="Go to start"]', done: (s) => s.time < 0.001 },
+      { text: 'Click the **◇** next to **X**. X and Y are keyed together: that is the first point of the path.', target: 'button[aria-label="Add X keyframe"]', done: (s) => (sel(s)?.tracks.x?.length ?? 0) >= 1 && (sel(s)?.tracks.y?.length ?? 0) >= 1 },
+      { text: 'Move the playhead to about **1.5 s** on the ruler.', target: '.tl-row.ruler .tl-lane', done: (s, c) => s.time > 0.3 && Math.abs(s.time - c.start.time) > 0.05 },
+      { text: 'Drag the layer to a new spot on the artboard. A dotted path appears with a ◆ at each end.', target: 'svg.artboard', done: (s) => !!sel(s) && pathTimes(sel(s)!) >= 2 },
+      { text: '**Alt-drag** one of the ◆ dots: curve handles come out and the path bends. Double-clicking a ◆ smooths or straightens it.', target: '.motion-dot', done: (s) => !!sel(s) && (sel(s)!.tracks.x ?? []).some((k) => k.pathIn || k.pathOut) },
+      { text: 'Press **Play**: the layer follows the curve.', target: '.play-btn', done: (s) => s.playing },
+      { text: 'Turn on **Auto-orient** under Motion path in Properties: the layer turns to face where it is going.', target: '.panel.right', done: (s) => !!sel(s)?.autoOrient, optional: true },
+      { text: 'Drag the round handles to reshape the curve; Alt-drag a handle to make a sharp corner. Press **Finish**.', target: '.motion-handle' },
+    ],
+  },
+  {
+    id: 'effects',
+    title: 'One-click effects',
+    summary: 'Ready-made entrances, exits and loops that you can stretch and stack.',
+    minutes: 2,
+    next: 'timeline',
+    steps: [
+      selectLayer,
+      { text: 'Hover an effect on the left to preview it, then click one to apply it.', target: '.preset-grid', done: (s, c) => (sel(s)?.effects?.length ?? 0) > (byId(c.start, s.selectedId)?.effects?.length ?? 0) },
+      { text: 'Press **Play** to see it on your layer.', target: '.play-btn', done: (s) => s.playing },
+      {
+        text: 'The effect is an orange bar in the timeline. Drag one of its **ends** to make it faster or slower, or drag the middle to move it.',
+        target: '.tl-lane .span-label',
+        done: (s, c) => !!sel(s) && !same(sel(s)!.tracks, byId(c.start, s.selectedId)?.tracks),
+      },
+      { text: 'Try another tab: **Loops** keep going for the whole animation, **Exits** leave the stage. Effects stack, so apply a second one.', target: '.fx-tabs', done: (s, c) => (sel(s)?.effects?.length ?? 0) > (byId(c.start, s.selectedId)?.effects?.length ?? 0), optional: true },
+      { text: 'To take an effect off, use **×** under **Applied effects** on the right. Press **Next** to finish.' },
+    ],
+  },
+  {
+    id: 'timeline',
+    title: 'Timeline moves',
+    summary: 'Select, drag, copy and paste keyframes; move a whole animation at once.',
+    minutes: 3,
+    next: 'graph',
+    steps: [
+      { text: 'Select an **animated** layer (it has a small dot in Layers). No animation yet? Apply an effect first.', target: '.layer-list', done: (s) => keyCount(sel(s)) >= 2 },
+      {
+        text: 'Open its row in the timeline with **›**.',
+        target: (s) => (sel(s) ? `button[aria-label="Expand ${sel(s)!.name}"]` : undefined),
+        done: (s) => !!s.selectedId && !!s.expanded[s.selectedId],
+      },
+      { text: (s) => `Select two or more keyframes: ${kp(s, 'Shift-click them, or drag a box around them', 'drag a box around them on an empty part of the timeline')}.`, target: '.timeline .tl-scroll', done: (s) => s.selectedKeys.length >= 2 },
+      {
+        text: 'Drag one of the selected keyframes sideways: they all move together.',
+        target: '.timeline .tl-scroll',
+        done: (s, c) => { const a = sel(s), b = byId(c.start, s.selectedId); return !!a && !!b && !same(a.tracks, b.tracks) && keyCount(a) === keyCount(b); },
+      },
+      { text: 'Drag the **layer’s bar** (the collapsed row) to shift its whole animation in time. Press **Next** when you have tried it.' },
+      {
+        text: (s) => (s.tabletMode ? 'Copy and paste keyframes needs the keyboard (⌘C, move the playhead, ⌘V). Skip this if your keyboard is away.' : 'Copy the selected keyframes with **⌘C**, move the playhead, and paste with **⌘V**.'),
+        target: '.timeline .tl-scroll',
+        done: (s, c) => keyCount(sel(s)) > keyCount(byId(c.start, s.selectedId)),
+        optional: true,
+      },
+      { text: (s) => `Need room? Fold the timeline with the arrow at its right end${s.tabletMode ? '' : ' (or \\)'}, and open it again the same way.`, target: '.tl-toolbar button[aria-label$="timeline"]', done: (s, c) => s.timelineCollapsed !== c.start.timelineCollapsed },
+    ],
+  },
+  {
+    id: 'graph',
+    title: 'Graph editor',
+    summary: 'See values as curves, drag keyframes in time and value, and shape the easing by hand.',
+    minutes: 2,
+    next: 'pen',
+    steps: [
+      { text: 'Select a layer with keyframes on a number (position, rotation, scale, opacity…). Do the keyframes lesson first if you have none.', target: '.layer-list', done: (s) => !!sel(s) && ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal'].some((p) => (sel(s)!.tracks[p as 'x']?.length ?? 0) >= 2) },
+      { text: (s) => `Switch the timeline from **Bars** to **Curves**${s.tabletMode ? '' : ' (or press G)'}.`, target: '.tl-toolbar .seg[aria-label="Timeline view"]', done: (s) => s.timelineMode === 'curves' },
+      { text: 'Drag a keyframe ◆ up or down to change its value, or sideways to change its time (Shift after you start: only one direction).', target: 'svg.graph', done: (s, c) => !!sel(s) && !same(sel(s)!.tracks, byId(c.start, s.selectedId)?.tracks) },
+      { text: 'Click a keyframe: round handles appear. Drag one to shape how the value speeds up and slows down. The Easing in Properties becomes **Custom**.', target: 'svg.graph', done: (s, c) => !!sel(s) && Object.values(sel(s)!.tracks).some((ks) => ks?.some((k) => k.easing === 'custom' && !Object.values(byId(c.start, s.selectedId)?.tracks ?? {}).some((o) => o?.some((x) => x.id === k.id && x.easing === 'custom' && same(x.bezier, k.bezier))))) },
+      { text: 'Tick properties on and off on the left. **Fit each** stretches every curve to the full height; untick it to compare real values on one scale. Press **Finish**.', target: '.graph-names' },
+    ],
+  },
+  {
+    id: 'pen',
+    title: 'Pen and points',
+    summary: 'Draw exact paths with rounded corners, then reshape them point by point.',
+    minutes: 3,
+    next: 'pencil',
+    steps: [
+      { text: (s) => `Pick the **Pen** tool${quick(s)}.`, target: tool('Pen'), done: (s) => s.tool === 'pen' },
+      {
+        text: (s) => `Click on the artboard to place at least **three points**. Each click is a corner with a radius; drag while clicking for Bézier handles. Finish by clicking the first point, or ${kp(s, 'press **Enter**', 'tap **Finish** in the pen bar')}.`,
+        target: 'svg.artboard',
+        done: (s, c) => addedSince(s, c.start).some((n) => (n.geom.points?.length ?? 0) >= 3),
+      },
+      { text: (s) => `Switch to **Point select** (${kp(s, 'A', 'quick menu')}) and click one point of your path.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && s.selectedPoints.length >= 1 },
+      { text: 'Change its **Point radius** in the bar above the canvas: the corner rounds off.', target: '.tool-options', done: (s, c) => !!sel(s) && !same(sel(s)!.geom.points, byId(c.start, s.selectedId)?.geom.points) },
+      { text: 'Drag a point to reshape the path. Double-click a point to switch it between corner and smooth.', target: 'svg.artboard', done: (s, c) => !!sel(s) && !same(sel(s)!.geom.points, byId(c.start, s.selectedId)?.geom.points) },
+      { text: 'Double-click on a line between two points to **add a point** there. Select a point and press **Backspace** to remove it.', target: 'svg.artboard', done: (s, c) => (sel(s)?.geom.points?.length ?? 0) > (byId(c.start, s.selectedId)?.geom.points?.length ?? 0) },
+      { text: 'With the **Pen** (or the **Pencil**), start at an end of the selected path to **continue** it; finish on its other end to close it. The Pen also adds a point when you click a line, and removes one when you click a point. Hold **Alt** to start a separate path instead. Press **Next**.', target: 'svg.artboard' },
+    ],
+  },
+  {
+    id: 'pencil',
+    title: 'Pencil and grid',
+    summary: 'Sketch freely, or snap to a grid for tidy, regular shapes.',
+    minutes: 2,
+    next: 'assistants',
+    steps: [
+      { text: (s) => `Pick the **Pencil**${quick(s)}.`, target: tool('Pencil'), done: (s) => s.tool === 'pencil' },
+      { text: 'Draw a stroke on the artboard. Keyfox turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
+      { text: 'Switch the output to **Points with radius** above the canvas and draw again: fewer points, rounded corners.', target: '.tool-options', done: (s, c) => s.toolOptions.pencilMode === 'radius' && addedSince(s, c.start).length > 0 },
+      { text: 'Pick **Lines & arcs** and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
+      { text: 'Your drawing stays open for fixing until you press **Done**: start a stroke on it to **redraw that part** (end back on it), or at one of its ends to carry on. **Close path** joins its ends. Press **Next**.', target: '.tool-options' },
+      { text: 'Turn on **Grid** and draw a shape: points snap to the grid and lines go only straight or at 45°.', target: '.tool-options .btn-chip', done: (s, c) => s.toolOptions.pencilGrid && addedSince(s, c.start).length > 0 },
+      {
+        text: (s) => `While the pen is still down: ${kp(s, '**Space** drops a corner where you are, **Backspace** removes the last one', 'the **lower button** drops a corner where you are, the **upper button** removes the last one')}. Try it in one stroke, then press **Next**.`,
+        target: 'svg.artboard',
+      },
+    ],
+  },
+  {
+    id: 'assistants',
+    title: 'Drawing assistants',
+    summary: 'Infinite rulers and circles that make Pencil strokes perfectly straight or round.',
+    minutes: 2,
+    next: 'strokes',
+    steps: [
+      { text: (s) => `Pick the **Assistant** tool${quick(s)} (key **K**).`, target: tool('Assistant'), done: (s) => s.tool === 'assistant' },
+      { text: 'Drag on the canvas from one point to another: that makes an **infinite ruler** through both points.', target: 'svg.artboard', done: (s, c) => countAssist(s, 'line') > countAssist(c.start, 'line') },
+      { text: 'Pick **Circle** above the canvas, then drag from a centre outwards.', target: '.tool-options', done: (s, c) => countAssist(s, 'circle') > countAssist(c.start, 'circle') },
+      { text: 'Pick the **Pencil** and draw along the ruler, starting near it. However shaky your hand, the line comes out straight.', target: 'svg.artboard', done: (s, c) => s.tool === 'pencil' && addedSince(s, c.start).length > 0 },
+      { text: 'Now draw around the circle: you get an exact arc, or a whole circle if you go all the way round. In one stroke you can also switch: move away from an assistant to draw freely, or run along another one to follow it. Press **Next**.', target: 'svg.artboard' },
+      { text: 'Back in the Assistant tool, drag the dots to adjust, drag the line to move it, and press **Backspace** to delete the selected one. **Show** above the canvas (or the View menu) hides them. They are never exported. Press **Next**.', target: '.tool-options' },
+    ],
+  },
+  {
+    id: 'strokes',
+    title: 'Stroke styles',
+    summary: 'Dashes, dots, line ends and corners, strokes inside or outside a shape, marching ants.',
+    minutes: 2,
+    next: 'width',
+    steps: [
+      { text: 'Select a shape (draw one if you need to).', target: '.layer-list', done: (s) => !!sel(s) && drawable(sel(s)!) },
+      { text: 'Give it a visible outline: pick a **Stroke** colour and set **Stroke width** to 8 or more in Appearance.', target: '#f-stroke', done: (s) => !!sel(s) && sel(s)!.base.stroke !== 'none' && sel(s)!.base.strokeWidth >= 4 },
+      { text: 'Under **Stroke style**, choose **Dashed** (or Dotted).', target: '#stroke-dash', done: (s) => !!sel(s)?.strokeStyle?.dash?.length },
+      { text: 'Marching ants: put the playhead at the start, click ◇ next to **Dash offset**, move the playhead later and type a big number (like 100). Play it.', target: '#f-dashOffset', done: (s) => (sel(s)?.tracks.dashOffset?.length ?? 0) >= 2, optional: true },
+      { text: 'Try **Ends**, **Corners** and **Position**: Inside and Outside keep the stroke within or around a closed shape.', target: '.stroke-style', done: (s, c) => !!sel(s) && !same({ ...sel(s)!.strokeStyle, dash: 0 }, { ...byId(c.start, s.selectedId)?.strokeStyle, dash: 0 }), optional: true },
+      { text: 'Everything here exports as it looks. Press **Finish**.' },
+    ],
+  },
+  {
+    id: 'width',
+    title: 'Width tool',
+    summary: 'Make a line thicker or thinner along its length, like brush strokes.',
+    minutes: 2,
+    next: 'morph',
+    steps: [
+      { text: 'Draw a line or curve (Pen, Pencil or the Line shape) and give it a thick stroke (Stroke width 10 or more).', target: tool('Pen'), done: (s) => !!sel(s) && drawable(sel(s)!) && sel(s)!.base.stroke !== 'none' && sel(s)!.base.strokeWidth >= 6 },
+      { text: (s) => `Pick the **Width** tool${s.tabletMode ? '' : ' (W)'}.`, target: tool('Width'), done: (s) => s.tool === 'width' },
+      { text: 'Hover over the line, then drag away from it in the middle: the line swells there and tapers back towards the ends.', target: 'svg.artboard', done: (s) => (sel(s)?.widthProfile?.length ?? 0) >= 3 },
+      { text: 'Drag a ◆ along the line to move that width point. Double-click a ◆ to remove it.', target: '.width-point', done: (s, c) => !!sel(s) && !same(sel(s)!.widthProfile, byId(c.start, s.selectedId)?.widthProfile), optional: true },
+      { text: 'Try the ready-made profiles in the bar above the canvas: tapered ends, a bulge, a pinch. **Uniform** makes it even again.', target: '.tool-options .seg[aria-label="Width profile"]', done: (s, c) => !!sel(s) && !same(sel(s)!.widthProfile, byId(c.start, s.selectedId)?.widthProfile), optional: true },
+      { text: 'The varying width exports to every format, and Draw on still works with it. Press **Finish**.' },
+    ],
+  },
+  {
+    id: 'morph',
+    title: 'Morph one shape into another',
+    summary: 'Turn any shape into any other, and choose which points meet with pins.',
+    minutes: 3,
+    next: 'masks',
+    steps: [
+      { text: 'You need two shapes, for example a rectangle and a star (Shapes tool, then pick Star above the canvas).', target: tool('Shapes'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
+      { text: (s) => `Select the shape that should change, then ${kp(s, 'Shift-click', 'Shift-click (or Shift-tap in Layers)')} the target shape.`, target: '.layer-list', done: (s) => s.selectedIds.length === 2 },
+      { text: 'Under **Morph** on the right, set how long it takes and press **Morph**. It starts at the playhead.', target: '#morph-dur', done: (s, c) => allNodes(s).some((n) => (n.tracks.shape?.length ?? 0) >= 2 && (byId(c.start, n.id)?.tracks.shape?.length ?? 0) < 2) },
+      { text: 'Press **Play**.', target: '.play-btn', done: (s) => s.playing },
+      {
+        text: 'Want certain points to meet? Pick **Point select**, put the playhead on a shape keyframe, click a point and give it a letter under **Morph pin**. Give the matching point on the other keyframe the same letter.',
+        target: 'select[aria-label="Morph pin"]',
+        done: (s) => allNodes(s).some((n) => (n.tracks.shape ?? []).some((k) => (k.value as ShapeValue).points.some((p) => p.pin))),
+        optional: true,
+      },
+      { text: 'The **Shape** section says whether your pins match. Press **Next** to finish.', target: '.panel.right' },
+    ],
+  },
+  {
+    id: 'masks',
+    title: 'Masks and onion skin',
+    summary: 'Show a layer only inside (or outside) another shape, and see neighbouring frames.',
+    minutes: 3,
+    next: 'builder',
+    steps: [
+      { text: 'Make two shapes: something to show (say a big rectangle) and, in front of it, the mask shape (say a circle).', target: tool('Shapes'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
+      { text: (s) => `Select both: click one, then ${kp(s, 'Shift-click', 'Shift-click')} the other (on the canvas or in Layers).`, target: '.layer-list', done: (s) => s.selectedIds.length === 2 },
+      { text: 'Press **Use the front layer as a mask** in Properties. The other layer now shows only inside it.', target: '.panel.right', done: (s) => allNodes(s).some((n) => !!n.mask) },
+      {
+        text: 'Select the mask layer (tagged **mask** in Layers). It is drawn as a dashed outline; move it, resize it or animate it for wipes and reveals.',
+        target: '.layer-list',
+        done: (s, c) => allNodes(s).some((n) => allNodes(s).some((t) => t.mask?.id === n.id) && !same({ b: n.base, t: n.tracks, g: n.geom }, (() => { const o = byId(c.start, n.id); return o ? { b: o.base, t: o.tracks, g: o.geom } : null; })())),
+        optional: true,
+      },
+      { text: 'Select the masked layer and tick **Inverted**: now it shows only outside the mask, like a hole.', target: '.panel.right', done: (s) => allNodes(s).some((n) => !!n.mask?.invert), optional: true },
+      { text: (s) => `Turn on **Onion** in the timeline${s.tabletMode ? '' : ' (or press O)'}: faint orange copies show earlier moments, blue ones later moments. How many and how far apart is in the View menu.`, target: '.tl-toolbar .btn-chip[title^="Onion"]', done: (s) => s.canvasPrefs.onion },
+      { text: 'Onion skins are only a drawing aid: they are never exported. Press **Finish**.' },
+    ],
+  },
+  {
+    id: 'builder',
+    title: 'Shape builder',
+    summary: 'Join and cut overlapping shapes by dragging across their regions.',
+    minutes: 2,
+    next: 'align',
+    steps: [
+      { text: 'Draw two shapes that **overlap**.', target: 'svg.artboard', done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
+      { text: (s) => `Select both: click one, ${kp(s, 'Shift-click', 'Shift-click')} the other.`, target: '.layer-list', done: (s) => s.selectedIds.length >= 2 },
+      { text: (s) => `Pick the **Shape builder**${s.tabletMode ? ' (top bar or quick menu)' : ' (M)'}.`, target: tool('Shape builder'), done: (s) => s.tool === 'builder' },
+      { text: 'Drag across two regions to join them into one shape.', target: 'svg.artboard', done: (s, c) => !same(s.project.nodes, c.start.project.nodes) },
+      { text: 'Click a single region to split it off as its own shape; Alt-drag removes regions. Press **Next** when done.', target: 'svg.artboard' },
+    ],
+  },
+  {
+    id: 'align',
+    title: 'Align and distribute',
+    summary: 'Line layers up with each other, the artboard or a key object.',
+    minutes: 1,
+    next: 'layout',
+    steps: [
+      { text: 'Select two or more layers.', target: '.layer-list', done: (s) => s.selectedIds.length >= 2 },
+      { text: 'Click an **Align** button on the right.', target: '.align-row', done: (s, c) => s.selectedIds.some((id) => !same(byId(s, id)?.base, byId(c.start, id)?.base)) },
+      { text: '**Align to** chooses what they line up with: the selection, the artboard, or the first selected layer. With three or more layers, the last two buttons spread them evenly. Press **Next**.', target: '#align-target' },
+    ],
+  },
+  {
+    id: 'layout',
+    title: 'Rulers, guides, grid and references',
+    summary: 'Place things exactly, snap to guides and the grid, and trace over an image.',
+    minutes: 3,
+    next: 'export',
+    steps: [
+      { text: 'Open **View** (the grid button at the bottom right of the canvas) and turn on **Rulers and guides**.', target: '.view-btn', done: (s) => s.canvasPrefs.rulers },
+      { text: 'Drag from the **top ruler** down onto the artboard: that makes a guide. The left ruler makes vertical guides.', target: '.ruler.top', done: (s, c) => (s.project.guides?.length ?? 0) > (c.start.project.guides?.length ?? 0) },
+      { text: 'Draw a shape or move a layer close to the guide: it snaps on, and a pink line shows what it snapped to. Hold ⌘/Ctrl to snap nothing.', target: 'svg.artboard', done: (s, c) => !same(s.project.nodes, c.start.project.nodes) },
+      { text: (s) => `Turn on the **Grid** in View${s.tabletMode ? '' : " (or ⌘')"}. Its size is in the same menu; things snap to it too.`, target: '.view-btn', done: (s) => s.canvasPrefs.grid },
+      { text: 'Guides move when you drag them (Select tool), and go away when you drag them back onto a ruler.', target: '.guide-hit', done: (s, c) => !same(s.project.guides, c.start.project.guides), optional: true },
+      {
+        text: 'Add a **reference image** to trace: click an empty spot to see the project settings, then **Add image…** under Reference images. Dropping a PNG or JPG on the canvas works too.',
+        target: '.panel.right',
+        done: (s, c) => (s.project.references?.length ?? 0) > (c.start.project.references?.length ?? 0),
+        optional: true,
+      },
+      { text: 'Reference images are never exported. They start locked at 50% opacity; unlock one to drag it, and set its size and Behind / In front in Properties. Press **Finish**.' },
+    ],
+  },
+  {
+    id: 'export',
+    title: 'Export',
+    summary: 'Animated SVG, video, WebP, APNG, GIF, PNG frames or a sprite sheet, at any size.',
+    minutes: 1,
+    next: 'tablet',
+    steps: [
+      { text: (s) => `Press **Export** at the top right${s.tabletMode ? '' : ' (⌘E)'}.`, target: '.topbar-actions .btn.primary', done: (s) => s.exportOpen },
+      { text: 'Pick a format. Animated WebP or PNG are great for websites and chats, MP4 for social media, a sprite sheet for games. The list underneath warns about anything that format can’t keep.', target: '.modal .format-grid' },
+      { text: 'Set the **Size** (or a custom width) and, for formats that allow it, **Transparent background**. Press the Export button to download, then press **Next**.', target: '.modal .export-options' },
+    ],
+  },
+  {
+    id: 'tablet',
+    title: 'Working with a pen tablet',
+    summary: 'Side buttons, the quick menu and the pen bar, for working without a keyboard.',
+    minutes: 2,
+    steps: [
+      { text: 'Turn on **Tablet mode** with the tablet button in the top bar.', target: 'button[aria-label="Tablet mode"]', done: (s) => s.tabletMode },
+      { text: 'Hover over the canvas and press the **lower** side button: the quick menu opens at the pen tip.', target: 'svg.artboard', done: (s) => !!s.quickMenu },
+      { text: 'Pick a tool from the ring.', target: '.quick-menu', done: (s, c) => !s.quickMenu && s.tool !== c.start.tool },
+      { text: 'The **upper** side button: a click is undo, holding it and moving the pen pans the canvas. Draw something, then try both. Press **Next** when you have.', target: 'svg.artboard' },
+      { text: 'Drag the **rotate** slider in the pen bar to turn the canvas, like turning paper. **Reset** turns it back. Rotating is only a view: exports are never rotated.', target: '.pen-bar input[aria-label="Rotate canvas"], .pen-bar-open', done: (s) => (s.viewRotation || 0) !== 0 },
+      { text: 'The **pen bar** at the bottom left has big buttons and a zoom slider for everything else. Hide it with **×**; the small tablet button brings it back. Press **Next**.', target: '.pen-bar, .pen-bar-open' },
+    ],
+  },
+  {
+    id: 'rigging',
+    title: 'Pivots and rigging a figure',
+    summary: 'Move the point a layer turns around, and nest groups so arms bend at shoulders and elbows.',
+    minutes: 3,
+    steps: [
+      { text: (s) => `Pick the **Shapes** tool${quick(s)} (key **R**) and draw a tall, thin rectangle: an arm.`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
+      { text: 'Pick the **Select** tool (**V**). The **⊕** in the middle of the arm is its **pivot**, the point it turns around. Drag it up to the top edge (it snaps there): that is the shoulder. The arm itself does not move.', target: '.pivot-mark, svg.artboard', done: (s, c) => { const n = sel(s), o = byId(c.start, s.selectedId); return !!n && !!o && (Math.abs(n.anchor.x - o.anchor.x) > 1 || Math.abs(n.anchor.y - o.anchor.y) > 1); } },
+      { text: 'Type a **Rotation** (R) in Properties, or drag the round knob: the arm swings around the shoulder now.', target: '#f-rotation', done: (s) => !!sel(s) && (sel(s)!.base.rotation !== 0 || !!sel(s)!.tracks.rotation?.length) },
+      { text: 'Under **Transform**, **Pivot** has X / Y fields and a little grid: click a square to put the pivot on a corner, an edge or the centre. Press **Next**.', target: '.pivot-row' },
+      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Press **Next**.', target: 'svg.artboard' },
+    ],
+  },
+];
+
+export const lessonById = (id: string) => LESSONS.find((l) => l.id === id);
+
+/** "Offer the lesson when the learner first does something new." */
+export interface Tip {
+  id: string;
+  lesson: string;
+  text: string;
+  when: (s: EditorState, prev: EditorState) => boolean;
+}
+
+export const TIPS: Tip[] = [
+  { id: 'pen', lesson: 'pen', text: 'First time with the Pen?', when: (s, p) => s.tool === 'pen' && p.tool !== 'pen' },
+  { id: 'pencil', lesson: 'pencil', text: 'The Pencil has a few tricks: grid snapping and dropping corners mid-stroke.', when: (s, p) => s.tool === 'pencil' && p.tool !== 'pencil' },
+  { id: 'direct', lesson: 'pen', text: 'Point select edits single points: radius, handles and morph pins. Drag a segment to bend it into an arc; arcs stay round when you move their points.', when: (s, p) => s.tool === 'direct' && p.tool !== 'direct' },
+  { id: 'assistant', lesson: 'assistants', text: 'Rulers and circles that Pencil strokes snap to. Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
+  { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
+  { id: 'two', lesson: 'morph', text: 'Two shapes selected: you can morph one into the other.', when: (s, p) => s.selectedIds.length === 2 && p.selectedIds.length !== 2 },
+  { id: 'key', lesson: 'tweens', text: 'You keyed a property. Want the full keyframe walkthrough?', when: (s, p) => totalKeys(s) > totalKeys(p) && s.selectedEffect == null && !anyNewEffect(s, p) },
+  { id: 'effect', lesson: 'effects', text: 'Effects can be stretched, moved and stacked.', when: (s, p) => anyNewEffect(s, p) },
+  { id: 'rulers', lesson: 'layout', text: 'Rulers are on. Want to see guides, grid snapping and reference images?', when: (s, p) => s.canvasPrefs.rulers && !p.canvasPrefs.rulers },
+  { id: 'mask', lesson: 'masks', text: 'You made a mask. Want the tour: inverted masks, animated reveals, onion skin?', when: (s, p) => allNodes(s).some((n) => !!n.mask) && !allNodes(p).some((n) => !!n.mask) },
+  { id: 'tablet', lesson: 'tablet', text: 'Tablet mode is on. A two-minute tour of the pen buttons?', when: (s, p) => s.tabletMode && !p.tabletMode },
+];
+
+const totalKeys = (s: EditorState) => allNodes(s).reduce((t, n) => t + keyCount(n), 0);
+const effectCount = (s: EditorState) => allNodes(s).reduce((t, n) => t + (n.effects?.length ?? 0), 0);
+const anyNewEffect = (s: EditorState, p: EditorState) => effectCount(s) > effectCount(p);
+
+function countAssist(s: EditorState, kind: 'line' | 'circle'): number {
+  return (s.project.assistants ?? []).filter((a) => a.kind === kind).length;
+}

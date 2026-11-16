@@ -1,0 +1,303 @@
+// Keyfox project model.
+// Core rule: everything that moves is a keyframe. Presets only write keyframes.
+
+export type PropName =
+  | 'x'
+  | 'y'
+  | 'rotation'
+  | 'scale'
+  | 'opacity'
+  | 'fill'
+  | 'stroke'
+  | 'strokeWidth'
+  | 'draw'
+  | 'fillOpacity'
+  | 'reveal'
+  | 'dashOffset'
+  | 'width'
+  | 'height'
+  | 'shape'
+  | 'pathData';
+
+/** A path outline used as a keyframe value for morphing. */
+export interface ShapeValue {
+  points: PathPoint[];
+  closed: boolean;
+}
+
+export type PropValue = number | string | ShapeValue;
+
+export type EasingName = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'backOut' | 'hold' | 'custom';
+
+/** cubic-bezier(x1, y1, x2, y2), like CSS. */
+export type Bezier = [number, number, number, number];
+
+export interface Keyframe {
+  id: string;
+  /** Seconds from the start of the animation. */
+  time: number;
+  value: PropValue;
+  /** Easing of the segment that LEAVES this keyframe. */
+  easing: EasingName;
+  /** Curve used when easing is 'custom'. */
+  bezier?: Bezier;
+  /** Shape keys only: shifts which point the morph starts from (in segments). */
+  morphOffset?: number;
+  /**
+   * Shape keyframes: blend point by point in order, without Keyfox's automatic matching
+   * (how imported SVG morphs are played, so they look exactly as before).
+   */
+  morphByIndex?: boolean;
+  /** X keys only: motion path handles, as offsets from the path point (parent coordinates). */
+  pathIn?: Vec;
+  pathOut?: Vec;
+}
+
+/** An effect on the timeline: a named group of keyframes made by a preset. */
+export interface EffectClip {
+  id: string;
+  presetId: string;
+  label: string;
+  /** The keyframes that belong to this effect (any property). */
+  keys: { prop: PropName; keyId: string }[];
+}
+
+export type Tracks = Partial<Record<PropName, Keyframe[]>>;
+
+/** Static, non-animated values of a node. Animated tracks override these. */
+export interface BaseProps {
+  x: number;
+  y: number;
+  rotation: number;
+  scale: number;
+  opacity: number;
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  /** 0..1, how much of the outline is drawn. */
+  draw: number;
+  /** 0..1, opacity of the fill only (the outline stays). */
+  fillOpacity: number;
+  /** 0..1, how much of a text layer's letters are shown. */
+  reveal: number;
+  /** Shifts a dashed stroke along the path (animate it for marching ants and flowing lines). */
+  dashOffset: number;
+  /** Rectangles and ellipses: size at this moment (from the outline unless animated). */
+  width?: number;
+  height?: number;
+  /** Morphing outline at this moment (only when the shape is animated). */
+  shape?: ShapeValue;
+  /** Imported path data at this moment (only when it is animated). */
+  pathData?: string;
+}
+
+export type NodeType = 'group' | 'path' | 'rect' | 'ellipse' | 'text';
+
+export interface Vec {
+  x: number;
+  y: number;
+}
+
+/**
+ * One point of an editable path.
+ * A corner is rounded by `radius`; `in`/`out` are optional Bézier handles (absolute positions).
+ * A point with handles is a smooth point and ignores its radius.
+ */
+export interface PathPoint extends Vec {
+  radius?: number;
+  in?: Vec;
+  out?: Vec;
+  /** Morph pin letter (A, B, C …): pinned points travel to the point with the same letter on the next shape. */
+  pin?: string;
+}
+
+export type ArrowMode = 'none' | 'end' | 'start' | 'both';
+
+/** Shape geometry in the node's local coordinates. */
+export interface Geometry {
+  /** Raw SVG path data (imported paths that have not been converted to points). */
+  d?: string;
+  /** Editable points. When present they win over `d`. */
+  points?: PathPoint[];
+  closed?: boolean;
+  arrow?: ArrowMode;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  rx?: number;
+  ry?: number;
+  cx?: number;
+  cy?: number;
+  text?: string;
+  fontSize?: number;
+  fontFamily?: string;
+  fontWeight?: number;
+  letterSpacing?: number;
+  textAnchor?: 'start' | 'middle' | 'end';
+  /** How text appears while `reveal` animates: letters pop in (typewriter) or fade in one by one. */
+  revealMode?: 'type' | 'fade';
+  /** Static transform kept from an imported SVG, applied inside the animated transform. */
+  transform?: string;
+  /** Exports only: one path per frame for outlines that change (variable-width strokes). */
+  dFrames?: string[];
+}
+
+export interface SceneNode {
+  id: string;
+  name: string;
+  type: NodeType;
+  base: BaseProps;
+  /** Pivot for rotation and scale, in the node's local coordinates. */
+  anchor: { x: number; y: number };
+  geom: Geometry;
+  tracks: Tracks;
+  children?: SceneNode[];
+  hidden?: boolean;
+  /** Locked layers cannot be clicked, boxed or moved on the canvas (select them in the Layers panel). */
+  locked?: boolean;
+  effects?: EffectClip[];
+  /** Turn the layer to face the direction it moves (added to its rotation). */
+  autoOrient?: boolean;
+  /** Show this layer only inside (or, inverted, only outside) another layer of the same group. */
+  mask?: { id: string; invert?: boolean };
+  /** How the outline is drawn (static). Defaults: solid, round ends, round corners, centred. */
+  strokeStyle?: StrokeStyle;
+  /** Width tool: the stroke gets thicker / thinner along the line. */
+  widthProfile?: WidthPoint[];
+  /**
+   * Variable-width stroke drawing on: 'mask' reveals the finished stroke through a moving
+   * mask (a small file; the tip of the reveal is round) instead of an outline per frame (exact).
+   */
+  widthDraw?: 'mask';
+  /** Smear: fading copies behind the layer (echoes) and / or a trail drawn out of its outline. */
+  smear?: Smear;
+}
+
+/** A point of a width profile: where along the line (0 = start, 1 = end) and how wide (× stroke width). */
+export interface WidthPoint {
+  at: number;
+  w: number;
+}
+
+export interface Smear {
+  /** Echoes: how many fading copies trail behind (0 = none). Works on any layer. */
+  echoes?: number;
+  /** Frames between one echo and the next (default 2). */
+  echoGap?: number;
+  /** Trail: how many frames back the outline reaches (0 = none). Closed shapes only. */
+  length?: number;
+  /** Streaks in the trail (0 = one plain stretch; default 3). */
+  count?: number;
+  /** 1 = separate, pointed streaks … 0 = one continuous blob (default 1). */
+  separation?: number;
+}
+
+export interface StrokeStyle {
+  /** Dash and gap lengths, repeating (absolute units). Empty or missing: solid. */
+  dash?: number[];
+  cap?: 'butt' | 'round' | 'square';
+  join?: 'miter' | 'round' | 'bevel';
+  /** Inside / outside work on closed shapes; open lines are always centred. */
+  align?: 'center' | 'inside' | 'outside';
+}
+
+export interface Project {
+  format: 'keyfox';
+  version: 1;
+  name: string;
+  width: number;
+  height: number;
+  fps: number;
+  /** Seconds. */
+  duration: number;
+  background: string;
+  nodes: SceneNode[];
+  /** Ruler guides, in artboard units. axis 'x' = a vertical line at x; 'y' = a horizontal line at y. */
+  guides?: Guide[];
+  /** Images to trace or time against. Shown only in the editor, never exported. */
+  references?: RefImage[];
+  /** Drawing assistants (snap guides for the pencil and pen). Shown only in the editor, never exported. */
+  assistants?: Assistant[];
+}
+
+/**
+ * A drawing assistant, in artboard units.
+ * line: an infinite ruler through a and b. circle: centre a, b is a point on the circle.
+ */
+export interface Assistant {
+  id: string;
+  kind: 'line' | 'circle';
+  a: Vec;
+  b: Vec;
+}
+
+export interface Guide {
+  id: string;
+  axis: 'x' | 'y';
+  pos: number;
+}
+
+export interface RefImage {
+  id: string;
+  name: string;
+  /** data: URL of the image (in autosave it may be "idb:<id>" while it loads from the browser's database). */
+  src: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 0..1 */
+  opacity: number;
+  visible: boolean;
+  /** Drawn on top of the layers instead of behind them. */
+  front?: boolean;
+  /** Locked references cannot be moved on the canvas. */
+  locked: boolean;
+}
+
+export const NUMERIC_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal', 'dashOffset', 'width', 'height'];
+/** Size properties: rectangles and ellipses only. They grow and shrink around the pivot. */
+export const SIZE_PROPS: PropName[] = ['width', 'height'];
+export const COLOR_PROPS: PropName[] = ['fill', 'stroke'];
+export const SHAPE_PROPS: PropName[] = ['shape'];
+/** Raw SVG path data (imported paths with several parts): plays, not editable as points. */
+export const RAW_PROPS: PropName[] = ['pathData'];
+export const ALL_PROPS: PropName[] = [...NUMERIC_PROPS, ...COLOR_PROPS, ...SHAPE_PROPS, ...RAW_PROPS];
+
+export const PROP_LABELS: Record<PropName, string> = {
+  x: 'X',
+  y: 'Y',
+  rotation: 'Rotation',
+  scale: 'Scale',
+  opacity: 'Opacity',
+  fill: 'Fill',
+  stroke: 'Stroke',
+  strokeWidth: 'Stroke width',
+  draw: 'Draw',
+  fillOpacity: 'Fill opacity',
+  reveal: 'Text reveal',
+  dashOffset: 'Dash offset',
+  width: 'Width',
+  height: 'Height',
+  pathData: 'Outline',
+  shape: 'Shape',
+};
+
+export function defaultBase(overrides: Partial<BaseProps> = {}): BaseProps {
+  return {
+    x: 0,
+    y: 0,
+    rotation: 0,
+    scale: 1,
+    opacity: 1,
+    fill: 'none',
+    stroke: 'none',
+    strokeWidth: 1,
+    draw: 1,
+    fillOpacity: 1,
+    reveal: 1,
+    dashOffset: 0,
+    ...overrides,
+  };
+}

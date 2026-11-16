@@ -1,0 +1,783 @@
+{
+  "format": "keyfox",
+  "version": 1,
+  "name": "Showcase 10 · Smears",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 2.6,
+  "background": "#fafaf9",
+  "nodes": [
+    {
+      "id": "nmwjabt5d1mkim",
+      "name": "Echoes",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#78716c",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 84,
+        "y": 53
+      },
+      "geom": {
+        "text": "Echoes",
+        "x": 30,
+        "y": 70,
+        "fontSize": 15,
+        "fontWeight": 600,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwjabt5e2ul7w",
+      "name": "ball echoes",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 174,
+        "y": 64
+      },
+      "geom": {
+        "cx": 174,
+        "cy": 64,
+        "rx": 24,
+        "ry": 24
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "kmwjabt5e3i6qq",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e58acx",
+            "time": 1,
+            "value": 330,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5e7d66w",
+            "time": 1.6,
+            "value": 330,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e9llm1",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwjabt5e489g7",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e6bxjw",
+            "time": 1,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5e8n8ps",
+            "time": 1.6,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5ealpbl",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ]
+      },
+      "smear": {
+        "echoes": 4,
+        "echoGap": 1.5
+      }
+    },
+    {
+      "id": "nmwjabt5eblyo6",
+      "name": "Streaks",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#78716c",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 84,
+        "y": 133
+      },
+      "geom": {
+        "text": "Streaks",
+        "x": 30,
+        "y": 150,
+        "fontSize": 15,
+        "fontWeight": 600,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwjabt5ecui1a",
+      "name": "ball streaks",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 174,
+        "y": 144
+      },
+      "geom": {
+        "cx": 174,
+        "cy": 144,
+        "rx": 24,
+        "ry": 24
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "kmwjabt5ed9gtc",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5efmmz7",
+            "time": 1,
+            "value": 330,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5ehid3o",
+            "time": 1.6,
+            "value": 330,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5ej9i24",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwjabt5eeod8g",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5egs1mr",
+            "time": 1,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5eiwo21",
+            "time": 1.6,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5ek6clr",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ]
+      },
+      "smear": {
+        "length": 4,
+        "count": 3,
+        "separation": 1
+      }
+    },
+    {
+      "id": "nmwjabt5elcs0n",
+      "name": "Halfway",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#78716c",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 84,
+        "y": 213
+      },
+      "geom": {
+        "text": "Halfway",
+        "x": 30,
+        "y": 230,
+        "fontSize": 15,
+        "fontWeight": 600,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwjabt5emafw4",
+      "name": "ball halfway",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 174,
+        "y": 224
+      },
+      "geom": {
+        "cx": 174,
+        "cy": 224,
+        "rx": 24,
+        "ry": 24
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "kmwjabt5en3yth",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5ephi2j",
+            "time": 1,
+            "value": 330,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5er3kwb",
+            "time": 1.6,
+            "value": 330,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5etqi9a",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwjabt5eok6bj",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5eqfk0e",
+            "time": 1,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5esbq7t",
+            "time": 1.6,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5eughus",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ]
+      },
+      "smear": {
+        "length": 4,
+        "count": 3,
+        "separation": 0.5
+      }
+    },
+    {
+      "id": "nmwjabt5ev2z96",
+      "name": "Blob",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#78716c",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 84,
+        "y": 293
+      },
+      "geom": {
+        "text": "Blob",
+        "x": 30,
+        "y": 310,
+        "fontSize": 15,
+        "fontWeight": 600,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwjabt5ew1zkh",
+      "name": "ball blob",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 174,
+        "y": 304
+      },
+      "geom": {
+        "cx": 174,
+        "cy": 304,
+        "rx": 24,
+        "ry": 24
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "kmwjabt5ex1l4b",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5ez37r0",
+            "time": 1,
+            "value": 330,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5e11eht9",
+            "time": 1.6,
+            "value": 330,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e13h011",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwjabt5ey45ts",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e10pwwb",
+            "time": 1,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5e12xp1g",
+            "time": 1.6,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e14pncu",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ]
+      },
+      "smear": {
+        "length": 4,
+        "count": 3,
+        "separation": 0
+      }
+    },
+    {
+      "id": "nmwjabt5e156kie",
+      "name": "Stretch + echoes",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#78716c",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 84,
+        "y": 373
+      },
+      "geom": {
+        "text": "Stretch + echoes",
+        "x": 30,
+        "y": 390,
+        "fontSize": 15,
+        "fontWeight": 600,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwjabt5e160yl4",
+      "name": "ball stretch",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 174,
+        "y": 384
+      },
+      "geom": {
+        "cx": 174,
+        "cy": 384,
+        "rx": 24,
+        "ry": 24
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "kmwjabt5e17v7ks",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e19suct",
+            "time": 1,
+            "value": 330,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5e1by9jy",
+            "time": 1.6,
+            "value": 330,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e1dn6y2",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwjabt5e18swr5",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e1aqji1",
+            "time": 1,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5e1c5au3",
+            "time": 1.6,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e1e99yv",
+            "time": 2.3,
+            "value": 0,
+            "easing": "linear"
+          }
+        ]
+      },
+      "smear": {
+        "length": 3,
+        "count": 0,
+        "echoes": 2
+      }
+    },
+    {
+      "id": "nmwjabt5e1f1mim",
+      "name": "bar streaks",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#0ea5e9",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 578,
+        "y": 241
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 570,
+            "y": 233,
+            "radius": 8
+          },
+          {
+            "x": 700,
+            "y": 233,
+            "radius": 8
+          },
+          {
+            "x": 700,
+            "y": 249,
+            "radius": 8
+          },
+          {
+            "x": 570,
+            "y": 249,
+            "radius": 8
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "rotation": [
+          {
+            "id": "kmwjabt5e1gfke9",
+            "time": 0.3,
+            "value": -100,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e1hdetk",
+            "time": 1,
+            "value": 10,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5e1iqegf",
+            "time": 1.6,
+            "value": 10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5e1jpu9x",
+            "time": 2.3,
+            "value": -100,
+            "easing": "linear"
+          }
+        ]
+      },
+      "smear": {
+        "length": 4,
+        "count": 4,
+        "separation": 1
+      }
+    },
+    {
+      "id": "nmwjabt5e1kgd62",
+      "name": "bar blob",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 170,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#0ea5e9",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 578,
+        "y": 241
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 570,
+            "y": 233,
+            "radius": 8
+          },
+          {
+            "x": 700,
+            "y": 233,
+            "radius": 8
+          },
+          {
+            "x": 700,
+            "y": 249,
+            "radius": 8
+          },
+          {
+            "x": 570,
+            "y": 249,
+            "radius": 8
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "rotation": [
+          {
+            "id": "kmwjabt5e1l49zw",
+            "time": 0.3,
+            "value": -100,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5f1m1sdt",
+            "time": 1,
+            "value": 10,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwjabt5f1nu471",
+            "time": 1.6,
+            "value": 10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwjabt5f1o8zmv",
+            "time": 2.3,
+            "value": -100,
+            "easing": "linear"
+          }
+        ]
+      },
+      "smear": {
+        "length": 4,
+        "count": 4,
+        "separation": 0.2
+      }
+    }
+  ]
+}

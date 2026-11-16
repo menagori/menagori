@@ -1,0 +1,737 @@
+{
+  "format": "keyfox",
+  "version": 1,
+  "name": "Showcase 2 · Paper plane on a motion path",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 4.5,
+  "background": "#dbeafe",
+  "nodes": [
+    {
+      "id": "nmwgq17utucwoz",
+      "name": "cloud 1",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 0.9,
+        "fill": "#ffffff",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 174,
+        "y": 96.7
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 120,
+            "y": 110,
+            "in": {
+              "x": 129,
+              "y": 119.9
+            },
+            "out": {
+              "x": 111,
+              "y": 100.1
+            }
+          },
+          {
+            "x": 140,
+            "y": 85,
+            "in": {
+              "x": 123.5,
+              "y": 95.5
+            },
+            "out": {
+              "x": 156.5,
+              "y": 74.5
+            }
+          },
+          {
+            "x": 175,
+            "y": 75,
+            "in": {
+              "x": 154,
+              "y": 73.5
+            },
+            "out": {
+              "x": 196,
+              "y": 76.5
+            }
+          },
+          {
+            "x": 210,
+            "y": 90,
+            "in": {
+              "x": 195,
+              "y": 79.5
+            },
+            "out": {
+              "x": 225,
+              "y": 100.5
+            }
+          },
+          {
+            "x": 225,
+            "y": 110,
+            "in": {
+              "x": 237,
+              "y": 101.6
+            },
+            "out": {
+              "x": 213,
+              "y": 118.4
+            }
+          },
+          {
+            "x": 170,
+            "y": 118,
+            "in": {
+              "x": 201.5,
+              "y": 118
+            },
+            "out": {
+              "x": 138.5,
+              "y": 118
+            }
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "kmwgq17utvlx8v",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17utwdzww",
+            "time": 1,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17utxwkxh",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17utydpwb",
+            "time": 3,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17utz5m1y",
+            "time": 4,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17ut10zv7n",
+          "presetId": "float",
+          "label": "Float",
+          "keys": [
+            {
+              "prop": "y",
+              "keyId": "kmwgq17utvlx8v"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17utwdzww"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17utxwkxh"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17utydpwb"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17utz5m1y"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17ut11khtq",
+      "name": "cloud 2",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 0.9,
+        "fill": "#ffffff",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 603.2,
+        "y": 369.36
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 560,
+            "y": 380,
+            "in": {
+              "x": 567.2,
+              "y": 387.92
+            },
+            "out": {
+              "x": 552.8,
+              "y": 372.08
+            }
+          },
+          {
+            "x": 576,
+            "y": 360,
+            "in": {
+              "x": 562.8,
+              "y": 368.4
+            },
+            "out": {
+              "x": 589.2,
+              "y": 351.6
+            }
+          },
+          {
+            "x": 604,
+            "y": 352,
+            "in": {
+              "x": 587.2,
+              "y": 350.8
+            },
+            "out": {
+              "x": 620.8,
+              "y": 353.2
+            }
+          },
+          {
+            "x": 632,
+            "y": 364,
+            "in": {
+              "x": 620,
+              "y": 355.6
+            },
+            "out": {
+              "x": 644,
+              "y": 372.4
+            }
+          },
+          {
+            "x": 644,
+            "y": 380,
+            "in": {
+              "x": 653.6,
+              "y": 373.28000000000003
+            },
+            "out": {
+              "x": 634.4,
+              "y": 386.71999999999997
+            }
+          },
+          {
+            "x": 600,
+            "y": 386.4,
+            "in": {
+              "x": 625.2,
+              "y": 386.4
+            },
+            "out": {
+              "x": 574.8,
+              "y": 386.4
+            }
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "kmwgq17ut12ee4f",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut13s6f2",
+            "time": 1,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut14xo64",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut15bzhf",
+            "time": 3,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut164tr5",
+            "time": 4,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17ut17zsec",
+          "presetId": "float",
+          "label": "Float",
+          "keys": [
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut12ee4f"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut13s6f2"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut14xo64"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut15bzhf"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut164tr5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17ut18xqw2",
+      "name": "cloud 3",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 0.9,
+        "fill": "#ffffff",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 472.4,
+        "y": 62.019999999999996
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 440,
+            "y": 70,
+            "in": {
+              "x": 445.4,
+              "y": 75.94
+            },
+            "out": {
+              "x": 434.6,
+              "y": 64.06
+            }
+          },
+          {
+            "x": 452,
+            "y": 55,
+            "in": {
+              "x": 442.1,
+              "y": 61.3
+            },
+            "out": {
+              "x": 461.9,
+              "y": 48.7
+            }
+          },
+          {
+            "x": 473,
+            "y": 49,
+            "in": {
+              "x": 460.4,
+              "y": 48.1
+            },
+            "out": {
+              "x": 485.6,
+              "y": 49.9
+            }
+          },
+          {
+            "x": 494,
+            "y": 58,
+            "in": {
+              "x": 485,
+              "y": 51.7
+            },
+            "out": {
+              "x": 503,
+              "y": 64.3
+            }
+          },
+          {
+            "x": 503,
+            "y": 70,
+            "in": {
+              "x": 510.2,
+              "y": 64.96000000000001
+            },
+            "out": {
+              "x": 495.8,
+              "y": 75.03999999999999
+            }
+          },
+          {
+            "x": 470,
+            "y": 74.8,
+            "in": {
+              "x": 488.9,
+              "y": 74.8
+            },
+            "out": {
+              "x": 451.1,
+              "y": 74.8
+            }
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "kmwgq17ut19f4ju",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut1av6gz",
+            "time": 1,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut1btc7s",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut1c3hfv",
+            "time": 3,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17ut1dnxot",
+            "time": 4,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17ut1eigfj",
+          "presetId": "float",
+          "label": "Float",
+          "keys": [
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut19f4ju"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut1av6gz"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut1btc7s"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut1c3hfv"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17ut1dnxot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uts87dl",
+      "name": "trail",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#93c5fd",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 405,
+        "y": 235
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 70,
+            "y": 360,
+            "out": {
+              "x": 190,
+              "y": 320
+            }
+          },
+          {
+            "x": 330,
+            "y": 150,
+            "in": {
+              "x": 220,
+              "y": 220
+            },
+            "out": {
+              "x": 440,
+              "y": 80
+            }
+          },
+          {
+            "x": 560,
+            "y": 270,
+            "in": {
+              "x": 500,
+              "y": 150
+            },
+            "out": {
+              "x": 620,
+              "y": 390
+            }
+          },
+          {
+            "x": 740,
+            "y": 90,
+            "in": {
+              "x": 600,
+              "y": 150
+            }
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {},
+      "strokeStyle": {
+        "dash": [
+          0.01,
+          10
+        ],
+        "cap": "round"
+      }
+    },
+    {
+      "id": "nmwgq17utj9vhf",
+      "name": "paper plane",
+      "type": "path",
+      "base": {
+        "x": 70,
+        "y": 360,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#ffffff",
+        "stroke": "#1e3a8a",
+        "strokeWidth": 2.5,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "geom": {
+        "points": [
+          {
+            "x": -26,
+            "y": -16
+          },
+          {
+            "x": 30,
+            "y": 0
+          },
+          {
+            "x": -26,
+            "y": 16
+          },
+          {
+            "x": -14,
+            "y": 0
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "kmwgq17utkiu4l",
+            "time": 0,
+            "value": 70,
+            "easing": "easeInOut",
+            "pathOut": {
+              "x": 120,
+              "y": -40
+            }
+          },
+          {
+            "id": "kmwgq17utl7zci",
+            "time": 1.4,
+            "value": 330,
+            "easing": "easeInOut",
+            "pathIn": {
+              "x": -110,
+              "y": 70
+            },
+            "pathOut": {
+              "x": 110,
+              "y": -70
+            }
+          },
+          {
+            "id": "kmwgq17utm3ahy",
+            "time": 2.6,
+            "value": 560,
+            "easing": "easeInOut",
+            "pathIn": {
+              "x": -60,
+              "y": -120
+            },
+            "pathOut": {
+              "x": 60,
+              "y": 120
+            }
+          },
+          {
+            "id": "kmwgq17utnpv62",
+            "time": 4,
+            "value": 740,
+            "easing": "easeInOut",
+            "pathIn": {
+              "x": -140,
+              "y": 60
+            }
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwgq17utooqd7",
+            "time": 0,
+            "value": 360,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17utpwt66",
+            "time": 1.4,
+            "value": 150,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17utqi560",
+            "time": 2.6,
+            "value": 270,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17utrx3xe",
+            "time": 4,
+            "value": 90,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "autoOrient": true,
+      "strokeStyle": {
+        "join": "round"
+      }
+    },
+    {
+      "id": "nmwgq17utt5yj4",
+      "name": "title",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#1e3a8a",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 417
+      },
+      "geom": {
+        "text": "Motion path + auto-orient",
+        "x": 400,
+        "y": 425,
+        "fontSize": 22,
+        "fontWeight": 500,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "middle",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    }
+  ]
+}

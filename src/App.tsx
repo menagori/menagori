@@ -1,0 +1,199 @@
+import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
+import { ContextMenu } from './ui/ContextMenu';
+import { useEffect } from 'react';
+import { setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
+import { getState, redo, setCanvasPrefs, setTime, setUi, undo, useEditor } from './state/store';
+import { Canvas } from './ui/Canvas';
+import { LayersPanel } from './ui/LayersPanel';
+import { PropertiesPanel } from './ui/PropertiesPanel';
+import { Timeline } from './ui/Timeline';
+import { QuickMenu, useTabletButtons } from './ui/PenUi';
+import { TabletSlider } from './ui/TabletSlider';
+import { installDragGuard } from './ui/dragGuard';
+import { LearnLayer } from './learn/LearnLayer';
+import { TopBar } from './ui/TopBar';
+import { ExportDialog } from './ui/ExportDialog';
+import { ProjectsDialog } from './ui/ProjectsDialog';
+
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+export function App() {
+  const { playing, toast } = useEditor();
+  useTabletButtons();
+  useEffect(() => { installDragGuard(); }, []);
+
+  // Playback: advance the playhead every animation frame.
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const s = getState();
+      const dt = (now - last) / 1000;
+      last = now;
+      let t = s.time + dt * (s.playSpeed || 1);
+      // A play range limits playback to a part of the timeline.
+      const r = s.playRange && s.playRange.to - s.playRange.from > 1e-3 ? s.playRange : null;
+      const from = r ? Math.max(0, r.from) : 0, to = r ? Math.min(s.project.duration, r.to) : s.project.duration;
+      if (t < from) t = from;
+      if (t >= to) {
+        if (s.loop) t = from + ((t - from) % (to - from));
+        else {
+          setUi({ time: to, playing: false });
+          return;
+        }
+      }
+      setUi({ time: t });
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+
+  // Keyboard shortcuts.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        if (isTyping(e.target)) return;
+        e.preventDefault();
+        if (e.shiftKey) redo(); else undo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+      // ⌘G groups the selected layers, ⇧⌘G ungroups.
+      if (mod && e.key.toLowerCase() === 'g' && !isTyping(e.target)) { e.preventDefault(); if (e.shiftKey) ungroupSelection(); else groupSelection(); return; }
+      // ⌘J joins two open paths.
+      if (mod && e.key.toLowerCase() === 'j' && !isTyping(e.target)) { e.preventDefault(); joinSelectedPaths(); return; }
+      // ⌘L locks / unlocks the selected layers.
+      if (mod && e.key.toLowerCase() === 'l' && !isTyping(e.target)) { e.preventDefault(); toggleLockSelection(); return; }
+      // ⌘X goes through the browser's cut event (below).
+      if (mod && e.key.toLowerCase() === 'x' && !isTyping(e.target)) return;
+      // Layer order: ⌘] forward, ⌘[ backward; with Shift to the front / back.
+      if (mod && (e.code === 'BracketRight' || e.code === 'BracketLeft') && !isTyping(e.target)) {
+        e.preventDefault();
+        const up = e.code === 'BracketRight';
+        arrangeSelection(e.shiftKey ? (up ? 'front' : 'back') : up ? 'forward' : 'backward');
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveProjectFile(); return; }
+      if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); setUi({ exportOpen: true, playing: false }); return; }
+      if (mod && e.key.toLowerCase() === 'a' && !isTyping(e.target)) { e.preventDefault(); selectAllKeys(); return; }
+      // ⌘C / ⌘V go through the browser's copy and paste events (below), so layers can travel between tabs.
+      if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && !isTyping(e.target)) return;
+      if (mod && e.key.toLowerCase() === 'd' && !isTyping(e.target)) { e.preventDefault(); duplicateSelection(); return; }
+      if (mod && e.key === "'" && !isTyping(e.target)) { e.preventDefault(); setCanvasPrefs({ grid: !getState().canvasPrefs.grid }); return; }
+      if (isTyping(e.target) || mod) return;
+      if (e.shiftKey && (e.key === 'R' || e.key === 'r')) { setCanvasPrefs({ rulers: !getState().canvasPrefs.rulers }); return; }
+      if (e.shiftKey && (e.key === 'X' || e.key === 'x')) { e.preventDefault(); swapFillStroke(); return; }
+      if (e.shiftKey && !mod && (e.key === 'H' || e.key === 'h')) { e.preventDefault(); flipSelection('h'); return; }
+      if (e.shiftKey && !mod && (e.key === 'V' || e.key === 'v')) { e.preventDefault(); flipSelection('v'); return; }
+      switch (e.key) {
+        case ' ':
+          e.preventDefault();
+          togglePlay();
+          break;
+        // Arrows: with points selected (Point select) they move the points; with layers selected they move the layers (Shift: 10 px); with nothing selected
+        // left and right step through the timeline. Comma and full stop always step frames.
+        case 'ArrowLeft':
+        case 'ArrowRight':
+        case 'ArrowUp':
+        case 'ArrowDown': {
+          const n = e.shiftKey ? 10 : 1;
+          const dx = e.key === 'ArrowLeft' ? -n : e.key === 'ArrowRight' ? n : 0;
+          const dy = e.key === 'ArrowUp' ? -n : e.key === 'ArrowDown' ? n : 0;
+          if (nudgePoints(dx, dy)) { e.preventDefault(); break; }
+          if (getState().selectedIds.length) { e.preventDefault(); nudgeSelection(dx, dy); break; }
+          if (dx) { e.preventDefault(); stepFrames(dx); }
+          break;
+        }
+        case ',': case '<': e.preventDefault(); stepFrames(e.shiftKey ? -10 : -1); break;
+        case '.': case '>': e.preventDefault(); stepFrames(e.shiftKey ? 10 : 1); break;
+        case 'Home':
+          setUi({ playing: false });
+          setTime(0);
+          break;
+        case 'Delete':
+        case 'Backspace':
+          e.preventDefault();
+          if (!deleteSelectedKeys()) deleteSelectedNode();
+          break;
+        case 'v': case 'V': setTool('select'); break;
+        case 'a': case 'A': setTool('direct'); break;
+        case 'p': case 'P': setTool('pen'); break;
+        case 'n': case 'N': setTool('pencil'); break;
+        case 'r': case 'R': setTool('shape'); break;
+        case 'k': case 'K': setTool('assistant'); break;
+        case 't': case 'T': setTool('text'); break;
+        case 'm': case 'M': setTool('builder'); break;
+        case 'w': case 'W': setTool('width'); break;
+        case '\\': toggleTimelineCollapsed(); break;
+        // [ and ]: start and end of the play range at the playhead.
+        case '[': setPlayRangeEdge('from'); break;
+        case ']': setPlayRangeEdge('to'); break;
+        case 'f': case 'F': toggleFullscreen(); break;
+        case 'o': case 'O': setCanvasPrefs({ onion: !getState().canvasPrefs.onion }); break;
+        case 'g': case 'G': setUi({ timelineMode: getState().timelineMode === 'curves' ? 'bars' : 'curves' }); break;
+        case 'Escape':
+          setUi({ selectedId: null, selectedKeys: [] });
+          break;
+      }
+    };
+    // Copy: selected keyframes first, else selected layers. The clipboard text tells paste which it was.
+    const onCopy = (e: ClipboardEvent) => {
+      if (isTyping(e.target) || isTyping(document.activeElement) || getState().exportOpen) return;
+      if (copySelectedKeys()) { e.clipboardData?.setData('text/plain', KEYS_CLIPBOARD_TEXT); e.preventDefault(); return; }
+      const text = copySelectedLayers();
+      if (text) { e.clipboardData?.setData('text/plain', text); e.preventDefault(); }
+    };
+    const onCut = (e: ClipboardEvent) => {
+      if (isTyping(e.target) || isTyping(document.activeElement) || getState().exportOpen) return;
+      const text = cutSelectedLayers();
+      if (text) { e.clipboardData?.setData('text/plain', text); e.preventDefault(); }
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (isTyping(e.target) || isTyping(document.activeElement) || getState().exportOpen) return;
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      e.preventDefault();
+      if (text === KEYS_CLIPBOARD_TEXT) { pasteKeysAtPlayhead(); return; }
+      if (pasteLayers(text)) return;
+      pasteKeysAtPlayhead();
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('copy', onCopy);
+    window.addEventListener('cut', onCut);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('copy', onCopy);
+      window.removeEventListener('cut', onCut);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, []);
+
+  return (
+    <div className="app">
+      <TopBar />
+      <div className="middle">
+        <LayersPanel />
+        <Canvas />
+        <PropertiesPanel />
+      </div>
+      <Timeline />
+      <ExportDialog />
+      <ProjectsDialog />
+      <QuickMenu />
+      <TabletSlider />
+      <ContextMenu />
+      <LearnLayer />
+      {toast && (
+        <div className={`toast ${toast.kind}`} role="status">{toast.text}</div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,337 @@
+import { useState } from 'react';
+import { alignSelection, distributeSelection } from './measure';
+import type { AlignMode, AlignTarget } from './measure';
+import type { PathPoint, SceneNode } from '../core/types';
+import type { ShapeKind } from '../core/shapes';
+import { SHAPE_LABELS } from '../core/shapes';
+import { findNode } from '../core/tree';
+import { cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
+import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
+import type { WidthPoint } from '../core/types';
+import { keyAt, shapeAt } from '../core/keyframes';
+import type { ToolId } from '../state/store';
+import { setCanvasPrefs, useEditor } from '../state/store';
+import { Icon, ICONS } from './Icon';
+
+export const SHAPE_ICONS: Record<ShapeKind, string> = {
+  rect: ICONS.shapeRect,
+  ellipse: ICONS.shapeEllipse,
+  polygon: ICONS.shapePolygon,
+  star: ICONS.shapeStar,
+  line: ICONS.shapeLine,
+  arrow: ICONS.shapeArrow,
+  logo: ICONS.shapeLogo,
+};
+
+/** A tiny picture of a width profile for its button. */
+function profileIcon(points: WidthPoint[]): string {
+  const xs = Array.from({ length: 21 }, (_, i) => i / 20);
+  const top = xs.map((f) => `${(2 + f * 26).toFixed(1)} ${(7 - Math.min(2, widthAt(points, f)) * 2.6).toFixed(1)}`);
+  const bottom = xs.slice().reverse().map((f) => `${(2 + f * 26).toFixed(1)} ${(7 + Math.min(2, widthAt(points, f)) * 2.6).toFixed(1)}`);
+  return `M${top.join('L')}L${bottom.join('L')}Z`;
+}
+
+export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] = [
+  { id: 'select', label: 'Select', key: 'V', icon: ICONS.toolSelect },
+  { id: 'direct', label: 'Point select', key: 'A', icon: ICONS.toolDirect },
+  { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen },
+  { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil },
+  { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth },
+  { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect },
+  { id: 'text', label: 'Text', key: 'T', icon: ICONS.text },
+  { id: 'builder', label: 'Shape builder', key: 'M', icon: ICONS.toolBuilder },
+  { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
+];
+
+/** Tool buttons in the top bar. */
+export function Toolbar() {
+  const { tool, toolOptions } = useEditor();
+  return (
+    <nav className="toolbar" aria-label="Tools">
+      {TOOLS.map((t) => (
+        <button
+          key={t.id}
+          type="button"
+          className={`tool-btn${tool === t.id ? ' on' : ''}`}
+          aria-label={`${t.label} (${t.key})`}
+          aria-pressed={tool === t.id}
+          title={`${t.label} (${t.key})`}
+          onClick={() => setTool(t.id)}
+        >
+          <Icon d={t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon} size={18} />
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+const PIN_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+/** Morph pin for one selected point: points with the same letter on two shape keys meet in a morph. */
+function PinOption({ node, pts, sel, time }: { node: SceneNode | null | undefined; pts: PathPoint[] | undefined; sel: number[]; time: number }) {
+  const between = !!node?.tracks.shape?.length && !keyAt(node.tracks.shape, time);
+  const one = sel.length === 1 && pts && !between;
+  const value = one ? pts![sel[0]]?.pin ?? '' : '';
+  const used = new Set((pts ?? []).map((p) => p.pin).filter(Boolean));
+  const title = between
+    ? 'Move the playhead onto a shape keyframe to set morph pins'
+    : sel.length === 1
+      ? 'Give this point a letter. In a morph it travels to the point with the same letter on the other shape.'
+      : 'Select one point to pin it for morphing';
+  return (
+    <label className="opt" title={title}>
+      Morph pin
+      <select
+        aria-label="Morph pin"
+        value={value}
+        disabled={!one}
+        onChange={(e) => {
+          const letter = e.target.value;
+          if (!node || !one) return;
+          editShape(node.id, (sh) => {
+            for (const p of sh.points) if (letter && p.pin === letter) delete p.pin;
+            const p = sh.points[sel[0]];
+            if (!p) return;
+            if (letter) p.pin = letter; else delete p.pin;
+          });
+        }}
+      >
+        <option value="">—</option>
+        {PIN_LETTERS.map((l) => (
+          <option key={l} value={l}>{l}{used.has(l) && value !== l ? ' (move here)' : ''}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function NumberOption({ label, value, min, max, step = 1, onChange, suffix }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; suffix?: string }) {
+  return (
+    <label className="opt">
+      {label}
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => {
+          const v = parseFloat(e.target.value);
+          if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
+        }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') (e.target as HTMLInputElement).blur(); }}
+      />
+      {suffix && <span className="unit">{suffix}</span>}
+    </label>
+  );
+}
+
+/** Floating bar above the canvas with the active tool's settings. */
+export function ToolOptionsBar() {
+  const { tool, toolOptions: o, selectedId, selectedPoints, project, time, canvasPrefs, selectedAssistant } = useEditor();
+  const node = selectedId ? findNode(project.nodes, selectedId) : null;
+  /** Pencil: the selected drawing, which new strokes continue or redraw until it is finished. */
+  const editingShape = tool === 'pencil' && node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
+
+  let body: React.ReactNode = null;
+  switch (tool) {
+    case 'select':
+      body = selectedId ? <AlignOptions /> : <span className="opt-hint">Drag to move · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</span>;
+      break;
+    case 'direct': {
+      const pts = node ? shapeAt(node, time)?.points : undefined;
+      const sel = pts ? selectedPoints.filter((i) => i < pts.length) : [];
+      const radii = sel.map((i) => pts![i].radius ?? 0);
+      const shared = radii.length && radii.every((r) => r === radii[0]) ? radii[0] : 0;
+      body = (
+        <>
+          <NumberOption
+            label="Point radius"
+            value={shared}
+            min={0}
+            max={999}
+            onChange={(v) => node && sel.length && editShape(node.id, (sh) => {
+              for (const i of sel) {
+                const p = sh.points[i];
+                if (!p) continue;
+                p.radius = v > 0 ? v : undefined;
+                if (v > 0) { delete p.in; delete p.out; }
+              }
+            })}
+          />
+          <PinOption node={node} pts={pts} sel={sel} time={time} />
+          <button type="button" className="btn-chip" disabled={sel.length !== 1} title="Cut the path at the selected point: a closed path opens there, an open path becomes two layers" onClick={cutPathAtPoint}>Cut at point</button>
+          <span className="opt-divider" aria-hidden="true" />
+          <button type="button" className="btn-chip" disabled={!pts} title="Rebuild this path from straight lines and circular arcs only (same rules as the Pencil's Lines & arcs)" onClick={simplifySelection}>Simplify to lines &amp; arcs</button>
+          <label className="opt" title="How far the result may stray from the path: more is tidier, with fewer points">
+            Tidiness
+            <input type="range" min={0} max={100} value={o.smoothing} onChange={(e) => setToolOptions({ smoothing: parseInt(e.target.value, 10) })} />
+          </label>
+          <span className="opt-hint">{sel.length ? `${sel.length} point${sel.length > 1 ? 's' : ''} · Alt-drag a point for Bézier handles · double-click to make it a corner` : 'Click a shape, then click or Shift-click its points · Double-click a line to add a point · ⌫ deletes points'}</span>
+        </>
+      );
+      break;
+    }
+    case 'pen':
+      body = (
+        <>
+          <NumberOption label="Corner radius" value={o.penRadius} min={0} max={999} onChange={(v) => setToolOptions({ penRadius: v })} />
+          <span className="opt-hint">Click: rounded corner · Drag: Bézier handles · Click the first point to close · Enter to finish · On the selected path: click an end to continue it, a line to add a point, a point to remove it</span>
+        </>
+      );
+      break;
+    case 'pencil':
+      body = (
+        <>
+          <span>Output</span>
+          <div className="seg" role="group" aria-label="Pencil output">
+            <button type="button" className={o.pencilMode === 'curves' && !o.pencilShapes ? 'on' : ''} aria-pressed={o.pencilMode === 'curves' && !o.pencilShapes} onClick={() => setToolOptions({ pencilMode: 'curves', pencilShapes: false })}>Smooth curves</button>
+            <button type="button" className={o.pencilMode === 'radius' && !o.pencilShapes ? 'on' : ''} aria-pressed={o.pencilMode === 'radius' && !o.pencilShapes} onClick={() => setToolOptions({ pencilMode: 'radius', pencilShapes: false })}>Points with radius</button>
+            <button type="button" className={o.pencilShapes ? 'on' : ''} aria-pressed={!!o.pencilShapes} title="Straight lines and circular arcs only, at any angle; sharp turns become corners" onClick={() => setToolOptions({ pencilShapes: true, pencilGrid: false })}>Lines &amp; arcs</button>
+          </div>
+          <label className="opt" title={o.pencilShapes ? 'How far the lines and arcs may stray from what you drew: more is tidier' : undefined}>
+            {o.pencilShapes ? 'Tidiness' : o.pencilGrid && o.pencilMode === 'radius' ? 'Rounding' : 'Smoothing'}
+            <input type="range" min={0} max={100} value={o.smoothing} disabled={o.pencilGrid && o.pencilMode === 'curves'} onChange={(e) => setToolOptions({ smoothing: parseInt(e.target.value, 10) })} />
+          </label>
+          <NumberOption label="Width" value={o.pencilWidth ?? 3} min={0.5} max={200} onChange={(v) => setToolOptions({ pencilWidth: v })} suffix="px" />
+          <button type="button" className={`btn-chip${o.pencilPressure !== false ? ' on' : ''}`} aria-pressed={o.pencilPressure !== false} title="With a pen tablet, pressing harder draws a wider line (makes a width profile)" onClick={() => setToolOptions({ pencilPressure: o.pencilPressure === false })}>
+            Pressure
+          </button>
+          {!!project.assistants?.length && (
+            <button type="button" className={`btn-chip${o.assistSnap !== false ? ' on' : ''}`} aria-pressed={o.assistSnap !== false} title="Strokes follow rulers and circles they start or run along; move away to draw freely (⌘/Ctrl: free while held)" onClick={() => setToolOptions({ assistSnap: o.assistSnap === false })}>
+              Assistants
+            </button>
+          )}
+          <span className="opt-divider" aria-hidden="true" />
+          <button type="button" className={`btn-chip${o.pencilGrid ? ' on' : ''}`} aria-pressed={o.pencilGrid} title="Snap to a grid; lines go only horizontal, vertical or at 45°" onClick={() => setToolOptions({ pencilGrid: !o.pencilGrid, ...(!o.pencilGrid ? { pencilShapes: false } : {}) })}>
+            <Icon d={ICONS.grid} size={15} /> Grid
+          </button>
+          {o.pencilGrid && <NumberOption label="Size" value={o.gridSize} min={4} max={200} onChange={(v) => setToolOptions({ gridSize: Math.round(v) })} suffix="px" />}
+          {editingShape && node ? (
+            <>
+              <span className="opt-divider" aria-hidden="true" />
+              <span className="opt-editing" title="Strokes that start on this drawing change it: at an end they continue it, elsewhere they redraw that part">Editing <b>{node.name}</b></span>
+              <button type="button" className="btn-chip" disabled={editingShape.closed} title="Join its two ends" onClick={() => editShape(node.id, (sh) => { sh.closed = true; })}>Close path</button>
+              <button type="button" className="btn-chip" title="Finish this drawing; the next stroke starts a new one (Enter)" onClick={() => selectNode(null)}>Done</button>
+            </>
+          ) : (
+            <span className="opt-hint">While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it</span>
+          )}
+        </>
+      );
+      break;
+    case 'width': {
+      const target = node && (node.type === 'path' || node.type === 'rect' || node.type === 'ellipse') ? node : null;
+      body = (
+        <>
+          <span>Profile</span>
+          <div className="seg" role="group" aria-label="Width profile">
+            <button type="button" className={!target?.widthProfile?.length ? 'on' : ''} disabled={!target} onClick={() => setWidthProfile(null)} title="Same width everywhere">Uniform</button>
+            {Object.entries(WIDTH_PROFILES).map(([id, prof]) => (
+              <button key={id} type="button" disabled={!target} title={prof.label} aria-label={prof.label} onClick={() => setWidthProfile(prof.points)}>
+                <svg width="30" height="14" viewBox="0 0 30 14" aria-hidden="true"><path d={profileIcon(prof.points)} fill="currentColor" /></svg>
+              </button>
+            ))}
+          </div>
+          <span className="opt-hint">{target ? 'Drag out from the line to make it wider or thinner there · drag a ◆ along the line · double-click a ◆ to remove it' : 'Select a line or shape with a stroke'}</span>
+        </>
+      );
+      break;
+    }
+    case 'assistant': {
+      const count = project.assistants?.length ?? 0;
+      body = (
+        <>
+          <span>Add</span>
+          <div className="seg" role="group" aria-label="Assistant kind">
+            <button type="button" className={o.assistKind !== 'circle' ? 'on' : ''} aria-pressed={o.assistKind !== 'circle'} onClick={() => setToolOptions({ assistKind: 'line' })}>Infinite ruler</button>
+            <button type="button" className={o.assistKind === 'circle' ? 'on' : ''} aria-pressed={o.assistKind === 'circle'} onClick={() => setToolOptions({ assistKind: 'circle' })}>Circle</button>
+          </div>
+          <button type="button" className={`btn-chip${o.assistSnap !== false ? ' on' : ''}`} aria-pressed={o.assistSnap !== false} title="Pencil strokes that start near an assistant follow it; pen points snap to it" onClick={() => setToolOptions({ assistSnap: o.assistSnap === false })}>Snap drawing</button>
+          <button type="button" className={`btn-chip${canvasPrefs.showAssistants !== false ? ' on' : ''}`} aria-pressed={canvasPrefs.showAssistants !== false} title="Show assistants when using other tools" onClick={() => setCanvasPrefs({ showAssistants: canvasPrefs.showAssistants === false })}>Show</button>
+          <span className="opt-divider" aria-hidden="true" />
+          <button type="button" className="btn-chip" disabled={!selectedAssistant} onClick={() => selectedAssistant && removeAssistant(selectedAssistant)}>Delete</button>
+          <button type="button" className="btn-chip" disabled={!count} onClick={clearAssistants}>Clear all{count ? ` (${count})` : ''}</button>
+          <span className="opt-hint">{o.assistKind === 'circle' ? 'Drag from the centre outwards' : 'Drag from one point to another'} · Drag the dots to adjust · Then draw with the Pencil near it</span>
+        </>
+      );
+      break;
+    }
+    case 'builder':
+      body = <span className="opt-hint">Drag across regions to join them into one shape · Alt-drag to remove regions · Click a region to split it off</span>;
+      break;
+    case 'text':
+      body = <span className="opt-hint">Click on the canvas to add text, then type it in Properties · Double-click a text to edit it</span>;
+      break;
+    case 'shape':
+      body = (
+        <>
+          <div className="shape-pick" role="group" aria-label="Shape">
+            {(Object.keys(SHAPE_LABELS) as ShapeKind[]).map((k) => (
+              <button key={k} type="button" className={`tool-btn small${o.shape === k ? ' on' : ''}`} aria-label={SHAPE_LABELS[k]} aria-pressed={o.shape === k} title={SHAPE_LABELS[k]} onClick={() => setToolOptions({ shape: k })}>
+                <Icon d={SHAPE_ICONS[k]} size={16} />
+              </button>
+            ))}
+          </div>
+          {(o.shape === 'rect' || o.shape === 'polygon' || o.shape === 'star') && (
+            <NumberOption label="Corner radius" value={o.cornerRadius} min={0} max={999} onChange={(v) => setToolOptions({ cornerRadius: v })} />
+          )}
+          {o.shape === 'polygon' && <NumberOption label="Sides" value={o.sides} min={3} max={24} onChange={(v) => setToolOptions({ sides: Math.round(v) })} />}
+          {o.shape === 'star' && (
+            <>
+              <NumberOption label="Points" value={o.starPoints} min={3} max={24} onChange={(v) => setToolOptions({ starPoints: Math.round(v) })} />
+              <NumberOption label="Inner" value={Math.round(o.innerRatio * 100)} min={10} max={95} suffix="%" onChange={(v) => setToolOptions({ innerRatio: v / 100 })} />
+            </>
+          )}
+          <span className="opt-hint">{o.shape === 'logo' ? 'Drag to draw the Keyfox logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</span>
+        </>
+      );
+      break;
+  }
+
+  const title = tool === 'shape' ? SHAPE_LABELS[o.shape] : TOOLS.find((t) => t.id === tool)?.label;
+  return (
+    <div className="tool-options" role="toolbar" aria-label="Tool options">
+      <span className="opt-title">{title}</span>
+      <span className="opt-divider" aria-hidden="true" />
+      {body}
+    </div>
+  );
+}
+
+const ALIGN_BUTTONS: { mode: AlignMode; label: string; icon: string }[] = [
+  { mode: 'left', label: 'Align left', icon: ICONS.alignLeft },
+  { mode: 'hcenter', label: 'Align horizontal centres', icon: ICONS.alignHCenter },
+  { mode: 'right', label: 'Align right', icon: ICONS.alignRight },
+  { mode: 'top', label: 'Align top', icon: ICONS.alignTop },
+  { mode: 'vmiddle', label: 'Align vertical centres', icon: ICONS.alignVMiddle },
+  { mode: 'bottom', label: 'Align bottom', icon: ICONS.alignBottom },
+];
+
+/** Select tool with something selected: align and distribute, above the canvas. */
+function AlignOptions() {
+  const { selectedIds } = useEditor();
+  const [choice, setChoice] = useState<'auto' | AlignTarget>('auto');
+  const target: AlignTarget = choice === 'auto' ? (selectedIds.length > 1 ? 'selection' : 'artboard') : choice;
+  const canDistribute = selectedIds.length >= 3;
+  return (
+    <>
+      <span className="opt-label">Align{selectedIds.length > 1 ? ` ${selectedIds.length} layers` : ''}</span>
+      <div className="opt-align" role="group" aria-label="Align and distribute">
+        {ALIGN_BUTTONS.map((b) => (
+          <button key={b.mode} type="button" className="icon-btn small" aria-label={b.label} title={b.label} onClick={() => alignSelection(b.mode, target)}><Icon d={b.icon} size={16} /></button>
+        ))}
+        <button type="button" className="icon-btn small" aria-label="Distribute horizontally" title={canDistribute ? 'Distribute horizontally' : 'Select 3 or more layers to distribute'} disabled={!canDistribute} onClick={() => distributeSelection('x')}><Icon d={ICONS.distributeH} size={16} /></button>
+        <button type="button" className="icon-btn small" aria-label="Distribute vertically" title={canDistribute ? 'Distribute vertically' : 'Select 3 or more layers to distribute'} disabled={!canDistribute} onClick={() => distributeSelection('y')}><Icon d={ICONS.distributeV} size={16} /></button>
+      </div>
+      <label className="opt" htmlFor="align-target">
+        <span className="opt-label">to</span>
+        <select id="align-target" value={choice} onChange={(e) => setChoice(e.target.value as 'auto' | AlignTarget)}>
+          <option value="auto">Auto ({selectedIds.length > 1 ? 'selection' : 'artboard'})</option>
+          <option value="artboard">Artboard</option>
+          <option value="selection">Selection</option>
+        </select>
+      </label>
+    </>
+  );
+}

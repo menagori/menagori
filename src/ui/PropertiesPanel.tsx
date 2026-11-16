@@ -1,0 +1,1056 @@
+import { useEffect, useRef, useState } from 'react';
+import { EASINGS } from '../core/easing';
+import { ownProps, resolveProps } from '../core/interpolate';
+import { findNode, walk } from '../core/tree';
+import type { EasingName, PropName, SceneNode, ShapeValue } from '../core/types';
+import { PROP_LABELS } from '../core/types';
+import { hasSize, sizeAnimated } from '../core/size';
+import { canMaskDraw } from '../core/widthStroke';
+import { usedColors } from '../core/palette';
+import { trailBlock } from '../core/smear';
+import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, replaceColorEverywhere, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { beginGesture, rememberColor, useEditor } from '../state/store';
+import { Icon, ICONS } from './Icon';
+import { PanelLayoutReset, Sec } from './PanelSection';
+import { CurveEditor } from './CurveEditor';
+import { ReferencesSection } from './ReferencesSection';
+import { clipRange, liveEffects } from '../core/effects';
+import { TEXT_FONTS, textCenter } from '../core/shapes';
+import { morphSelectionInto, setPivotToFrame } from './measure';
+import { pivotInParent } from '../core/transformGeom';
+import { sliderRef } from './TabletSlider';
+import { keyAt, shapeAt } from '../core/keyframes';
+import { pinStatus } from '../core/morph';
+import { curvedSegments, hasMotionPath } from '../core/motion';
+import { dashKind, dashPreset } from '../core/strokes';
+import { getState, setUi, showToast } from '../state/store';
+
+type Kind = 'num' | 'pct' | 'deg' | 'color';
+interface FieldDef { prop: PropName; short: string; kind: Kind; min?: number; max?: number }
+
+const TRANSFORM: FieldDef[] = [
+  { prop: 'x', short: 'X', kind: 'num' },
+  { prop: 'y', short: 'Y', kind: 'num' },
+  { prop: 'rotation', short: 'R', kind: 'deg' },
+  { prop: 'scale', short: 'S', kind: 'pct', min: 0 },
+];
+const SIZE: FieldDef[] = [
+  { prop: 'width', short: 'W', kind: 'num', min: 0 },
+  { prop: 'height', short: 'H', kind: 'num', min: 0 },
+];
+const APPEARANCE: FieldDef[] = [
+  { prop: 'opacity', short: 'Opacity', kind: 'pct', min: 0, max: 100 },
+  { prop: 'fill', short: 'Fill', kind: 'color' },
+  { prop: 'fillOpacity', short: 'Fill opacity', kind: 'pct', min: 0, max: 100 },
+  { prop: 'stroke', short: 'Stroke', kind: 'color' },
+  { prop: 'strokeWidth', short: 'Stroke width', kind: 'num', min: 0 },
+  { prop: 'draw', short: 'Draw', kind: 'pct', min: 0, max: 100 },
+  { prop: 'reveal', short: 'Text reveal', kind: 'pct', min: 0, max: 100 },
+];
+
+const num1 = (v: number) => String(Math.round(v * 10) / 10);
+/** A colour chip with its value, for folded section summaries. */
+function Swatch({ color }: { color: string }) {
+  return color === 'none' ? <>none</> : <><span className="chip" style={{ background: color }} />{color}</>;
+}
+
+/** Which appearance fields a layer type has. */
+function appearanceFor(type: SceneNode['type']): FieldDef[] {
+  if (type === 'group') return APPEARANCE.filter((d) => d.prop === 'opacity');
+  if (type === 'text') return APPEARANCE.filter((d) => d.prop !== 'draw');
+  return APPEARANCE.filter((d) => d.prop !== 'reveal');
+}
+
+function toDisplay(kind: Kind, v: number): string {
+  if (kind === 'pct') return String(Math.round(v * 1000) / 10);
+  return String(Math.round(v * 100) / 100);
+}
+function fromDisplay(kind: Kind, s: string): number | null {
+  const n = parseFloat(s);
+  if (!Number.isFinite(n)) return null;
+  return kind === 'pct' ? n / 100 : n;
+}
+function clamp(def: FieldDef, display: number): number {
+  let v = display;
+  if (def.min != null) v = Math.max(def.min, v);
+  if (def.max != null) v = Math.min(def.max, v);
+  return v;
+}
+
+function KeyButton({ node, prop, time, ids }: { node: SceneNode; prop: PropName; time: number; ids?: string[] }) {
+  const { project } = useEditor();
+  const many = ids && ids.length > 1 ? ids.map((id) => findNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [node];
+  const on = many.every((n) => !!keyAt(n.tracks[prop], time));
+  const state = on ? 'on' : many.some((n) => n.tracks[prop]?.length) ? 'track' : 'off';
+  const label = on ? `Remove ${PROP_LABELS[prop]} keyframe` : `Add ${PROP_LABELS[prop]} keyframe`;
+  return (
+    <button type="button" className="key-btn" aria-label={label} title={many.length > 1 ? `${label}s (${many.length} layers)` : label} aria-pressed={on} onClick={() => (many.length > 1 ? toggleKeyMany(many.map((n) => n.id), prop) : toggleKey(node.id, prop))}>
+      <span className={`diamond ${state}`} />
+    </button>
+  );
+}
+
+/** Current value of a property on several layers (for scrubbing them together). */
+function valuesOf(ids: string[], prop: PropName, time: number): { id: string; v: number }[] {
+  const nodes = getState().project.nodes;
+  return ids.map((id) => { const n = findNode(nodes, id); return { id, v: n ? (ownProps(n, time)[prop] as number) ?? 0 : 0 }; });
+}
+
+function NumberField({ node, def, value, time, wide, ids: idsIn, mixed }: { node: SceneNode; def: FieldDef; value: number; time: number; wide?: boolean; ids?: string[]; mixed?: boolean }) {
+  const ids = idsIn?.length ? idsIn : [node.id];
+  const many = ids.length > 1;
+  const shown = mixed ? '' : toDisplay(def.kind, value);
+  const [draft, setDraft] = useState(shown);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => { if (!focused) setDraft(shown); }, [shown, focused]);
+  const { project } = useEditor();
+  const animated = ids.some((id) => (findNode(project.nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+
+  const commit = () => {
+    const v = fromDisplay(def.kind, draft);
+    if (v == null) return setDraft(shown);
+    const display = def.kind === 'pct' ? v * 100 : v;
+    const clamped = clamp(def, display);
+    const final = def.kind === 'pct' ? clamped / 100 : clamped;
+    if (mixed || Math.abs(final - value) > 1e-9) setProp(ids, def.prop, final);
+  };
+  /** Several layers: each moves by the same amount from where it was. */
+  const shiftAll = (from: { id: string; v: number }[], deltaDisplay: number, history: boolean) => {
+    setPropEach(from.map(({ id, v }) => {
+      const d = clamp(def, (def.kind === 'pct' ? v * 100 : v) + deltaDisplay);
+      return { id, value: def.kind === 'pct' ? d / 100 : d };
+    }), def.prop, history);
+  };
+
+  // Drag the label sideways to scrub the value.
+  const onLabelDown = (e: React.PointerEvent<HTMLSpanElement>) => {
+    const startX = e.clientX;
+    const startDisplay = def.kind === 'pct' ? value * 100 : value;
+    const from = many ? valuesOf(ids, def.prop, time) : [];
+    let began = false;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX;
+      if (!began && Math.abs(dx) < 2) return;
+      if (!began) { beginGesture(); began = true; }
+      const step = ev.shiftKey ? 10 : 1;
+      const delta = Math.round(dx * step * (def.kind === 'num' || def.kind === 'deg' ? 1 : 0.5));
+      if (many) { shiftAll(from, delta, false); return; }
+      const display = clamp(def, Math.round(startDisplay + delta));
+      setProp(node.id, def.prop, def.kind === 'pct' ? display / 100 : display, false);
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+
+  const id = `f-${def.prop}`;
+  return (
+    <div className={`field-row${wide ? ' wide' : ''}`}>
+      <label htmlFor={id} className={`field${animated ? ' animated' : ''}`}>
+        <span className="field-label scrub" onPointerDown={onLabelDown} title="Drag to change">{def.short}</span>
+        <input
+          id={id}
+          inputMode="decimal"
+          value={draft}
+          ref={sliderRef({
+            get: () => (def.kind === 'pct' ? valueRef.current * 100 : valueRef.current),
+            set: (d, history) => {
+              const v = def.kind === 'pct' ? clamp(def, d) / 100 : clamp(def, d);
+              if (many) {
+                // Move every layer by the change of the one shown.
+                const cur = def.kind === 'pct' ? valueRef.current * 100 : valueRef.current;
+                shiftAll(valuesOf(ids, def.prop, time), clamp(def, d) - cur, history);
+              } else setProp(node.id, def.prop, v, history);
+              setDraft(toDisplay(def.kind, v)); // the field is focused while the slider is used: show the new value
+            },
+            perPx: def.kind === 'pct' ? 0.5 : def.prop === 'strokeWidth' ? 0.25 : 1,
+            step: 1,
+            min: def.min,
+            max: def.max,
+            format: (d) => `${Math.round(d * 10) / 10}${def.kind === 'pct' ? ' %' : def.kind === 'deg' ? '°' : ''}`,
+          })}
+          placeholder={mixed ? 'Mixed' : undefined}
+          title={mixed ? 'The selected layers differ: type a value to set it on all of them, or drag the label to change each one by the same amount' : undefined}
+          onFocus={(e) => { setFocused(true); e.target.select(); }}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => { setFocused(false); commit(); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+            if (e.key === 'Escape') { setDraft(shown); (e.target as HTMLInputElement).blur(); }
+          }}
+        />
+        {def.kind === 'pct' && <span className="unit">%</span>}
+      </label>
+      <KeyButton node={node} prop={def.prop} time={time} ids={ids} />
+    </div>
+  );
+}
+
+function ColorField({ node, def, value, time, ids: idsIn, mixed }: { node: SceneNode; def: FieldDef; value: string; time: number; ids?: string[]; mixed?: boolean }) {
+  const ids = idsIn?.length ? idsIn : [node.id];
+  const [draft, setDraft] = useState(mixed ? '' : value);
+  useEffect(() => setDraft(mixed ? '' : value), [value, mixed]);
+  const { recentColors, project } = useEditor();
+  const canPick = typeof window !== 'undefined' && 'EyeDropper' in window;
+  const apply = (c: string) => { setProp(ids, def.prop, c.toLowerCase()); rememberColor(c); };
+  const animated = ids.some((id) => (findNode(project.nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
+  const hex6 = /^#[0-9a-f]{6}/i.test(value) ? value.slice(0, 7) : /^#[0-9a-f]{3}$/i.test(value) ? '#' + value.slice(1).split('').map((c) => c + c).join('') : '#000000';
+  const id = `f-${def.prop}`;
+  return (
+    <div className="field-row wide">
+      <label htmlFor={id} className={`field${animated ? ' animated' : ''}`}>
+        <span className="field-label">{def.short}</span>
+        <span className={`swatch${mixed ? ' is-mixed' : value === 'none' ? ' is-none' : ''}`} style={mixed || value === 'none' ? undefined : { background: value }} title={mixed ? 'The selected layers have different colours' : undefined}>
+          <input
+            type="color"
+            aria-label={`${def.short} colour picker`}
+            value={hex6}
+            onChange={(e) => setProp(ids, def.prop, e.target.value)}
+            onBlur={(e) => rememberColor(e.target.value)}
+          />
+        </span>
+        <input
+          id={id}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={mixed ? 'Mixed' : undefined}
+          onBlur={() => { const v = draft.trim().toLowerCase(); if (v && (mixed || v !== value)) { setProp(ids, def.prop, v); rememberColor(v); } }}
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        />
+      </label>
+      <KeyButton node={node} prop={def.prop} time={time} ids={ids} />
+      <div className="color-extras">
+        {canPick && (
+          <button
+            type="button"
+            className="mini-btn"
+            title="Pick a colour from anywhere on the screen"
+            aria-label={`Pick ${def.short} colour from the screen`}
+            onClick={() => { new (window as unknown as { EyeDropper: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper().open().then((r) => apply(r.sRGBHex)).catch(() => { /* cancelled */ }); }}
+          >
+            <Icon d="M14 6l4 4M12 8l4 4-7.500 7.500H5v-3.500zM15 5l1.500-1.500a2.100 2.100 0 0 1 3 3L18 8" size={14} />
+          </button>
+        )}
+        <button type="button" className="swatch is-none tiny" title="None" aria-label={`${def.short}: none`} onClick={() => setProp(ids, def.prop, 'none')} />
+        {recentColors.map((c) => (
+          <button key={c} type="button" className="swatch tiny" style={{ background: c }} title={c} aria-label={`${def.short}: ${c}`} onClick={() => apply(c)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function PropertiesPanel() {
+  const { project, selectedId, selectedIds, time } = useEditor();
+  const node = selectedId ? findNode(project.nodes, selectedId) : null;
+  const others = node ? selectedIds.filter((id) => id !== node.id).map((id) => findNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [];
+  if (node && others.length) return <MultiProperties nodes={[node, ...others]} time={time} />;
+
+  if (!node) {
+    return (
+      <aside className="panel right" aria-label="Properties">
+        <div className="panel-title">
+          <div className="title">Project</div>
+          <div className="sub">Select a layer to edit it</div>
+        </div>
+        <KeySection />
+        <Sec id="p-animation" title="Animation" summary={`${project.duration} s · ${project.fps} fps`}>
+          <ProjectDuration duration={project.duration} />
+          <div className="field-row wide" style={{ marginTop: 8 }}>
+            <label className="field" htmlFor="proj-fps">
+              <span className="field-label">Frame rate</span>
+              <select id="proj-fps" value={project.fps} onChange={(e) => setFps(parseInt(e.target.value, 10))}>
+                {[...new Set([12, 15, 24, 25, 30, 50, 60, project.fps])].sort((a, b) => a - b).map((f) => <option key={f} value={f}>{f} fps</option>)}
+              </select>
+            </label>
+          </div>
+        </Sec>
+        <ArtboardSection />
+        <ColorsSection />
+        <ReferencesSection />
+        <Sec id="p-shortcuts" title="Shortcuts">
+          <ul className="shortcuts">
+            <li><kbd>Space</kbd> play / pause</li>
+            <li><kbd>←</kbd> <kbd>→</kbd> step one frame</li>
+            <li><kbd>⌘Z</kbd> undo, <kbd>⇧⌘Z</kbd> redo</li>
+            <li><kbd>⇧</kbd>-click or drag a box to select keyframes</li>
+            <li><kbd>⌘A</kbd> select all keyframes</li>
+            <li><kbd>⌘C</kbd> <kbd>⌘V</kbd> copy keyframes, paste at playhead</li>
+            <li><kbd>⌫</kbd> delete keyframes or layer</li>
+            <li><kbd>⌘S</kbd> save project file</li>
+            <li><kbd>⌘D</kbd> duplicate layer · <kbd>⌘C</kbd> <kbd>⌘V</kbd> copy, paste layers</li>
+            <li><kbd>\</kbd> collapse or expand the timeline</li>
+            <li><kbd>F</kbd> full screen</li>
+            <li><kbd>⇧R</kbd> rulers and guides · <kbd>⌘'</kbd> grid · <kbd>O</kbd> onion skin · <kbd>G</kbd> curves</li>
+          </ul>
+        </Sec>
+        <PanelLayoutReset />
+      </aside>
+    );
+  }
+
+  const p = ownProps(node, time);
+  const isGroup = node.type === 'group';
+  const isShape = node.type === 'path' || node.type === 'rect' || node.type === 'ellipse';
+  const strokeOn = p.stroke !== 'none' || !!node.tracks.stroke?.length;
+  const fieldsFor = (props: PropName[]) => APPEARANCE.filter((d) => props.includes(d.prop)).map((def) =>
+    def.kind === 'color'
+      ? <ColorField key={def.prop} node={node} def={def} value={p[def.prop] as string} time={time} />
+      : <NumberField key={def.prop} node={node} def={def} value={p[def.prop] as number} time={time} wide />);
+
+  return (
+    <aside className="panel right" aria-label="Properties">
+      <div className="panel-title">
+        <NameField key={node.id} id={node.id} name={node.name} />
+        <div className="sub">{node.type[0].toUpperCase() + node.type.slice(1)}</div>
+      </div>
+
+      <KeySection />
+
+      {node.type === 'text' && <TextSection key={node.id} node={node} />}
+
+      <Sec id="transform" title="Transform" summary={`${num1(p.x)}, ${num1(p.y)}${p.rotation ? ` · ${num1(p.rotation)}°` : ''}${p.scale !== 1 ? ` · ${Math.round(p.scale * 100)}%` : ''}`}>
+        <div className="grid-2">
+          {TRANSFORM.map((def) => <NumberField key={def.prop} node={node} def={def} value={p[def.prop] as number} time={time} />)}
+        </div>
+        <PivotRow node={node} x={p.x} y={p.y} />
+      </Sec>
+
+      {isShape && <ShapeRow node={node} time={time} />}
+
+      {!isGroup && (
+        <Sec id="fill" title="Fill" summary={<Swatch color={p.fill} />}
+          actions={<button type="button" className="btn-chip small" title="Swap fill and stroke colours (⇧X)" aria-label="Swap fill and stroke (Shift+X)" onClick={swapFillStroke}>⇄ Stroke</button>}>
+          <div className="stack">
+            {fieldsFor(['fill', 'fillOpacity'])}
+          </div>
+        </Sec>
+      )}
+
+      {!isGroup && (
+        <Sec id="stroke" title="Stroke" summary={strokeOn ? <><Swatch color={p.stroke} /> · {num1(p.strokeWidth)} px{node.strokeStyle?.dash?.length ? ' · dashed' : ''}</> : 'none'}>
+          <div className="stack">
+            {fieldsFor(strokeOn ? (node.type === 'text' ? ['stroke', 'strokeWidth'] : ['stroke', 'strokeWidth', 'draw']) : ['stroke'])}
+          </div>
+          {isShape && strokeOn && <StrokeStyleFields node={node} time={time} width={p.strokeWidth} dashOffset={p.dashOffset ?? 0} />}
+        </Sec>
+      )}
+
+      <Sec id="opacity" title="Opacity" summary={`${Math.round(p.opacity * 100)}%`}>
+        <div className="stack">{fieldsFor(['opacity'])}</div>
+        {isGroup && <p className="note">Colours and drawing are set on the shapes inside the group.</p>}
+      </Sec>
+
+      <MotionSection node={node} />
+      <MaskSection node={node} />
+      <MorphSection />
+      <SmearSection node={node} />
+      <EffectsList node={node} />
+      {isGroup && <ColorsSection ids={[node.id]} />}
+      <PanelLayoutReset />
+    </aside>
+  );
+}
+
+function NameField({ id, name }: { id: string; name: string }) {
+  const [v, setV] = useState(name);
+  useEffect(() => setV(name), [name]);
+  return (
+    <input
+      className="title-input"
+      aria-label="Layer name"
+      value={v}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => (v.trim() ? renameNode(id, v) : setV(name))}
+      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+    />
+  );
+}
+
+/** Artboard size (with presets), keeping the content centred or anchored top-left; background colour. */
+function ArtboardSection() {
+  const { project } = useEditor();
+  const [w, setW] = useState(String(project.width));
+  const [h, setH] = useState(String(project.height));
+  const [centred, setCentred] = useState(true);
+  const [bg, setBg] = useState(project.background);
+  useEffect(() => { setW(String(project.width)); setH(String(project.height)); }, [project.width, project.height]);
+  useEffect(() => setBg(project.background), [project.background]);
+  const commit = (nw = parseInt(w, 10), nh = parseInt(h, 10)) => {
+    if (nw >= 16 && nh >= 16 && (nw !== project.width || nh !== project.height)) setArtboardSize(nw, nh, centred);
+    else { setW(String(project.width)); setH(String(project.height)); }
+  };
+  const preset = ARTBOARD_PRESETS.findIndex((pr) => pr.w === project.width && pr.h === project.height);
+  const enter = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && (e.target as HTMLInputElement).blur();
+  return (
+    <Sec id="p-artboard" title="Artboard">
+      <div className="field-row wide">
+        <label className="field" htmlFor="artboard-preset">
+          <span className="field-label">Size</span>
+          <select id="artboard-preset" value={preset} onChange={(e) => { const pr = ARTBOARD_PRESETS[parseInt(e.target.value, 10)]; if (pr) setArtboardSize(pr.w, pr.h, centred); }}>
+            <option value={-1}>Custom</option>
+            {ARTBOARD_PRESETS.map((pr, i) => <option key={pr.label} value={i}>{pr.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="grid-2" style={{ marginTop: 8 }}>
+        <label className="field" htmlFor="artboard-w"><span className="field-label">W</span><input id="artboard-w" inputMode="numeric" value={w} onChange={(e) => setW(e.target.value)} onBlur={() => commit()} onKeyDown={enter} /><span className="unit">px</span></label>
+        <label className="field" htmlFor="artboard-h"><span className="field-label">H</span><input id="artboard-h" inputMode="numeric" value={h} onChange={(e) => setH(e.target.value)} onBlur={() => commit()} onKeyDown={enter} /><span className="unit">px</span></label>
+      </div>
+      <div className="artboard-row">
+        <label className="check"><input type="checkbox" checked={centred} onChange={(e) => setCentred(e.target.checked)} /> Keep content centred</label>
+        <button type="button" className="btn small" style={{ marginLeft: 'auto' }} title="Swap width and height" onClick={() => setArtboardSize(project.height, project.width, centred)}>⇄ Rotate</button>
+      </div>
+      <div className="field-row wide" style={{ marginTop: 8 }}>
+        <label className="field" htmlFor="artboard-bg">
+          <span className="field-label">Background</span>
+          <input id="artboard-bg-pick" type="color" aria-label="Background colour picker" value={/^#[0-9a-f]{6}$/i.test(project.background) ? project.background : '#ffffff'} onChange={(e) => setBackground(e.target.value)} />
+          <input id="artboard-bg" value={bg} onChange={(e) => setBg(e.target.value)} onBlur={() => { if (/^#[0-9a-f]{6}$/i.test(bg.trim())) setBackground(bg.trim().toLowerCase()); else setBg(project.background); }} onKeyDown={enter} />
+        </label>
+      </div>
+      <p className="note">Exports can still leave the background out (Transparent background).</p>
+    </Sec>
+  );
+}
+
+function ProjectDuration({ duration }: { duration: number }) {
+  const [v, setV] = useState(String(duration));
+  useEffect(() => setV(String(duration)), [duration]);
+  return (
+    <div className="field-row wide">
+      <label className="field" htmlFor="proj-duration">
+        <span className="field-label">Length</span>
+        <input id="proj-duration" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0) setDuration(n); else setV(String(duration)); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <span className="unit">s</span>
+      </label>
+    </div>
+  );
+}
+
+/** Easing and delete for the keyframes selected in the timeline (one or many). */
+function KeySection() {
+  const { project, selectedKeys, selectedEffect } = useEditor();
+  if (!selectedKeys.length) return null;
+  const keys = selectedKeys
+    .map((r) => ({ r, k: findNode(project.nodes, r.nodeId)?.tracks[r.prop]?.find((x) => x.id === r.keyId) }))
+    .filter((x) => x.k);
+  if (!keys.length) return null;
+  const easings = new Set(keys.map((x) => x.k!.easing));
+  const shared = easings.size === 1 ? [...easings][0] : '';
+  const one = keys.length === 1 ? keys[0] : null;
+  const fxNode = selectedEffect ? findNode(project.nodes, selectedEffect.nodeId) : null;
+  const fx = fxNode?.effects?.find((c) => c.id === selectedEffect!.effectId);
+  const title = fx
+    ? `Effect · ${fx.label}`
+    : one
+      ? `Keyframe · ${PROP_LABELS[one.r.prop]} at ${one.k!.time.toFixed(2)}s`
+      : `${keys.length} keyframes selected`;
+  const first = keys[0].k!;
+  return (
+    <section className="section key-section">
+      <h2>{title}</h2>
+      <div className="field-row wide">
+        <label className="field" htmlFor="key-easing">
+          <span className="field-label">Easing</span>
+          <select id="key-easing" value={shared} onChange={(e) => setSelectedKeysEasing(e.target.value as EasingName)}>
+            {!shared && <option value="" disabled>Mixed</option>}
+            {EASINGS.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}
+          </select>
+        </label>
+        <button type="button" className="key-btn" aria-label={fx ? 'Remove effect' : one ? 'Delete keyframe' : 'Delete keyframes'} title="Delete (⌫)" onClick={deleteSelectedKeys}><Icon d={ICONS.trash} size={15} /></button>
+      </div>
+      <CurveEditor easing={shared || first.easing} bezier={first.bezier} />
+      <p className="note">
+        {fx
+          ? 'Drag the bar to move this effect; drag its edges to make it faster or slower. ⌫ removes it.'
+          : one
+            ? 'Easing shapes the motion from this keyframe to the next one. Drag the handles for a custom curve.'
+            : 'The curve applies to all selected keyframes. Drag any keyframe to move them together.'}
+      </p>
+    </section>
+  );
+}
+
+/** Sets the corner radius of every point of a path at once. */
+function CornersField({ id, radii }: { id: string; radii: number[] }) {
+  const same = radii.every((r) => r === radii[0]);
+  const shown = same ? String(radii[0]) : '';
+  const [v, setV] = useState(shown);
+  useEffect(() => setV(shown), [shown]);
+  const commit = () => {
+    const n = parseFloat(v);
+    if (!Number.isFinite(n) || n < 0) return setV(shown);
+    editShape(id, (sh) => {
+      for (const p of sh.points) {
+        if (p.in || p.out) continue;
+        p.radius = n > 0 ? n : undefined;
+      }
+    });
+  };
+  return (
+    <div className="field-row wide">
+      <label className="field" htmlFor="f-corners">
+        <span className="field-label">Corners</span>
+        <input id="f-corners" inputMode="decimal" placeholder="Mixed" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <span className="unit">px</span>
+      </label>
+      <span className="key-btn" aria-hidden="true" />
+    </div>
+  );
+}
+
+/** The effects on the selected layer, as in the mockup: click to select, × to remove. */
+function EffectsList({ node }: { node: SceneNode }) {
+  const { selectedEffect } = useEditor();
+  const effects = liveEffects(node);
+  if (!effects.length) return null;
+  return (
+    <Sec id="effects" title="Applied effects">
+      <ul className="fx-list">
+        {effects.map((c) => {
+          const r = clipRange(node, c);
+          const on = selectedEffect?.effectId === c.id;
+          return (
+            <li key={c.id} className={`fx-item${on ? ' on' : ''}`}>
+              <button type="button" className="fx-name" onClick={() => selectEffect(node.id, c.id)}>
+                <span>{c.label}</span>
+                {r && <span className="fx-range">{r[0].toFixed(2)}–{r[1].toFixed(2)}s</span>}
+              </button>
+              <button type="button" className="mini-btn" aria-label={`Remove ${c.label}`} title="Remove effect" onClick={() => removeEffectById(node.id, c.id)}>
+                <Icon d={ICONS.close} size={12} width={2} />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </Sec>
+  );
+}
+
+/** Text content and typography of a text layer. */
+function TextSection({ node }: { node: SceneNode }) {
+  const g = node.geom;
+  const [text, setText] = useState(g.text ?? '');
+  useEffect(() => setText(g.text ?? ''), [g.text]);
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  // The Text tool and double-clicking a text on the canvas jump here.
+  useEffect(() => {
+    const focus = () => { ref.current?.focus(); ref.current?.select(); };
+    window.addEventListener('keyfox:edit-text', focus);
+    return () => window.removeEventListener('keyfox:edit-text', focus);
+  }, []);
+
+  const setGeom = (patch: Partial<SceneNode['geom']>) =>
+    editNode(node.id, (n) => {
+      Object.assign(n.geom, patch);
+      n.anchor = textCenter(n.geom);
+    });
+
+  const fontValue = TEXT_FONTS.find((f) => f.css === g.fontFamily)?.css ?? TEXT_FONTS[0].css;
+  const anchors: { id: 'start' | 'middle' | 'end'; label: string }[] = [
+    { id: 'start', label: 'Left' },
+    { id: 'middle', label: 'Centre' },
+    { id: 'end', label: 'Right' },
+  ];
+
+  return (
+    <Sec id="text" title="Text">
+      <label className="sr-only" htmlFor="text-content">Text content</label>
+      <textarea
+        id="text-content"
+        ref={ref}
+        className="text-input"
+        rows={2}
+        value={text}
+        onChange={(e) => setText(e.target.value.replace(/\n/g, ' '))}
+        onBlur={() => { if (text !== g.text) setGeom({ text }); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }}
+      />
+      <div className="stack" style={{ marginTop: 8 }}>
+        <div className="field-row wide">
+          <label className="field" htmlFor="text-font">
+            <span className="field-label">Font</span>
+            <select id="text-font" value={fontValue} onChange={(e) => setGeom({ fontFamily: e.target.value })}>
+              {TEXT_FONTS.map((f) => <option key={f.label} value={f.css}>{f.label}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="grid-2">
+          <SmallNumber id="text-size" label="Size" value={g.fontSize ?? 16} min={4} max={800} onCommit={(v) => setGeom({ fontSize: v })} />
+          <label className="field" htmlFor="text-weight">
+            <span className="field-label">Weight</span>
+            <select id="text-weight" value={g.fontWeight ?? 400} onChange={(e) => setGeom({ fontWeight: parseInt(e.target.value, 10) })}>
+              {[300, 400, 500, 600, 700, 800].map((w) => <option key={w} value={w}>{w}</option>)}
+            </select>
+          </label>
+          <SmallNumber id="text-spacing" label="Spacing" value={g.letterSpacing ?? 0} min={-50} max={200} onCommit={(v) => setGeom({ letterSpacing: v })} />
+          <div className="seg" role="group" aria-label="Text alignment">
+            {anchors.map((a) => (
+              <button key={a.id} type="button" className={(g.textAnchor ?? 'start') === a.id ? 'on' : ''} aria-pressed={(g.textAnchor ?? 'start') === a.id} onClick={() => setGeom({ textAnchor: a.id })}>{a.label}</button>
+            ))}
+          </div>
+        </div>
+        {g.revealMode && (
+          <div className="field-row wide">
+            <label className="field" htmlFor="text-reveal-mode">
+              <span className="field-label">Reveal style</span>
+              <select id="text-reveal-mode" value={g.revealMode} onChange={(e) => setGeom({ revealMode: e.target.value as 'type' | 'fade' })}>
+                <option value="type">Typewriter</option>
+                <option value="fade">Letters fade in</option>
+              </select>
+            </label>
+          </div>
+        )}
+      </div>
+      <div className="stack" style={{ marginTop: 8 }}>
+        <NumberField node={node} def={APPEARANCE.find((d) => d.prop === 'reveal')!} value={(ownProps(node, getState().time).reveal ?? 1) as number} time={getState().time} wide />
+      </div>
+    </Sec>
+  );
+}
+
+function SmallNumber({ id, label, value, min, max, onCommit }: { id: string; label: string; value: number; min: number; max: number; onCommit: (v: number) => void }) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  return (
+    <label className="field" htmlFor={id}>
+      <span className="field-label">{label}</span>
+      <input
+        id={id}
+        inputMode="decimal"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => { const n = parseFloat(v); if (Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n))); else setV(String(value)); }}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+    </label>
+  );
+}
+
+/** Shape keyframes: ◇ keys the outline at the playhead; change points at another time to morph. */
+function ShapeRow({ node, time }: { node: SceneNode; time: number }) {
+  const { selectedKeys } = useEditor();
+  const animated = (node.tracks.shape?.length ?? 0) > 0;
+  const sel = selectedKeys.length === 1 && selectedKeys[0].nodeId === node.id && selectedKeys[0].prop === 'shape' ? node.tracks.shape?.find((k) => k.id === selectedKeys[0].keyId) : undefined;
+  const pins = animated ? pinStatus(node.tracks.shape!.map((k) => k.value as ShapeValue)) : null;
+  return (
+    <Sec id="shape" title="Shape" summary={(() => { const r = resolveProps(node, time); return hasSize(node) && r.width != null ? `${num1(r.width)} × ${num1(r.height ?? 0)}` : ''; })()}
+      info="Width and height grow around the pivot; corners and stroke stay. Key the outline (◇ on Morph) and change points with Point select at another time to morph it, or select two shapes to morph one into the other.">
+      {hasSize(node) && (
+        <>
+          <div className="grid-2" style={{ marginBottom: 4 }}>
+            {SIZE.map((def) => <NumberField key={def.prop} node={node} def={def} value={(resolveProps(node, time)[def.prop] as number) ?? 0} time={time} />)}
+          </div>
+        </>
+      )}
+      {(() => { const sh = shapeAt(node, time); return sh ? <CornersField id={node.id} radii={sh.points.map((pt) => pt.radius ?? 0)} /> : null; })()}
+      {sizeAnimated(node) ? <p className="note">The size is animated: to edit its points or morph it, remove the Width and Height keyframes first.</p> : <div className="field-row wide">
+        <div className={`field${animated ? ' animated' : ''}`}>
+          <span className="field-label">Morph</span>
+          <span className="field-text">{animated ? `${node.tracks.shape!.length} shape keyframes` : 'Not animated'}</span>
+        </div>
+        <KeyButton node={node} prop="shape" time={time} />
+      </div>}
+      {sel && node.tracks.shape!.length > 1 && !pins?.active && (
+        <div className="field-row wide" style={{ marginTop: 8 }}>
+          <div className="field">
+            <span className="field-label">Start point</span>
+            <span className="field-text">{sel.morphOffset ? (sel.morphOffset > 0 ? `+${sel.morphOffset}` : sel.morphOffset) : 'auto'}</span>
+            <button type="button" className="mini-btn" aria-label="Move morph start back" title="If the morph twists, try moving its start point" onClick={() => shiftMorphStart(node.id, sel.id, -1)}>◀</button>
+            <button type="button" className="mini-btn" aria-label="Move morph start forward" onClick={() => shiftMorphStart(node.id, sel.id, 1)}>▶</button>
+          </div>
+          <span className="key-btn" aria-hidden="true" />
+        </div>
+      )}
+      {pins && pins.letters.length > 0 && (
+        <p className={`note${pins.problem ? ' warn' : ''}`} role="status">
+          {pins.active ? `Morph pins matched: ${pins.letters.join(', ')}` : `Pins ${pins.letters.join(', ')} not used: ${pins.problem}. Automatic matching is used instead.`}
+        </p>
+      )}
+      <div className="sec-row" role="group" aria-label="Shape actions">
+        {node.type === 'path' && !!node.geom.points && (!node.geom.closed || !!node.tracks.shape?.some((k) => !(k.value as ShapeValue).closed)) && (
+          <button type="button" className="btn-chip small" title="Join the last point to the first, so it can be filled, smeared and merged like any shape" onClick={closeSelection}>Close shape</button>
+        )}
+        <button type="button" className="btn-chip small" title="Rebuild this path from straight lines and circular arcs only. Tidiness is set in the Point select or Pencil options." onClick={simplifySelection}>Simplify</button>
+        <button type="button" className="btn-chip small" disabled={node.base.stroke === 'none' && !node.tracks.stroke?.length} title="Turn the stroke into a filled shape you can edit (as it looks at the playhead)" onClick={outlineStrokeSelection}>Outline stroke</button>
+      </div>
+    </Sec>
+  );
+}
+
+const DASH_LABELS = { solid: 'Solid', dashed: 'Dashed', dotted: 'Dotted', dashdot: 'Dash-dot', custom: 'Custom' } as const;
+
+/** Dashes, line ends, corners and stroke position. */
+function StrokeStyleFields({ node, time, width, dashOffset, multi, ids }: { node: SceneNode; time: number; width: number; dashOffset: number; multi?: boolean; ids?: string[] }) {
+  const st = node.strokeStyle ?? {};
+  const [forceCustom, setForceCustom] = useState(false);
+  const kind = forceCustom && st.dash?.length ? 'custom' : dashKind(st.dash, width);
+  const [custom, setCustom] = useState(st.dash?.join(' ') ?? '');
+  useEffect(() => setCustom(st.dash?.join(' ') ?? ''), [st.dash]);
+  const closed = node.type !== 'path' || !!node.geom.closed || !!node.tracks.shape?.some((k) => (k.value as ShapeValue).closed);
+  const noStroke = node.base.stroke === 'none' && !node.tracks.stroke?.length;
+  const seg = <T extends string>(label: string, value: T, options: [T, string][], set: (v: T) => void, disabled = false) => (
+    <div className="stroke-row">
+      <span className="stroke-label">{label}</span>
+      <div className="seg" role="group" aria-label={label}>
+        {options.map(([v, l]) => (
+          <button key={v} type="button" className={value === v ? 'on' : ''} aria-pressed={value === v} disabled={disabled} onClick={() => set(v)}>{l}</button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <div className="stroke-style">
+      <div className="stroke-head">Stroke style{noStroke ? <span className="muted"> · give it a stroke colour to see it</span> : null}</div>
+      {!multi && !!node.widthProfile?.length && (
+        <div className="stroke-row">
+          <span className="stroke-label">Width</span>
+          <span className="stroke-profile">Varies along the line ({node.widthProfile.length} points)</span>
+          <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => setWidthProfile(null, [node.id])}>Uniform</button>
+        </div>
+      )}
+      {!multi && !!node.widthProfile?.length && <p className="note">Edit it with the Width tool (W). While the width varies, dashes and inside / outside are not used.</p>}
+      {!multi && canMaskDraw(node) && (
+        <label className="check" style={{ marginTop: 6 }} title="Animated SVG: reveal the finished stroke through a moving mask instead of writing its outline for every frame. Much smaller; the tip is round while it draws.">
+          <input type="checkbox" checked={node.widthDraw === 'mask'} onChange={(e) => editNode(node.id, (n) => { if (e.target.checked) n.widthDraw = 'mask'; else delete n.widthDraw; })} /> Light draw-on (much smaller SVG)
+        </label>
+      )}
+      <div className="stroke-row">
+        <span className="stroke-label">Dashes</span>
+        <select
+          id="stroke-dash"
+          value={kind}
+          onChange={(e) => {
+            const k = e.target.value as keyof typeof DASH_LABELS;
+            setForceCustom(k === 'custom');
+            if (k === 'custom') setStrokeStyle({ dash: st.dash?.length ? st.dash : [Math.max(1, width) * 2, Math.max(1, width) * 2] });
+            else setStrokeStyle(dashPreset(k, width));
+          }}
+        >
+          {(Object.keys(DASH_LABELS) as (keyof typeof DASH_LABELS)[]).map((k) => <option key={k} value={k}>{DASH_LABELS[k]}</option>)}
+        </select>
+      </div>
+      {kind === 'custom' && (
+        <div className="stroke-row">
+          <span className="stroke-label">Pattern</span>
+          <input
+            id="stroke-dash-custom"
+            className="stroke-pattern"
+            value={custom}
+            placeholder="dash gap dash gap…"
+            title="Lengths of dashes and gaps, repeating, e.g. 12 4 2 4"
+            onChange={(e) => setCustom(e.target.value)}
+            onBlur={() => { const v = custom.split(/[\s,]+/).map(Number).filter((x) => Number.isFinite(x) && x >= 0); setStrokeStyle({ dash: v.length ? v : undefined }); }}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </div>
+      )}
+      {!!st.dash?.length && (
+        <div className="stroke-offset">
+          <NumberField node={node} def={{ prop: 'dashOffset', short: 'Dash offset', kind: 'num' }} value={dashOffset} time={time} wide ids={ids} />
+          <p className="note">Key ◇ the offset and change it later in time for marching ants or flowing lines.</p>
+        </div>
+      )}
+      {seg('Ends', st.cap ?? 'round', [['butt', 'Flat'], ['round', 'Round'], ['square', 'Square']], (v) => setStrokeStyle({ cap: v }))}
+      {seg('Corners', st.join ?? 'round', [['miter', 'Sharp'], ['round', 'Round'], ['bevel', 'Bevel']], (v) => setStrokeStyle({ join: v }))}
+      {seg('Position', st.align ?? 'center', [['inside', 'Inside'], ['center', 'Centre'], ['outside', 'Outside']], (v) => setStrokeStyle({ align: v }), !closed)}
+      {!closed && <p className="note">Inside and outside need a closed shape.</p>}
+    </div>
+  );
+}
+
+/** Motion path: auto-orient, smooth / straight path, and how to bend it. */
+function MotionSection({ node }: { node: SceneNode }) {
+  const moving = !!(node.tracks.x?.length || node.tracks.y?.length);
+  if (!moving) return null;
+  const path = hasMotionPath(node);
+  const curved = curvedSegments(node).length > 0;
+  return (
+    <Sec id="motion" title="Motion path">
+      <label className="check">
+        <input type="checkbox" checked={!!node.autoOrient} onChange={(e) => setAutoOrient(node.id, e.target.checked)} />
+        Auto-orient: turn along the path
+      </label>
+      {path ? (
+        <>
+          <div className="field-row wide" style={{ marginTop: 8, gap: 6 }}>
+            <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => shapeMotionPath(node.id, true)}>Smooth curve</button>
+            <button type="button" className="btn small" style={{ marginLeft: 0 }} disabled={!curved} onClick={() => shapeMotionPath(node.id, false)}>Straight lines</button>
+          </div>
+          <p className="note">On the canvas (Select tool): drag a ◆ to move it, Alt-drag it to pull out curve handles, double-click it to smooth or straighten it, click it to jump to its time.</p>
+        </>
+      ) : (
+        <p className="note">Key X and Y at the same moments (the ◇ next to X keys both) to get a path you can curve.</p>
+      )}
+    </Sec>
+  );
+}
+
+/** Masks: show this layer only inside (or outside) another layer of the same group. */
+function MaskSection({ node }: { node: SceneNode }) {
+  const { project, selectedIds } = useEditor();
+  const siblings = siblingsOf(project.nodes, node.id) ?? [];
+  if (selectedIds.length === 2) {
+    const other = siblings.find((n) => n.id !== node.id && selectedIds.includes(n.id));
+    if (!other) return null;
+    return (
+      <Sec id="mask" title="Mask">
+        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={maskWithFront}>Use the front layer as a mask</button>
+        <p className="note">The layer in front becomes the mask: the other one shows only inside it.</p>
+      </Sec>
+    );
+  }
+  if (selectedIds.length > 1) return null;
+  const masked: string[] = [];
+  walk(project.nodes, (n) => { if (n.mask?.id === node.id) masked.push(n.name); });
+  if (masked.length) {
+    return (
+      <Sec id="mask" title="Mask">
+        <p className="note">This layer is the mask of {masked.join(', ')}. It is not drawn itself; its outline shows dashed while selected. Animate it like any layer for wipes and reveals.</p>
+        <button type="button" className="btn small" style={{ marginLeft: 0, marginTop: 6 }} onClick={() => releaseMask(node.id)}>Stop using as mask</button>
+      </Sec>
+    );
+  }
+  const options = siblings.filter((n) => n.id !== node.id);
+  if (!options.length && !node.mask) return null;
+  const current = node.mask?.id ?? '';
+  return (
+    <Sec id="mask" title="Mask">
+      <div className="field-row wide">
+        <label className="field">
+          <span className="field-label">Show only</span>
+          <select id="mask-source" value={current} onChange={(e) => setMask(node.id, e.target.value || null, !!node.mask?.invert)}>
+            <option value="">everywhere (no mask)</option>
+            {options.map((n) => <option key={n.id} value={n.id}>{node.mask?.invert ? 'outside' : 'inside'} {n.name}</option>)}
+          </select>
+        </label>
+      </div>
+      {node.mask && (
+        <label className="check" style={{ marginTop: 8 }}>
+          <input type="checkbox" checked={!!node.mask.invert} onChange={(e) => setMask(node.id, node.mask!.id, e.target.checked)} />
+          Inverted: show only outside the mask
+        </label>
+      )}
+      {!node.mask && <p className="note">Pick a layer of the same group as a mask, or select two layers and use the front one.</p>}
+    </Sec>
+  );
+}
+
+/** Two shapes selected: morph the first into the second. */
+function MorphSection() {
+  const { selectedIds, project } = useEditor();
+  const [dur, setDur] = useState('1');
+  if (selectedIds.length !== 2) return null;
+  const [a, b] = selectedIds.map((id) => findNode(project.nodes, id));
+  if (!a || !b || a.type === 'group' || b.type === 'group' || a.type === 'text' || b.type === 'text') return null;
+  return (
+    <Sec id="morph" title="Morph">
+      <p className="note" style={{ marginTop: 0, marginBottom: 8 }}><strong>{a.name}</strong> turns into <strong>{b.name}</strong>, starting at the playhead. {b.name} is hidden.</p>
+      <div className="field-row wide">
+        <label className="field" htmlFor="morph-dur">
+          <span className="field-label">Duration</span>
+          <input id="morph-dur" inputMode="decimal" value={dur} onChange={(e) => setDur(e.target.value)} />
+          <span className="unit">s</span>
+        </label>
+        <button type="button" className="btn primary small" onClick={() => {
+          const err = morphSelectionInto(Math.max(0.05, parseFloat(dur) || 1));
+          showToast(err ?? `${a.name} now morphs into ${b.name}.`, err ? 'error' : 'info');
+          if (!err) setUi({ selectedId: a.id, expanded: { ...getState().expanded, [a.id]: true } });
+        }}>Morph</button>
+      </div>
+    </Sec>
+  );
+}
+
+/**
+ * Pivot: the point the layer turns and scales around, shown on the artboard (Pivot X / Y), with a
+ * picker for the corners, edge middles and centre of the layer. Moving it never moves the layer.
+ */
+function PivotRow({ node, x, y }: { node: SceneNode; x: number; y: number }) {
+  const at = pivotInParent(node, x, y);
+  const [dx, setDx] = useState(String(Math.round(at.x * 10) / 10));
+  const [dy, setDy] = useState(String(Math.round(at.y * 10) / 10));
+  useEffect(() => { setDx(String(Math.round(at.x * 10) / 10)); setDy(String(Math.round(at.y * 10) / 10)); }, [at.x, at.y]);
+  const commit = () => {
+    const nx = parseFloat(dx), ny = parseFloat(dy);
+    if (Number.isFinite(nx) && Number.isFinite(ny) && (Math.abs(nx - at.x) > 1e-3 || Math.abs(ny - at.y) > 1e-3)) setPivotInParent(node.id, { x: nx, y: ny });
+  };
+  const spots: [number, number, string][] = [[0, 0, 'top left'], [0.5, 0, 'top'], [1, 0, 'top right'], [0, 0.5, 'left'], [0.5, 0.5, 'centre'], [1, 0.5, 'right'], [0, 1, 'bottom left'], [0.5, 1, 'bottom'], [1, 1, 'bottom right']];
+  return (
+    <div className="pivot-row">
+      <span className="field-label" title="The point the layer turns and scales around. Drag the ⊕ on the canvas, type a position, or pick a spot. The layer itself does not move.">Pivot</span>
+      <label className="field" htmlFor="pivot-x">
+        <span className="field-label">X</span>
+        <input id="pivot-x" inputMode="decimal" value={dx} onChange={(e) => setDx(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+      </label>
+      <label className="field" htmlFor="pivot-y">
+        <span className="field-label">Y</span>
+        <input id="pivot-y" inputMode="decimal" value={dy} onChange={(e) => setDy(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+      </label>
+      <div className="pivot-grid" role="group" aria-label="Put the pivot at">
+        {spots.map(([fx, fy, label]) => (
+          <button key={label} type="button" title={`Pivot at the ${label}`} aria-label={`Pivot at the ${label}`} onClick={() => setPivotToFrame(node.id, fx, fy)} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Several layers selected: the settings they share, applied to all of them at once. A field
+ * shows "Mixed" when the layers differ; typing sets the value on all, dragging the label (or
+ * the tablet slider) changes each by the same amount. Keyframe buttons key them all.
+ */
+function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) {
+  const primary = nodes[0];
+  const supports = (n: SceneNode, prop: PropName) => appearanceFor(n.type).some((d) => d.prop === prop);
+  const field = (def: FieldDef, forAll: boolean) => {
+    const targets = forAll ? nodes : nodes.filter((n) => supports(n, def.prop));
+    if (!targets.length) return null;
+    const vals = targets.map((n) => ownProps(n, time)[def.prop]);
+    const mixed = vals.some((v) => (typeof v === 'string' && typeof vals[0] === 'string' ? v.toLowerCase() !== vals[0].toLowerCase() : Math.abs((v as number) - (vals[0] as number)) > 1e-9));
+    const shown = targets.includes(primary) ? primary : targets[0];
+    const ids = targets.map((n) => n.id);
+    return def.kind === 'color'
+      ? <ColorField key={def.prop} node={shown} def={def} value={vals[0] as string} time={time} ids={ids} mixed={mixed} />
+      : <NumberField key={def.prop} node={shown} def={def} value={(targets.includes(primary) ? ownProps(primary, time)[def.prop] : vals[0]) as number} time={time} wide={!forAll} ids={ids} mixed={mixed} />;
+  };
+  const shapes = nodes.filter((n) => n.type === 'path' || n.type === 'rect' || n.type === 'ellipse');
+  const hasPaint = nodes.some((n) => n.type !== 'group');
+  return (
+    <aside className="panel right" aria-label="Properties">
+      <div className="panel-title">
+        <div className="title">{nodes.length} layers</div>
+        <div className="sub">Changes apply to all of them</div>
+      </div>
+      <KeySection />
+      <Sec id="transform" title="Transform">
+        <div className="grid-2">
+          {TRANSFORM.filter((d) => d.prop === 'rotation' || d.prop === 'scale').map((d) => field(d, true))}
+        </div>
+        <p className="note">Move them by dragging or with the arrow keys.</p>
+      </Sec>
+      <Sec id="appearance" title="Appearance" actions={hasPaint ? <button type="button" className="btn-chip small" title="Swap fill and stroke colours (⇧X)" aria-label="Swap fill and stroke (Shift+X)" onClick={swapFillStroke}>⇄ Fill / stroke</button> : null}>
+        <div className="stack">
+          {APPEARANCE.map((d) => field(d, false))}
+        </div>
+        {shapes.length > 0 && <StrokeStyleFields node={shapes.includes(primary) ? primary : shapes[0]} time={time} width={ownProps(shapes[0], time).strokeWidth} dashOffset={ownProps(shapes[0], time).dashOffset ?? 0} multi ids={shapes.map((n) => n.id)} />}
+        {!hasPaint && <p className="note">Colours and drawing are set on the shapes inside the groups.</p>}
+      </Sec>
+      <ColorsSection ids={nodes.map((n) => n.id)} />
+      <PanelLayoutReset />
+    </aside>
+  );
+}
+
+/**
+ * The colours in use (the whole project, or the selected layers and what's inside them).
+ * Click one to replace it everywhere at once: fills, strokes and keyframes.
+ */
+function ColorsSection({ ids }: { ids?: string[] }) {
+  const { project, recentColors } = useEditor();
+  const used = usedColors(project, ids);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [to, setTo] = useState('#000000');
+  const [draft, setDraft] = useState('#000000');
+  useEffect(() => { if (picked && !used.some((u) => u.color === picked)) setPicked(null); }, [used, picked]);
+  if (!used.length) return null;
+  const pick = (c: string) => { setPicked(c === picked ? null : c); setTo(c); setDraft(c); };
+  const replace = () => { if (picked && to && to !== picked) { replaceColorEverywhere(picked, to, ids); setPicked(null); } };
+  const u = used.find((x) => x.color === picked);
+  return (
+    <Sec id="colors" title={`Colours${ids ? ' in selection' : ''}`} summary={`${used.length} in use`}>
+      <div className="palette" role="list" aria-label="Colours in use">
+        {used.map((c) => (
+          <button key={c.color} type="button" role="listitem" className={`swatch palette-swatch${picked === c.color ? ' on' : ''}`} style={{ background: c.color }}
+            title={`${c.color} · used ${c.uses}× on ${c.layers} ${c.layers === 1 ? 'layer' : 'layers'}. Click to replace it everywhere.`}
+            aria-label={`${c.color}, used ${c.uses} ${c.uses === 1 ? "time" : "times"}. Replace`} aria-pressed={picked === c.color} onClick={() => pick(c.color)} />
+        ))}
+      </div>
+      {picked && u && (
+        <div className="replace-color">
+          <span className="swatch" style={{ background: picked }} aria-hidden="true" />
+          <span className="muted" aria-hidden="true">→</span>
+          <span className="swatch" style={{ background: to }}>
+            <input type="color" aria-label="New colour" value={/^#[0-9a-f]{6}/i.test(to) ? to.slice(0, 7) : '#000000'} onChange={(e) => { setTo(e.target.value); setDraft(e.target.value); }} />
+          </span>
+          <input className="replace-hex" aria-label="New colour value" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { const v = draft.trim().toLowerCase(); if (/^#([0-9a-f]{3,8})$/.test(v)) setTo(v); else setDraft(to); }} onKeyDown={(e) => { if (e.key === 'Enter') { const v = draft.trim().toLowerCase(); if (/^#([0-9a-f]{3,8})$/.test(v)) setTo(v); (e.target as HTMLInputElement).blur(); } }} />
+          <button type="button" className="btn small primary" disabled={to === picked} onClick={replace}>Replace {u.uses > 1 ? `all ${u.uses}` : ''}</button>
+          {recentColors.length > 0 && (
+            <div className="color-extras" style={{ flexBasis: '100%' }}>
+              {recentColors.map((c) => <button key={c} type="button" className="swatch tiny" style={{ background: c }} title={c} aria-label={`New colour: ${c}`} onClick={() => { setTo(c); setDraft(c); }} />)}
+            </div>
+          )}
+        </div>
+      )}
+    </Sec>
+  );
+}
+
+/** A small number field for settings that are not animated. */
+function PlainNumber({ id, label, value, min, max, step = 1, onChange, title }: { id: string; label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; title?: string }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const commit = () => { const v = parseFloat(draft); if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v))); else setDraft(String(value)); };
+  return (
+    <div className="field-row">
+      <label className="field" htmlFor={id} title={title}>
+        <span className="field-label">{label}</span>
+        <input id={id} inputMode="decimal" value={draft} data-min={min} data-max={max} data-step={step} onFocus={(e) => e.target.select()} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      </label>
+      <span className="key-btn" aria-hidden="true" />
+    </div>
+  );
+}
+
+/**
+ * Smear: echoes (fading copies behind the layer, any layer) and a trail drawn out of the
+ * outline (closed shapes): streaks that follow the motion, from separate to one blob.
+ */
+function SmearSection({ node }: { node: SceneNode }) {
+  const sm = node.smear ?? {};
+  const set = (patch: Partial<NonNullable<SceneNode['smear']>>) => editNode(node.id, (n) => {
+    const next = { ...n.smear, ...patch };
+    if (!(next.echoes! > 0) && !(next.length! > 0)) delete n.smear; else n.smear = next;
+  });
+  const { time } = useEditor();
+  const block = trailBlock(node, time);
+  const canTrail = !block;
+  const sep = Math.round((sm.separation ?? 1) * 100);
+  const dragging = useRef(false);
+  return (
+    <Sec id="smear" title="Smear" summary={[sm.echoes ? `${sm.echoes} echoes` : '', sm.length ? `trail ${sm.length}` : ''].filter(Boolean).join(' · ') || 'off'}
+      info="Echoes are fading copies behind the layer. A trail draws the shape out backwards along its real motion (moves, turns, morphs, and the groups around it); faster parts get a longer trail, and it only shows while the layer moves.">
+      <div className="grid-2">
+        <PlainNumber id="smear-echoes" label="Echoes" value={sm.echoes ?? 0} min={0} max={8} onChange={(v) => set({ echoes: Math.round(v) })} title="Fading copies that trail behind the layer (0 = none)" />
+        {(sm.echoes ?? 0) > 0 && <PlainNumber id="smear-gap" label="Spacing" value={sm.echoGap ?? 2} min={0.5} max={10} step={0.5} onChange={(v) => set({ echoGap: v })} title="Frames between one echo and the next" />}
+      </div>
+      {canTrail ? (
+        <>
+          <div className="grid-2" style={{ marginTop: 6 }}>
+            <PlainNumber id="smear-length" label="Trail" value={sm.length ?? 0} min={0} max={12} step={0.5} onChange={(v) => set({ length: v })} title="How many frames back the shape is drawn out (0 = none). Faster parts get a longer trail." />
+            {(sm.length ?? 0) > 0 && <PlainNumber id="smear-count" label="Streaks" value={sm.count ?? 3} min={0} max={8} onChange={(v) => set({ count: Math.round(v) })} title="How many streaks the trail has (0 = one plain stretch)" />}
+          </div>
+          {(sm.length ?? 0) > 0 && (sm.count ?? 3) > 0 && <label className="field smear-sep" htmlFor="smear-sep" title="From one continuous blob to separate, pointed streaks">
+            <span className="field-label">Blob</span>
+            <input id="smear-sep" type="range" min={0} max={100} value={sep} disabled={!(sm.length! > 0) || (sm.count ?? 3) === 0} onPointerUp={() => { dragging.current = false; }} onBlur={() => { dragging.current = false; }} onChange={(e) => { if (!dragging.current) { beginGesture(); dragging.current = true; } editNode(node.id, (n) => { n.smear = { ...n.smear, separation: Number(e.target.value) / 100 }; }, false); }} aria-label="Separation of the streaks" />
+            <span className="field-label" style={{ textAlign: 'right' }}>Streaks</span>
+          </label>}
+        </>
+      ) : (
+        <div className="note smear-block">
+          {block === 'type' && <span>Echoes follow this layer's own animation and everything inside it. Trails are for single shapes.</span>}
+          {block === 'open' && <><span>A trail needs a closed shape.</span>{node.geom.points ? <button type="button" className="btn-chip small" onClick={closeSelection}>Close shape</button> : null}</>}
+          {block === 'width' && <><span>No trail while the stroke width varies along the line.</span><button type="button" className="btn-chip small" title="Turn the stroke into a filled shape, which can have a trail" onClick={outlineStrokeSelection}>Outline stroke</button><button type="button" className="btn-chip small" onClick={() => setWidthProfile(null, [node.id])}>Uniform width</button></>}
+          {block === 'align' && <><span>No trail while the stroke is inside or outside.</span><button type="button" className="btn-chip small" onClick={() => setStrokeStyle({ align: 'center' }, [node.id])}>Centre the stroke</button></>}
+          {block === 'parts' && <span>No trail: this path is made of several parts (imported), which can't be smeared yet. Echoes work.</span>}
+        </div>
+      )}
+    </Sec>
+  );
+}
