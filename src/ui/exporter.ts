@@ -3,9 +3,10 @@
 import { encodeGif, gifDelays } from '../core/gif';
 import type { VideoSample } from '../core/mp4';
 import { muxMp4 } from '../core/mp4';
-import { animatedSvg, staticSvg } from '../core/svgExport';
+import { animatedSvg, clipsSvg, staticSvg } from '../core/svgExport';
+import { clipFileName, clipLoops, clipProject } from '../core/clips';
 import type { ExportFormat } from '../core/svgExport';
-import type { Project } from '../core/types';
+import type { AnimClip, Project } from '../core/types';
 import { muxWebm } from '../core/webm';
 import { makeZip } from '../core/zip';
 import { apngDelays, encodeApng } from '../core/apng';
@@ -267,4 +268,33 @@ export function downloadBlob(blob: Blob, filename: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/**
+ * Exports named clips: every clip as a file of its own (zipped, with a clips.json listing them),
+ * or (animated SVG) all of them in one file that switches between them.
+ */
+export async function runClipsExport(project: Project, clips: AnimClip[], mode: 'each' | 'one-svg', o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
+  const base = (project.name || 'animation').replace(/[^\w.-]+/g, '-');
+  if (mode === 'one-svg') {
+    const text = clipsSvg(project, clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent: o.transparent, scale: o.scale, precision: o.precision });
+    return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}-clips.svg` };
+  }
+  const files: { name: string; data: Uint8Array }[] = [];
+  const list: { name: string; file: string; from: number; to: number; duration: number; loop: boolean }[] = [];
+  const used = new Set<string>();
+  for (let i = 0; i < clips.length; i++) {
+    if (cancelled()) throw new ExportCancelled();
+    const c = clips[i];
+    const p = clipProject(project, c);
+    const { blob, filename } = await runExport(p, { ...o, loop: clipLoops(c) }, (d, t, label) => progress(i * 1000 + Math.round((d / Math.max(1, t)) * 1000), clips.length * 1000, `${c.name}: ${label}`), cancelled);
+    const ext = filename.slice(filename.lastIndexOf('.'));
+    let name = clipFileName(c.name);
+    while (used.has(name)) name += '-2';
+    used.add(name);
+    files.push({ name: `${base}/${name}${ext}`, data: new Uint8Array(await blob.arrayBuffer()) });
+    list.push({ name: c.name, file: `${name}${ext}`, from: c.from, to: c.to, duration: Number((c.to - c.from).toFixed(6)), loop: clipLoops(c) });
+  }
+  files.push({ name: `${base}/clips.json`, data: new TextEncoder().encode(JSON.stringify({ clips: list }, null, 2)) });
+  return { blob: new Blob([makeZip(files) as BlobPart], { type: 'application/zip' }), filename: `${base}-clips.zip` };
 }

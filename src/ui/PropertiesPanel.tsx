@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { EASINGS } from '../core/easing';
 import { ownProps, resolveProps } from '../core/interpolate';
 import { findNode, walk } from '../core/tree';
-import type { EasingName, PropName, SceneNode, ShapeValue } from '../core/types';
+import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeValue } from '../core/types';
 import { PROP_LABELS } from '../core/types';
 import { hasSize, sizeAnimated } from '../core/size';
 import { canMaskDraw } from '../core/widthStroke';
 import { usedColors } from '../core/palette';
-import { trailBlock } from '../core/smear';
-import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, replaceColorEverywhere, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { LINE_DEFAULTS, trailBlock } from '../core/smear';
+import { clipLoops } from '../core/clips';
+import type { SmearPart } from '../core/smearExtract';
+import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
@@ -260,6 +262,8 @@ export function PropertiesPanel() {
         <KeySection />
         <Sec id="p-animation" title="Animation" summary={`${project.duration} s · ${project.fps} fps`}>
           <ProjectDuration duration={project.duration} />
+          <LoopTools />
+          <CutTools />
           <div className="field-row wide" style={{ marginTop: 8 }}>
             <label className="field" htmlFor="proj-fps">
               <span className="field-label">Frame rate</span>
@@ -269,6 +273,7 @@ export function PropertiesPanel() {
             </label>
           </div>
         </Sec>
+        <ClipsSection />
         <ArtboardSection />
         <ColorsSection />
         <ReferencesSection />
@@ -345,6 +350,7 @@ export function PropertiesPanel() {
         {isGroup && <p className="note">Colours and drawing are set on the shapes inside the group.</p>}
       </Sec>
 
+      <TimingSection ids={[node.id]} />
       <MotionSection node={node} />
       <MaskSection node={node} />
       <MorphSection />
@@ -413,21 +419,154 @@ function ArtboardSection() {
         </label>
       </div>
       <p className="note">Exports can still leave the background out (Transparent background).</p>
+      <label className="check" style={{ marginTop: 8 }} title="Shapes that touch edge to edge (low-poly art, puzzles) show thin lines of background between them. This gives every filled shape without an outline a hairline outline in its own colour, which covers them. In the editor and every export.">
+        <input type="checkbox" checked={!!project.seams} onChange={(e) => setSeams(e.target.checked)} /> Hide seams between touching shapes
+      </label>
     </Sec>
   );
 }
 
+const STRETCH_KEY = 'keyfox.ui.stretchKeys';
 function ProjectDuration({ duration }: { duration: number }) {
   const [v, setV] = useState(String(duration));
+  const [stretch, setStretch] = useState(() => { try { return localStorage.getItem(STRETCH_KEY) === '1'; } catch { return false; } });
   useEffect(() => setV(String(duration)), [duration]);
+  const toggle = (on: boolean) => { setStretch(on); try { localStorage.setItem(STRETCH_KEY, on ? '1' : '0'); } catch { /* private mode */ } };
   return (
-    <div className="field-row wide">
-      <label className="field" htmlFor="proj-duration">
-        <span className="field-label">Length</span>
-        <input id="proj-duration" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0) setDuration(n); else setV(String(duration)); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-        <span className="unit">s</span>
+    <>
+      <div className="field-row wide">
+        <label className="field" htmlFor="proj-duration">
+          <span className="field-label">Length</span>
+          <input id="proj-duration" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - duration) > 1e-9) setDuration(n, stretch); else setV(String(duration)); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+          <span className="unit">s</span>
+        </label>
+      </div>
+      <label className="check" style={{ marginTop: 6 }} title="On: every keyframe moves with the new length, so the whole animation plays faster or slower with the same timing. Off: the keyframes stay; time is added or cut at the end.">
+        <input type="checkbox" checked={stretch} onChange={(e) => toggle(e.target.checked)} /> Keys stretch with it
       </label>
+    </>
+  );
+}
+
+
+/** Named clips: parts of the timeline that play and export as animations of their own. */
+function ClipsSection() {
+  const { project, playRange } = useEditor();
+  const clips = project.clips ?? [];
+  const [name, setName] = useState('');
+  return (
+    <Sec id="p-clips" title="Clips" summary={clips.length ? clips.map((c) => c.name).join(', ') : 'none'}
+      info="Name parts of the timeline (idle, jump, wave…). Each plays on its own (▶ or click it above the timeline) and exports as its own animation: one file per clip, or all of them in one SVG that switches between them.">
+      {clips.map((c) => <ClipRow key={c.id} clip={c} duration={project.duration} />)}
+      <div className="field-row wide" style={{ marginTop: clips.length ? 8 : 0, gap: 6 }}>
+        <label className="field" htmlFor="clip-new-name">
+          <span className="field-label">Name</span>
+          <input id="clip-new-name" value={name} placeholder={`clip ${clips.length + 1}`} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { addClip(name || undefined); setName(''); } }} />
+        </label>
+        <button type="button" className="btn-chip small" title={playRange ? 'A clip over the play range' : 'A clip from the playhead to the end (or set the [ ] play range first)'} onClick={() => { addClip(name || undefined); setName(''); }}>+ Add clip</button>
+      </div>
+      <p className="note">{playRange ? `Adds ${playRange.from.toFixed(2)}–${playRange.to.toFixed(2)} s (the play range).` : 'Set the stretch with the [ ] play range in the timeline, then add it.'}</p>
+    </Sec>
+  );
+}
+
+function ClipRow({ clip, duration }: { clip: AnimClip; duration: number }) {
+  const [nm, setNm] = useState(clip.name);
+  const [from, setFrom] = useState(String(clip.from));
+  const [to, setTo] = useState(String(clip.to));
+  useEffect(() => setNm(clip.name), [clip.name]);
+  useEffect(() => { setFrom(String(Number(clip.from.toFixed(3)))); setTo(String(Number(clip.to.toFixed(3)))); }, [clip.from, clip.to]);
+  const commitTime = (which: 'from' | 'to', v: string) => {
+    const n = parseFloat(v);
+    if (Number.isFinite(n) && n >= 0 && n <= duration) updateClip(clip.id, { [which]: n });
+    else { setFrom(String(clip.from)); setTo(String(clip.to)); }
+  };
+  return (
+    <div className="clip-row" style={{ display: 'grid', gridTemplateColumns: '1fr 52px 52px auto', gap: 4, alignItems: 'center', marginBottom: 6 }}>
+      <input aria-label="Clip name" value={nm} onChange={(e) => setNm(e.target.value)} onBlur={() => { if (nm.trim() && nm !== clip.name) updateClip(clip.id, { name: nm.trim() }); else setNm(clip.name); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      <input aria-label={`${clip.name} starts at (s)`} title="Starts at (s)" inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} onBlur={() => commitTime('from', from)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      <input aria-label={`${clip.name} ends at (s)`} title="Ends at (s)" inputMode="decimal" value={to} onChange={(e) => setTo(e.target.value)} onBlur={() => commitTime('to', to)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      <span style={{ display: 'inline-flex', gap: 2 }}>
+        <button type="button" className="mini-btn" title={`Play ${clip.name}`} aria-label={`Play ${clip.name}`} onClick={() => playClip(clip.id)}>▶</button>
+        <button type="button" className={`mini-btn${clipLoops(clip) ? ' on' : ''}`} title={clipLoops(clip) ? 'Loops when exported (click: plays once)' : 'Plays once when exported (click: loops)'} aria-label={`${clip.name}: ${clipLoops(clip) ? 'loops' : 'plays once'}`} aria-pressed={clipLoops(clip)} onClick={() => updateClip(clip.id, { loop: !clipLoops(clip) })}>{clipLoops(clip) ? '↻' : '→'}</button>
+        <button type="button" className="mini-btn" title={`Delete ${clip.name}`} aria-label={`Delete ${clip.name}`} onClick={() => deleteClip(clip.id)}><Icon d={ICONS.trash} size={12} /></button>
+      </span>
     </div>
+  );
+}
+
+/** Loop tools for the whole animation. */
+function LoopTools() {
+  const [times, setTimes] = useState('2');
+  return (
+    <div className="loop-tools" style={{ marginTop: 10 }}>
+      <span className="field-label">Loop</span>
+      <div className="btn-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4, alignItems: 'center' }}>
+        <button type="button" className="btn-chip small" title="Every moving property gets a keyframe at the end with the value it starts with, so the loop has no jump" onClick={() => loopSeamless(null)}>Make seamless</button>
+        <button type="button" className="btn-chip small" title="Plays forwards, then backwards (twice as long)" onClick={loopPingPong}>Ping-pong</button>
+        <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+          <button type="button" className="btn-chip small" title="Plays the whole animation this many times in a row" onClick={() => { const n = Math.round(parseFloat(times)); if (n >= 2) loopRepeat(n); else setTimes('2'); }}>Repeat ×</button>
+          <input aria-label="Repeat how many times" inputMode="numeric" value={times} onChange={(e) => setTimes(e.target.value)} style={{ width: 38 }} />
+        </span>
+      </div>
+      <p className="note">Whether the exported file plays once or loops is set when you export.</p>
+    </div>
+  );
+}
+
+/** Cut a stretch of time out, or keep only it (From / To follow the timeline's play range, else the playhead to the end). */
+function CutTools() {
+  const { playRange, time, project } = useEditor();
+  const defFrom = playRange ? playRange.from : time;
+  const defTo = playRange ? playRange.to : project.duration;
+  const fmt = (v: number) => String(Number(v.toFixed(3)));
+  const [from, setFrom] = useState(fmt(defFrom));
+  const [to, setTo] = useState(fmt(defTo));
+  useEffect(() => { setFrom(fmt(defFrom)); setTo(fmt(defTo)); }, [defFrom, defTo]);
+  const a = parseFloat(from), b = parseFloat(to);
+  const ok = Number.isFinite(a) && Number.isFinite(b) && Math.abs(b - a) > 1e-3;
+  return (
+    <div className="cut-tools" style={{ marginTop: 10 }}>
+      <span className="field-label" title="Set a stretch with the [ ] play range in the timeline, or type it here">Cut or trim</span>
+      <div className="grid-2" style={{ marginTop: 4 }}>
+        <div className="field-row"><label className="field" htmlFor="cut-from"><span className="field-label">From</span><input id="cut-from" inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} /><span className="unit">s</span></label></div>
+        <div className="field-row"><label className="field" htmlFor="cut-to"><span className="field-label">To</span><input id="cut-to" inputMode="decimal" value={to} onChange={(e) => setTo(e.target.value)} /><span className="unit">s</span></label></div>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+        <button type="button" className="btn-chip small" disabled={!ok} title="Removes this stretch: what comes after plays earlier, and the animation gets shorter" onClick={() => cutTime(a, b)}>Cut out</button>
+        <button type="button" className="btn-chip small" disabled={!ok} title="Keeps only this stretch: it becomes the whole animation" onClick={() => keepTime(a, b)}>Keep only this</button>
+      </div>
+      <p className="note">{playRange ? 'From the play range set in the timeline.' : 'Tip: set the stretch with the [ ] play range in the timeline.'} Keyframes are split where the cut falls, so what's left plays exactly as before. ⌘Z undoes any of these.</p>
+    </div>
+  );
+}
+
+/** Timing of the selected layers: how long their animation takes, and loop tools for them. */
+function TimingSection({ ids }: { ids: string[] }) {
+  useEditor(); // re-read when the project changes
+  const range = layersKeyRange(ids);
+  const span = range ? range[1] - range[0] : 0;
+  const shown = span > 0 ? String(Number(span.toFixed(3))) : '';
+  const [v, setV] = useState(shown);
+  useEffect(() => setV(shown), [shown]);
+  if (!range) return null;
+  return (
+    <Sec id="timing" title="Timing" summary={span > 0 ? `${range[0].toFixed(2)}–${range[1].toFixed(2)} s` : `${range[0].toFixed(2)} s`}
+      info="How long this animation takes from its first keyframe to its last. Change it to play it faster or slower: the keyframes keep their spacing. You can also drag the edges of its bar in the timeline.">
+      {span > 0 && (
+        <div className="field-row wide">
+          <label className="field" htmlFor="timing-span">
+            <span className="field-label">Plays in</span>
+            <input id="timing-span" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - span) > 1e-9) setLayersSpan(ids, n); else setV(shown); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+            <span className="unit">s</span>
+          </label>
+        </div>
+      )}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+        <button type="button" className="btn-chip small" title="Each moving property gets a keyframe at the end of the animation with the value it starts with" onClick={() => loopSeamless(ids)}>Make seamless</button>
+        {span > 0 && <button type="button" className="btn-chip small" title="Repeats this animation back to back, from its first to its last keyframe, until the end" onClick={() => loopFill(ids)}>Repeat to the end</button>}
+      </div>
+    </Sec>
   );
 }
 
@@ -463,6 +602,7 @@ function KeySection() {
         </label>
         <button type="button" className="key-btn" aria-label={fx ? 'Remove effect' : one ? 'Delete keyframe' : 'Delete keyframes'} title="Delete (⌫)" onClick={deleteSelectedKeys}><Icon d={ICONS.trash} size={15} /></button>
       </div>
+      {!one && <KeysSpan times={keys.map((x) => x.k!.time)} />}
       <CurveEditor easing={shared || first.easing} bezier={first.bezier} />
       <p className="note">
         {fx
@@ -472,6 +612,24 @@ function KeySection() {
             : 'The curve applies to all selected keyframes. Drag any keyframe to move them together.'}
       </p>
     </section>
+  );
+}
+
+/** From the first to the last selected keyframe: change it to stretch or squeeze them. */
+function KeysSpan({ times }: { times: number[] }) {
+  const span = Math.max(...times) - Math.min(...times);
+  const shown = String(Number(span.toFixed(3)));
+  const [v, setV] = useState(shown);
+  useEffect(() => setV(shown), [shown]);
+  if (!(span > 1e-6)) return null;
+  return (
+    <div className="field-row wide" style={{ marginTop: 6 }}>
+      <label className="field" htmlFor="keys-span" title="Time from the first to the last selected keyframe. Change it to make them faster or slower (they keep their spacing, from the first one).">
+        <span className="field-label">Span</span>
+        <input id="keys-span" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - span) > 1e-9) setSelectedKeysSpan(n); else setV(shown); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <span className="unit">s</span>
+      </label>
+    </div>
   );
 }
 
@@ -797,46 +955,61 @@ function MaskSection({ node }: { node: SceneNode }) {
   const siblings = siblingsOf(project.nodes, node.id) ?? [];
   if (selectedIds.length === 2) {
     const other = siblings.find((n) => n.id !== node.id && selectedIds.includes(n.id));
-    if (!other) return null;
     return (
-      <Sec id="mask" title="Mask">
-        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={maskWithFront}>Use the front layer as a mask</button>
-        <p className="note">The layer in front becomes the mask: the other one shows only inside it.</p>
+      <Sec id="mask" title="Mask" defaultOpen>
+        {other ? (
+          <>
+            <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={maskWithFront}>Use the front layer as a mask</button>
+            <p className="note">The layer in front becomes the mask: the other one shows only inside it.</p>
+          </>
+        ) : <p className="note">To mask one of these with the other, put both in the same group first.</p>}
       </Sec>
     );
   }
-  if (selectedIds.length > 1) return null;
+  if (selectedIds.length > 1) {
+    return (
+      <Sec id="mask" title="Mask">
+        <p className="note">Select two layers of the same group to mask one with the other, or one layer to pick its mask.</p>
+      </Sec>
+    );
+  }
   const masked: string[] = [];
   walk(project.nodes, (n) => { if (n.mask?.id === node.id) masked.push(n.name); });
   if (masked.length) {
     return (
-      <Sec id="mask" title="Mask">
+      <Sec id="mask" title="Mask" summary={`mask of ${masked.join(', ')}`} defaultOpen>
         <p className="note">This layer is the mask of {masked.join(', ')}. It is not drawn itself; its outline shows dashed while selected. Animate it like any layer for wipes and reveals.</p>
         <button type="button" className="btn small" style={{ marginLeft: 0, marginTop: 6 }} onClick={() => releaseMask(node.id)}>Stop using as mask</button>
       </Sec>
     );
   }
   const options = siblings.filter((n) => n.id !== node.id);
-  if (!options.length && !node.mask) return null;
   const current = node.mask?.id ?? '';
+  const maskName = node.mask ? options.find((n) => n.id === node.mask!.id)?.name : undefined;
   return (
-    <Sec id="mask" title="Mask">
-      <div className="field-row wide">
-        <label className="field">
-          <span className="field-label">Show only</span>
-          <select id="mask-source" value={current} onChange={(e) => setMask(node.id, e.target.value || null, !!node.mask?.invert)}>
-            <option value="">everywhere (no mask)</option>
-            {options.map((n) => <option key={n.id} value={n.id}>{node.mask?.invert ? 'outside' : 'inside'} {n.name}</option>)}
-          </select>
-        </label>
-      </div>
-      {node.mask && (
-        <label className="check" style={{ marginTop: 8 }}>
-          <input type="checkbox" checked={!!node.mask.invert} onChange={(e) => setMask(node.id, node.mask!.id, e.target.checked)} />
-          Inverted: show only outside the mask
-        </label>
+    <Sec id="mask" title="Mask" summary={node.mask ? `${node.mask.invert ? 'outside' : 'inside'} ${maskName ?? '?'}` : 'none'} defaultOpen={!!node.mask}>
+      {!options.length && !node.mask ? (
+        <p className="note">A mask is another layer of the same group. Add or move a shape into this layer's group (it can be drawn in front of this one), then pick it here.</p>
+      ) : (
+        <>
+          <div className="field-row wide">
+            <label className="field">
+              <span className="field-label">Show only</span>
+              <select id="mask-source" value={current} onChange={(e) => setMask(node.id, e.target.value || null, !!node.mask?.invert)}>
+                <option value="">everywhere (no mask)</option>
+                {options.map((n) => <option key={n.id} value={n.id}>{node.mask?.invert ? 'outside' : 'inside'} {n.name}</option>)}
+              </select>
+            </label>
+          </div>
+          {node.mask && (
+            <label className="check" style={{ marginTop: 8 }}>
+              <input type="checkbox" checked={!!node.mask.invert} onChange={(e) => setMask(node.id, node.mask!.id, e.target.checked)} />
+              Inverted: show only outside the mask
+            </label>
+          )}
+          {!node.mask && <p className="note">Pick a layer of the same group as a mask, or select two layers and use the front one.</p>}
+        </>
       )}
-      {!node.mask && <p className="note">Pick a layer of the same group as a mask, or select two layers and use the front one.</p>}
     </Sec>
   );
 }
@@ -849,7 +1022,7 @@ function MorphSection() {
   const [a, b] = selectedIds.map((id) => findNode(project.nodes, id));
   if (!a || !b || a.type === 'group' || b.type === 'group' || a.type === 'text' || b.type === 'text') return null;
   return (
-    <Sec id="morph" title="Morph">
+    <Sec id="morph" title="Morph" summary={`${a.name} → ${b.name}`}>
       <p className="note" style={{ marginTop: 0, marginBottom: 8 }}><strong>{a.name}</strong> turns into <strong>{b.name}</strong>, starting at the playhead. {b.name} is hidden.</p>
       <div className="field-row wide">
         <label className="field" htmlFor="morph-dur">
@@ -942,6 +1115,9 @@ function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) 
         {shapes.length > 0 && <StrokeStyleFields node={shapes.includes(primary) ? primary : shapes[0]} time={time} width={ownProps(shapes[0], time).strokeWidth} dashOffset={ownProps(shapes[0], time).dashOffset ?? 0} multi ids={shapes.map((n) => n.id)} />}
         {!hasPaint && <p className="note">Colours and drawing are set on the shapes inside the groups.</p>}
       </Sec>
+      <TimingSection ids={nodes.map((n) => n.id)} />
+      <MaskSection node={primary} />
+      <MorphSection />
       <ColorsSection ids={nodes.map((n) => n.id)} />
       <PanelLayoutReset />
     </aside>
@@ -1016,7 +1192,7 @@ function SmearSection({ node }: { node: SceneNode }) {
   const sm = node.smear ?? {};
   const set = (patch: Partial<NonNullable<SceneNode['smear']>>) => editNode(node.id, (n) => {
     const next = { ...n.smear, ...patch };
-    if (!(next.echoes! > 0) && !(next.length! > 0)) delete n.smear; else n.smear = next;
+    if (!(next.echoes! > 0) && !(next.length! > 0) && !(next.lines?.count! > 0)) delete n.smear; else n.smear = next;
   });
   const { time } = useEditor();
   const block = trailBlock(node, time);
@@ -1024,12 +1200,13 @@ function SmearSection({ node }: { node: SceneNode }) {
   const sep = Math.round((sm.separation ?? 1) * 100);
   const dragging = useRef(false);
   return (
-    <Sec id="smear" title="Smear" summary={[sm.echoes ? `${sm.echoes} echoes` : '', sm.length ? `trail ${sm.length}` : ''].filter(Boolean).join(' · ') || 'off'}
-      info="Echoes are fading copies behind the layer. A trail draws the shape out backwards along its real motion (moves, turns, morphs, and the groups around it); faster parts get a longer trail, and it only shows while the layer moves.">
+    <Sec id="smear" title="Smear" summary={[sm.echoes ? `${sm.echoes} echoes` : '', sm.length ? `trail ${sm.length}` : '', sm.lines?.count ? `${sm.lines.count} lines` : ''].filter(Boolean).join(' · ') || 'off'}
+      info="Echoes are fading copies behind the layer. A trail draws the shape out backwards along its real motion (moves, turns, morphs, and the groups around it); faster parts get a longer trail, and it only shows while the layer moves. Motion lines are thick lines behind the moving edge, along the way it came: straight for a move, arcs for a turn.">
       <div className="grid-2">
         <PlainNumber id="smear-echoes" label="Echoes" value={sm.echoes ?? 0} min={0} max={8} onChange={(v) => set({ echoes: Math.round(v) })} title="Fading copies that trail behind the layer (0 = none)" />
         {(sm.echoes ?? 0) > 0 && <PlainNumber id="smear-gap" label="Spacing" value={sm.echoGap ?? 2} min={0.5} max={10} step={0.5} onChange={(v) => set({ echoGap: v })} title="Frames between one echo and the next" />}
       </div>
+      {(sm.echoes ?? 0) > 0 && <ExtractButton id={node.id} part="echoes" label="Extract echoes as layers" />}
       {canTrail ? (
         <>
           <div className="grid-2" style={{ marginTop: 6 }}>
@@ -1041,6 +1218,7 @@ function SmearSection({ node }: { node: SceneNode }) {
             <input id="smear-sep" type="range" min={0} max={100} value={sep} disabled={!(sm.length! > 0) || (sm.count ?? 3) === 0} onPointerUp={() => { dragging.current = false; }} onBlur={() => { dragging.current = false; }} onChange={(e) => { if (!dragging.current) { beginGesture(); dragging.current = true; } editNode(node.id, (n) => { n.smear = { ...n.smear, separation: Number(e.target.value) / 100 }; }, false); }} aria-label="Separation of the streaks" />
             <span className="field-label" style={{ textAlign: 'right' }}>Streaks</span>
           </label>}
+          {(sm.length ?? 0) > 0 && <ExtractButton id={node.id} part="trail" label="Extract trail as a layer" />}
         </>
       ) : (
         <div className="note smear-block">
@@ -1051,6 +1229,86 @@ function SmearSection({ node }: { node: SceneNode }) {
           {block === 'parts' && <span>No trail: this path is made of several parts (imported), which can't be smeared yet. Echoes work.</span>}
         </div>
       )}
+      <MotionLinesFields node={node} />
     </Sec>
+  );
+}
+
+/** Turns a smear part into ordinary layers, with the warning that they stop following the shape. */
+function ExtractButton({ id, part, label }: { id: string; part: SmearPart; label: string }) {
+  const what = part === 'echoes' ? 'the echoes' : part === 'trail' ? 'the trail' : 'the lines';
+  return (
+    <div className="smear-extract" style={{ marginTop: 6 }}>
+      <button type="button" className="btn-chip small" title={`Makes ${what} into layers of their own, keyed frame by frame, to change by hand`} onClick={() => extractSmearPart(id, part)}>{label}</button>
+      <p className="note" style={{ marginTop: 4 }}>This removes the link to this shape: the new layers are a copy of what you see now and won’t follow later changes to its animation ({what} here {part === 'trail' ? 'is' : 'are'} turned off). Finish the animation first.</p>
+    </div>
+  );
+}
+
+/** A 0…1 setting as a slider (one undo step per drag). */
+function Slider01({ id, label, left, right, value, onChange, title }: { id: string; label: string; left: string; right: string; value: number; onChange: (v: number, commit: boolean) => void; title?: string }) {
+  const dragging = useRef(false);
+  const end = () => { dragging.current = false; };
+  return (
+    <label className="field smear-sep" htmlFor={id} title={title}>
+      <span className="field-label">{left}</span>
+      <input id={id} type="range" min={0} max={100} value={Math.round(value * 100)} aria-label={label} onPointerUp={end} onBlur={end}
+        onChange={(e) => { const first = !dragging.current; if (first) { beginGesture(); dragging.current = true; } onChange(Number(e.target.value) / 100, false); }} />
+      <span className="field-label" style={{ textAlign: 'right' }}>{right}</span>
+    </label>
+  );
+}
+
+/** Motion lines settings (part of Smear). */
+function MotionLinesFields({ node }: { node: SceneNode }) {
+  if (node.type !== 'path' && node.type !== 'rect' && node.type !== 'ellipse') return null;
+  const ml: MotionLines = node.smear?.lines ?? { count: 0 };
+  const on = ml.count > 0;
+  const set = (patch: Partial<MotionLines>, history = true) => editNode(node.id, (n) => {
+    const lines = { ...(n.smear?.lines ?? { count: 0 }), ...patch };
+    const next: NonNullable<SceneNode['smear']> = { ...n.smear, lines };
+    if (!(lines.count > 0)) delete next.lines;
+    if (!(next.echoes! > 0) && !(next.length! > 0) && !next.lines) delete n.smear; else n.smear = next;
+  }, history);
+  const D = LINE_DEFAULTS;
+  return (
+    <div className="motion-lines" style={{ marginTop: 10 }}>
+      <div className="grid-2">
+        <PlainNumber id="lines-count" label="Lines" value={ml.count} min={0} max={40} onChange={(v) => set({ count: Math.round(v) })} title="Motion lines behind the moving edge (0 = none)" />
+        {on && <PlainNumber id="lines-length" label="Length" value={ml.length ?? D.length} min={0.5} max={30} step={0.5} onChange={(v) => set({ length: v })} title="How many frames back the lines reach: faster motion gives longer lines" />}
+      </div>
+      {on && (
+        <>
+          <div className="grid-2" style={{ marginTop: 6 }}>
+            <PlainNumber id="lines-width" label="Thickness" value={ml.width ?? D.width} min={0.25} max={60} step={0.5} onChange={(v) => set({ width: v })} title="Line thickness" />
+            <PlainNumber id="lines-gap" label="Gap" value={ml.gap ?? D.gap} min={0} max={200} onChange={(v) => set({ gap: v })} title="Space between the layer and where the lines start" />
+            <PlainNumber id="lines-offset" label="Push out" value={ml.offset ?? D.offset} min={-100} max={200} onChange={(v) => set({ offset: v })} title="Moves the lines out from the outline, sideways: arcs around a spinning wheel, lines wider than the shape" />
+            <PlainNumber id="lines-min" label="Shortest" value={ml.min ?? (ml.width ?? D.width)} min={0.5} max={200} onChange={(v) => set({ min: v })} title="Lines shorter than this are not drawn, so slow motion shows no lines" />
+          </div>
+          <Slider01 id="lines-spread" label="Spread of the lines" left="Bunched" right="Spread" value={ml.spread ?? D.spread} onChange={(v, h) => set({ spread: v }, h)} title="How much of the trailing edge the lines cover" />
+          <Slider01 id="lines-jitter" label="Spacing" left="Even" right="Random" value={ml.jitter ?? D.jitter} onChange={(v, h) => set({ jitter: v }, h)} title="How far each line wanders from even spacing" />
+          <Slider01 id="lines-vary" label="Lengths" left="Same" right="Varied" value={ml.vary ?? D.vary} onChange={(v, h) => set({ vary: v }, h)} title="How much shorter some lines are than others" />
+          <Slider01 id="lines-opacity" label="Opacity" left="Faint" right="Solid" value={ml.opacity ?? D.opacity} onChange={(v, h) => set({ opacity: v }, h)} />
+          <div className="field-row wide" style={{ marginTop: 6, gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="field-label">Colour</span>
+            {ml.color
+              ? <>
+                  <input type="color" aria-label="Line colour" value={ml.color} onChange={(e) => set({ color: e.target.value })} />
+                  <button type="button" className="btn-chip small" onClick={() => set({ color: undefined })}>Layer colour</button>
+                </>
+              : <>
+                  <span className="note" style={{ margin: 0 }} title="The layer's fill (or its stroke when it has no fill)">the layer's</span>
+                  <button type="button" className="btn-chip small" onClick={() => set({ color: node.base.fill !== 'none' ? node.base.fill : node.base.stroke !== 'none' ? node.base.stroke : '#000000' })}>Own colour</button>
+                </>}
+            <button type="button" className="btn-chip small" title="Draw a different random layout" onClick={() => set({ seed: (ml.seed ?? D.seed) + 1 })}>Shuffle</button>
+          </div>
+          <div className="field-row wide" style={{ marginTop: 6, gap: 12 }}>
+            <label className="check"><input type="checkbox" checked={(ml.cap ?? 'round') === 'round'} onChange={(e) => set({ cap: e.target.checked ? 'round' : 'butt' })} /> Round ends</label>
+            <label className="check"><input type="checkbox" checked={!!ml.front} onChange={(e) => set({ front: e.target.checked })} /> In front</label>
+          </div>
+          <ExtractButton id={node.id} part="lines" label="Extract lines as layers" />
+        </>
+      )}
+    </div>
   );
 }

@@ -4,14 +4,16 @@
 //   where it was up to `length` frames ago, following its own real path (so a turn smears along
 //   its arc, and spots that move further get a longer trail). `count` cuts the trail into
 //   streaks; `separation` goes from separate pointed streaks (1) to one continuous blob (0).
-// The trail is worked out in the layer's own coordinates but from its motion on the artboard,
-// so motion of the groups around it counts too.
+// - Motion lines: thick lines behind the layer. Each one follows the real path of one spot of the
+//   trailing edge, so a move gives straight parallel lines and a turn gives arcs.
+// Trail and lines are worked out in the layer's own coordinates but from its motion on the
+// artboard, so motion of the groups around it counts too.
 
 import { resolveProps } from './interpolate';
 import { parseTransformList } from './importAnim';
 import { parsePathData, pointsToD, rectPoints, segmentCubic } from './pathPoints';
 import { drawnGeom } from './size';
-import type { PathPoint, SceneNode, Smear, Vec } from './types';
+import type { Keyframe, MotionLines, PathPoint, SceneNode, Smear, Tracks, Vec } from './types';
 
 export const ECHO_FADE = 0.5;
 export const echoCount = (n: SceneNode) => Math.max(0, Math.min(8, Math.round(n.smear?.echoes ?? 0)));
@@ -247,7 +249,7 @@ function trailDUnsafe(node: SceneNode, ancestors: SceneNode[], t: number, fps: n
   return `${out}Z`;
 }
 
-const stripped = (node: SceneNode, geom: SceneNode['geom']): SceneNode => {
+export const stripped = (node: SceneNode, geom: SceneNode['geom']): SceneNode => {
   const { shape: _s, width: _w, height: _h, pathData: _p, ...tracks } = node.tracks;
   const { width: _bw, height: _bh, ...base } = node.base;
   const out: SceneNode = { ...node, type: 'path' as const, geom, tracks, base: base as SceneNode['base'] };
@@ -257,53 +259,287 @@ const stripped = (node: SceneNode, geom: SceneNode['geom']): SceneNode => {
   return out;
 };
 
-/** The tree as it is drawn at time t: layers with a trail become plain paths with the smeared outline. */
+/** Is this layer a mask of one of its siblings? (A mask is not drawn, so it gets no lines.) */
+const isMaskSource = (n: SceneNode, siblings: SceneNode[]) => siblings.some((o) => o.mask?.id === n.id);
+
+/** The tree as it is drawn at time t: layers with a trail become plain paths with the smeared outline; motion lines are added as layers of their own. */
 export function trailNodesAt(nodes: SceneNode[], t: number, fps: number, ancestors: SceneNode[] = []): SceneNode[] {
   let changed = false;
-  const out = nodes.map((n) => {
-    if (n.hidden) return n;
+  const out = nodes.flatMap((n): SceneNode[] => {
+    if (n.hidden) return [n];
     if (n.children) {
       const kids = trailNodesAt(n.children, t, fps, [...ancestors, n]);
-      if (kids === n.children) return n;
+      if (kids === n.children) return [n];
       changed = true;
-      return { ...n, children: kids };
+      return [{ ...n, children: kids }];
     }
-    if (!hasTrail(n)) return n;
-    const d = trailD(n, ancestors, t, fps);
-    if (!d) return n;
+    let main = n;
+    if (hasTrail(n)) {
+      const d = trailD(n, ancestors, t, fps);
+      if (d) { changed = true; main = stripped(n, { d, transform: n.geom.transform }); }
+    }
+    if (!hasLines(n) || isMaskSource(n, nodes)) return [main];
+    const ld = linesD(n, ancestors, t, fps);
+    if (!ld) return [main];
     changed = true;
-    return stripped(n, { d, transform: n.geom.transform });
+    const lines = linesNode(n, { d: ld, transform: n.geom.transform });
+    return n.smear!.lines!.front ? [main, lines] : [lines, main];
   });
   return changed ? out : nodes;
 }
 
-/** For the animated export: layers with a trail get their outline frame by frame (only if they ever smear). */
+/** For the animated export: layers with a trail get their outline frame by frame (only if they ever smear); motion lines become a layer with a path per frame. */
 export function trailFrames(nodes: SceneNode[], fps: number, duration: number, ancestors: SceneNode[] = []): SceneNode[] {
   let changed = false;
   const frames = Math.max(1, Math.round(duration * fps));
-  const out = nodes.map((n) => {
-    if (n.hidden) return n;
+  const out = nodes.flatMap((n): SceneNode[] => {
+    if (n.hidden) return [n];
     if (n.children) {
       const kids = trailFrames(n.children, fps, duration, [...ancestors, n]);
-      if (kids === n.children) return n;
+      if (kids === n.children) return [n];
       changed = true;
-      return { ...n, children: kids };
+      return [{ ...n, children: kids }];
     }
-    if (!hasTrail(n)) return n;
+    let main = n;
+    if (hasTrail(n)) {
+      let any = false;
+      const ds: string[] = [];
+      for (let fr = 0; fr <= frames; fr++) {
+        const t = (fr / frames) * duration;
+        const d = trailD(n, ancestors, t, fps);
+        if (d) { any = true; ds.push(d); continue; }
+        const o = outlineAt(n, t);
+        ds.push(o ? pointsToD(o.points, o.closed) : n.geom.d ?? '');
+      }
+      if (any) { changed = true; main = stripped(n, { d: ds[0], dFrames: ds, transform: n.geom.transform }); }
+    }
+    if (!hasLines(n) || isMaskSource(n, nodes)) return [main];
     let any = false;
-    const ds: string[] = [];
+    const ls: string[] = [];
     for (let fr = 0; fr <= frames; fr++) {
-      const t = (fr / frames) * duration;
-      const d = trailD(n, ancestors, t, fps);
-      if (d) { any = true; ds.push(d); continue; }
-      const o = outlineAt(n, t);
-      ds.push(o ? pointsToD(o.points, o.closed) : n.geom.d ?? '');
+      const d = linesD(n, ancestors, (fr / frames) * duration, fps);
+      if (d) any = true;
+      ls.push(d ?? '');
     }
-    if (!any) return n;
+    if (!any) return [main];
     changed = true;
-    return stripped(n, { d: ds[0], dFrames: ds, transform: n.geom.transform });
+    const lines = linesNode(n, { d: ls.find((x) => x) ?? '', dFrames: ls, transform: n.geom.transform });
+    return n.smear!.lines!.front ? [main, lines] : [lines, main];
   });
   return changed ? out : nodes;
+}
+
+// ---------- Motion lines ----------
+
+export const LINE_DEFAULTS = { length: 6, spread: 0.8, jitter: 0.3, vary: 0.4, seed: 1, width: 4, gap: 4, offset: 0, opacity: 1 } as const;
+export const hasLines = (n: SceneNode) => (n.smear?.lines?.count ?? 0) >= 1 && (n.type === 'path' || n.type === 'rect' || n.type === 'ellipse') && !n.hidden;
+/** A motion-lines layer → the layer whose lines it draws. */
+export const linesSource = new WeakMap<SceneNode, SceneNode>();
+
+/** Repeatable random numbers in 0..1 (the same line keeps its place from frame to frame). */
+function rand(seed: number, i: number, k: number): number {
+  let h = Math.imul(seed * 374761393 + i * 668265263 + k * 2246822519, 1) ^ 0x5bd1e995;
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** The colour the lines are drawn in, and the track it comes from when it is animated. */
+function linesPaint(n: SceneNode): { color: string; track?: Keyframe[] } {
+  const ml = n.smear!.lines!;
+  if (ml.color) return { color: ml.color };
+  const fillShows = n.base.fill !== 'none' || !!n.tracks.fill?.length;
+  if (fillShows) return { color: n.base.fill === 'none' ? '#000000' : n.base.fill, track: n.tracks.fill };
+  return { color: n.base.stroke === 'none' ? '#000000' : n.base.stroke, track: n.tracks.stroke };
+}
+
+/** The layer that draws a layer's motion lines (moves exactly like it; geometry in its coordinates). */
+export function linesNode(n: SceneNode, geom: SceneNode['geom']): SceneNode {
+  const ml = n.smear!.lines!;
+  const op = Math.min(1, Math.max(0, num(ml.opacity, LINE_DEFAULTS.opacity)));
+  const paint = linesPaint(n);
+  const tracks: Tracks = {};
+  for (const k of ['x', 'y', 'rotation', 'scale'] as const) if (n.tracks[k]?.length) tracks[k] = n.tracks[k];
+  if (n.tracks.opacity?.length) tracks.opacity = n.tracks.opacity.map((kf) => ({ ...kf, value: (kf.value as number) * op }));
+  if (paint.track?.length) tracks.stroke = paint.track;
+  const out: SceneNode = {
+    id: `${n.id}~lines`,
+    name: `${n.name} motion lines`,
+    type: 'path',
+    base: { ...n.base, fill: 'none', fillOpacity: 1, stroke: paint.color, strokeWidth: Math.max(0.1, num(ml.width, LINE_DEFAULTS.width)), opacity: n.base.opacity * op, draw: 1, dashOffset: 0, width: undefined, height: undefined, shape: undefined, pathData: undefined },
+    anchor: n.anchor,
+    geom,
+    tracks,
+    autoOrient: n.autoOrient,
+    ...(n.mask ? { mask: n.mask } : {}),
+    strokeStyle: { cap: ml.cap ?? 'round', join: 'round' },
+  };
+  linesSource.set(out, n);
+  return out;
+}
+
+const SUBL = 10;
+/** A setting, or its default when missing or not a number. */
+const num = (v: number | undefined, def: number) => (typeof v === 'number' && Number.isFinite(v) ? v : def);
+
+/**
+ * The motion lines of a layer at time t, as path data in the layer's own coordinates
+ * (one open sub-path per line). Null when there are none (too slow, or nothing trailing).
+ */
+export function linesD(node: SceneNode, ancestors: SceneNode[], t: number, fps: number): string | null {
+  let out = '';
+  for (const l of linesAt(node, ancestors, t, fps)) {
+    out += `M${f2(l.points[0].x)} ${f2(l.points[0].y)}`;
+    for (const q of l.points.slice(1)) out += `L${f2(q.x)} ${f2(q.y)}`;
+  }
+  return out && !out.includes('NaN') ? out : null;
+}
+
+/** The motion lines at time t, each with its number (a line keeps its number from frame to frame). */
+export function linesAt(node: SceneNode, ancestors: SceneNode[], t: number, fps: number): { index: number; points: Vec[] }[] {
+  try {
+    return linesUnsafe(node, ancestors, t, fps).filter((l) => l.points.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y)));
+  } catch {
+    return [];
+  }
+}
+
+function linesUnsafe(node: SceneNode, ancestors: SceneNode[], t: number, fps: number): { index: number; points: Vec[] }[] {
+  const ml = node.smear?.lines as MotionLines | undefined;
+  const count = Math.max(0, Math.min(40, Math.round(num(ml?.count, 0))));
+  if (!ml || !count) return [];
+  const L = Math.min(120, Math.max(0.5, num(ml.length, LINE_DEFAULTS.length))) / fps;
+  if (t <= 0) return [];
+  const now = outlineAt(node, t);
+  if (!now || now.points.length < 2) return [];
+  const P0 = realised(now);
+  if (!P0) return [];
+  const N = P0.length, closed = now.closed;
+  const segs = closed ? N : N - 1;
+  if (segs < 1) return [];
+  const world = (tt: number) => ancestors.reduce((m, a) => mul(m, nodeMatrix(a, tt)), ID as Mat);
+  const W0i = inv(mul(world(t), nodeMatrix(node, t)));
+  if (!W0i) return [];
+  const outlines: PathPoint[][] = [P0];
+  const mats: Mat[] = [ID];
+  for (let k = 1; k <= SUBL; k++) {
+    const tt = Math.max(0, t - (L * k) / SUBL);
+    const o = outlineAt(node, tt);
+    const pts = o && realised(o);
+    if (!pts || pts.length !== N) return [];
+    outlines.push(pts);
+    mats.push(mul(W0i, mul(world(tt), nodeMatrix(node, tt))));
+  }
+  const cubAt = (pts: PathPoint[], j: number, u: number): { p: Vec; tan: Vec } => {
+    const [a, b, c, d] = segmentCubic(pts, j);
+    const v = 1 - u;
+    const p = { x: v * v * v * a.x + 3 * v * v * u * b.x + 3 * v * u * u * c.x + u * u * u * d.x, y: v * v * v * a.y + 3 * v * v * u * b.y + 3 * v * u * u * c.y + u * u * u * d.y };
+    let tan = { x: 3 * v * v * (b.x - a.x) + 6 * v * u * (c.x - b.x) + 3 * u * u * (d.x - c.x), y: 3 * v * v * (b.y - a.y) + 6 * v * u * (c.y - b.y) + 3 * u * u * (d.y - c.y) };
+    if (Math.hypot(tan.x, tan.y) < 1e-9) tan = { x: d.x - a.x, y: d.y - a.y };
+    return { p, tan };
+  };
+  // Which way is "out": the winding of the outline now.
+  const lens: number[] = [];
+  for (let j = 0; j < segs; j++) { const [a, b, c, d] = segmentCubic(P0, j); lens.push((Math.hypot(b.x - a.x, b.y - a.y) + Math.hypot(c.x - b.x, c.y - b.y) + Math.hypot(d.x - c.x, d.y - c.y) + Math.hypot(d.x - a.x, d.y - a.y)) / 2); }
+  const perimeter = lens.reduce((x, y) => x + y, 0);
+  if (!(perimeter > 1e-6)) return [];
+  let area = 0;
+  for (let j = 0; j < N; j++) { const a = P0[j], b = P0[(j + 1) % N]; area += a.x * b.y - b.x * a.y; }
+  const sign = area >= 0 ? 1 : -1;
+  const offset = num(ml.offset, LINE_DEFAULTS.offset);
+  const step = perimeter / 200;
+  // Spots along the outline, each with the way it came (pushed out sideways by `offset`).
+  interface Spot { track: Vec[]; out: Vec; at: number }
+  const spots: Spot[] = [];
+  let acc = 0;
+  for (let j = 0; j < segs; j++) {
+    const nj = Math.max(2, Math.min(60, Math.ceil(lens[j] / step)));
+    for (let i = 0; i < nj; i++) {
+      const u = i / nj;
+      let out0: Vec = { x: 0, y: 0 };
+      const track = outlines.map((pts, k) => {
+        const { p, tan } = cubAt(pts, j, u);
+        const tl = Math.hypot(tan.x, tan.y) || 1;
+        const nrm = { x: (sign * tan.y) / tl, y: (-sign * tan.x) / tl };
+        if (k === 0) out0 = nrm;
+        const q = { x: p.x + nrm.x * offset, y: p.y + nrm.y * offset };
+        return k === 0 ? q : ap(mats[k], q);
+      });
+      spots.push({ track, out: out0, at: acc + (u * lens[j]) });
+    }
+    acc += lens[j];
+  }
+  const width = Math.max(0.1, num(ml.width, LINE_DEFAULTS.width));
+  const minLen = Math.max(0.5, num(ml.min, width));
+  const gap = Math.max(0, num(ml.gap, LINE_DEFAULTS.gap));
+  const total = spots.map((s) => { let l = 0; for (let k = 1; k <= SUBL; k++) l += Math.hypot(s.track[k].x - s.track[k - 1].x, s.track[k].y - s.track[k - 1].y); return l; });
+  // Trailing spots: the way back points out of the shape. (An open line has no inside: both sides.)
+  const back = spots.map((s) => { const v = { x: s.track[1].x - s.track[0].x, y: s.track[1].y - s.track[0].y }; const l = Math.hypot(v.x, v.y); return l > 1e-9 ? { x: v.x / l, y: v.y / l } : null; });
+  const facing = spots.map((s, i) => { const b = back[i]; if (!b) return 0; const dot = b.x * s.out.x + b.y * s.out.y; return closed ? dot : Math.abs(dot); });
+  const moving = (i: number) => total[i] - gap >= minLen;
+  let cand = spots.map((_, i) => i).filter((i) => moving(i) && facing[i] > 0.35);
+  // Turning in place (every spot moves along the outline): every moving spot can carry a line.
+  if (!cand.length) cand = spots.map((_, i) => i).filter((i) => moving(i) && facing[i] > -0.35);
+  if (!cand.length) return [];
+  // Order them across the motion when it is mostly one way, else along the outline.
+  const sum = cand.reduce((a, i) => ({ x: a.x + (back[i]?.x ?? 0), y: a.y + (back[i]?.y ?? 0) }), { x: 0, y: 0 });
+  let key: (i: number) => number;
+  if (Math.hypot(sum.x, sum.y) > 0.6 * cand.length) {
+    const sl = Math.hypot(sum.x, sum.y), px = -sum.y / sl, py = sum.x / sl;
+    key = (i) => spots[i].track[0].x * px + spots[i].track[0].y * py;
+  } else {
+    // Start counting at the biggest gap between candidates, so a run that wraps past the start stays in one piece.
+    const ats = cand.map((i) => spots[i].at);
+    let gapAt = 0, big = -1;
+    for (let k = 0; k < ats.length; k++) {
+      const nx = k + 1 < ats.length ? ats[k + 1] : ats[0] + (closed ? perimeter : Infinity);
+      if (nx - ats[k] > big) { big = nx - ats[k]; gapAt = k + 1 < ats.length ? ats[k + 1] : ats[0]; }
+    }
+    key = (i) => { const a = spots[i].at - gapAt; return a < 0 && closed ? a + perimeter : a; };
+  }
+  const sorted = [...cand].sort((a, b) => key(a) - key(b));
+  // Space lines by how far each part moves: they gather where the motion is (the tip of a swing).
+  const where: number[] = [0];
+  for (let k = 1; k < sorted.length; k++) where.push(where[k - 1] + Math.abs(key(sorted[k]) - key(sorted[k - 1])) * (total[sorted[k]] + total[sorted[k - 1]]) / 2);
+  const lo = 0, span = where[where.length - 1];
+  const spread = Math.min(1, Math.max(0, num(ml.spread, LINE_DEFAULTS.spread)));
+  const jitter = Math.min(1, Math.max(0, num(ml.jitter, LINE_DEFAULTS.jitter)));
+  const vary = Math.min(1, Math.max(0, num(ml.vary, LINE_DEFAULTS.vary)));
+  const seed = Math.round(num(ml.seed, LINE_DEFAULTS.seed));
+  const used = new Set<number>();
+  const tol = 0.3;
+  const out: { index: number; points: Vec[] }[] = [];
+  for (let li = 0; li < count; li++) {
+    const sp = Math.max(0.1, spread);
+    let pos = 0.5 + (((li + 0.5) / count) - 0.5) * sp + (rand(seed, li, 0) - 0.5) * jitter * (sp / count);
+    pos = Math.min(1, Math.max(0, pos));
+    const want = lo + pos * span;
+    let best = sorted[0], bd = Infinity;
+    sorted.forEach((i, k) => { const dd = Math.abs(where[k] - want); if (dd < bd) { bd = dd; best = i; } });
+    if (used.has(best)) continue;
+    used.add(best);
+    const s = spots[best];
+    const end = total[best] * (1 - vary * rand(seed, li, 1));
+    if (end - gap < minLen) continue;
+    // The part of the way from `gap` to `end`.
+    const pts: Vec[] = [];
+    let run = 0;
+    for (let k = 1; k <= SUBL; k++) {
+      const a = s.track[k - 1], b = s.track[k];
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      const r0 = run, r1 = run + l;
+      const at = (r: number) => { const u = l > 1e-9 ? (r - r0) / l : 0; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; };
+      if (r1 >= gap && r0 <= end) {
+        if (!pts.length) pts.push(at(Math.max(gap, r0)));
+        pts.push(at(Math.min(end, r1)));
+      }
+      run = r1;
+      if (run >= end) break;
+    }
+    if (pts.length < 2) continue;
+    out.push({ index: li, points: rdp(pts, tol).map((i) => pts[i]) });
+  }
+  return out;
 }
 
 /** Why this layer can't have a trail (null when it can). */

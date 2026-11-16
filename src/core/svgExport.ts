@@ -5,13 +5,14 @@ import { EASING_BEZIERS } from './easing';
 import { bakeMotion, resolveProps } from './interpolate';
 import { bezierPoint, curvedSegments } from './motion';
 import { pointsToD } from './pathPoints';
-import type { BaseProps, Keyframe, Project, PropName, PropValue, SceneNode } from './types';
+import type { BaseProps, Keyframe, Project, PropName, PropValue, SceneNode, ShapeValue } from './types';
 import { morphDAt, normalizeTrack, cubicsToD } from './morph';
 import { MASK_FILTERS_SVG, listMarkup, usesMasks } from './masks';
 import { expandStrokeAlign, strokeStyleAttrs } from './strokes';
 import { expandWidthStroke, hasWidthProfile } from './widthStroke';
 import { drawnGeom, geomAtSize, pivotFraction, sizeAnimated, staticBox } from './size';
 import { mergedFrom, mergeSiblings } from './mergeShapes';
+import { closeSeams } from './joints';
 import { ECHO_FADE, echoCount, echoGap, trailFrames, trailNodesAt, trailSource } from './smear';
 import { pathDataMatch } from './pathData';
 
@@ -115,7 +116,7 @@ function staticOne(original: SceneNode, t: number, fps: number): string {
 /** One frame of the animation as a standalone SVG document. */
 export function staticSvg(project: Project, t: number, o: SvgOptions = {}): string {
   const defs = usesMasks(project.nodes) ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
-  return `${open(project, o)}${defs}${background(project, o)}${listMarkup(trailNodesAt(project.nodes, t, project.fps), (nd) => staticNode(nd, t, project.fps))}</svg>`;
+  return `${open(project, o)}${defs}${background(project, o)}${listMarkup(trailNodesAt(project.seams ? closeSeams(project.nodes) : project.nodes, t, project.fps), (nd) => staticNode(nd, t, project.fps))}</svg>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -130,6 +131,8 @@ export interface AnimatedSvgOptions extends SvgOptions {
   precision?: 'auto' | 'high';
   /** Write neighbouring same-painted layers as one path (default on). */
   merge?: boolean;
+  /** Prefix for generated names (animations, classes, mask ids), so several animations can share one file. */
+  ns?: string;
 }
 
 /** Decimals for path coordinates on this artboard. */
@@ -216,13 +219,15 @@ interface Ctx {
   delay: number;
   /** Keeps mask ids of echo copies apart. */
   idp: string;
+  /** Prefix for generated animation and class names. */
+  ns: string;
 }
 
 /** Name of an @keyframes block with this body, writing it on first use. */
 function keyframesName(ctx: Ctx, body: string): string {
   let name = ctx.kf.get(body);
   if (!name) {
-    name = `a${ctx.kf.size.toString(36)}`;
+    name = `${ctx.ns}a${ctx.kf.size.toString(36)}`;
     ctx.kf.set(body, name);
     ctx.css.push(`@keyframes ${name}{${body}}`);
   }
@@ -234,7 +239,7 @@ function animClass(ctx: Ctx, names: string[], extra = ''): string {
   const body = `animation:${names.map((nm) => `${nm} ${n(ctx.duration)}s linear ${ctx.delay ? `${n(ctx.delay)}s ` : ''}${ctx.iter} both`).join(',')}${extra}`;
   let cls = ctx.rules.get(body);
   if (!cls) {
-    cls = `c${ctx.rules.size.toString(36)}`;
+    cls = `${ctx.ns}c${ctx.rules.size.toString(36)}`;
     ctx.rules.set(body, cls);
     ctx.css.push(`.${cls}{${body}}`);
   }
@@ -487,16 +492,55 @@ function animatedText(node: SceneNode, ctx: Ctx): string {
  * Works in browsers, also inside an <img> tag, with no scripts.
  */
 export function animatedSvg(project: Project, o: AnimatedSvgOptions = {}): string {
-  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: '' };
-  // Neighbouring layers painted the same way are written as one path (the project is unchanged).
-  const nodes = trailFrames(project.nodes, project.fps, project.duration);
-  const body = listMarkup(ctx.merge ? mergeSiblings(nodes) : nodes, (nd) => renderMaybeMerged(nd, ctx));
-  const style = ctx.css.length
-    ? `<style>${ctx.css.join('')}@media (prefers-reduced-motion:reduce){*{animation-play-state:paused!important}}</style>`
+  const parts = animatedParts(project, o);
+  const style = parts.css.length
+    ? `<style>${parts.css.join('')}${REDUCED_MOTION}</style>`
     : '';
-  const defs = usesMasks(project.nodes) ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
-  const svg = `${open(project, o)}<title>${esc(project.name)}</title>${defs}${style}${background(project, o)}${body}</svg>`;
+  const defs = parts.masks ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
+  const svg = `${open(project, o)}<title>${esc(project.name)}</title>${defs}${style}${background(project, o)}${parts.body}</svg>`;
   return roundPathData(svg, pathDecimals(project, o.precision));
+}
+
+const REDUCED_MOTION = '@media (prefers-reduced-motion:reduce){*{animation-play-state:paused!important}}';
+
+/** The pieces of an animated SVG: its CSS rules, its markup, and whether it needs the mask filters. */
+export function animatedParts(project: Project, o: AnimatedSvgOptions = {}): { css: string[]; body: string; masks: boolean } {
+  const ns = o.ns ?? '';
+  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: ns, ns };
+  // Neighbouring layers painted the same way are written as one path (the project is unchanged).
+  const nodes = trailFrames(project.seams ? closeSeams(project.nodes) : project.nodes, project.fps, project.duration);
+  const body = listMarkup(ctx.merge ? mergeSiblings(nodes) : nodes, (nd) => renderMaybeMerged(nd, ctx), `kfm-${ns}`);
+  return { css: ctx.css, body, masks: usesMasks(project.nodes) };
+}
+
+/** One clip of a multi-clip SVG. */
+export interface SvgClip { name: string; project: Project; loop: boolean }
+
+/**
+ * Several animations (clips) in one SVG file. The first plays unless the <svg> says otherwise:
+ * set data-clip="name" on it (or call svg.kfPlay("name")) to switch. CSS animations start over
+ * when their clip is shown; SMIL ones (morphs, motion paths) are restarted by a tiny script,
+ * which is only included when the file uses them.
+ */
+export function clipsSvg(base: Project, clips: SvgClip[], o: AnimatedSvgOptions = {}): string {
+  const css: string[] = [];
+  let body = '', masks = false;
+  const q = (s: string) => s.replace(/["\\]/g, '\\$&');
+  clips.forEach((c, i) => {
+    const parts = animatedParts(c.project, { ...o, loop: c.loop, ns: `k${i}` });
+    css.push(...parts.css);
+    masks ||= parts.masks;
+    body += `<g class="kfc kfc${i}" data-name="${esc(c.name)}">${parts.body}</g>`;
+  });
+  const show = clips.map((c, i) => `svg[data-clip="${q(c.name)}"] .kfc${i}`);
+  css.push(`.kfc{display:none}svg:not([data-clip]) .kfc0,${show.join(',')}{display:inline}`);
+  const smil = /<animate|<set /.test(body);
+  const script = smil
+    ? '<script><![CDATA[(function(s){if(!s)return;s.kfPlay=function(n){s.setAttribute("data-clip",n)};new MutationObserver(function(){if(s.setCurrentTime)s.setCurrentTime(0)}).observe(s,{attributes:true,attributeFilter:["data-clip"]})})(document.currentScript&&document.currentScript.closest("svg"))]]></script>'
+    : '';
+  const defs = masks ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
+  const svg = `${open(base, o)}<title>${esc(base.name)}</title>${defs}<style>${css.join('')}${REDUCED_MOTION}</style>${background(base, o)}${body}${script}</svg>`;
+  return roundPathData(svg, pathDecimals(base, o.precision));
 }
 
 /** Outlines that change every frame (variable-width strokes that animate): one path per frame. */
@@ -522,6 +566,11 @@ function framesSmil(frames: string[], ctx: Ctx): string {
  * so browsers blend them exactly like the editor does. Works without scripts, also in <img>.
  */
 function morphSmil(keys: Keyframe[], ctx: Ctx): string {
+  // Only steps (frame-by-frame outlines, such as an extracted smear): each outline as it is, no blending.
+  if (keys.length > 1 && keys.slice(0, -1).every((k) => k.easing === 'hold')) {
+    const d = (i: number) => { const v = keys[i].value as ShapeValue; return pointsToD(v.points, v.closed); };
+    return splineSmil('d', keys, d, ctx).replace('calcMode="spline"', 'calcMode="discrete"').replace(/ keySplines="[^"]*"/, '');
+  }
   const norm = normalizeTrack(keys);
   return splineSmil('d', keys, (i) => cubicsToD(norm.lists[i], norm.closed), ctx);
 }

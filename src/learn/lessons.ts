@@ -57,6 +57,23 @@ const kp = (s: EditorState, keys: string, pen: string) => (s.tabletMode ? pen : 
 const tool = (label: string) => `.toolbar button[aria-label^="${label} ("]`;
 const quick = (s: EditorState) => (s.tabletMode ? ' (or the quick menu: lower pen button)' : '');
 
+/** Two path layers have a point on the same spot (their position offsets counted). */
+const sharedPoint = (s: EditorState): boolean => {
+  const pts: { id: string; x: number; y: number }[] = [];
+  for (const n of allNodes(s)) {
+    if (n.type !== 'path' || !n.geom.points) continue;
+    for (const p of n.geom.points) pts.push({ id: n.id, x: p.x + n.base.x, y: p.y + n.base.y });
+  }
+  return pts.some((a, i) => pts.some((b, j) => j > i && a.id !== b.id && Math.hypot(a.x - b.x, a.y - b.y) < 0.5));
+};
+/** How many layers look different now than at `from` (outline or keyframes). */
+const changedLayers = (s: EditorState, from: EditorState) => allNodes(s).filter((n) => { const o = byId(from, n.id); return !!o && !same({ g: n.geom, t: n.tracks }, { g: o.geom, t: o.tracks }); }).length;
+const nothingSelected: Step = {
+  text: (s) => `Click an empty spot next to the artboard${s.tabletMode ? '' : ' (or press Esc)'} so nothing is selected: Properties now shows the **Project**.`,
+  target: 'svg.artboard',
+  done: (s) => !s.selectedId,
+};
+
 const selectLayer: Step = {
   text: 'Select a layer: click it on the canvas or in **Layers**.',
   target: '.layer-list',
@@ -389,7 +406,7 @@ export const LESSONS: Lesson[] = [
     steps: [
       { text: (s) => `Press **Export** at the top right${s.tabletMode ? '' : ' (⌘E)'}.`, target: '.topbar-actions .btn.primary', done: (s) => s.exportOpen },
       { text: 'Pick a format. Animated WebP or PNG are great for websites and chats, MP4 for social media, a sprite sheet for games. The list underneath warns about anything that format can’t keep.', target: '.modal .format-grid' },
-      { text: 'Set the **Size** (or a custom width) and, for formats that allow it, **Transparent background**. Press the Export button to download, then press **Next**.', target: '.modal .export-options' },
+      { text: 'Set the **Size** (or a custom width) and, for formats that allow it, **Transparent background**. With named clips you can also export one clip or all of them (**Clips**). Press the Export button to download, then press **Next**.', target: '.modal .export-options' },
     ],
   },
   {
@@ -404,6 +421,79 @@ export const LESSONS: Lesson[] = [
       { text: 'The **upper** side button: a click is undo, holding it and moving the pen pans the canvas. Draw something, then try both. Press **Next** when you have.', target: 'svg.artboard' },
       { text: 'Drag the **rotate** slider in the pen bar to turn the canvas, like turning paper. **Reset** turns it back. Rotating is only a view: exports are never rotated.', target: '.pen-bar input[aria-label="Rotate canvas"], .pen-bar-open', done: (s) => (s.viewRotation || 0) !== 0 },
       { text: 'The **pen bar** at the bottom left has big buttons and a zoom slider for everything else. Hide it with **×**; the small tablet button brings it back. Press **Next**.', target: '.pen-bar, .pen-bar-open' },
+    ],
+  },
+  {
+    id: 'smears',
+    title: 'Smears and motion lines',
+    summary: 'Echoes, a trail and motion lines that follow the real motion of any animation.',
+    minutes: 3,
+    next: 'timing',
+    steps: [
+      { text: 'Select a **closed shape that moves** (a circle or rectangle with an animation). Nothing moving yet? Draw a circle and give it an entrance from **Effects**.', target: '.layer-list', done: (s) => !!sel(s) && ['path', 'rect', 'ellipse'].includes(sel(s)!.type) && keyCount(sel(s)) >= 2 },
+      { text: 'Open **Smear** in Properties (click its title) and set **Echoes** to 3: fading copies trail behind.', target: '[data-sec="smear"]', done: (s) => (sel(s)?.smear?.echoes ?? 0) > 0 },
+      { text: 'Press **Play**. Echoes follow everything the layer does: moves, turns, morphs.', target: '.play-btn', done: (s) => s.playing },
+      { text: 'Set **Trail** to 4: the shape itself is drawn out backwards along the way it came, longer where it moves faster. Try the **Blob ↔ Streaks** slider.', target: '#smear-length', done: (s) => (sel(s)?.smear?.length ?? 0) > 0, optional: true },
+      { text: 'Now set **Lines** to 4: thick motion lines behind the moving edge. A move gives straight lines; a turn gives arcs.', target: '#lines-count', done: (s) => (sel(s)?.smear?.lines?.count ?? 0) > 0 },
+      { text: 'Play with **Length**, **Thickness**, **Bunched ↔ Spread** and **Shuffle**. **Push out** moves them sideways, for arcs around a spinning wheel. Want to draw on them by hand? **Extract lines as layers** makes them ordinary layers (no longer linked to the shape). Open **examples/11-motion-lines** for more. Press **Next**.', target: '[data-sec="smear"]' },
+    ],
+  },
+  {
+    id: 'timing',
+    title: 'Timing, loops and cuts',
+    summary: 'Make things faster or slower, loop without a jump, repeat, ping-pong, and cut time out.',
+    minutes: 3,
+    next: 'clips',
+    steps: [
+      { text: 'Select an **animated** layer. No animation yet? Apply an effect first.', target: '.layer-list', done: (s) => keyCount(sel(s)) >= 2 },
+      {
+        text: 'Open **Timing** in Properties and change **Plays in**: the layer’s animation gets faster or slower, its keyframes keep their spacing. (Dragging the ends of its bar in the timeline does the same.)',
+        target: '[data-sec="timing"]',
+        done: (s, c) => { const a = sel(s), b = byId(c.start, s.selectedId); return !!a && !!b && !same(a.tracks, b.tracks); },
+      },
+      nothingSelected,
+      { text: 'Under **Animation**, tick **Keys stretch with it** and change **Length**: now the whole animation plays faster or slower.', target: '[data-sec="p-animation"]', done: (s, c) => Math.abs(s.project.duration - c.start.project.duration) > 1e-6, optional: true },
+      { text: 'Press **Make seamless**: every moving property gets a keyframe at the end with the value it starts with, so the loop has no jump.', target: '[data-sec="p-animation"]', done: (s, c) => totalKeys(s) > totalKeys(c.start), optional: true },
+      { text: 'Press **Repeat ×** (2): the whole animation plays twice in a row and the timeline doubles. (**Ping-pong** plays it forwards, then backwards.)', target: '[data-sec="p-animation"]', done: (s, c) => s.project.duration > c.start.project.duration * 1.5 },
+      {
+        text: 'Too long now? Under **Cut or trim**, set **From** to the old length and **To** to the end (or mark it with the **[ ]** play range in the timeline), then press **Cut out**. **Keep only this** keeps just that stretch instead.',
+        target: '[data-sec="p-animation"]',
+        done: (s, c) => s.project.duration < c.start.project.duration - 1e-6,
+      },
+      { text: '⌘Z undoes any of these in one step. Press **Next**.' },
+    ],
+  },
+  {
+    id: 'clips',
+    title: 'Named clips',
+    summary: 'Name parts of the timeline (idle, jump…), play them on their own and export them together.',
+    minutes: 3,
+    next: 'joints',
+    steps: [
+      { text: 'Clips are parts of an animation, so you need something animated: apply an effect or two, or open **examples/12-clips**. Then press **Next**.', target: '.layer-list' },
+      { text: 'Mark a stretch of time: put the playhead where it starts and press **[** in the timeline bar, then move it to the end and press **]**.', target: '.tl-toolbar .play-range', done: (s) => !!s.playRange },
+      nothingSelected,
+      { text: 'Open **Clips** in Properties, type a name (say **idle**) and press **+ Add clip**. A coloured bar appears above the layers in the timeline.', target: '[data-sec="p-clips"]', done: (s, c) => (s.project.clips?.length ?? 0) > (c.start.project.clips?.length ?? 0) },
+      { text: 'Make a second clip the same way: set another play range, name it, **+ Add clip**.', target: '[data-sec="p-clips"]', done: (s) => (s.project.clips?.length ?? 0) >= 2, optional: true },
+      { text: 'Click a clip’s bar above the layers: just that part plays. Drag its ends to change it; **↻ / →** in the list makes it loop or play once.', target: '.clips-row', done: (s) => s.playing && !!s.playRange && !!s.project.clips?.some((c) => Math.abs(c.from - s.playRange!.from) < 1e-6 && Math.abs(c.to - s.playRange!.to) < 1e-6) },
+      { text: (s) => `Open **Export**${s.tabletMode ? '' : ' (⌘E)'}.`, target: '.topbar-actions .btn.primary', done: (s) => s.exportOpen },
+      { text: 'Under **Clips**, pick **Every clip, a file each** (a zip, any format) or, for Animated SVG, **All clips in one SVG**: the first plays, and setting data-clip="jump" on the svg switches. Press **Next**.', target: '#export-clip' },
+    ],
+  },
+  {
+    id: 'joints',
+    title: 'Joined points',
+    summary: 'Shapes that share a corner move together: low-poly art, puzzle pieces, rigs.',
+    minutes: 2,
+    steps: [
+      { text: 'You need shapes that share a corner: open **examples/13-low-poly-joints**, or draw two triangles with the **Pen** so a corner of the second lands on a corner of the first (points snap). Then press **Next**.', target: 'svg.artboard' },
+      { text: (s) => `Pick **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one of the shapes.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && sel(s)?.type === 'path' },
+      { text: 'Points with a dashed **ring** are shared with another shape. Drag one: every shape that meets there follows, so they stay joined.', target: '.joint-ring', done: (s, c) => changedLayers(s, c.start) >= 2 },
+      { text: 'To pull one shape away, turn off **Move joined points together** in the bar above the canvas and drag the point.', target: '#join-points', done: (s) => s.toolOptions.joinPoints === false, optional: true },
+      { text: 'Turn **Move joined points together** back on.', target: '#join-points', done: (s) => s.toolOptions.joinPoints !== false },
+      nothingSelected,
+      { text: 'See thin lines between touching shapes? Under **Artboard**, tick **Hide seams between touching shapes**.', target: '[data-sec="p-artboard"]', done: (s) => !!s.project.seams, optional: true },
+      { text: 'When joined shapes are animated, they are keyed together, so they keep moving as one. Press **Finish**.' },
     ],
   },
   {
@@ -434,7 +524,11 @@ export interface Tip {
 export const TIPS: Tip[] = [
   { id: 'pen', lesson: 'pen', text: 'First time with the Pen?', when: (s, p) => s.tool === 'pen' && p.tool !== 'pen' },
   { id: 'pencil', lesson: 'pencil', text: 'The Pencil has a few tricks: grid snapping and dropping corners mid-stroke.', when: (s, p) => s.tool === 'pencil' && p.tool !== 'pencil' },
-  { id: 'direct', lesson: 'pen', text: 'Point select edits single points: radius, handles and morph pins. Drag a segment to bend it into an arc; arcs stay round when you move their points.', when: (s, p) => s.tool === 'direct' && p.tool !== 'direct' },
+  { id: 'direct', lesson: 'pen', text: 'Point select edits single points: radius, handles and morph pins. Drag a segment to bend it into an arc; arcs stay round when you move their points. Ringed points are shared with another shape and move together.', when: (s, p) => s.tool === 'direct' && p.tool !== 'direct' },
+  { id: 'joints', lesson: 'joints', text: 'Two shapes share a point now: it moves both. Want the tour of joined points?', when: (s, p) => s.projectId === p.projectId && s.tool === 'direct' && sharedPoint(s) && !sharedPoint(p) },
+  { id: 'smear', lesson: 'smears', text: 'Your first smear. Want a quick tour of echoes, trails and motion lines?', when: (s, p) => s.projectId === p.projectId && allNodes(s).some((n) => !!n.smear) && !allNodes(p).some((n) => !!n.smear) },
+  { id: 'timing', lesson: 'timing', text: 'Changing the timing? There are loop and cut tools too: want the tour?', when: (s, p) => s.projectId === p.projectId && s.project.duration !== p.project.duration && totalKeys(s) > 0 },
+  { id: 'clips', lesson: 'clips', text: 'You made a clip. Want to see how to play and export clips?', when: (s, p) => s.projectId === p.projectId && (s.project.clips?.length ?? 0) > 0 && !(p.project.clips?.length) },
   { id: 'assistant', lesson: 'assistants', text: 'Rulers and circles that Pencil strokes snap to. Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
   { id: 'two', lesson: 'morph', text: 'Two shapes selected: you can morph one into the other.', when: (s, p) => s.selectedIds.length === 2 && p.selectedIds.length !== 2 },

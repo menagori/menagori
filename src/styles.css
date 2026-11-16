@@ -135,6 +135,8 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .guide { stroke: #db2777; stroke-width: 1; stroke-dasharray: 4 3; }
 .point { fill: #fff; stroke: var(--accent); stroke-width: 1.5; pointer-events: all; cursor: move; }
 .point.selected { fill: var(--accent); }
+.joint-ring { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 2; pointer-events: none; }
+.joint-ring.off { stroke: #a8a29e; }
 .handle-line { stroke: var(--accent); stroke-width: 1; }
 .swatch.is-mixed { background: conic-gradient(#f97316 0 25%, #0ea5e9 0 50%, #a3e635 0 75%, #f43f5e 0); }
 .palette { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -245,6 +247,20 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 .tl-lane-wrap { padding: 0 16px; }
 .tl-lane { position: relative; height: 100%; cursor: default; }
 .tl-row.ruler .tl-lane { cursor: text; }
+.clips-row { height: 24px; }
+.clips-row .tl-lane { height: 24px; }
+.clip-bar { position: absolute; top: 3px; height: 18px; border-radius: 5px; background: #e0f2fe; border: 1px solid #7dd3fc; color: #075985; font-size: 11px; font-weight: 600; display: flex; align-items: center; overflow: hidden; cursor: pointer; box-sizing: border-box; }
+.clip-bar.c1 { background: #dcfce7; border-color: #86efac; color: #166534; }
+.clip-bar.c2 { background: #fef3c7; border-color: #fcd34d; color: #92400e; }
+.clip-bar.c3 { background: #fce7f3; border-color: #f9a8d4; color: #9d174d; }
+.clip-bar.c4 { background: #ede9fe; border-color: #c4b5fd; color: #5b21b6; }
+.clip-bar.c5 { background: #ffedd5; border-color: #fdba74; color: #9a3412; }
+.clip-bar.on { box-shadow: 0 0 0 2px var(--accent); }
+.clip-bar .clip-name { padding: 0 8px; white-space: nowrap; pointer-events: none; }
+.clip-bar .edge { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 1; }
+.clip-bar .edge.left { left: 0; }
+.clip-bar .edge.right { right: 0; }
+.clip-bar .edge:hover { background: rgba(0, 0, 0, 0.12); }
 .play-range-bar { position: absolute; top: 0; bottom: 0; background: var(--accent-tint); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); pointer-events: none; }
 .tl-toolbar .play-range button { min-width: 26px; padding: 0 7px; font-weight: 600; }
 .tl-toolbar select.speed { height: 28px; border: 1px solid var(--border); border-radius: 7px; background: #fff; font: inherit; font-size: 12.5px; padding: 0 4px; color: var(--text-2); }

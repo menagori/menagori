@@ -1,5 +1,6 @@
-import { ECHO_FADE, echoCount, echoGap, trailNodesAt, trailSource } from '../core/smear';
+import { ECHO_FADE, echoCount, echoGap, linesSource, trailNodesAt, trailSource } from '../core/smear';
 import { drawnGeom } from '../core/size';
+import { closeSeams } from '../core/joints';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { MASK_REGION, maskPlan } from '../core/masks';
@@ -21,7 +22,7 @@ export function SceneContent({ project, time, under, over, outlineIds }: { proje
       <MaskFilters />
       <rect x={0} y={0} width={project.width} height={project.height} fill={project.background} />
       {under}
-      <NodeList nodes={trailNodesAt(project.nodes, time, project.fps)} time={time} fps={project.fps} />
+      <NodeList nodes={trailNodesAt(project.seams ? closeSeams(project.nodes) : project.nodes, time, project.fps)} time={time} fps={project.fps} />
       {over}
       {outlineIds?.length ? <MaskOutlines nodes={project.nodes} time={time} ids={outlineIds} /> : null}
     </>
@@ -72,7 +73,10 @@ export function NodeList({ nodes, time, ghost, prefix = '', fps = 30 }: ListProp
         if (plan.sources.has(n.id)) {
           return ghost ? null : <g key={n.id} visibility="hidden" pointerEvents="none"><NodeView node={n} time={time} prefix={prefix} /></g>;
         }
-        const view = <WithEchoes node={n} time={time} ghost={ghost} prefix={prefix} fps={fps} />;
+        // Motion lines are drawn, but can't be clicked or measured (they belong to their layer).
+        const view = linesSource.has(n)
+          ? <g pointerEvents="none"><NodeView node={n} time={time} ghost prefix={`${prefix}l-`} fps={fps} /></g>
+          : <WithEchoes node={n} time={time} ghost={ghost} prefix={prefix} fps={fps} />;
         const m = plan.targets.get(n.id);
         if (!m) return <Fragment key={n.id}>{view}</Fragment>;
         const id = `${prefix}kfm-${n.id}`;

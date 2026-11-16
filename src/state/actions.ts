@@ -8,7 +8,11 @@ import { importSvg } from '../core/importSvg';
 import { keyAt, setPropValue, toggleKeyAt, upsertKey, withShapeAt } from '../core/keyframes';
 import { positionAt } from '../core/interpolate';
 import { ensureEditablePoints } from '../core/shapes';
-import { allKeyRefs, deleteKeys, moveKeysFrom, setKeysEasing } from '../core/multiKey';
+import { makeClip, uniqueClipName } from '../core/clips';
+import { extractSmear } from '../core/smearExtract';
+import type { SmearPart } from '../core/smearExtract';
+import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
+import { allKeyRefs, deleteKeys, timesOf, moveKeysFrom, scaleKeysFrom, setKeysEasing } from '../core/multiKey';
 import { clipRefs, removeEffect, stretchKeys } from '../core/effects';
 import { copyKeys, pasteKeys } from '../core/clipboard';
 import type { CopiedKey } from '../core/clipboard';
@@ -20,7 +24,7 @@ import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../cor
 import { autoHandles, pathKeyTimes } from '../core/motion';
 import { cloneWithNewIds, layersFromClipboardText, layersToClipboardText, shiftPosition } from '../core/transformGeom';
 import { applyShift } from '../core/shift';
-import type { Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
+import type { AnimClip, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
 import { newId } from '../core/ids';
 import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
 import { outlineStroke } from '../core/outlineStroke';
@@ -255,6 +259,11 @@ export function moveSelectedKeys(original: SceneNode[], refs: KeyRef[], dt: numb
   edit((p) => moveKeysFrom(p.nodes, original, refs, dt), { history: false });
 }
 
+/** Stretches keyframes of any layers around `anchor` during a drag (from an untouched copy). */
+export function scaleSelectedKeys(original: SceneNode[], refs: KeyRef[], anchor: number, factor: number): void {
+  edit((p) => scaleKeysFrom(p.nodes, original, refs, anchor, factor), { history: false });
+}
+
 export function selectAllKeys(): void {
   const s = getState();
   setUi({ selectedKeys: allKeyRefs(s.project.nodes) });
@@ -371,10 +380,160 @@ export function renameProject(name: string): void {
   if (clean) edit((p) => { p.name = clean; });
 }
 
-export function setDuration(seconds: number): void {
+export function setDuration(seconds: number, scaleKeys = false): void {
   if (!(seconds > 0)) return;
-  edit((p) => { p.duration = Math.min(600, seconds); });
-  if (getState().time > getState().project.duration) setTime(getState().project.duration);
+  const old = getState().project.duration;
+  let merged = 0;
+  edit((p) => { merged = setLength(p, seconds, scaleKeys).merged; });
+  const s = getState();
+  if (scaleKeys && old > 0) setTime(Math.min(s.project.duration, s.time * (s.project.duration / old)));
+  else if (s.time > s.project.duration) setTime(s.project.duration);
+  if (merged) showToast(`${merged} keyframe${merged > 1 ? 's' : ''} landed on another one and merged.`);
+  else if (!scaleKeys && seconds < old && keysAfter(s.project.nodes, seconds)) showToast('Some keyframes are past the new end: they will not play. Turn on “Keys stretch with it” to squeeze them in instead.');
+}
+
+/** Is there a keyframe after time t? */
+function keysAfter(nodes: SceneNode[], t: number): boolean {
+  let found = false;
+  walk(nodes, (n) => { for (const keys of Object.values(n.tracks)) if (keys?.some((k) => k.time > t + 1e-4)) found = true; });
+  return found;
+}
+
+/** The selected layers (and what's inside them) are played faster or slower: their keys stretch from their first one. */
+export function setLayersSpan(ids: string[], seconds: number): void {
+  if (!(seconds > 0) || !ids.length) return;
+  const range = layersKeyRange(ids);
+  if (!range || range[1] - range[0] < 1e-6) return;
+  let res = { merged: 0, end: 0 };
+  edit((p) => { res = scaleKeys(p, seconds / (range[1] - range[0]), range[0], null, ids); if (res.end > p.duration + 1e-6) p.duration = Math.min(600, Number(res.end.toFixed(6))); });
+  if (res.end > getState().project.duration - 1e-6 && res.end > range[1]) showToast(`The animation got longer to fit (${getState().project.duration.toFixed(2)} s).`);
+  if (res.merged) showToast(`${res.merged} keyframe${res.merged > 1 ? 's' : ''} landed on another one and merged.`);
+}
+
+/** Earliest and latest keyframe of these layers and everything inside them. */
+export function layersKeyRange(ids: string[]): [number, number] | null {
+  let lo = Infinity, hi = -Infinity;
+  const p = getState().project;
+  for (const id of ids) {
+    const n = findNode(p.nodes, id);
+    if (n) walk([n], (m) => { for (const keys of Object.values(m.tracks)) for (const k of keys ?? []) { lo = Math.min(lo, k.time); hi = Math.max(hi, k.time); } });
+  }
+  return lo === Infinity ? null : [lo, hi];
+}
+
+/** The selected keyframes take `seconds` from the first to the last (their spacing stays in proportion). */
+export function setSelectedKeysSpan(seconds: number): void {
+  const s = getState();
+  const times = timesOf(s.project.nodes, s.selectedKeys);
+  if (times.length < 2 || !(seconds > 0)) return;
+  const lo = Math.min(...times), hi = Math.max(...times);
+  if (hi - lo < 1e-6) return;
+  let res = { merged: 0, end: 0 };
+  edit((p) => { res = scaleKeys(p, seconds / (hi - lo), lo, s.selectedKeys); if (res.end > p.duration + 1e-6) p.duration = Math.min(600, Number(res.end.toFixed(6))); });
+  if (res.merged) showToast(`${res.merged} keyframe${res.merged > 1 ? 's' : ''} landed on another one and merged.`);
+}
+
+/** Every moving property ends where it starts, so the loop has no jump (whole project, or these layers). */
+export function loopSeamless(ids: string[] | null = null): void {
+  let n = 0;
+  edit((p) => { n = makeSeamless(p, ids); });
+  showToast(n ? `${n} propert${n > 1 ? 'ies' : 'y'} now end${n > 1 ? '' : 's'} where ${n > 1 ? 'they start' : 'it starts'}: the loop has no jump.` : 'Already loops without a jump.');
+}
+
+/** Plays the whole animation `times` times in a row. */
+export function loopRepeat(times: number): void {
+  const before = getState().project.duration;
+  if (before * times > 600) { showToast('That would be longer than 10 minutes.', 'error'); return; }
+  edit((p) => repeatAll(p, times));
+  showToast(`Repeated ${times}×: now ${getState().project.duration.toFixed(2)} s.`);
+}
+
+/** Repeats these layers' animation back to back until the end. */
+export function loopFill(ids: string[]): void {
+  let made = 0;
+  edit((p) => { made = repeatToFill(p, ids); });
+  showToast(made ? 'Repeated to the end of the animation.' : 'Nothing to repeat: the animation needs at least two keyframes at different times, and room after them.');
+}
+
+/** Removes the time from `from` to `to`: what came after plays earlier. */
+export function cutTime(from: number, to: number): void {
+  const D = getState().project.duration;
+  const a = Math.max(0, Math.min(from, to)), b = Math.min(D, Math.max(from, to));
+  if (b - a < 1e-3) { showToast('Pick a stretch of time to cut (From and To).', 'error'); return; }
+  if (b - a >= D - 1e-3) { showToast('That is the whole animation: nothing would be left.', 'error'); return; }
+  edit((p) => cutRange(p, a, b));
+  setUi({ playRange: null });
+  setTime(Math.min(a, getState().project.duration));
+  showToast(`Cut ${(b - a).toFixed(2)} s: now ${getState().project.duration.toFixed(2)} s. ⌘Z brings it back.`);
+}
+
+/** Keeps only the time from `from` to `to`. */
+export function keepTime(from: number, to: number): void {
+  const D = getState().project.duration;
+  const a = Math.max(0, Math.min(from, to)), b = Math.min(D, Math.max(from, to));
+  if (b - a < 1e-3) { showToast('Pick a stretch of time to keep (From and To).', 'error'); return; }
+  edit((p) => trimTo(p, a, b));
+  setUi({ playRange: null });
+  setTime(0);
+  showToast(`Kept ${a.toFixed(2)}–${b.toFixed(2)} s: now ${getState().project.duration.toFixed(2)} s. ⌘Z brings the rest back.`);
+}
+
+/** Turns one part of a layer's smear into layers of their own (editable by hand, no longer linked). */
+export function extractSmearPart(id: string, part: SmearPart): void {
+  let made: string[] = [];
+  edit((p) => { made = extractSmear(p, id, part); });
+  if (!made.length) { showToast('Nothing to extract: this smear doesn\u2019t draw anything yet (the layer needs to move).', 'error'); return; }
+  const what = part === 'echoes' ? `${made.length} echo layer${made.length > 1 ? 's' : ''}` : part === 'trail' ? 'a trail layer' : 'a group of motion line layers';
+  setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedPoints: [], selectedKeys: [] });
+  showToast(`Extracted ${what}. They no longer follow the shape: ⌘Z puts the smear back.`);
+}
+
+/** Hairline outlines in each shape's fill colour, to hide seams between touching shapes. */
+export function setSeams(on: boolean): void {
+  edit((p) => { if (on) p.seams = true; else delete p.seams; });
+}
+
+// ---------- Named clips ----------
+
+/** Adds a clip over the play range (or from the playhead to the end). */
+export function addClip(name?: string): void {
+  const s = getState();
+  const r = s.playRange ?? { from: s.time >= s.project.duration - 1e-3 ? 0 : s.time, to: s.project.duration };
+  if (r.to - r.from < 1e-3) { showToast('Set a stretch with the [ ] play range first.', 'error'); return; }
+  let made: AnimClip | null = null;
+  edit((p) => { made = makeClip(p.clips ?? [], r.from, r.to, name); p.clips = [...(p.clips ?? []), made]; });
+  if (made) showToast(`Clip “${(made as AnimClip).name}” added: ${r.from.toFixed(2)}–${r.to.toFixed(2)} s.`);
+}
+
+export function updateClip(id: string, patch: Partial<AnimClip>, history = true): void {
+  edit((p) => {
+    const c = p.clips?.find((x) => x.id === id);
+    if (!c) return;
+    if (patch.name !== undefined) patch = { ...patch, name: uniqueClipName((p.clips ?? []).filter((x) => x.id !== id), patch.name) };
+    Object.assign(c, patch);
+    c.from = Math.max(0, Math.min(p.duration, c.from)); c.to = Math.max(0, Math.min(p.duration, c.to));
+    if (c.to < c.from) [c.from, c.to] = [c.to, c.from];
+  }, { history });
+}
+
+export function deleteClip(id: string): void {
+  edit((p) => { p.clips = (p.clips ?? []).filter((c) => c.id !== id); if (!p.clips.length) delete p.clips; });
+}
+
+/** Plays one clip (sets the play range to it). */
+export function playClip(id: string): void {
+  const c = getState().project.clips?.find((x) => x.id === id);
+  if (!c) return;
+  setUi({ playRange: { from: c.from, to: c.to } });
+  setTime(c.from);
+  setUi({ playing: true });
+}
+
+/** Forwards, then backwards. */
+export function loopPingPong(): void {
+  if (getState().project.duration * 2 > 600) { showToast('That would be longer than 10 minutes.', 'error'); return; }
+  edit((p) => pingPong(p));
+  showToast(`Plays forwards, then backwards: now ${getState().project.duration.toFixed(2)} s.`);
 }
 
 // ---- Files ----

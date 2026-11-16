@@ -1,8 +1,8 @@
 // Right-click menu for the selected layers (canvas and Layers panel).
 
 import { useEffect } from 'react';
-import { findNode } from '../core/tree';
-import { outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection } from '../state/actions';
+import { findNode, walk } from '../core/tree';
+import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths } from './measure';
 
@@ -27,6 +27,17 @@ export function ContextMenu() {
   const hasGroup = nodes.some((n) => n!.type === 'group');
   const allLocked = !none && nodes.every((n) => n!.locked);
   const allHidden = !none && nodes.every((n) => n!.hidden);
+  // Masks: two layers of one group → mask the back one with the front one; a mask (or masked) layer → release.
+  const sib = nodes.length === 2 ? siblingsOf(project.nodes, nodes[0]!.id) : null;
+  const canMask = !!sib && sib.some((n) => n.id === nodes[1]!.id);
+  const one = nodes.length === 1 ? nodes[0]! : null;
+  let isMask = false;
+  if (one) walk(project.nodes, (n) => { if (n.mask?.id === one.id) isMask = true; });
+  const maskItems: Item[] = [
+    { label: 'Mask with front layer', run: maskWithFront, off: !canMask },
+    ...(one && isMask ? [{ label: 'Stop using as mask', run: () => releaseMask(one.id) }] : []),
+    ...(one?.mask ? [{ label: 'Remove mask', run: () => setMask(one.id, null) }] : []),
+  ];
   const items: Item[] = [
     { label: 'Cut', keys: '⌘X', run: cutSelection, off: none },
     { label: 'Copy', keys: '⌘C', run: copySelection, off: none },
@@ -49,11 +60,13 @@ export function ContextMenu() {
     { label: 'Outline stroke', run: outlineStrokeSelection, off: none },
     { label: 'Simplify to lines & arcs', run: simplifySelection, off: none },
     'sep',
+    ...maskItems,
+    'sep',
     { label: allLocked ? 'Unlock' : 'Lock', keys: '⌘L', run: toggleLockSelection, off: none },
     { label: allHidden ? 'Show' : 'Hide', run: toggleHideSelection, off: none },
   ];
   // Keep the menu on screen.
-  const W = 230, H = 560;
+  const W = 230, H = 620;
   const x = Math.min(contextMenu.x, window.innerWidth - W - 8), y = Math.max(8, Math.min(contextMenu.y, window.innerHeight - H - 8));
   return (
     <div className="ctx-menu" role="menu" aria-label="Layer menu" style={{ left: x, top: y, width: W }} onContextMenu={(e) => e.preventDefault()}>

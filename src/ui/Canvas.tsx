@@ -13,7 +13,8 @@ import { gridPath, isPoint, pencilToPath, pointsToD, strokeSegments } from '../c
 import type { StrokeEvent } from '../core/pathPoints';
 import { ensureEditablePoints, LINE_STROKE, LOGO_SIZE, makeShape, makeText, pathNode, SHAPE_LABELS } from '../core/shapes';
 import { findNode, walk } from '../core/tree';
-import type { Assistant, PathPoint, SceneNode, Vec } from '../core/types';
+import type { Assistant, PathPoint, SceneNode, ShapeValue, Vec } from '../core/types';
+import { keyShapesTogether, movePoints } from '../core/joints';
 import { pressureProfile } from '../core/widthStroke';
 import { assistTracker, assistedPath } from '../core/assistants';
 import { fitLinesAndArcs, linesArcsTolerance } from '../core/lineArcFit';
@@ -25,7 +26,7 @@ import { setPivotLocal, addAssistant, addNode, addReferenceImage, removeAssistan
 import { shapeAt, withShapeAt } from '../core/keyframes';
 import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
 import { joinProfiles, shapeLength } from '../core/widthStroke';
-import { beginGesture, getState, setUi, showToast, useEditor } from '../state/store';
+import { beginGesture, edit, getState, setUi, showToast, useEditor } from '../state/store';
 import { moveByScreen, nodeEl, screenBox, union } from './measure';
 import type { Box } from './measure';
 import { NodeView, SceneContent } from './SceneSvg';
@@ -52,7 +53,7 @@ type PathHint = { x: number; y: number; kind: 'add' | 'remove' | 'continue' | 'c
 type ArcGuide = { c: Vec; p: Vec; r: number } | null;
 
 interface Rect { left: number; top: number; width: number; height: number }
-interface PointView { x: number; y: number; in?: Vec; out?: Vec; selected: boolean; pin?: string }
+interface PointView { x: number; y: number; in?: Vec; out?: Vec; selected: boolean; pin?: string; joined?: number }
 
 export function Canvas() {
   const { project, time, selectedId, selectedIds, selectedPoints, tool, toolOptions, view, viewRotation, canvasPrefs, selectedAssistant, selectedRef, pivotBig } = useEditor();
@@ -192,6 +193,32 @@ export function Canvas() {
     return (el.querySelector(':scope > path, :scope > g > path') as SVGGraphicsElement | null);
   };
 
+  /**
+   * Joints: points of other shapes that sit on the same spot as these screen positions (within
+   * a couple of pixels). For each: the layer, its point index, which of `at` it touches, and the
+   * layer's own screen matrix (to turn a move on screen into a move in its coordinates).
+   */
+  const jointsAt = (selfId: string, at: Vec[]): { id: string; index: number; of: number; ctm: DOMMatrix; original: ShapeValue }[] => {
+    const s = getState();
+    const out: { id: string; index: number; of: number; ctm: DOMMatrix; original: ShapeValue }[] = [];
+    if (!at.length) return out;
+    const TOL = 2;
+    walk(s.project.nodes, (n) => {
+      if (n.id === selfId || n.type !== 'path' || n.hidden || n.locked) return;
+      const sh = shapeAt(n, s.time);
+      if (!sh) return;
+      const el = pathElOf(n.id);
+      const m = el?.getScreenCTM();
+      if (!m) return;
+      sh.points.forEach((p, index) => {
+        const q = new DOMPoint(p.x, p.y).matrixTransform(m);
+        const of = at.findIndex((a) => Math.hypot(a.x - q.x, a.y - q.y) <= TOL);
+        if (of >= 0) out.push({ id: n.id, index, of, ctm: m, original: sh });
+      });
+    });
+    return out;
+  };
+
   // Selection outlines and point handles follow the layers at the current time.
   useLayoutEffect(() => {
     if (!wrapRef.current) return;
@@ -217,7 +244,10 @@ export function Canvas() {
       const w = wrapRect();
       if (ctm) {
         const map = (v: Vec): Vec => { const q = new DOMPoint(v.x, v.y).matrixTransform(ctm); return { x: q.x - w.left, y: q.y - w.top }; };
-        setPointsView(pts.map((p, i) => ({ ...map(p), in: p.in && map(p.in), out: p.out && map(p.out), selected: selectedPoints.includes(i), pin: p.pin })));
+        const scr = pts.map((p) => { const q = new DOMPoint(p.x, p.y).matrixTransform(ctm); return { x: q.x, y: q.y }; });
+        const joined = new Map<number, number>();
+        for (const j of jointsAt(node.id, scr)) joined.set(j.of, (joined.get(j.of) ?? 0) + 1);
+        setPointsView(pts.map((p, i) => ({ ...map(p), in: p.in && map(p.in), out: p.out && map(p.out), selected: selectedPoints.includes(i), pin: p.pin, joined: joined.get(i) })));
         return;
       }
     }
@@ -1178,6 +1208,12 @@ export function Canvas() {
     const original = structuredClone(startShape.points);
     const startLocal = toLocal(e.clientX, e.clientY);
     const pullHandles = part === 'point' && e.altKey;
+    // Joints: the same spot on other shapes moves along (unless joints are off).
+    const selScreen = part === 'point' && !pullHandles && s.toolOptions.joinPoints !== false
+      ? sel.filter((i) => original[i]).map((i) => { const q = new DOMPoint(original[i].x, original[i].y).matrixTransform(ctm); return { x: q.x, y: q.y }; })
+      : [];
+    const joints = selScreen.length ? jointsAt(id, selScreen) : [];
+    const jointIds = [...new Set(joints.map((j) => j.id))];
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     let began = false;
@@ -1187,6 +1223,8 @@ export function Canvas() {
         beginGesture();
         began = true;
         if (toggleOnClick) setUi({ selectedPoints: sel }); // dragging with Shift: move the selection (and the grabbed point)
+        // Joined shapes animate together: if some have outline keys, the rest get one now.
+        if (jointIds.length) edit((p) => { keyShapesTogether([id, ...jointIds].map((x) => findNode(p.nodes, x)).filter((n): n is SceneNode => !!n), getState().time); }, { history: false });
       }
       // Shift: only along the screen's horizontal or vertical, whichever the drag follows most.
       let px = ev.clientX, py = ev.clientY;
@@ -1203,7 +1241,7 @@ export function Canvas() {
       } else if (part === 'point' && !pullHandles) {
         // Snap where the grabbed point would land, not the pointer (on the free axis only when locked).
         const want = new DOMPoint(original[index].x + c.x - startLocal.x, original[index].y + c.y - startLocal.y).matrixTransform(ctm);
-        const sp = snapClient(want.x, want.y, ev, [id]);
+        const sp = snapClient(want.x, want.y, ev, [id, ...jointIds]);
         const lockX = ev.shiftKey && px === e.clientX, lockY = ev.shiftKey && py === e.clientY;
         const l = toLocal(lockX ? want.x : sp.x, lockY ? want.y : sp.y);
         c = { x: startLocal.x + l.x - original[index].x, y: startLocal.y + l.y - original[index].y };
@@ -1247,6 +1285,32 @@ export function Canvas() {
         }
         sh.points = pts;
       }, false);
+      if (joints.length && part === 'point' && !pullHandles) {
+        // The grabbed points moved this much on screen; joined points follow them exactly.
+        const o0 = original[sel[0]];
+        const nowShape = shapeAt(findNode(getState().project.nodes, id)!, getState().time);
+        const n0 = nowShape?.points[sel[0]];
+        if (o0 && n0) {
+          const a = new DOMPoint(o0.x, o0.y).matrixTransform(ctm), b = new DOMPoint(n0.x, n0.y).matrixTransform(ctm);
+          const d = { x: b.x - a.x, y: b.y - a.y };
+          const keepArcs = !ev.metaKey && !ev.ctrlKey;
+          edit((p) => {
+            for (const jid of jointIds) {
+              const n = findNode(p.nodes, jid);
+              const list = joints.filter((j) => j.id === jid);
+              if (!n || !list.length) continue;
+              const inv = list[0].ctm.inverse();
+              const moves = list.map((j) => {
+                const op = list[0].original.points[j.index];
+                const q = new DOMPoint(op.x, op.y).matrixTransform(list[0].ctm);
+                const to = new DOMPoint(q.x + d.x, q.y + d.y).matrixTransform(inv);
+                return { index: j.index, dx: to.x - op.x, dy: to.y - op.y };
+              });
+              movePoints(n, getState().time, list[0].original, moves, keepArcs);
+            }
+          }, { history: false });
+        }
+      }
     };
     const up = () => {
       el.removeEventListener('pointermove', move);
@@ -1684,8 +1748,11 @@ export function Canvas() {
                 rx={p.in || p.out ? 5 : 1.5}
                 onPointerDown={(e) => startPointDrag(e, i, 'point')}
                 onDoubleClick={(e) => { e.stopPropagation(); togglePointType(i); }}
-              />
+              >
+                {p.joined ? <title>{`Joined with ${p.joined} other shape${p.joined > 1 ? 's' : ''}: they move together`}</title> : null}
+              </rect>
             ))}
+            {pointsView.map((p, i) => p.joined ? <circle key={`j${i}`} className={`joint-ring${toolOptions.joinPoints === false ? ' off' : ''}`} cx={p.x} cy={p.y} r={8.5} /> : null)}
             {pointsView.map((p, i) => p.pin && (
               <g key={`pin${i}`} className="pin-badge" aria-label={`Morph pin ${p.pin}`}>
                 <rect x={p.x + 6} y={p.y - 20} width={14} height={14} rx={7} />

@@ -191,6 +191,40 @@ export interface Smear {
   count?: number;
   /** 1 = separate, pointed streaks … 0 = one continuous blob (default 1). */
   separation?: number;
+  /** Motion lines: thick lines behind the moving layer, along the way its trailing edge came. */
+  lines?: MotionLines;
+}
+
+/** Motion lines (a smear). Every line follows the real path of one spot of the outline. */
+export interface MotionLines {
+  /** How many lines (0 = none). */
+  count: number;
+  /** How many frames back the lines reach (so faster motion gives longer lines; default 6). */
+  length?: number;
+  /** 0..1, how much of the trailing edge they spread over: 1 = all of it, small = bunched in the middle (default 0.8). */
+  spread?: number;
+  /** 0..1, how far each line wanders from even spacing (default 0.3). */
+  jitter?: number;
+  /** 0..1, how much shorter some lines are than others (default 0.4). */
+  vary?: number;
+  /** Changes the random layout (jitter and length differences). */
+  seed?: number;
+  /** Line thickness (default 4). */
+  width?: number;
+  /** Space between the layer and where the lines start, along the way (default 4). */
+  gap?: number;
+  /** Pushes the lines out from the outline, sideways (arcs around turning parts; default 0). */
+  offset?: number;
+  /** Shortest line drawn; slower motion shows no lines (default: the line thickness). */
+  min?: number;
+  /** Colour; empty = the layer's fill (or stroke when it has no fill). */
+  color?: string;
+  /** 0..1 (default 1). */
+  opacity?: number;
+  /** Line ends. */
+  cap?: 'round' | 'butt';
+  /** Draw the lines in front of the layer instead of behind it. */
+  front?: boolean;
 }
 
 export interface StrokeStyle {
@@ -219,6 +253,21 @@ export interface Project {
   references?: RefImage[];
   /** Drawing assistants (snap guides for the pencil and pen). Shown only in the editor, never exported. */
   assistants?: Assistant[];
+  /** Named parts of the timeline (idle, jump…), each exported as its own animation. */
+  clips?: AnimClip[];
+  /** Hide the hairlines between shapes that touch (a thin outline in each shape's fill colour). */
+  seams?: boolean;
+}
+
+/** A named stretch of the timeline that plays as an animation of its own. */
+export interface AnimClip {
+  id: string;
+  name: string;
+  /** Seconds. */
+  from: number;
+  to: number;
+  /** Loops when played on its own (default true). */
+  loop?: boolean;
 }
 
 /**

@@ -161,6 +161,9 @@ export function ToolOptionsBar() {
           />
           <PinOption node={node} pts={pts} sel={sel} time={time} />
           <button type="button" className="btn-chip" disabled={sel.length !== 1} title="Cut the path at the selected point: a closed path opens there, an open path becomes two layers" onClick={cutPathAtPoint}>Cut at point</button>
+          <label className="opt" title="Points of other shapes on the same spot (ringed) move along: neighbouring shapes stay joined. Drag a point onto another shape's point to join them; turn this off to pull one away.">
+            <input id="join-points" type="checkbox" checked={o.joinPoints !== false} onChange={(e) => setToolOptions({ joinPoints: e.target.checked })} /> Move joined points together
+          </label>
           <span className="opt-divider" aria-hidden="true" />
           <button type="button" className="btn-chip" disabled={!pts} title="Rebuild this path from straight lines and circular arcs only (same rules as the Pencil's Lines & arcs)" onClick={simplifySelection}>Simplify to lines &amp; arcs</button>
           <label className="opt" title="How far the result may stray from the path: more is tidier, with fewer points">

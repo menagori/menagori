@@ -35,6 +35,11 @@ export function parseProject(text: string): Project {
     ...(Array.isArray(p.references)
       ? { references: p.references.filter((r) => r && typeof r.src === 'string' && [r.x, r.y, r.width, r.height].every(Number.isFinite)) }
       : {}),
+    ...(p.seams === true ? { seams: true } : {}),
+    ...(Array.isArray(p.clips) ? (() => {
+      const clips = p.clips.filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string' && Number.isFinite(c.from) && Number.isFinite(c.to) && c.to > c.from);
+      return clips.length ? { clips } : {};
+    })() : {}),
   };
 }
 

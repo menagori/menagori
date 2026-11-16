@@ -44,6 +44,18 @@ export function timesOf(nodes: SceneNode[], refs: KeyRef[]): number[] {
  * A moved key that lands on an unselected key of the same property replaces it.
  */
 export function moveKeysFrom(target: SceneNode[], original: SceneNode[], refs: KeyRef[], dt: number): void {
+  retimeKeysFrom(target, original, refs, (t) => t + dt);
+}
+
+/**
+ * Stretches (factor > 1) or squeezes the selected keyframes around `anchor`, starting from an
+ * untouched copy (their spacing stays in proportion). Keys of several layers at once.
+ */
+export function scaleKeysFrom(target: SceneNode[], original: SceneNode[], refs: KeyRef[], anchor: number, factor: number): void {
+  retimeKeysFrom(target, original, refs, (t) => anchor + (t - anchor) * factor);
+}
+
+function retimeKeysFrom(target: SceneNode[], original: SceneNode[], refs: KeyRef[], map: (t: number) => number): void {
   const groups = new Map<string, { nodeId: string; prop: PropName; ids: Set<string> }>();
   for (const r of refs) {
     const id = `${r.nodeId}\u0000${r.prop}`;
@@ -54,7 +66,7 @@ export function moveKeysFrom(target: SceneNode[], original: SceneNode[], refs: K
     const orig = findNode(original, nodeId)?.tracks[prop];
     const node = findNode(target, nodeId);
     if (!orig || !node) continue;
-    const moved = orig.filter((k) => ids.has(k.id)).map((k) => ({ ...k, time: Number((k.time + dt).toFixed(6)) }));
+    const moved = orig.filter((k) => ids.has(k.id)).map((k) => ({ ...k, time: Math.max(0, Number(map(k.time).toFixed(6))) }));
     const kept = orig.filter((k) => !ids.has(k.id) && !moved.some((m) => Math.abs(m.time - k.time) < TIME_EPS));
     node.tracks[prop] = [...kept, ...moved].sort((a, b) => a.time - b.time);
   }

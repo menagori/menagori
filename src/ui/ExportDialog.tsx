@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { animatedSvg, exportCheck } from '../core/svgExport';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { animatedSvg, clipsSvg, exportCheck } from '../core/svgExport';
 import { describeReport } from '../core/optimize';
 import { applySuggestion, applySuggestions, optimizeAnimation, selectNode } from '../state/actions';
 import { layerBytes, listSuggestions, measurableLayers, suggestionSaving, svgBytes } from '../core/suggest';
@@ -11,7 +11,8 @@ import { describeCheck, verdictOf } from '../core/visualCheck';
 import type { Project } from '../core/types';
 import type { ExportFormat } from '../core/svgExport';
 import { getState, setUi, showToast, useEditor } from '../state/store';
-import { downloadBlob, ExportCancelled, runExport } from './exporter';
+import { downloadBlob, ExportCancelled, runClipsExport, runExport } from './exporter';
+import { clipLoops, clipProject } from '../core/clips';
 import { sheetLayout } from '../core/spriteSheet';
 import { onlyLayers } from '../core/tree';
 
@@ -41,6 +42,8 @@ export function ExportDialog() {
   const [loop, setLoop] = useState(true);
   const [transparent, setTransparent] = useState(false);
   const [precision, setPrecision] = useState<'auto' | 'high'>('auto');
+  /** What to export when the project has clips: 'all' (the whole timeline), a clip id, 'each' or 'one-svg'. */
+  const [clipMode, setClipMode] = useState('all');
   const [busy, setBusy] = useState<{ done: number; total: number; label: string } | null>(null);
   const cancelRef = useRef(false);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -54,6 +57,16 @@ export function ExportDialog() {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [exportOpen, busy]);
+
+  const clips = project.clips ?? [];
+  const mode = clipMode === 'one-svg' && format !== 'svg' ? 'each' : clipMode;
+  const oneClip = clips.find((c) => c.id === mode);
+  // What the size panel measures (kept the same object between renders, so it isn't re-measured all the time).
+  const sizeProject = useMemo(() => {
+    if (!exportOpen) return project;
+    const base = onlySelected && selectedIds.length ? onlyLayers(project, selectedIds) : project;
+    return oneClip ? clipProject(base, oneClip) : base;
+  }, [exportOpen, project, onlySelected, selectedIds, oneClip]);
 
   if (!exportOpen) return null;
 
@@ -70,16 +83,18 @@ export function ExportDialog() {
   const h = Math.round(project.height * effScale);
   const layout = format === 'sprite' ? sheetLayout(frames, w, h, columns) : null;
 
+
   const start = async () => {
     cancelRef.current = false;
     setBusy({ done: 0, total: 1, label: 'Starting' });
     try {
-      const { blob, filename } = await runExport(
-        onlySelected && getState().selectedIds.length ? onlyLayers(getState().project, getState().selectedIds) : getState().project,
-        { format, scale: effScale, loop, transparent: canTransparent && transparent, time, quality: quality / 100, columns, precision },
-        (done, total, label) => setBusy({ done, total, label }),
-        () => cancelRef.current,
-      );
+      const src = onlySelected && getState().selectedIds.length ? onlyLayers(getState().project, getState().selectedIds) : getState().project;
+      const opts = { format, scale: effScale, loop, transparent: canTransparent && transparent, time, quality: quality / 100, columns, precision };
+      const live = getState().project.clips ?? [];
+      const progress = (done: number, total: number, label: string) => setBusy({ done, total, label });
+      const { blob, filename } = (mode === 'each' || mode === 'one-svg') && live.length
+        ? await runClipsExport(src, live, mode, opts, progress, () => cancelRef.current)
+        : await runExport(oneClip ? clipProject(src, oneClip) : src, opts, progress, () => cancelRef.current);
       downloadBlob(blob, filename);
       const kb = blob.size / 1024;
       showToast(`Exported ${filename} (${kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`}).`);
@@ -141,10 +156,21 @@ export function ExportDialog() {
               <input id="export-columns" inputMode="numeric" value={columns || ''} placeholder="auto" onChange={(e) => setColumns(Math.max(0, parseInt(e.target.value, 10) || 0))} disabled={!!busy} />
             </label>
           )}
+          {clips.length > 0 && (
+            <label className="field" htmlFor="export-clip">
+              <span className="field-label">Clips</span>
+              <select id="export-clip" value={mode} onChange={(e) => setClipMode(e.target.value)} disabled={!!busy}>
+                <option value="all">Whole timeline</option>
+                {clips.map((c) => <option key={c.id} value={c.id}>Only “{c.name}” ({(c.to - c.from).toFixed(2)} s)</option>)}
+                <option value="each">Every clip, a file each (.zip)</option>
+                {format === 'svg' && <option value="one-svg">All clips in one SVG (switchable)</option>}
+              </select>
+            </label>
+          )}
           <label className="check" title="Leave everything else out of the file. The artboard size stays the same.">
             <input type="checkbox" checked={onlySelected && selectedIds.length > 0} onChange={(e) => setOnlySelected(e.target.checked)} disabled={!!busy || !selectedIds.length} /> Selected layers only{selectedIds.length ? ` (${selectedIds.length})` : ' (nothing selected)'}
           </label>
-          {canLoop && (
+          {canLoop && mode !== 'each' && mode !== 'one-svg' && (
             <label className="check">
               <input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} disabled={!!busy} /> Loop forever
             </label>
@@ -155,13 +181,14 @@ export function ExportDialog() {
             </label>
           )}
           <span className="muted export-summary">
-            {format === 'png' ? `Frame at ${time.toFixed(2)}s · ${w} × ${h}` : format === 'svg' ? `Pure CSS, no scripts · shown at ${w} × ${h}` : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
+            {format === 'png' ? `Frame at ${time.toFixed(2)}s · ${w} × ${h}` : format === 'svg' ? (mode === 'one-svg' ? `${clips.length} clips · the first plays; switch with data-clip="name" on the <svg> · ${w} × ${h}` : `Pure CSS, no scripts · shown at ${w} × ${h}`) : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
           </span>
         </div>
 
         {format === 'svg' && (
           <SvgSizePanel
-            project={onlySelected && selectedIds.length ? onlyLayers(project, selectedIds) : project}
+            project={sizeProject}
+            allClips={mode === 'one-svg'}
             loop={loop}
             transparent={transparent}
             precision={precision}
@@ -189,7 +216,7 @@ export function ExportDialog() {
           ) : (
             <>
               <button type="button" className="btn" onClick={() => setUi({ exportOpen: false })}>Close</button>
-              <button type="button" className="btn primary" onClick={start}>Export {FORMATS.find((f) => f.id === format)?.ext}</button>
+              <button type="button" className="btn primary" onClick={start}>Export {mode === 'each' ? '.zip' : FORMATS.find((f) => f.id === format)?.ext}</button>
             </>
           )}
         </div>
@@ -210,19 +237,21 @@ async function gzipSize(text: string): Promise<number | null> {
  * Animated SVG: the file size (and gzipped, as most web servers send it), path precision, and
  * the Optimize button (safe changes only, one undo step) with what it did.
  */
-function SvgSizePanel({ project, loop, transparent, precision, setPrecision, busy }: { project: Project; loop: boolean; transparent: boolean; precision: 'auto' | 'high'; setPrecision: (p: 'auto' | 'high') => void; busy: boolean }) {
+function SvgSizePanel({ project, loop, transparent, precision, setPrecision, busy, allClips }: { project: Project; loop: boolean; transparent: boolean; precision: 'auto' | 'high'; setPrecision: (p: 'auto' | 'high') => void; busy: boolean; allClips?: boolean }) {
   const [size, setSize] = useState<{ raw: number; gz: number | null } | null>(null);
   const [done, setDone] = useState<{ lines: string[]; before: number } | null>(null);
   useEffect(() => {
     let alive = true;
     const id = window.setTimeout(async () => {
-      const text = animatedSvg(project, { loop, transparent, precision });
+      const text = allClips && project.clips?.length
+        ? clipsSvg(project, project.clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent, precision })
+        : animatedSvg(project, { loop, transparent, precision });
       const raw = new Blob([text]).size;
       const gz = await gzipSize(text);
       if (alive) setSize({ raw, gz });
     }, 120);
     return () => { alive = false; window.clearTimeout(id); };
-  }, [project, loop, transparent, precision]);
+  }, [project, loop, transparent, precision, allClips]);
 
   const [check, setCheck] = useState<{ done: number; total: number; result?: CheckResult } | null>(null);
   const run = async () => {

@@ -34,6 +34,8 @@ export interface ToolOptions extends ShapeOptions {
   assistKind: 'line' | 'circle';
   /** Pencil and pen strokes snap to drawing assistants. */
   assistSnap: boolean;
+  /** Point select: points of other shapes on the same spot (joints) move along. */
+  joinPoints?: boolean;
 }
 
 export type { KeyRef } from '../core/multiKey';
