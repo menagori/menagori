@@ -1,0 +1,15 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #1c1917; color: #f5f5f4; }
+.fp-top { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid #292524; }
+.fp-logo { font-weight: 700; font-size: 17px; color: #fb923c; }
+.fp-muted { color: #a8a29e; font-size: 13px; display: block; }
+.fp-top .fp-muted { display: inline; }
+.fp-link { margin-left: auto; color: #fdba74; font-size: 13px; }
+.fp-main { padding: 20px; max-width: 980px; }
+.fp-main h2 { font-size: 15px; margin: 0 0 4px; }
+.fp-assets { list-style: none; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.fp-asset { display: flex; gap: 12px; align-items: center; background: #292524; border-radius: 10px; padding: 10px; }
+.fp-thumb { width: 96px; height: 54px; flex: none; background: #fff; border-radius: 6px; overflow: hidden; }
+.fp-thumb svg { width: 100%; height: 100%; display: block; }
+.fp-clips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.fp-clips span { font-size: 11px; background: #431407; color: #fdba74; border-radius: 4px; padding: 1px 6px; }
