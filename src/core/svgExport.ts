@@ -7,13 +7,15 @@ import { bezierPoint, curvedSegments } from './motion';
 import { pointsToD } from './pathPoints';
 import type { BaseProps, Keyframe, Project, PropName, PropValue, SceneNode, ShapeValue } from './types';
 import { morphDAt, normalizeTrack, cubicsToD } from './morph';
-import { MASK_FILTERS_SVG, listMarkup, usesMasks } from './masks';
+import { MASK_FILTERS_SVG, listMarkup, maskedMarkup, usesMasks } from './masks';
 import { expandStrokeAlign, strokeStyleAttrs } from './strokes';
 import { expandWidthStroke, hasWidthProfile } from './widthStroke';
 import { drawnGeom, geomAtSize, pivotFraction, sizeAnimated, staticBox } from './size';
 import { mergedFrom, mergeSiblings } from './mergeShapes';
 import { closeSeams } from './joints';
-import { ECHO_FADE, echoCount, echoGap, trailFrames, trailNodesAt, trailSource } from './smear';
+import { drawList } from './drawList';
+import type { DrawItem } from './drawList';
+import { ECHO_FADE, echoCount, echoGap, trailFrames, trailSource } from './smear';
 import { pathDataMatch } from './pathData';
 
 const n = (v: number) => String(Number(v.toFixed(3)));
@@ -80,43 +82,40 @@ export function letterAlpha(node: SceneNode, reveal: number, i: number): number 
 }
 
 /** A layer with its echoes behind it (fading copies at earlier moments). */
-function staticNode(nd: SceneNode, t: number, fps: number): string {
-  const count = nd.hidden ? 0 : echoCount(nd);
-  if (!count) return staticOne(nd, t, fps);
-  const src = trailSource.get(nd) ?? nd;
-  let out = '';
-  for (let k = count; k >= 1; k--) {
-    const g = staticOne(src, Math.max(0, t - (k * echoGap(nd)) / fps), fps);
-    if (g) out += `<g opacity="${n(ECHO_FADE ** k)}">${g}</g>`;
-  }
-  return out + staticOne(nd, t, fps);
+/** A draw list (the scene at one moment) as SVG markup. */
+export function drawItemsSvg(items: DrawItem[]): string {
+  return items.map(drawItemSvg).join('');
 }
 
-function staticOne(original: SceneNode, t: number, fps: number): string {
-  if (original.hidden) return '';
-  const node = hasWidthProfile(original) ? expandWidthStroke(original, t) : expandStrokeAlign(original);
-  const p = resolveProps(node, t);
-  const a = node.anchor;
-  const transform = `translate(${n(p.x)} ${n(p.y)}) translate(${n(a.x)} ${n(a.y)}) rotate(${n(p.rotation)}) scale(${n(p.scale)}) translate(${n(-a.x)} ${n(-a.y)})`;
-  let inner = '';
-  if (node.type === 'group') inner = listMarkup(node.children ?? [], (c) => staticNode(c, t, fps));
-  else if (node.type === 'text') {
-    const reveal = Math.min(1, Math.max(0, p.reveal ?? 1));
-    const chars = Array.from(node.geom.text ?? '');
-    const body = reveal >= 0.999
-      ? esc(node.geom.text ?? '')
-      : chars.map((c, i) => `<tspan fill-opacity="${n(letterAlpha(node, reveal, i) * (p.fillOpacity ?? 1))}" stroke-opacity="${n(letterAlpha(node, reveal, i))}">${esc(c)}</tspan>`).join('');
-    const fo = reveal >= 0.999 && p.fillOpacity < 0.999 ? attr('fill-opacity', n(p.fillOpacity)) : '';
-    inner = `<text${textAttrs(node)}${attr('fill', p.fill)}${fo}${attr('stroke', p.stroke)}${attr('stroke-width', n(p.strokeWidth))}>${body}</text>`;
-  } else inner = shapeEl(node, p, '', undefined, t);
-  const wrapped = node.geom.transform ? `<g transform="${esc(node.geom.transform)}">${inner}</g>` : inner;
-  return `<g transform="${transform}"${p.opacity < 0.9999 ? attr('opacity', n(p.opacity)) : ''}>${wrapped}</g>`;
+function drawItemSvg(it: DrawItem): string {
+  switch (it.kind) {
+    case 'fade': return `<g opacity="${n(it.opacity)}">${drawItemsSvg(it.body)}</g>`;
+    case 'masked': return maskedMarkup(it.id, it.invert, drawItemsSvg(it.body), drawItemsSvg(it.mask));
+    case 'shape': return shapeEl(it.node, it.props, '', undefined, it.t);
+    case 'text': {
+      const { node, props: p } = it;
+      const reveal = Math.min(1, Math.max(0, p.reveal ?? 1));
+      const chars = Array.from(node.geom.text ?? '');
+      const body = reveal >= 0.999
+        ? esc(node.geom.text ?? '')
+        : chars.map((c, i) => `<tspan fill-opacity="${n(letterAlpha(node, reveal, i) * (p.fillOpacity ?? 1))}" stroke-opacity="${n(letterAlpha(node, reveal, i))}">${esc(c)}</tspan>`).join('');
+      const fo = reveal >= 0.999 && p.fillOpacity < 0.999 ? attr('fill-opacity', n(p.fillOpacity)) : '';
+      return `<text${textAttrs(node)}${attr('fill', p.fill)}${fo}${attr('stroke', p.stroke)}${attr('stroke-width', n(p.strokeWidth))}>${body}</text>`;
+    }
+    case 'layer': {
+      const a = it.anchor;
+      const transform = `translate(${n(it.x)} ${n(it.y)}) translate(${n(a.x)} ${n(a.y)}) rotate(${n(it.rotation)}) scale(${n(it.scale)}) translate(${n(-a.x)} ${n(-a.y)})`;
+      const inner = drawItemsSvg(it.body);
+      const wrapped = it.geomTransform ? `<g transform="${esc(it.geomTransform)}">${inner}</g>` : inner;
+      return `<g transform="${transform}"${it.opacity < 0.9999 ? attr('opacity', n(it.opacity)) : ''}>${wrapped}</g>`;
+    }
+  }
 }
 
 /** One frame of the animation as a standalone SVG document. */
 export function staticSvg(project: Project, t: number, o: SvgOptions = {}): string {
   const defs = usesMasks(project.nodes) ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
-  return `${open(project, o)}${defs}${background(project, o)}${listMarkup(trailNodesAt(project.seams ? closeSeams(project.nodes) : project.nodes, t, project.fps), (nd) => staticNode(nd, t, project.fps))}</svg>`;
+  return `${open(project, o)}${defs}${background(project, o)}${drawItemsSvg(drawList(project, t).items)}</svg>`;
 }
 
 // ---------------------------------------------------------------------------
