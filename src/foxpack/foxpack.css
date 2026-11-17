@@ -103,3 +103,12 @@ select, input { background: #292524; color: #f5f5f4; border: 1px solid #44403c; 
 .fp-play-wrap .fp-time { margin-left: auto; }
 .fp-scrub-row { display: flex; align-items: center; padding: 10px 12px 2px; }
 .fp-scrub-row .fp-scrub { margin: 0 -7px; }
+.fp-camframe { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.fp-cf-dim { fill: rgba(12, 10, 9, 0.45); pointer-events: none; }
+.fp-cf-frame { fill: none; stroke: #fb923c; stroke-width: 2; pointer-events: none; }
+.fp-cf-grip { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: move; }
+.fp-cf-corner { fill: #fb923c; pointer-events: all; cursor: nwse-resize; }
+.fp-cf-label { fill: #fb923c; font-size: 11px; pointer-events: none; }
+.fp-viewseg { position: absolute; top: 8px; right: 8px; display: inline-flex; border: 1px solid #44403c; border-radius: 6px; overflow: hidden; }
+.fp-viewseg button { background: rgba(28, 25, 23, 0.85); color: #d6d3d1; border: 0; padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+.fp-viewseg button.on { background: #fb923c; color: #1c1917; }

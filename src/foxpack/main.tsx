@@ -9,7 +9,8 @@ import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
 import { PARTICLE_DEFAULTS, PARTICLE_PRESETS } from '../core/particles';
 import type { Particles } from '../core/particles';
-import { instanceEnd, moveKeysAt, shiftInstance } from '../core/scene';
+import { cameraAt, cameraFrame, instanceEnd, moveKeysAt, onPicture, overviewCamera, shiftInstance } from '../core/scene';
+import type { Camera } from '../core/scene';
 import { cameraLayers, instanceBox, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList, sequenceDrawList, sequenceDuration, shotLength, shotStarts } from '../core/scene';
 import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
 import type { CameraProp, EffectParamDef, Shot, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
@@ -26,9 +27,9 @@ import './foxpack.css';
 const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
 
 /** Where each instance's asset artboard lands in the picture (scene units), top first. */
-function instanceQuads(scene: Scene, t: number): { id: string; corners: { x: number; y: number }[] }[] {
+function instanceQuads(scene: Scene, t: number, view: Camera): { id: string; corners: { x: number; y: number }[] }[] {
   const { assets } = getFP();
-  const list = sceneDrawList(scene, t, assets, activeCamera(scene));
+  const list = sceneDrawList(scene, t, assets, view);
   return cameraLayers(list).map((cam) => {
     const placed = cam.body[0] as DrawLayer;
     const inst = scene.instances.find((i) => i.id === placed.id);
@@ -50,7 +51,14 @@ function inQuad(q: { x: number; y: number }[], p: { x: number; y: number }): boo
 }
 
 function Preview() {
-  const { scene, time, selected, assetsVersion, shot, seq } = useFP();
+  const { scene, time, selected, assetsVersion, shot, seq, view } = useFP();
+  const editing = !(seq !== null && scene.shots?.length);
+  const over = view === 'overview' && editing;
+  const cam = activeCamera(scene, shot);
+  const camNow = cameraAt(cam, time);
+  // Pulled back: fits the picture and the frame; kept while dragging the frame so it doesn't swim.
+  const frozen = useRef<Camera | null>(null);
+  const viewCam = over ? frozen.current ?? overviewCamera(scene, camNow) : cam;
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<GLRenderer | null>(null);
@@ -73,16 +81,16 @@ function Preview() {
     try {
       if (!renderer.current) renderer.current = new GLRenderer(canvas.current);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const list = seq !== null && scene.shots?.length ? sequenceDrawList(scene, seq, getFP().assets).list : sceneDrawList(scene, time, getFP().assets, activeCamera(scene, shot));
+      const list = !editing ? sequenceDrawList(scene, seq!, getFP().assets).list : sceneDrawList(scene, time, getFP().assets, viewCam);
       renderer.current.render(list, { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), light: lightAt(scene, time), time, frame: Math.round(time * scene.fps) });
       const errs = Object.fromEntries(renderer.current.effectErrors);
       if (JSON.stringify(errs) !== JSON.stringify(getFP().effectErrors)) setFP({ effectErrors: errs });
       setErr('');
     } catch (e) { setErr((e as Error).message); }
-  }, [scene, time, box, assetsVersion, shot, seq]);
+  }, [scene, time, box, assetsVersion, shot, seq, view]);
 
   const k = box.w / scene.width;
-  const quads = instanceQuads(scene, time);
+  const quads = instanceQuads(scene, time, viewCam);
   const sel = quads.find((q) => q.id === selected);
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -96,7 +104,7 @@ function Preview() {
     const inst = s0.instances.find((i) => i.id === hit.id)!;
     const x0 = propAt(inst, 'x', time), y0 = propAt(inst, 'y', time);
     // A move on screen → a move in the instance's own plane (undo the camera's zoom and turn there).
-    const cam = cameraLayers(sceneDrawList(s0, time, getFP().assets, activeCamera(s0))).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
+    const cam = cameraLayers(sceneDrawList(s0, time, getFP().assets, viewCam)).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
     const m = layerMatrix(cam), det = m[0] * m[3] - m[1] * m[2] || 1;
     const sx = e.clientX, sy = e.clientY;
     let began = false;
@@ -123,10 +131,66 @@ function Preview() {
             <polygon points={sel.corners.map((c) => `${c.x * k},${c.y * k}`).join(' ')} />
           </svg>
         )}
+        {over && <CameraFrame k={k} w={box.w} h={box.h} view={cameraAt(viewCam, 0)} onDrag={(on) => { frozen.current = on ? viewCam : null; }} />}
+        {editing && (
+          <div className="fp-viewseg" onPointerDown={(e) => e.stopPropagation()}>
+            <button type="button" className={!over ? 'on' : ''} onClick={() => setFP({ view: 'camera' })} title="See the picture through the camera">Camera</button>
+            <button type="button" className={over ? 'on' : ''} onClick={() => setFP({ view: 'overview' })} title="Pull back to see the camera's frame: drag its edge to move the camera, a corner to zoom">Overview</button>
+          </div>
+        )}
         {!scene.instances.length && <div className="fp-empty">Add an asset from the left to start the scene.</div>}
       </div>
       {err && <p className="fp-error">{err}</p>}
     </div>
+  );
+}
+
+/**
+ * The camera's frame in the overview: outside it is dimmed. Drag its edge to move the camera,
+ * a corner to zoom (keys at the playhead, as when typing the values).
+ */
+function CameraFrame({ k, w, h, view, onDrag }: { k: number; w: number; h: number; view: { x: number; y: number; zoom: number; rotation: number }; onDrag: (on: boolean) => void }) {
+  const { scene, shot, time } = useFP();
+  const c = cameraAt(activeCamera(scene, shot), time);
+  const pts = cameraFrame(scene, c).map((p) => onPicture(scene, view, p)).map((p) => ({ x: p.x * k, y: p.y * k }));
+  const poly = pts.map((p) => `${p.x},${p.y}`).join(' ');
+  const centre = onPicture(scene, view, c);
+  const start = (e: React.PointerEvent, kind: 'move' | 'zoom') => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    setFP({ selected: 'camera', playing: false });
+    const el = e.currentTarget as SVGElement;
+    el.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY;
+    const box = (el.closest('.fp-frame') as HTMLElement).getBoundingClientRect();
+    const cx = box.left + centre.x * k, cy = box.top + centre.y * k;
+    const d0 = Math.hypot(sx - cx, sy - cy) || 1;
+    let began = false;
+    const mv = (ev: PointerEvent) => {
+      if (!began && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+      if (!began) { beginGesture(); onDrag(true); began = true; }
+      if (kind === 'move') {
+        // Screen → main plane: undo the overview's zoom.
+        const dx = (ev.clientX - sx) / k / view.zoom, dy = (ev.clientY - sy) / k / view.zoom;
+        setCameraValue('x', Math.round(c.x + dx), false);
+        setCameraValue('y', Math.round(c.y + dy), false);
+      } else {
+        const d = Math.hypot(ev.clientX - cx, ev.clientY - cy) || 1;
+        setCameraValue('zoom', Math.max(0.05, Number(((c.zoom * d0) / d).toFixed(3))), false);
+      }
+    };
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); if (began) { endGesture(); onDrag(false); setFP({}); } };
+    el.addEventListener('pointermove', mv);
+    el.addEventListener('pointerup', up);
+  };
+  return (
+    <svg className="fp-camframe" width={w} height={h}>
+      <path className="fp-cf-dim" fillRule="evenodd" d={`M0 0H${w}V${h}H0Z M${pts.map((p) => `${p.x} ${p.y}`).join('L')}Z`} />
+      <polygon className="fp-cf-frame" points={poly} />
+      <polygon className="fp-cf-grip" points={poly} onPointerDown={(e) => start(e, 'move')}><title>The camera: drag its edge to move it</title></polygon>
+      {pts.map((p, i) => <rect key={i} className="fp-cf-corner" x={p.x - 5} y={p.y - 5} width={10} height={10} onPointerDown={(e) => start(e, 'zoom')}><title>Drag to zoom</title></rect>)}
+      <text className="fp-cf-label" x={pts[0].x + 6} y={pts[0].y + 16}>{c.zoom !== 1 ? `zoom ${c.zoom.toFixed(2)}` : 'camera'}</text>
+    </svg>
   );
 }
 

@@ -374,3 +374,30 @@ export function shiftInstance(inst: Instance, dt: number): void {
   inst.start = Math.max(0, Number((inst.start + dt).toFixed(6)));
   for (const ks of Object.values(inst.tracks)) for (const k of ks ?? []) k.time = Number((k.time + dt).toFixed(6));
 }
+
+// ---------- Overview: the camera's frame seen from further back ----------
+
+export interface CamValues { x: number; y: number; zoom: number; rotation: number }
+
+export const cameraAt = (cam: Camera, t: number): CamValues => ({ x: propAt(cam, 'x', t), y: propAt(cam, 'y', t), zoom: propAt(cam, 'zoom', t), rotation: propAt(cam, 'rotation', t) });
+
+/** Corners of what a camera sees on the main plane (depth 1), in scene units, clockwise from top-left. */
+export function cameraFrame(scene: Scene, c: CamValues): { x: number; y: number }[] {
+  const hw = scene.width / 2 / Math.max(0.01, c.zoom), hh = scene.height / 2 / Math.max(0.01, c.zoom);
+  const a = (c.rotation * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  return [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => ({ x: c.x + x * cos - y * sin, y: c.y + x * sin + y * cos }));
+}
+
+/** A camera pulled back far enough to show the picture's area and this camera's frame, with a margin. */
+export function overviewCamera(scene: Scene, c: CamValues): Camera {
+  const pts = [...cameraFrame(scene, c), { x: 0, y: 0 }, { x: scene.width, y: scene.height }];
+  const x0 = Math.min(...pts.map((p) => p.x)), x1 = Math.max(...pts.map((p) => p.x));
+  const y0 = Math.min(...pts.map((p) => p.y)), y1 = Math.max(...pts.map((p) => p.y));
+  const zoom = 0.85 * Math.min(scene.width / Math.max(1, x1 - x0), scene.height / Math.max(1, y1 - y0));
+  return { base: { x: (x0 + x1) / 2, y: (y0 + y1) / 2, zoom: Math.min(1, zoom), rotation: 0 }, tracks: {} };
+}
+
+/** Where a point of the main plane lands in the picture of a camera at rest-turn 0 (the overview). */
+export function onPicture(scene: Scene, view: CamValues, p: { x: number; y: number }): { x: number; y: number } {
+  return { x: scene.width / 2 + (p.x - view.x) * view.zoom, y: scene.height / 2 + (p.y - view.y) * view.zoom };
+}

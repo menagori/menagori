@@ -30,9 +30,11 @@ export interface FPState {
   shot: string | null;
   /** Watching the edit: the sequence playhead (seconds). null = editing the scene in scene time. */
   seq: number | null;
+  /** The preview: through the camera, or pulled back to show (and move) the camera's frame. */
+  view: 'camera' | 'overview';
 }
 
-let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0, effectErrors: {}, shot: null, seq: null };
+let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0, effectErrors: {}, shot: null, seq: null, view: 'camera' };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 export const getFP = () => state;

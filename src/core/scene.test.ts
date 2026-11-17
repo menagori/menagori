@@ -163,3 +163,29 @@ test('timeline helpers: where an instance ends, moving keys and whole instances'
   assert.equal(i.start, 1.5);
   assert.deepEqual(i.tracks.x.map((k) => k.time), [2.5, 3.5]);
 });
+
+test('overview: the camera frame on the main plane, and a view that shows it all', async () => {
+  const { cameraFrame, overviewCamera, onPicture, cameraAt } = await import('./scene');
+  const s = newScene();
+  const f = cameraFrame(s, { x: 960, y: 540, zoom: 2, rotation: 0 });
+  assert.deepEqual(f[0], { x: 480, y: 270 });
+  assert.deepEqual(f[2], { x: 1440, y: 810 });
+  const turned = cameraFrame(s, { x: 0, y: 0, zoom: 1, rotation: 90 });
+  assert.ok(Math.abs(turned[0].x - 540) < 1e-9 && Math.abs(turned[0].y + 960) < 1e-9);
+  // Camera far to the right: the overview pulls back to include both.
+  const c = { x: 3000, y: 540, zoom: 1, rotation: 0 };
+  const ov = cameraAt(overviewCamera(s, c), 0);
+  assert.ok(ov.zoom < 0.5);
+  for (const p of [...cameraFrame(s, c), { x: 0, y: 0 }]) {
+    const q = onPicture(s, ov, p);
+    assert.ok(q.x >= 0 && q.x <= s.width && q.y >= 0 && q.y <= s.height, JSON.stringify(q));
+  }
+  // The overview really draws the main plane where onPicture says.
+  const ast = asset();
+  const inst = newInstance(s, ast, 'a');
+  s.instances.push(inst);
+  const ovCam = overviewCamera(s, c);
+  const l = sceneDrawList(s, 0, new Map([['a', ast]]), ovCam).items[0] as DrawLayer;
+  const got = where(l, 0, 0), want = onPicture(s, ov, { x: inst.base.x - 100, y: inst.base.y - 50 });
+  assert.ok(Math.abs(got.x - want.x) < 1e-6 && Math.abs(got.y - want.y) < 1e-6);
+});
