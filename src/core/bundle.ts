@@ -14,6 +14,8 @@ export interface Bundle {
   scene: Scene;
   /** The assets the scene uses, by their library id. */
   assets: Record<string, Project>;
+  /** Sound files the scene uses, by id: the file's bytes in base64. */
+  media?: Record<string, { name: string; type: string; duration: number; data: string }>;
 }
 
 /** Tracing pictures stay behind: they are not part of the drawing. */
@@ -42,7 +44,9 @@ export function parseBundle(text: string): Bundle {
   for (const [id, p] of Object.entries(d.assets ?? {})) {
     try { assets[id] = parseProject(JSON.stringify(p)); } catch (e) { throw new Error(`The asset “${(p as Project)?.name ?? id}” in this file is damaged: ${(e as Error).message}`); }
   }
-  return { format: 'foxpack-bundle', version: 1, scene: s, assets };
+  const media: Bundle['media'] = {};
+  for (const [id, m] of Object.entries(d.media ?? {})) if (m && typeof m.data === 'string' && typeof m.name === 'string') media[id] = { name: m.name, type: String(m.type ?? ''), duration: Number(m.duration) || 0, data: m.data };
+  return { format: 'foxpack-bundle', version: 1, scene: s, assets, ...(Object.keys(media).length ? { media } : {}) };
 }
 
 export interface BundleImport {

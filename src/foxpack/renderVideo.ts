@@ -7,6 +7,7 @@ import { resolveEffects } from './effects';
 import type { Scene } from '../core/scene';
 import type { Project } from '../core/types';
 import { encodeVideoFrames } from '../ui/videoEncode';
+import { mixScene, RATE } from './audio';
 
 export interface SceneVideoOptions {
   format: 'mp4' | 'webm';
@@ -16,6 +17,8 @@ export interface SceneVideoOptions {
   supersample: number;
   /** WebM only: keep transparency (no background). */
   transparent?: boolean;
+  /** Put the scene's sounds in the file (default true). */
+  sound?: boolean;
 }
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
@@ -32,8 +35,11 @@ export async function renderSceneVideo(scene: Scene, assets: Map<string, Project
   const px = alpha ? new Uint8Array(w * h * 4) : null;
   const flipped = alpha ? new Uint8ClampedArray(w * h * 4) : null;
   try {
+    if (o.sound !== false && scene.sounds?.length) progress(0, frameCount(scene), 'Mixing sound');
+    const mix = o.sound === false ? null : await mixScene(scene, frameCount(scene) / scene.fps);
     const blob = await encodeVideoFrames({
       format: o.format, width: w, height: h, fps: scene.fps, frames: frameCount(scene), progress, check,
+      ...(mix ? { audio: { channels: mix, sampleRate: RATE } } : {}),
       frame: async (i) => {
         const { list, t } = sequenceDrawList(scene, i / scene.fps, assets);
         r.render(list, { width: w, height: h, supersample: o.supersample, transparent: alpha, effects: resolveEffects(scene, t), light: lightAt(scene, t), time: i / scene.fps, frame: i });

@@ -1,7 +1,9 @@
-// Minimal WebM writer for one VP9 video track (from the browser's VideoEncoder).
+// Minimal WebM writer for one VP9 video track (from the browser's VideoEncoder) and, when
+// given, one Opus audio track (from the AudioEncoder).
 
 import { ByteWriter, concat } from './binary';
-import type { VideoSample } from './mp4';
+import type { AudioTrack, VideoSample } from './mp4';
+import { opusHead, opusPreSkip } from './mp4';
 
 /** EBML variable-length size. */
 function vsize(n: number): Uint8Array {
@@ -46,8 +48,9 @@ function float64(id: number, v: number): Uint8Array {
   return el(id, b);
 }
 
-export function muxWebm(opts: { width: number; height: number; fps: number; codec?: string; samples: VideoSample[] }): Uint8Array {
+export function muxWebm(opts: { width: number; height: number; fps: number; codec?: string; samples: VideoSample[]; audio?: AudioTrack }): Uint8Array {
   const { width, height, fps, samples } = opts;
+  const audio = opts.audio && opts.audio.packets.length ? opts.audio : null;
   const frameMs = 1000 / fps;
   const hasAlpha = samples.some((x) => x.alpha?.length);
   const header = el(0x1a45dfa3,
@@ -56,12 +59,19 @@ export function muxWebm(opts: { width: number; height: number; fps: number; code
   const info = el(0x1549a966,
     uint(0x2ad7b1, 1_000_000), // timestamps in milliseconds
     str(0x4d80, 'Keyfox'), str(0x5741, 'Keyfox'),
-    float64(0x4489, samples.length * frameMs));
+    float64(0x4489, Math.max(samples.length * frameMs, audio ? (audio.packets.reduce((a, p) => a + p.duration, 0) / audio.sampleRate) * 1000 : 0)));
+  const isHead = (d?: Uint8Array) => !!d && d.length >= 19 && String.fromCharCode(...d.subarray(0, 8)) === 'OpusHead';
+  const head = audio ? (isHead(audio.description) ? audio.description! : opusHead(audio.channels, audio.sampleRate)) : null;
+  const audioEntry = audio ? [el(0xae,
+    uint(0xd7, 2), uint(0x73c5, 2), uint(0x83, 2), str(0x86, 'A_OPUS'), el(0x63a2, head!),
+    uint(0x56aa, Math.round((opusPreSkip(head!) / 48000) * 1e9)), // CodecDelay (ns)
+    uint(0x56bb, 80_000_000), // SeekPreRoll: 80 ms
+    el(0xe1, float64(0xb5, audio.sampleRate), uint(0x9f, audio.channels)))] : [];
   const tracks = el(0x1654ae6b, el(0xae,
     uint(0xd7, 1), uint(0x73c5, 1), uint(0x83, 1), str(0x86, opts.codec ?? 'V_VP9'),
     uint(0x23e383, Math.round(1e9 / fps)), // default frame duration (ns)
     ...(hasAlpha ? [uint(0x6264, 1)] : []), // MaxBlockAdditionID
-    el(0xe0, uint(0xb0, width), uint(0xba, height), ...(hasAlpha ? [uint(0x53c0, 1)] : [])))); // AlphaMode
+    el(0xe0, uint(0xb0, width), uint(0xba, height), ...(hasAlpha ? [uint(0x53c0, 1)] : []))), ...audioEntry); // AlphaMode
 
   // A new cluster at every key frame (and at least every 30 s, the limit of a block's relative time).
   const clusters: Uint8Array[] = [];
@@ -69,9 +79,20 @@ export function muxWebm(opts: { width: number; height: number; fps: number; code
   let current: Uint8Array[] = [];
   let clusterStart = 0;
   const flush = () => { if (current.length) { clusters.push(el(0x1f43b675, uint(0xe7, clusterStart), ...current)); clusterTimes.push(clusterStart); } current = []; };
+  // Audio packets go in among the frames, by time (milliseconds).
+  const audioAt: { t: number; data: Uint8Array }[] = [];
+  if (audio) { let n = 0; for (const p of audio.packets) { audioAt.push({ t: Math.round((n / audio.sampleRate) * 1000), data: p.data }); n += p.duration; } }
+  let ai = 0;
+  const audioUntil = (t: number) => {
+    for (; ai < audioAt.length && audioAt[ai].t < t; ai++) {
+      if (audioAt[ai].t - clusterStart > 30000) { flush(); clusterStart = audioAt[ai].t; }
+      current.push(el(0xa3, new ByteWriter().u8(0x82).u16be((audioAt[ai].t - clusterStart) & 0xffff).u8(0x80).bytes(audioAt[ai].data).toBytes()));
+    }
+  };
   samples.forEach((s, i) => {
     const t = Math.round(i * frameMs);
-    if (s.keyFrame || t - clusterStart > 30000 || i === 0) { flush(); clusterStart = t; }
+    if (s.keyFrame || t - clusterStart > 30000 || i === 0) { audioUntil(t); flush(); clusterStart = t; }
+    audioUntil(t + 1e-9);
     const rel = t - clusterStart;
     if (s.alpha?.length) {
       // Transparency travels next to the picture: BlockGroup → Block + BlockAdditions (id 1).
@@ -82,6 +103,7 @@ export function muxWebm(opts: { width: number; height: number; fps: number; code
     const block = new ByteWriter().u8(0x81).u16be(rel & 0xffff).u8(s.keyFrame ? 0x80 : 0).bytes(s.data).toBytes();
     current.push(el(0xa3, block));
   });
+  audioUntil(Infinity);
   flush();
   // Index so players can jump anywhere: a SeekHead at the start points at Info, Tracks and the
   // Cues at the end; the Cues list where each cluster (key frame) starts.

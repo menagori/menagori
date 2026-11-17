@@ -11,6 +11,7 @@ import { valueAt } from './interpolate';
 import type { Keyframe, Project } from './types';
 import { particleLayers, particlesAt } from './particles';
 import type { Particles } from './particles';
+import type { SoundClip } from './sound';
 
 export type InstanceProp = 'x' | 'y' | 'scale' | 'rotation' | 'opacity';
 export type CameraProp = 'x' | 'y' | 'zoom' | 'rotation';
@@ -124,6 +125,8 @@ export interface Scene {
   effects?: SceneEffect[];
   /** The edit: shots played in order. None = the scene plays straight through with its camera. */
   shots?: Shot[];
+  /** Sound clips (see core/sound.ts). */
+  sounds?: SoundClip[];
 }
 
 export function newScene(name = 'Untitled scene'): Scene {

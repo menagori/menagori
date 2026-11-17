@@ -12,6 +12,8 @@ import type { Camera, CameraProp, InstanceProp, Scene } from '../core/scene';
 import type { EasingName, Keyframe, Project } from '../core/types';
 import { newId } from '../core/ids';
 import { migrateLookToEffects } from './effects';
+import { addMediaFile, getMedia, putMedia } from './audio';
+import type { SoundClip } from '../core/sound';
 
 export interface FPState {
   scene: Scene;
@@ -158,7 +160,7 @@ export function addInstance(assetId: string): void {
 
 export function removeSelected(): void {
   const id = state.selected;
-  if (!id || id === 'camera' || id === 'look' || id === 'effects' || id === 'shots') return;
+  if (!id || id === 'camera' || id === 'look' || id === 'effects' || id === 'shots' || id === 'sounds') return;
   editScene((s) => { s.instances = s.instances.filter((i) => i.id !== id); });
   setFP({ selected: null });
 }
@@ -226,8 +228,17 @@ export async function startFoxPack(): Promise<void> {
 // ---------- .foxpack files ----------
 
 /** The open scene with its assets, as a .foxpack file. */
-export function sceneBundleFile(): { blob: Blob; filename: string } {
+export async function sceneBundleFile(): Promise<{ blob: Blob; filename: string }> {
   const b = makeBundle(state.scene, state.assets);
+  // Sound files travel inside, as base64.
+  for (const id of new Set((state.scene.sounds ?? []).map((c) => c.media))) {
+    const m = await getMedia(id).catch(() => null);
+    if (!m) continue;
+    const bytes = new Uint8Array(await m.data.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    (b.media ??= {})[id] = { name: m.name, type: m.type, duration: m.duration, data: btoa(bin) };
+  }
   const base = (state.scene.name || 'scene').replace(/[^\w.-]+/g, '-');
   return { blob: new Blob([serializeBundle(b)], { type: 'application/json' }), filename: `${base}${BUNDLE_EXTENSION}` };
 }
@@ -243,6 +254,13 @@ export async function openBundleFile(file: File): Promise<string> {
     let thumb = '';
     try { thumb = staticSvg(p, 0, { scale: Math.min(1, 240 / Math.max(p.width, p.height)) }); } catch { /* no picture */ }
     await saveToLibrary(id, p, thumb);
+  }
+  // Sound files: ids are unique to each file, so one already here is the same one.
+  for (const [id, m] of Object.entries(b.media ?? {})) {
+    if (await getMedia(id).catch(() => null)) continue;
+    const bin = atob(m.data), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    await putMedia({ id, name: m.name, type: m.type, duration: m.duration, data: new Blob([bytes], { type: m.type }) });
   }
   await idbPut('scenes', plan.scene.id, plan.scene);
   await listScenes();
@@ -275,4 +293,18 @@ export function keysAt(s: Scene, selected: string | null, shot: string | null, t
 export function setEasingAt(easing: EasingName): void {
   const { selected, shot, time } = state;
   editScene((s) => { for (const k of keysAt(s, selected, shot, time)) { k.easing = easing; delete k.bezier; } });
+}
+
+// ---------- sound ----------
+
+/** Adds a sound file as a clip at the playhead (the edit's time when watching the edit). */
+export async function addSound(file: File): Promise<void> {
+  const e = await addMediaFile(file);
+  const at = state.seq !== null && state.scene.shots?.length ? state.seq : state.time;
+  const clip: SoundClip = { id: newId('snd'), name: e.name, media: e.id, start: Number(at.toFixed(3)), trim: 0, length: Number(e.duration.toFixed(3)), volume: 1, fadeIn: 0, fadeOut: 0, follow: 'edit' };
+  editScene((s) => { (s.sounds ??= []).push(clip); });
+  setFP({ selected: 'sounds', assetsVersion: state.assetsVersion + 1 });
+}
+export function removeSound(id: string): void {
+  editScene((s) => { s.sounds = s.sounds?.filter((c) => c.id !== id); if (!s.sounds?.length) delete s.sounds; });
 }

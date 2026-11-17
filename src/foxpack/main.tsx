@@ -17,11 +17,14 @@ import type { CameraProp, EffectParamDef, Shot, Instance, InstanceProp, Look, Lo
 import type { EasingName, Keyframe } from '../core/types';
 import { EASINGS } from '../core/easing';
 import {
-  activeCamera, keysAt, setEasingAt, addInstance, openBundleFile, sceneBundleFile, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
+  addSound, removeSound, activeCamera, keysAt, setEasingAt, addInstance, openBundleFile, sceneBundleFile, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
   removeSelected, setCameraValue, setFP, setInstanceValue, setValue as setV, startFoxPack, toggleKey, undo, useFP,
 } from './store';
 import { frameCount, renderSceneVideo, videoSize } from './renderVideo';
 import { downloadBlob } from '../ui/exporter';
+import { LivePlayer, mediaBuffer, mediaPeaks } from './audio';
+import { envelope, fileTime } from '../core/sound';
+import type { SoundClip } from '../core/sound';
 import './foxpack.css';
 
 const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
@@ -194,6 +197,9 @@ function CameraFrame({ k, w, h, view, onDrag }: { k: number; w: number; h: numbe
   );
 }
 
+/** The preview's sound. */
+const player = new LivePlayer();
+
 function Playback() {
   const { scene, time, playing, shot, seq } = useFP();
   const shots = scene.shots ?? [];
@@ -202,26 +208,27 @@ function Playback() {
   useEffect(() => {
     if (!playing) return;
     let last = performance.now(), raf = 0;
+    // Sound plays along from where the playhead is, and starts again when playback wraps.
+    const sound = () => { const s = getFP(); const ed = s.seq !== null && !!s.scene.shots?.length; void player.start(s.scene, ed, ed ? s.seq! : s.time); };
+    sound();
     const tick = (now: number) => {
       const s = getFP();
       const dt = (now - last) / 1000;
       last = now;
       if (s.seq !== null && s.scene.shots?.length) {
-        let T = s.seq + dt;
-        if (T > sequenceDuration(s.scene)) T = 0;
-        setSeq(T);
+        const T = s.seq + dt;
+        if (T > sequenceDuration(s.scene)) { setSeq(0); sound(); } else setSeq(T);
       } else {
         // Looking through a shot: play its stretch of time over and over.
         const sh = s.scene.shots?.find((x) => x.id === s.shot);
         const from = sh ? sh.from : 0, to = sh ? sh.to : s.scene.duration;
-        let t = s.time + dt;
-        if (t > to || t < from) t = from;
-        setFP({ time: t });
+        const t = s.time + dt;
+        if (t > to || t < from) { setFP({ time: from }); sound(); } else setFP({ time: t });
       }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => { cancelAnimationFrame(raf); player.stop(); };
   }, [playing]);
   const frame = 1 / scene.fps;
   const len = edit ? sequenceDuration(scene) : scene.duration;
@@ -354,9 +361,43 @@ function Tracks() {
           </div>
         );
       })}
+      {(scene.sounds ?? []).map((c) => {
+        const edit = (fn: (x: SoundClip) => void) => editScene((s) => { const x = s.sounds?.find((y) => y.id === c.id); if (x) fn(x); }, false);
+        return (
+          <div key={c.id} className={`fp-tk-row${selected === 'sounds' ? ' on' : ''}${c.muted ? ' off' : ''}`}>
+            <div className="fp-tk-name" onClick={() => setFP({ selected: 'sounds' })} title={c.follow === 'scene' && scene.shots?.length ? 'Follows the action (heard wherever a shot shows it)' : 'Follows the edit'}>🔊 {c.name}</div>
+            <div className="fp-tk-lane" onClick={laneClick}>
+              <span className="fp-tk-bar fp-tk-sound" onClick={(e) => e.stopPropagation()} style={{ left: pct(c.start), width: `${(Math.max(0, Math.min(c.length, D - c.start)) / D) * 100}%` }}
+                title={`${c.name}: from ${c.start.toFixed(2)} s for ${c.length.toFixed(2)} s. Drag to move it.`}
+                onPointerDown={(e) => { setFP({ selected: 'sounds' }); const s0 = c.start; drag(e, (dt) => edit((x) => { x.start = Math.max(0, Number((s0 + dt).toFixed(4))); }), () => {}); }}>
+                <Wave clip={c} visible={Math.max(0, Math.min(c.length, D - c.start))} />
+              </span>
+              <span className="fp-tk-head" style={{ left: pct(time) }} />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
+
+/** A clip's waveform (its trimmed, looped, faded part), drawn when the file is decoded. */
+function Wave({ clip, visible }: { clip: SoundClip; visible: number }) {
+  const [buf, setBuf] = useState<AudioBuffer | null>(null);
+  useEffect(() => { let on = true; void mediaBuffer(clip.media).then((b) => { if (on) setBuf(b); }); return () => { on = false; }; }, [clip.media]);
+  if (!buf) return null;
+  const pk = mediaPeaks(clip.media, buf);
+  const N = 240, top: string[] = [], bot: string[] = [];
+  for (let j = 0; j <= N; j++) {
+    const u = (visible * j) / N;
+    const ft = fileTime(clip, u, buf.duration);
+    const v = ft < buf.duration ? pk[Math.min(pk.length - 1, Math.floor((ft / buf.duration) * pk.length))] * envelope(clip, u) : 0;
+    const x = (j / N) * 100, y = Math.min(1, v) * 0.95;
+    top.push(`${x},${-y}`); bot.unshift(`${x},${y}`);
+  }
+  return <svg className="fp-wave" viewBox="0 -1 100 2" preserveAspectRatio="none"><polygon points={[...top, ...bot].join(' ')} /></svg>;
+}
+
 
 function NumField({ label, value, onChange, step = 1, keyed, onKey, title }: { label: string; value: number; onChange: (v: number) => void; step?: number; keyed?: boolean | null; onKey?: () => void; title?: string }) {
   const [v, setV2] = useState(String(value));
@@ -682,6 +723,55 @@ function ShotsPanel() {
   );
 }
 
+function SoundCard({ c }: { c: SoundClip }) {
+  const { scene } = useFP();
+  const set = (fn: (x: SoundClip) => void) => editScene((s) => { const x = s.sounds?.find((y) => y.id === c.id); if (x) fn(x); });
+  const [dur, setDur] = useState<number | null>(null);
+  useEffect(() => { let on = true; void mediaBuffer(c.media).then((b) => { if (on) setDur(b ? b.duration : -1); }); return () => { on = false; }; }, [c.media]);
+  return (
+    <div className="fp-shot">
+      <div className="fp-shot-head">
+        <input value={c.name} onChange={(e) => set((x) => { x.name = e.target.value; })} aria-label="Sound name" />
+        <button type="button" className="fp-btn small" onClick={() => set((x) => { if (x.muted) delete x.muted; else x.muted = true; })} title={c.muted ? 'Unmute' : 'Mute'}>{c.muted ? '🔇' : '🔊'}</button>
+        <button type="button" className="fp-btn small" onClick={() => removeSound(c.id)} aria-label="Delete sound">✕</button>
+      </div>
+      {dur === -1 && <p className="fp-error-text">The sound file is missing from this browser.</p>}
+      <div className="fp-grid">
+        <NumField label="Start" value={c.start} step={0.1} onChange={(v) => set((x) => { x.start = Math.max(0, v); })} title={c.follow === 'scene' && scene.shots?.length ? 'Scene time where it starts' : 'Time in the video where it starts'} />
+        <NumField label="Length" value={c.length} step={0.1} onChange={(v) => set((x) => { x.length = Math.max(0.05, x.loop || dur === null || dur < 0 ? v : Math.min(v, dur - x.trim)); })} title="How long it plays" />
+        <NumField label="Skip" value={c.trim} step={0.1} onChange={(v) => set((x) => { x.trim = Math.max(0, dur && dur > 0 ? Math.min(v, dur - 0.05) : v); })} title="Seconds skipped at the start of the file" />
+        <NumField label="Volume" value={c.volume} step={0.1} onChange={(v) => set((x) => { x.volume = Math.max(0, Math.min(4, v)); })} title="1 = as recorded" />
+        <NumField label="Fade in" value={c.fadeIn} step={0.1} onChange={(v) => set((x) => { x.fadeIn = Math.max(0, v); })} />
+        <NumField label="Fade out" value={c.fadeOut} step={0.1} onChange={(v) => set((x) => { x.fadeOut = Math.max(0, v); })} />
+      </div>
+      <label className="fp-check"><input type="checkbox" checked={!!c.loop} onChange={(e) => set((x) => { if (e.target.checked) x.loop = true; else delete x.loop; })} /> Loop the file to fill the length</label>
+      {!!scene.shots?.length && (
+        <label className="fp-field wide"><span>Follows</span>
+          <select value={c.follow} onChange={(e) => set((x) => { x.follow = e.target.value as SoundClip['follow']; })}>
+            <option value="edit">the edit (music: plays straight through the cuts)</option>
+            <option value="scene">the action (heard wherever a shot shows that moment)</option>
+          </select>
+        </label>
+      )}
+      {dur !== null && dur > 0 && <p className="fp-muted">File: {dur.toFixed(2)} s</p>}
+    </div>
+  );
+}
+
+function SoundsPanel() {
+  const { scene } = useFP();
+  const [err, setErr] = useState('');
+  const sounds = scene.sounds ?? [];
+  return (
+    <Section title="Sounds">
+      {sounds.map((c) => <SoundCard key={c.id} c={c} />)}
+      <label className="fp-btn small">+ Add a sound file at the playhead<input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; setErr(''); if (f) addSound(f).catch((x: Error) => setErr(x.message)); }} /></label>
+      {err && <p className="fp-error-text">{err}</p>}
+      <p className="fp-muted">{sounds.length ? 'Sounds play with the preview and go into the video. Drag a sound in the timeline to move it.' : 'Music and sound effects: MP3, WAV, OGG, M4A … They are kept in this browser with your scenes, and travel inside .foxpack files.'}</p>
+    </Section>
+  );
+}
+
 const SIZES: [string, number, number][] = [['1080p 16:9', 1920, 1080], ['720p 16:9', 1280, 720], ['Square 1080', 1080, 1080], ['Vertical 1080×1920', 1080, 1920]];
 
 function ScenePanel() {
@@ -719,6 +809,7 @@ function Sidebar() {
         <li className={selected === 'camera' ? 'on' : ''} onClick={() => setFP({ selected: 'camera' })}>🎥 Camera</li>
         <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look <span className="fp-muted">light, fog, focus</span></li>
         <li className={selected === 'shots' ? 'on' : ''} onClick={() => setFP({ selected: 'shots' })}>🎬 Shots <span className="fp-muted">{scene.shots?.length || ''}</span></li>
+        <li className={selected === 'sounds' ? 'on' : ''} onClick={() => setFP({ selected: 'sounds' })}>🔊 Sounds <span className="fp-muted">{scene.sounds?.length || ''}</span></li>
         <li className={selected === 'effects' ? 'on' : ''} onClick={() => setFP({ selected: 'effects' })}>✨ Effects <span className="fp-muted">{(scene.effects ?? []).filter((e) => e.enabled).length || ''}</span></li>
         {byDepth.map((i) => (
           <li key={i.id} className={`${selected === i.id ? 'on' : ''}${i.hidden ? ' off' : ''}`} onClick={() => setFP({ selected: i.id })}>
@@ -755,6 +846,8 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
   const [height, setHeight] = useState(Math.min(scene.height, 1080));
   const [ss, setSs] = useState(2);
   const [transparent, setTransparent] = useState(false);
+  const hasSound = !!scene.sounds?.some((c) => !c.muted);
+  const [withSound, setWithSound] = useState(true);
   const [busy, setBusy] = useState<{ done: number; total: number; label: string } | null>(null);
   const [done, setDone] = useState('');
   const [error, setError] = useState('');
@@ -768,7 +861,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
     const t0 = performance.now();
     setBusy({ done: 0, total: frames, label: 'Starting' });
     try {
-      const { blob, filename } = await renderSceneVideo(scene, assets, { format, height, supersample: ss, transparent: format === 'webm' && transparent },
+      const { blob, filename } = await renderSceneVideo(scene, assets, { format, height, supersample: ss, transparent: format === 'webm' && transparent, sound: withSound },
         (d, t, label) => setBusy({ done: d, total: t, label }), () => { if (cancelled.current) throw new Error('Cancelled.'); });
       downloadBlob(blob, filename);
       setDone(`${filename} · ${(blob.size / 1e6).toFixed(1)} MB · made in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
@@ -800,6 +893,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
             {QUALITY.map(([n, name, note]) => <option key={n} value={n}>{name}: {note}</option>)}
           </select>
         </label>
+        {hasSound && <label className="fp-check"><input type="checkbox" checked={withSound} onChange={(e) => setWithSound(e.target.checked)} disabled={!!busy} /> Include the sound</label>}
         {format === 'webm' && <label className="fp-check"><input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} disabled={!!busy} /> Transparent background</label>}
         <p className="fp-muted">{size.width} × {size.height} · {scene.fps} fps · {frames} frames ({sequenceDuration(scene).toFixed(2)} s{scene.shots?.length ? `, an edit of ${scene.shots.length} shots` : ''}){scene.step ? ` · moves in ${scene.step} steps/s` : ''}. Rendered frame by frame, so heavy scenes just take longer.</p>
         {busy && (
@@ -834,7 +928,7 @@ function TopBar() {
       <button type="button" className="fp-btn small" onClick={createScene}>New scene</button>
       <button type="button" className="fp-btn small" onClick={() => { if (confirm(`Delete “${scene.name}”?`)) void deleteScene(); }}>Delete</button>
       <span className="fp-muted">{scene.width} × {scene.height} · {scene.fps} fps{scene.step ? ` · moves in ${scene.step} steps/s` : ''}</span>
-      <button type="button" className="fp-btn small" onClick={() => { const { blob, filename } = sceneBundleFile(); downloadBlob(blob, filename); }} title="Save this scene with its assets in one file (to open it in another browser or keep it safe)">Save .foxpack</button>
+      <button type="button" className="fp-btn small" onClick={() => void sceneBundleFile().then(({ blob, filename }) => downloadBlob(blob, filename))} title="Save this scene with its assets in one file (to open it in another browser or keep it safe)">Save .foxpack</button>
       <label className="fp-btn small" title="Open a scene saved as a .foxpack file; its assets join your library">Open .foxpack<input type="file" accept=".foxpack,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openBundleFile(f).then((m) => setNote(m), (err: Error) => setNote(err.message)); }} /></label>
       {note && <span className="fp-note" onClick={() => setNote('')}>{note}</span>}
       <a className="fp-link" href="../">Open Keyfox</a>
@@ -868,7 +962,7 @@ function FoxPack() {
       <div className="fp-body">
         <Sidebar />
         <main className="fp-center"><Preview /><Playback /><Tracks /></main>
-        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'effects' ? <EffectsPanel /> : selected === 'shots' ? <ShotsPanel /> : <ScenePanel />}</aside>
+        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'effects' ? <EffectsPanel /> : selected === 'shots' ? <ShotsPanel /> : selected === 'sounds' ? <SoundsPanel /> : <ScenePanel />}</aside>
       </div>
     </div>
   );

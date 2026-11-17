@@ -1,7 +1,7 @@
 // Video files from frames, with the browser's own encoder (WebCodecs): H.264 in MP4 or VP9 in
 // WebM, muxed by Keyfox's own writers. Shared by Keyfox (animation export) and FoxPack (scenes).
 
-import type { VideoSample } from '../core/mp4';
+import type { AudioTrack, VideoSample } from '../core/mp4';
 import { muxMp4 } from '../core/mp4';
 import { muxWebm } from '../core/webm';
 
@@ -16,6 +16,10 @@ export interface VideoEncodeOptions {
   frame: (i: number) => Promise<CanvasImageSource>;
   /** WebM only: the RGBA pixels of frame i, for a transparency stream (only called when given). */
   alphaPixels?: (i: number) => Uint8ClampedArray;
+  /** Sound to put in the file: the mixed samples (one array per channel). */
+  audio?: { channels: Float32Array[]; sampleRate: number };
+  /** Or sound already encoded (AAC for MP4, Opus for either). */
+  encodedAudio?: AudioTrack;
   progress: (done: number, total: number, label: string) => void;
   /** Throws to stop (cancelling). */
   check: () => void;
@@ -104,11 +108,62 @@ export async function encodeVideoFrames(o: VideoEncodeOptions): Promise<Blob> {
     samples.forEach((smp, i) => { smp.alpha = alphaChunks[i]; });
   }
   if (st.failure) throw st.failure;
+  let audio: AudioTrack | undefined = o.encodedAudio;
+  if (o.audio) { o.progress(frames, frames + 1, 'Encoding sound'); audio = await encodeAudio(o.audio.channels, o.audio.sampleRate, format); }
   o.progress(frames, frames + 1, 'Writing file');
   if (format === 'mp4') {
     const description = st.description;
     if (!description) throw new Error('The video encoder did not provide its settings; try WebM instead.');
-    return new Blob([muxMp4({ width: w, height: h, fps, avcC: description, samples }) as BlobPart], { type: 'video/mp4' });
+    return new Blob([muxMp4({ width: w, height: h, fps, avcC: description, samples, audio }) as BlobPart], { type: 'video/mp4' });
   }
-  return new Blob([muxWebm({ width: w, height: h, fps, samples }) as BlobPart], { type: 'video/webm' });
+  return new Blob([muxWebm({ width: w, height: h, fps, samples, audio }) as BlobPart], { type: 'video/webm' });
+}
+
+/**
+ * Encodes mixed sound with the browser's AudioEncoder: AAC for MP4 (Opus in MP4 when the browser
+ * has no AAC encoder), Opus for WebM. Opus needs 48 kHz: mix at that rate.
+ */
+export async function encodeAudio(channels: Float32Array[], sampleRate: number, format: 'mp4' | 'webm'): Promise<AudioTrack> {
+  if (typeof AudioEncoder === 'undefined') throw new Error('This browser cannot encode sound. Use Chrome or Edge, or mute the sounds to export the picture alone.');
+  const n = channels.length;
+  const tryConfig = async (codec: string): Promise<AudioEncoderConfig | null> => {
+    const c: AudioEncoderConfig = { codec, sampleRate, numberOfChannels: n, bitrate: codec === 'opus' ? 128_000 : 192_000 };
+    try { return (await AudioEncoder.isConfigSupported(c)).supported ? c : null; } catch { return null; }
+  };
+  const config = (format === 'mp4' ? await tryConfig('mp4a.40.2') : null) ?? await tryConfig('opus');
+  if (!config) throw new Error('This browser cannot encode the sound for this format.');
+  const codec: AudioTrack['codec'] = config.codec === 'opus' ? 'opus' : 'aac';
+  const packets: AudioTrack['packets'] = [];
+  const st: { description?: Uint8Array; failure?: Error } = {};
+  const enc = new AudioEncoder({
+    output: (chunk, meta) => {
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      packets.push({ data, duration: Math.round(((chunk.duration ?? 0) * sampleRate) / 1e6) });
+      const d = meta?.decoderConfig?.description;
+      if (d && !st.description) st.description = d instanceof ArrayBuffer ? new Uint8Array(d.slice(0)) : new Uint8Array((d as ArrayBufferView).buffer.slice((d as ArrayBufferView).byteOffset, (d as ArrayBufferView).byteOffset + (d as ArrayBufferView).byteLength));
+    },
+    error: (e) => { st.failure = e as Error; },
+  });
+  enc.configure(config);
+  const len = channels[0].length, block = 4096;
+  try {
+    for (let i = 0; i < len; i += block) {
+      const m = Math.min(block, len - i);
+      const planar = new Float32Array(m * n);
+      for (let c = 0; c < n; c++) planar.set(channels[c].subarray(i, i + m), c * m);
+      const data = new AudioData({ format: 'f32-planar', sampleRate, numberOfFrames: m, numberOfChannels: n, timestamp: Math.round((i / sampleRate) * 1e6), data: planar });
+      enc.encode(data);
+      data.close();
+      if (st.failure) throw st.failure;
+    }
+    await enc.flush();
+  } finally {
+    if (enc.state !== 'closed') enc.close();
+  }
+  if (st.failure) throw st.failure;
+  // A packet without a duration: the codec's frame size (AAC 1024, Opus 960 at 48 kHz).
+  const frame = codec === 'aac' ? 1024 : Math.round(sampleRate * 0.02);
+  for (const p of packets) if (!(p.duration > 0)) p.duration = frame;
+  return { codec, sampleRate, channels: n, description: st.description, packets };
 }
