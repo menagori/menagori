@@ -682,3 +682,20 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pouch-handle { pointer-events: all; cursor: ew-resize; }
 .pouch-handle circle { fill: #fff; stroke: #0f6e56; stroke-width: 1.5; }
 .pouch-handle text { fill: #0f6e56; font-size: 11px; pointer-events: none; }
+
+/* Pouch panel: one setting per row, label column on the left. */
+.pouch-form { display: flex; flex-direction: column; gap: 6px; }
+.pouch-row { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 8px; min-width: 0; }
+.pouch-row > .field-label { margin: 0; }
+.pouch-row > select { width: 100%; min-width: 0; }
+.pouch-row .seg button { flex: 1; }
+.pouch-row:has(> .field) { grid-template-columns: 1fr auto; }
+.pouch-row > .field { min-width: 0; }
+.pouch-row .btn-chip.small { margin-right: 0; }
+.pouch-check { display: flex; margin-top: 8px; }
+.pouch-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.pouch-nums .key-btn { display: none; }
+.pouch-nums .field { padding: 0 7px; gap: 4px; }
+.pouch-nums .field input { width: 100%; text-align: right; }
+.pouch-row > select { height: 32px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); font: inherit; font-size: 13px; color: var(--text); }
+.pouch-row > select:focus { outline: none; border-color: var(--accent-line); }

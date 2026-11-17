@@ -1178,7 +1178,7 @@ function ColorsSection({ ids }: { ids?: string[] }) {
 }
 
 /** A small number field for settings that are not animated. */
-function PlainNumber({ id, label, value, min, max, step = 1, onChange, title }: { id: string; label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; title?: string }) {
+function PlainNumber({ id, label, value, min, max, step = 1, onChange, title, unit }: { id: string; label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; title?: string; unit?: string }) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   const commit = () => { const v = parseFloat(draft); if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v))); else setDraft(String(value)); };
@@ -1187,6 +1187,7 @@ function PlainNumber({ id, label, value, min, max, step = 1, onChange, title }: 
       <label className="field" htmlFor={id} title={title}>
         <span className="field-label">{label}</span>
         <input id={id} inputMode="decimal" value={draft} data-min={min} data-max={max} data-step={step} onFocus={(e) => e.target.select()} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        {unit && <span className="unit">{unit}</span>}
       </label>
       <span className="key-btn" aria-hidden="true" />
     </div>
@@ -1390,42 +1391,74 @@ function PouchSection({ node }: { node: SceneNode }) {
   return (
     <Sec id="pouch" title="Pouch" summary={`${o.mode === 'blob' ? 'blob' : 'polygon'} · ${o.use === 'skin' ? 'skin' : o.use === 'clip' ? 'clip' : 'skin + clip'}`}
       info="One skin round the shapes inside: Tension sets how tightly it wraps (low: hugs each shape with thin tendrils; high: taut like shrink-wrap). Shapes within Reach of the anchor stay in it; as one moves out, its bridge thins and parts at zero width (Let go sets how gradually). The pouch never moves the shapes.">
-      <div className="seg-row" role="group" aria-label="Pouch shape" style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
-        <button type="button" className={`btn small${o.mode === 'blob' ? ' active' : ''}`} style={{ marginLeft: 0 }} aria-pressed={o.mode === 'blob'} onClick={() => set({ mode: 'blob' })}>Blob</button>
-        <button type="button" className={`btn small${o.mode === 'polygon' ? ' active' : ''}`} aria-pressed={o.mode === 'polygon'} onClick={() => set({ mode: 'polygon' })}>Polygon</button>
-        <select value={o.use} onChange={(e) => set({ use: e.target.value as typeof o.use })} title="Skin: drawn behind the shapes. Clip: the shapes show only inside it (a shape out of reach is masked out). Both." style={{ marginLeft: 'auto' }}>
-          <option value="skin">Skin behind</option>
-          <option value="clip">Clip the shapes</option>
-          <option value="both">Skin and clip</option>
-        </select>
+      <div className="pouch-form">
+        <div className="pouch-row">
+          <span className="field-label">Shape</span>
+          <div className="seg" role="group" aria-label="Pouch shape">
+            <button type="button" className={o.mode === 'blob' ? 'on' : ''} aria-pressed={o.mode === 'blob'} title="Smooth curves" onClick={() => set({ mode: 'blob' })}>Blob</button>
+            <button type="button" className={o.mode === 'polygon' ? 'on' : ''} aria-pressed={o.mode === 'polygon'} title="Straight sides" onClick={() => set({ mode: 'polygon' })}>Polygon</button>
+          </div>
+        </div>
+        <label className="pouch-row" title="Skin: drawn behind the shapes. Clip: the shapes show only inside it (a shape out of reach is masked out). Both.">
+          <span className="field-label">Use as</span>
+          <select value={o.use} onChange={(e) => set({ use: e.target.value as typeof o.use })}>
+            <option value="skin">Skin behind the shapes</option>
+            <option value="clip">Clip the shapes</option>
+            <option value="both">Skin and clip</option>
+          </select>
+        </label>
+        <label className="pouch-row" title="The nucleus: Reach is measured from it">
+          <span className="field-label">Anchor</span>
+          <select value={o.anchor} onChange={(e) => set({ anchor: e.target.value })}>
+            <option value="auto">Auto (middle)</option>
+            {kids.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
       </div>
-      <label className="field-row" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
-        <span className="note" style={{ margin: 0, minWidth: 54 }}>Anchor</span>
-        <select value={o.anchor} onChange={(e) => set({ anchor: e.target.value })} title="The nucleus: Reach is measured from it">
-          <option value="auto">Auto (middle of the shapes)</option>
-          {kids.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-      </label>
-      <div className="grid-2">
-        <PlainNumber id="pouch-tension" label="Tension" value={Math.round(o.tension * 100)} min={0} max={100} step={5} onChange={(v) => set({ tension: v / 100 })} title="0: hugs each shape with thin tendrils · 100: taut round them all, like shrink-wrap" />
-        <PlainNumber id="pouch-padding" label="Padding" value={o.padding} min={-200} max={500} step={1} onChange={(v) => set({ padding: v })} title="Grows (or, negative, shrinks) the skin" />
-        {o.reach !== null && <PlainNumber id="pouch-reach" label="Reach" value={Math.round(o.reach)} min={0} max={100000} step={10} onChange={(v) => set({ reach: v })} title="Shapes farther than this from the anchor pinch off and detach" />}
-        {o.reach !== null && <PlainNumber id="pouch-letgo" label="Let go" value={Math.round(o.letGo)} min={0} max={100000} step={5} onChange={(v) => set({ letGo: v })} title="How gradually a shape lets go before Reach: its bridge thins over this distance" />}
-        {o.mode === 'polygon' && <PlainNumber id="pouch-detail" label="Detail" value={o.detail} min={0.5} max={200} step={1} onChange={(v) => set({ detail: v })} title="How far a straight side may stray from the smooth outline: bigger = fewer, longer sides" />}
+      <div className="pouch-nums" style={{ marginTop: 8 }}>
+        <PlainNumber id="pouch-tension" label="Tension" unit="%" value={Math.round(o.tension * 100)} min={0} max={100} step={5} onChange={(v) => set({ tension: v / 100 })} title="0: hugs each shape with thin tendrils · 100: taut round them all, like shrink-wrap. Fills the dips between shapes; it never pushes the skin out past them." />
+        <PlainNumber id="pouch-padding" label="Padding" unit="px" value={o.padding} min={-200} max={500} step={1} onChange={(v) => set({ padding: v })} title="Room between the shapes and the skin (negative: tighter). At 0 the skin touches their outer edges." />
+        {o.mode === 'polygon' && <PlainNumber id="pouch-detail" label="Detail" unit="px" value={o.detail} min={0.5} max={200} step={1} onChange={(v) => set({ detail: v })} title="How far a straight side may stray from the smooth outline: bigger = fewer, longer sides" />}
       </div>
-      <label className="check" style={{ display: 'flex', gap: 6, marginTop: 6 }}><input type="checkbox" checked={o.reach !== null} onChange={(e) => set({ reach: e.target.checked ? 300 : null })} /> Limit the reach (shapes farther away detach)</label>
-      <label className="check" style={{ display: 'flex', gap: 6 }}><input type="checkbox" checked={o.holes} onChange={(e) => set({ holes: e.target.checked })} /> Keep holes (gaps the skin surrounds)</label>
-      {o.use !== 'clip' && (
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 6 }}>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Skin colour">Fill <input type="color" value={o.fill.startsWith('#') && o.fill.length === 7 ? o.fill : '#e1f5ee'} onChange={(e) => set({ fill: e.target.value })} /></label>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Skin outline">Outline <input type="color" value={o.stroke.startsWith('#') && o.stroke.length === 7 ? o.stroke : '#0f6e56'} onChange={(e) => set({ stroke: e.target.value })} /></label>
-          <PlainNumber id="pouch-sw" label="Width" value={o.strokeWidth} min={0} max={100} step={0.5} onChange={(v) => set({ strokeWidth: v })} title="Outline width (0 = none)" />
+      <label className="check pouch-check"><input type="checkbox" checked={o.reach !== null} onChange={(e) => set({ reach: e.target.checked ? 300 : null })} /> Limit the reach</label>
+      {o.reach !== null && (
+        <div className="pouch-nums" style={{ marginTop: 4 }}>
+          <PlainNumber id="pouch-reach" label="Reach" unit="px" value={Math.round(o.reach)} min={0} max={100000} step={10} onChange={(v) => set({ reach: v })} title="Shapes farther than this from the anchor pinch off and detach (or drag the handle on the canvas)" />
+          <PlainNumber id="pouch-letgo" label="Let go" unit="px" value={Math.round(o.letGo)} min={0} max={100000} step={5} onChange={(v) => set({ letGo: v })} title="How gradually a shape lets go before Reach: its bridge thins over this distance" />
         </div>
       )}
-      <div className="row" style={{ marginTop: 6, display: 'flex' }}>
-        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => set(null)}>Remove pouch</button>
-      </div>
+      <label className="check pouch-check" title="Gaps the skin goes all the way round stay open"><input type="checkbox" checked={o.holes} onChange={(e) => set({ holes: e.target.checked })} /> Keep holes</label>
+      {o.use !== 'clip' && (
+        <div className="pouch-form" style={{ marginTop: 8 }}>
+          <PouchPaint id="pouch-fill" label="Fill" value={o.fill} fallback="#e1f5ee" onChange={(c) => set({ fill: c })} />
+          <PouchPaint id="pouch-stroke" label="Outline" value={o.strokeWidth > 0 ? o.stroke : 'none'} fallback="#0f6e56" onChange={(c) => set(c === 'none' ? { stroke: 'none' } : { stroke: c, strokeWidth: o.strokeWidth > 0 ? o.strokeWidth : 2 })} />
+          {o.stroke !== 'none' && o.strokeWidth > 0 && (
+            <div className="pouch-nums"><PlainNumber id="pouch-sw" label="Width" unit="px" value={o.strokeWidth} min={0} max={100} step={0.5} onChange={(v) => set({ strokeWidth: v })} title="Outline width (0 = none)" /></div>
+          )}
+        </div>
+      )}
+      <button type="button" className="btn small" style={{ marginLeft: 0, marginTop: 10 }} onClick={() => set(null)}>Remove pouch</button>
     </Sec>
+  );
+}
+
+/** A skin colour: swatch (picker), hex, and None. */
+function PouchPaint({ id, label, value, fallback, onChange }: { id: string; label: string; value: string; fallback: string; onChange: (c: string) => void }) {
+  const none = value === 'none';
+  const [draft, setDraft] = useState(none ? '' : value);
+  useEffect(() => setDraft(none ? '' : value), [value, none]);
+  const hex6 = /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+  return (
+    <div className="pouch-row">
+      <label className="field" htmlFor={id}>
+        <span className="field-label">{label}</span>
+        <span className={`swatch${none ? ' is-none' : ''}`} style={none ? undefined : { background: value }}>
+          <input type="color" aria-label={`${label} colour picker`} value={hex6} onChange={(e) => onChange(e.target.value.toLowerCase())} />
+        </span>
+        <input id={id} value={draft} placeholder="none" onChange={(e) => setDraft(e.target.value)} onBlur={() => { const v = draft.trim().toLowerCase(); if (!v || v === 'none') { if (!none) onChange('none'); } else if (/^#[0-9a-f]{3}([0-9a-f]{3})?$/.test(v)) { if (v !== value) onChange(v); } else setDraft(none ? '' : value); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      </label>
+      <button type="button" className={`btn-chip small${none ? ' on' : ''}`} aria-pressed={none} title={none ? `No ${label.toLowerCase()} (pick a colour to add one)` : `Remove the ${label.toLowerCase()}`} onClick={() => onChange(none ? fallback : 'none')}>{none ? 'Add' : 'None'}</button>
+    </div>
   );
 }
 

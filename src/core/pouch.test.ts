@@ -75,3 +75,17 @@ test('padding grows the skin; path data in both modes', () => {
   assert.ok(!poly.includes('C') && (poly.match(/L/g) ?? []).length >= 6 && (poly.match(/L/g) ?? []).length < 40, poly);
   assert.equal(pouchPathD([], 'blob', 4, 1), '');
 });
+
+test('padding 0: the skin touches the outer edges of overlapping shapes at any tension (tension only fills dips)', () => {
+  const s = [circle('a', 170, 60, 95), circle('b', 100, 130, 28), circle('c', 240, 130, 28), circle('d', 170, 160, 32), circle('e', 120, 155, 22), circle('f', 220, 155, 22)];
+  for (const t of [0.3, 0.52, 0.8, 1]) {
+    const r = pouchSkin(s, set({ tension: t, padding: 0 }))!;
+    let bottom = -Infinity, left = Infinity;
+    for (const l of r.loops) for (const p of l) { bottom = Math.max(bottom, p.y); left = Math.min(left, p.x); }
+    assert.ok(bottom < 192.6, `tension ${t}: bottom ${bottom.toFixed(1)} (shapes end at 192)`);
+    assert.ok(left > 71.4, `tension ${t}: left ${left.toFixed(1)} (shapes start at 72)`);
+  }
+  // …and the dips between them are still filled.
+  const lo = covered(pieces(s, set({ tension: 0, padding: 0 }))), mid = covered(pieces(s, set({ tension: 0.52, padding: 0 })));
+  assert.ok(mid > lo + 50, `${mid} > ${lo}`);
+});

@@ -117,6 +117,59 @@ export interface PouchField {
   held: Map<string, number>;
 }
 
+/**
+ * The closing of the set {plain ≤ 0} by a disc of radius R, as a field: R − (distance to where a
+ * disc of radius R fits clear of the shapes). Worked out on a grid (exact distance transform) and
+ * interpolated; callers clamp it with `plain` so it never reaches inside a shape.
+ */
+function closingField(plain: (x: number, y: number) => number, S: Prepared[], R: number): (x: number, y: number) => number {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of S) { x0 = Math.min(x0, s.x0); y0 = Math.min(y0, s.y0); x1 = Math.max(x1, s.x1); y1 = Math.max(y1, s.y1); }
+  const h = Math.max(1, Math.min(6, Math.hypot(x1 - x0, y1 - y0) / 120));
+  const pad = R + 3 * h;
+  x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
+  const nx = Math.ceil((x1 - x0) / h) + 1, ny = Math.ceil((y1 - y0) / h) + 1;
+  // Cells where the disc fits (plain ≥ R): coarse-to-fine, since plain is a distance (Lipschitz 1).
+  const INF = 1e20, D = new Float64Array(nx * ny);
+  const B = 4;
+  for (let by = 0; by < ny; by += B) for (let bx = 0; bx < nx; bx += B) {
+    const cx = Math.min(nx - 1, bx + B / 2), cy = Math.min(ny - 1, by + B / 2);
+    const v = plain(x0 + cx * h, y0 + cy * h), rad = B * h;
+    const all = v - rad >= R ? 0 : v + rad < R - 2 * h ? INF : -1;
+    for (let j = by; j < Math.min(ny, by + B); j++) for (let i = bx; i < Math.min(nx, bx + B); i++) {
+      if (all >= 0) { D[j * nx + i] = all; continue; }
+      // Just short of the disc's room: seed with the gap left (in cells), so the distance is
+      // measured to where the edge really is, not to the nearest whole cell.
+      const gap = (R - plain(x0 + i * h, y0 + j * h)) / h;
+      D[j * nx + i] = gap <= 0 ? 0 : gap < 2 ? gap * gap : INF;
+    }
+  }
+  // Exact squared distance transform (Felzenszwalb–Huttenlocher), rows then columns.
+  const n = Math.max(nx, ny), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  const pass = (len: number, get: (q: number) => number, put: (q: number, val: number) => void) => {
+    for (let q = 0; q < len; q++) f[q] = get(q);
+    let kk = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let sx = ((f[q] + q * q) - (f[v[kk]] + v[kk] * v[kk])) / (2 * q - 2 * v[kk]);
+      while (sx <= z[kk]) { kk--; sx = ((f[q] + q * q) - (f[v[kk]] + v[kk] * v[kk])) / (2 * q - 2 * v[kk]); }
+      kk++; v[kk] = q; z[kk] = sx; z[kk + 1] = INF;
+    }
+    kk = 0;
+    for (let q = 0; q < len; q++) { while (z[kk + 1] < q) kk++; d[q] = (q - v[kk]) * (q - v[kk]) + f[v[kk]]; }
+    for (let q = 0; q < len; q++) put(q, d[q]);
+  };
+  for (let j = 0; j < ny; j++) pass(nx, (q) => D[j * nx + q], (q, val) => { D[j * nx + q] = val; });
+  for (let i = 0; i < nx; i++) pass(ny, (q) => D[q * nx + i], (q, val) => { D[q * nx + i] = val; });
+  const C = new Float64Array(nx * ny);
+  for (let q = 0; q < C.length; q++) C[q] = R - Math.sqrt(D[q]) * h;
+  return (x: number, y: number) => {
+    const gx = (x - x0) / h, gy = (y - y0) / h;
+    if (gx < 0 || gy < 0 || gx >= nx - 1 || gy >= ny - 1) return R;
+    const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j, q = j * nx + i;
+    return (C[q] * (1 - fx) + C[q + 1] * fx) * (1 - fy) + (C[q + nx] * (1 - fx) + C[q + nx + 1] * fx) * fy;
+  };
+}
+
 /** The pouch's field for these shapes. `released`: let-go shapes keep a droplet ('skin') or vanish ('clip'). */
 export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField | null {
   const S = shapes.map(prepare).filter((x): x is Prepared => !!x);
@@ -138,6 +191,8 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
   // Blending widens up to 60 %; above that the skin morphs into the shrink-wrap (convex hull).
   const k = 2 + 75 * Math.min(1, t / 0.6);
   const vanish = o.use !== 'skin';
+  // The closing's disc (see `closing` below): wide enough to leave every gap the blend fills open.
+  const R = k * 0.75;
   // The nucleus first: everything blends into it.
   const order = nucleus ? [S.indexOf(nucleus), ...S.map((_, i) => i).filter((i) => S[i] !== nucleus)] : S.map((_, i) => i);
   // Shrink-wrap: towards the convex hull of the shapes (pulled in by how much each is held).
@@ -149,8 +204,11 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
     hull = pts.length >= 3 ? convexHull(pts) : null;
   }
   /** The blended field (no bridges, no hull), each shape held by `ws`. */
+  // The plain (unblended) minimum seen by the last `natural` call, and a bound for the shapes it skipped.
+  let lastMin = Infinity, lastSkip = Infinity;
   const natural = (x: number, y: number, ws: number[], swap?: { i: number; s: Prepared }): number => {
     let F = Infinity;
+    lastMin = Infinity; lastSkip = Infinity;
     for (const i of order) {
       const s = swap && swap.i === i ? swap.s : S[i];
       if (vanish && ws[i] <= 0) continue;
@@ -159,8 +217,9 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       const bx = Math.max(s.x0 - x, 0, x - s.x1), by = Math.max(s.y0 - y, 0, y - s.y1);
       // Letting go: the blend fades faster than the hold (the bridge below takes over).
       const ki = k * ws[i] * ws[i];
-      if (F !== Infinity && Math.hypot(bx, by) + g > F + ki) continue;
+      if (F !== Infinity && Math.hypot(bx, by) + g > F + ki) { if (!swap) lastSkip = Math.min(lastSkip, Math.hypot(bx, by) + g); continue; }
       const d = shapeDistance(s, x, y) + g;
+      if (!swap) lastMin = Math.min(lastMin, d);
       F = F === Infinity ? d : smin(F, d, ki);
     }
     return F;
@@ -194,7 +253,11 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       const back = dist - Math.max(0, o.reach - o.letGo);
       const moved: Prepared = { ...s, loops: s.loops.map((l) => l.map((q) => ({ x: q.x + ux * back, y: q.y + uy * back }))), x0: s.x0 + ux * back, x1: s.x1 + ux * back, y0: s.y0 + uy * back, y1: s.y1 + uy * back, cx: s.cx + ux * back, cy: s.cy + uy * back };
       const full = w.map((v, j) => (j === i ? 1 : v));
-      const F = (x: number, y: number) => natural(x, y, full, { i, s: moved }) - o.padding;
+      // Held inside the closing like the real skin, so the bridge starts exactly as wide as the neck was.
+      const Sm = S.map((q, j) => (j === i ? moved : q));
+      const plainM = (x: number, y: number) => { let m = Infinity; Sm.forEach((q, j) => { if (vanish && full[j] <= 0) return; const g = vanish ? (1 - full[j]) * (q.size + o.padding + 14) : 0; m = Math.min(m, shapeDistance(q, x, y) + g); }); return m; };
+      const closeM = S.length > 1 && R > 1 ? closingField(plainM, Sm, R) : null;
+      const F = (x: number, y: number) => { const n = natural(x, y, full, { i, s: moved }); return (closeM ? Math.max(n, Math.min(plainM(x, y), closeM(x, y))) : n) - o.padding; };
       // Its narrowest point along the line to its neighbour, then its width across there.
       const vx = p.cx - moved.cx, vy = p.cy - moved.cy, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;
       let sx = moved.cx, sy = moved.cy, top = -Infinity;
@@ -224,9 +287,33 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
     // Padding is already in its width: add it back, since the whole field gets it taken off.
     return Math.hypot(wx - ex * t, wy - ey * t) - b.r + o.padding;
   };
+  // The blend fills dips and gaps between shapes, but on its own it also pushes the skin out past
+  // their outer edges (more where shapes overlap). So the skin is held inside the shapes' closing:
+  // everything a disc of radius R cannot reach without touching a shape. That keeps every dip and
+  // gap narrower than 2R open to the blend, but lays the skin exactly on edges that bulge outward,
+  // so Padding 0 touches them. (On a grid, then interpolated; never inside the shapes.)
+  const plain = (x: number, y: number): number => {
+    let F = Infinity;
+    S.forEach((s, i) => {
+      if (vanish && w[i] <= 0) return;
+      const g = vanish ? (1 - w[i]) * (s.size + o.padding + 14) : 0;
+      const bx = Math.max(s.x0 - x, 0, x - s.x1), by = Math.max(s.y0 - y, 0, y - s.y1);
+      if (Math.hypot(bx, by) + g >= F) return;
+      F = Math.min(F, shapeDistance(s, x, y) + g);
+    });
+    for (const b of bridges) if (b) F = Math.min(F, capsule(b, x, y));
+    return F;
+  };
+  const closing = S.length > 1 && R > 1 ? closingField(plain, S, R) : null;
   const at = (x: number, y: number): number => {
-    let F = natural(x, y, w);
-    for (const b of bridges) if (b) F = smin(F, capsule(b, x, y), Math.min(2, b.r));
+    let F = natural(x, y, w), P = lastMin;
+    const skipped = lastSkip;
+    for (const b of bridges) if (b) { const cv = capsule(b, x, y); P = Math.min(P, cv); F = smin(F, cv, Math.min(2, b.r)); }
+    if (closing) {
+      const c = closing(x, y);
+      // The exact plain minimum only when a skipped shape could undercut what was seen.
+      if (c > F) F = Math.max(F, Math.min(skipped < Math.min(P, c) ? plain(x, y) : P, c));
+    }
     if (hull) F = F + (Math.min(F, signedDistance([hull], x, y)) - F) * sh;
     return F - o.padding;
   };
@@ -376,9 +463,12 @@ export function pouchPathD(loops: Pt[][], mode: PouchSettings['mode'], detail: n
       const n = l.length;
       if (n < 3) continue;
       d += `M${f(l[0].x)} ${f(l[0].y)}`;
+      // Tangents as in Catmull–Rom, but each handle a third of its own segment: where a long
+      // straight side meets a tight corner the curve no longer overshoots (no little hooks).
+      const T = l.map((_, i) => { const a = l[(i - 1 + n) % n], b = l[(i + 1) % n], tx = b.x - a.x, ty = b.y - a.y, tl = Math.hypot(tx, ty) || 1; return { x: tx / tl, y: ty / tl }; });
       for (let i = 0; i < n; i++) {
-        const p0 = l[(i - 1 + n) % n], p1 = l[i], p2 = l[(i + 1) % n], p3 = l[(i + 2) % n];
-        d += `C${f(p1.x + (p2.x - p0.x) / 6)} ${f(p1.y + (p2.y - p0.y) / 6)} ${f(p2.x - (p3.x - p1.x) / 6)} ${f(p2.y - (p3.y - p1.y) / 6)} ${f(p2.x)} ${f(p2.y)}`;
+        const j = (i + 1) % n, p1 = l[i], p2 = l[j], h = Math.hypot(p2.x - p1.x, p2.y - p1.y) / 3;
+        d += `C${f(p1.x + T[i].x * h)} ${f(p1.y + T[i].y * h)} ${f(p2.x - T[j].x * h)} ${f(p2.y - T[j].y * h)} ${f(p2.x)} ${f(p2.y)}`;
       }
       d += 'Z';
     }
