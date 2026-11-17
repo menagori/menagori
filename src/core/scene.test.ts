@@ -72,3 +72,29 @@ test('camera zoom and turn happen around the middle of the picture; missing asse
   const q = where((sceneDrawList(s, 0, new Map([['a1', a]])).items as DrawLayer[])[0], 100, 50);
   assert.ok(Math.abs(q.x - 960) < 1e-9 && Math.abs(q.y - 440) < 1e-9, `turned around the centre: ${JSON.stringify(q)}`);
 });
+
+test('fog and focus by depth: far layers fade into the fog colour, out-of-focus ones blur', async () => {
+  const { fogAt, blurAt, lookAt, postAt } = await import('./scene');
+  const a = asset(), s = newScene();
+  s.look = { base: { fog: 0.8, fogNear: 1, fogFar: 5, blur: 12, focus: 1, focusRange: 2 }, tracks: {}, fogColor: '#bae6fd' };
+  assert.equal(fogAt(s, 1, 0), 0, 'nothing at the near edge');
+  assert.ok(Math.abs(fogAt(s, 3, 0) - 0.4) < 1e-9, 'halfway: half the amount');
+  assert.ok(Math.abs(fogAt(s, 9, 0) - 0.8) < 1e-9, 'beyond the far edge: all of it');
+  assert.equal(blurAt(s, 1, 0), 0, 'in focus');
+  assert.equal(blurAt(s, 2, 0), 6);
+  assert.ok(Math.abs(blurAt(s, 0.2, 0) - 4.8) < 1e-9, 'in front of the focus blurs too');
+  const far = newInstance(s, a, 'a1'); far.depth = 3;
+  const near = newInstance(s, a, 'a1'); near.depth = 1;
+  s.instances.push(far, near);
+  const items = sceneDrawList(s, 0, new Map([['a1', a]])).items;
+  assert.equal(items[0].kind, 'blur');
+  const tint = (items[0] as { body: { kind: string; amount: number; color: string }[] }).body[0];
+  assert.equal(tint.kind, 'tint');
+  assert.ok(Math.abs(tint.amount - 0.4) < 1e-9 && tint.color === '#bae6fd');
+  assert.equal(items[1].kind, 'layer', 'in focus and in front of the fog: untouched');
+  // Look values take keyframes (time of day).
+  s.look.tracks.exposure = [{ id: 'k', time: 0, value: 0, easing: 'linear' }, { id: 'k2', time: 2, value: -1, easing: 'linear' }];
+  assert.equal(lookAt(s, 'exposure', 1), -0.5);
+  assert.equal(postAt(s, 1).exposure, -0.5);
+  assert.equal(lookAt(newScene(), 'bloomThreshold', 0), 0.75, 'defaults');
+});

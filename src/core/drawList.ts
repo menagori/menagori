@@ -35,7 +35,12 @@ export interface DrawFade { kind: 'fade'; opacity: number; body: DrawItem[] }
 /** Content shown only inside (or, inverted, outside) the mask's content. */
 export interface DrawMasked { kind: 'masked'; id: string; invert: boolean; body: DrawItem[]; mask: DrawItem[] }
 
-export type DrawItem = DrawLayer | DrawShape | DrawText | DrawFade | DrawMasked;
+/** Colours inside mixed towards a colour (fog: far things fade into the sky). amount 0..1. */
+export interface DrawTint { kind: 'tint'; color: string; amount: number; body: DrawItem[] }
+/** Contents blurred (depth of field). radius in the list's units. */
+export interface DrawBlur { kind: 'blur'; radius: number; body: DrawItem[] }
+
+export type DrawItem = DrawLayer | DrawShape | DrawText | DrawFade | DrawMasked | DrawTint | DrawBlur;
 
 export interface DrawList {
   width: number;

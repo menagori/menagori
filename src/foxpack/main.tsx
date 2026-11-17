@@ -7,8 +7,8 @@ import { createRoot } from 'react-dom/client';
 import { GLRenderer } from './gl/renderer';
 import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
-import { propAt, sceneDrawList } from '../core/scene';
-import type { CameraProp, Instance, InstanceProp, Scene } from '../core/scene';
+import { cameraLayers, LOOK_DEFAULTS, lookAt, propAt, sceneDrawList } from '../core/scene';
+import type { CameraProp, Instance, InstanceProp, Look, LookProp, Scene } from '../core/scene';
 import type { Keyframe } from '../core/types';
 import {
   addInstance, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
@@ -24,7 +24,7 @@ const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4],
 function instanceQuads(scene: Scene, t: number): { id: string; corners: { x: number; y: number }[] }[] {
   const { assets } = getFP();
   const list = sceneDrawList(scene, t, assets);
-  return (list.items as DrawLayer[]).map((cam) => {
+  return cameraLayers(list).map((cam) => {
     const placed = cam.body[0] as DrawLayer;
     const a = assets.get(scene.instances.find((i) => i.id === placed.id)?.asset ?? '');
     const m = mulMat(layerMatrix(cam), layerMatrix(placed));
@@ -87,7 +87,7 @@ function Preview() {
     const inst = s0.instances.find((i) => i.id === hit.id)!;
     const x0 = propAt(inst, 'x', time), y0 = propAt(inst, 'y', time);
     // A move on screen → a move in the instance's own plane (undo the camera's zoom and turn there).
-    const cam = (sceneDrawList(s0, time, getFP().assets).items as DrawLayer[]).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
+    const cam = cameraLayers(sceneDrawList(s0, time, getFP().assets)).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
     const m = layerMatrix(cam), det = m[0] * m[3] - m[1] * m[2] || 1;
     const sx = e.clientX, sy = e.clientY;
     let began = false;
@@ -138,7 +138,7 @@ function Playback() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
   const sel = getFP().selected;
-  const obj = sel === 'camera' ? scene.camera : scene.instances.find((i) => i.id === sel);
+  const obj = sel === 'camera' ? scene.camera : sel === 'look' ? scene.look : scene.instances.find((i) => i.id === sel);
   const keyTimes = obj ? [...new Set((Object.values(obj.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)))] : [];
   const frame = 1 / scene.fps;
   return (
@@ -209,6 +209,48 @@ function InstancePanel({ inst }: { inst: Instance }) {
   );
 }
 
+/** One keyable look value. */
+function LookField({ p, label, step = 0.05, title }: { p: LookProp; label: string; step?: number; title?: string }) {
+  const { scene, time } = useFP();
+  const look = scene.look ?? { base: {}, tracks: {} };
+  const keyed = look.tracks[p]?.length ? !!look.tracks[p]!.find((k) => Math.abs(k.time - time) < 1e-4) : false;
+  const withLook = (fn: (l: Required<Pick<Look, 'base' | 'tracks'>> & Look) => void) => editScene((s) => {
+    if (!s.look) s.look = { base: {}, tracks: {} };
+    fn(s.look as Required<Pick<Look, 'base' | 'tracks'>> & Look);
+  });
+  return (
+    <NumField label={label} value={lookAt(scene, p, time)} step={step} title={title} keyed={keyed}
+      onChange={(v) => withLook((l) => { const full = { base: { ...LOOK_DEFAULTS, ...l.base }, tracks: l.tracks }; setV(full, p, v, getFP().time); l.base[p] = full.base[p]; })}
+      onKey={() => withLook((l) => { const full = { base: { ...LOOK_DEFAULTS, ...l.base }, tracks: l.tracks }; toggleKey(full, p, getFP().time); l.base[p] = full.base[p]; })} />
+  );
+}
+
+function LookPanel() {
+  const { scene } = useFP();
+  const fogColor = scene.look?.fogColor ?? scene.background;
+  return (
+    <>
+      <Section title="Fog">
+        <div className="fp-grid">
+          <LookField p="fog" label="Amount" title="How much of the fog colour the farthest layers take (0–1)" />
+          <label className="fp-field"><span>Colour</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(fogColor) ? fogColor : '#ffffff'} onChange={(e) => editScene((s) => { s.look = { base: {}, tracks: {}, ...s.look, fogColor: e.target.value }; })} /></label>
+          <LookField p="fogNear" label="From" step={0.1} title="Depth where fog starts (nearer layers are clear)" />
+          <LookField p="fogFar" label="To" step={0.1} title="Depth where it reaches its full amount" />
+        </div>
+        <p className="fp-muted">Layers further away fade into the fog colour, the classic low-poly distance. Usually the sky's colour.</p>
+      </Section>
+      <Section title="Focus (depth of field)">
+        <div className="fp-grid">
+          <LookField p="blur" label="Blur" step={1} title="Blur (in scene pixels) of layers far from the focus; 0 = everything sharp" />
+          <LookField p="focus" label="Focus" step={0.1} title="The depth that stays sharp" />
+          <LookField p="focusRange" label="Range" step={0.1} title="How far from the focus the blur reaches its full amount" />
+        </div>
+        <p className="fp-muted">Key Focus to pull focus from one layer to another.</p>
+      </Section>
+    </>
+  );
+}
+
 function CameraPanel() {
   const { scene, time } = useFP();
   const c = scene.camera;
@@ -259,6 +301,7 @@ function Sidebar() {
       <h3>In the scene</h3>
       <ul className="fp-list">
         <li className={selected === 'camera' ? 'on' : ''} onClick={() => setFP({ selected: 'camera' })}>🎥 Camera</li>
+        <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look</li>
         {byDepth.map((i) => (
           <li key={i.id} className={`${selected === i.id ? 'on' : ''}${i.hidden ? ' off' : ''}`} onClick={() => setFP({ selected: i.id })}>
             {i.name} <span className="fp-muted">depth {i.depth}</span>
@@ -403,7 +446,7 @@ function FoxPack() {
       <div className="fp-body">
         <Sidebar />
         <main className="fp-center"><Preview /><Playback /></main>
-        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : <ScenePanel />}</aside>
+        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : <ScenePanel />}</aside>
       </div>
     </div>
   );

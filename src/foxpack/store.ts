@@ -13,7 +13,7 @@ import { newId } from '../core/ids';
 export interface FPState {
   scene: Scene;
   scenes: { id: string; name: string }[];
-  /** An instance id, 'camera', or null (the scene itself). */
+  /** An instance id, 'camera', 'look', or null (the scene itself). */
   selected: string | null;
   time: number;
   playing: boolean;
@@ -108,7 +108,7 @@ export function addInstance(assetId: string): void {
 
 export function removeSelected(): void {
   const id = state.selected;
-  if (!id || id === 'camera') return;
+  if (!id || id === 'camera' || id === 'look') return;
   editScene((s) => { s.instances = s.instances.filter((i) => i.id !== id); });
   setFP({ selected: null });
 }

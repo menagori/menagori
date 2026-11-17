@@ -44,6 +44,27 @@ export interface Camera {
   tracks: Partial<Record<CameraProp, Keyframe[]>>;
 }
 
+/** The look of the whole scene: atmosphere, focus and the final picture's grading. Numbers take keyframes. */
+export type LookProp =
+  | 'fog' | 'fogNear' | 'fogFar'
+  | 'blur' | 'focus' | 'focusRange'
+  | 'exposure' | 'contrast' | 'saturation' | 'warmth'
+  | 'vignette' | 'grain' | 'bloom' | 'bloomThreshold' | 'aberration';
+
+export const LOOK_DEFAULTS: Record<LookProp, number> = {
+  fog: 0, fogNear: 1, fogFar: 6,
+  blur: 0, focus: 1, focusRange: 1,
+  exposure: 0, contrast: 0, saturation: 0, warmth: 0,
+  vignette: 0, grain: 0, bloom: 0, bloomThreshold: 0.75, aberration: 0,
+};
+
+export interface Look {
+  base: Partial<Record<LookProp, number>>;
+  tracks: Partial<Record<LookProp, Keyframe[]>>;
+  /** Fog colour (usually the sky's). */
+  fogColor?: string;
+}
+
 export interface Scene {
   format: 'foxpack';
   version: 1;
@@ -58,6 +79,7 @@ export interface Scene {
   step?: number;
   camera: Camera;
   instances: Instance[];
+  look?: Look;
 }
 
 export function newScene(name = 'Untitled scene'): Scene {
@@ -96,6 +118,36 @@ export function instanceTime(inst: Instance, asset: Project, t: number, sceneSte
   return from + local;
 }
 
+/** A look value at time t (its default when not set). */
+export function lookAt(scene: Scene, p: LookProp, t: number): number {
+  const l = scene.look;
+  return valueAt(l?.tracks[p], t, l?.base[p] ?? LOOK_DEFAULTS[p]) as number;
+}
+
+/** How much fog covers a layer at this depth (0..1). */
+export function fogAt(scene: Scene, depth: number, t: number): number {
+  const amount = lookAt(scene, 'fog', t);
+  if (!(amount > 0)) return 0;
+  const near = lookAt(scene, 'fogNear', t), far = lookAt(scene, 'fogFar', t);
+  const f = far > near ? (depth - near) / (far - near) : depth >= far ? 1 : 0;
+  return Math.min(1, Math.max(0, f)) * Math.min(1, amount);
+}
+
+/** Blur (in scene pixels) of a layer at this depth: none at the focus depth, full blur at focusRange away and beyond. */
+export function blurAt(scene: Scene, depth: number, t: number): number {
+  const max = lookAt(scene, 'blur', t);
+  if (!(max > 0)) return 0;
+  const d = Math.abs(depth - lookAt(scene, 'focus', t)) / Math.max(0.05, lookAt(scene, 'focusRange', t));
+  return max * Math.min(1, d);
+}
+
+/** The picture-wide look at time t, for the renderer's final pass. */
+export interface PostLook { exposure: number; contrast: number; saturation: number; warmth: number; vignette: number; grain: number; bloom: number; bloomThreshold: number; aberration: number; seed: number }
+export function postAt(scene: Scene, t: number): PostLook {
+  const v = (p: LookProp) => lookAt(scene, p, t);
+  return { exposure: v('exposure'), contrast: v('contrast'), saturation: v('saturation'), warmth: v('warmth'), vignette: v('vignette'), grain: v('grain'), bloom: v('bloom'), bloomThreshold: v('bloomThreshold'), aberration: v('aberration'), seed: Math.round(t * scene.fps) };
+}
+
 /** How strongly a layer at this depth follows the camera (1 at the main plane). */
 export const parallax = (depth: number) => 1 / Math.max(0.05, depth);
 
@@ -129,7 +181,25 @@ export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Proje
       rotation: -crot, scale: 1 + (zoom - 1) * k, opacity: 1,
       body: [placed],
     };
-    items.push(camera);
+    // Atmosphere: far layers fade into the fog colour; out of focus ones blur.
+    const tl = stepped(t, scene.step);
+    const fog = fogAt(scene, inst.depth, tl);
+    let item: DrawItem = camera;
+    if (fog > 0.001) item = { kind: 'tint', color: scene.look?.fogColor ?? scene.background, amount: fog, body: [item] };
+    const blur = blurAt(scene, inst.depth, tl);
+    if (blur > 0.25) item = { kind: 'blur', radius: blur, body: [item] };
+    items.push(item);
   }
   return { width: scene.width, height: scene.height, background: scene.background, items };
+}
+
+/** The camera layers of a scene's draw list (one per instance, through any fog / blur around them), in drawing order. */
+export function cameraLayers(list: DrawList): DrawLayer[] {
+  const out: DrawLayer[] = [];
+  const visit = (it: DrawItem) => {
+    if (it.kind === 'layer') out.push(it);
+    else if (it.kind === 'tint' || it.kind === 'blur') it.body.forEach(visit);
+  };
+  list.items.forEach(visit);
+  return out;
 }

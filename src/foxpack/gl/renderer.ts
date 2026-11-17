@@ -61,6 +61,26 @@ void main() {
   o = sum / float(u_n * u_n);
 }`;
 
+// One direction of a Gaussian blur (run twice: across, then down).
+const BLUR_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex; uniform vec2 u_step; uniform float u_sigma; uniform vec2 u_size;
+out vec4 o;
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_size;
+  float n = min(48.0, ceil(u_sigma * 3.0));
+  float spacing = max(1.0, u_sigma * 3.0 / n);
+  vec4 sum = vec4(0.0); float wsum = 0.0;
+  for (float i = -48.0; i <= 48.0; i += 1.0) {
+    if (abs(i) > n) continue;
+    float d = i * spacing;
+    float w = exp(-0.5 * d * d / (u_sigma * u_sigma));
+    sum += texture(u_tex, uv + u_step * d / u_size) * w;
+    wsum += w;
+  }
+  o = sum / wsum;
+}`;
+
 interface Target { fb: WebGLFramebuffer; color: WebGLRenderbuffer; ds: WebGLRenderbuffer; rfb: WebGLFramebuffer; tex: WebGLTexture }
 
 export interface RenderOptions {
@@ -81,6 +101,10 @@ export class GLRenderer {
   private solid: WebGLProgram;
   private quad: WebGLProgram;
   private down: WebGLProgram;
+  private blurProg: WebGLProgram;
+  private scratch: { fb: WebGLFramebuffer; tex: WebGLTexture }[] = [];
+  /** Fog and other tints in force (outermost first): colours are mixed towards each in turn. */
+  private tints: { color: RGBA; amount: number }[] = [];
   private buf: WebGLBuffer;
   private quadBuf: WebGLBuffer;
   private vao: WebGLVertexArrayObject;
@@ -102,6 +126,7 @@ export class GLRenderer {
     this.solid = program(gl, SOLID_VS, SOLID_FS);
     this.quad = program(gl, QUAD_VS, QUAD_FS);
     this.down = program(gl, QUAD_VS, DOWN_FS);
+    this.blurProg = program(gl, QUAD_VS, BLUR_FS);
     const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n)!;
     this.loc = {
       m0: u(this.solid, 'u_m0'), m1: u(this.solid, 'u_m1'), size: u(this.solid, 'u_size'), color: u(this.solid, 'u_color'),
@@ -195,6 +220,25 @@ export class GLRenderer {
         else this.offscreen(into, (t) => this.items(it.body, m, 1, t), alpha * it.opacity);
         return;
       }
+      case 'tint': {
+        const c = paintColor(it.color);
+        if (!c || it.amount <= 0) { this.items(it.body, m, alpha, into); return; }
+        this.tints.push({ color: c, amount: Math.min(1, it.amount) });
+        this.items(it.body, m, alpha, into);
+        this.tints.pop();
+        return;
+      }
+      case 'blur': {
+        const px = it.radius * (Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1);
+        if (px < 0.3) { this.items(it.body, m, alpha, into); return; }
+        const t = this.layerTarget();
+        this.drawInto(t, () => this.items(it.body, m, 1, t));
+        const out = this.blurTexture(t.tex, px / 2);
+        this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, into.fb);
+        this.blend(out, alpha, null, false, false);
+        this.depth--;
+        return;
+      }
       case 'masked': {
         const mask = this.layerTarget();
         this.drawInto(mask, () => this.items(it.mask, m, 1, mask));
@@ -248,8 +292,9 @@ export class GLRenderer {
     gl.colorMask(true, true, true, true);
     gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
     gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
-    const a = c[3] * alpha;
-    gl.uniform4f(this.loc.color, c[0] * a, c[1] * a, c[2] * a, a);
+    const tc = this.tinted(c);
+    const a = tc[3] * alpha;
+    gl.uniform4f(this.loc.color, tc[0] * a, tc[1] * a, tc[2] * a, a);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1]), gl.STREAM_DRAW);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.STENCIL_TEST);
@@ -274,7 +319,8 @@ export class GLRenderer {
     (ctx as unknown as { letterSpacing: string }).letterSpacing = `${g.letterSpacing ?? 0}px`;
     ctx.textBaseline = 'alphabetic';
     ctx.textAlign = g.textAnchor === 'middle' ? 'center' : g.textAnchor === 'end' ? 'right' : 'left';
-    const fill = paintColor(p.fill), stroke = p.strokeWidth > 0 ? paintColor(p.stroke) : null;
+    const f0 = paintColor(p.fill), s0 = p.strokeWidth > 0 ? paintColor(p.stroke) : null;
+    const fill = f0 && this.tinted(f0), stroke = s0 && this.tinted(s0);
     const css = (c: RGBA) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${c[3]})`;
     if (stroke) { ctx.lineWidth = p.strokeWidth; ctx.strokeStyle = css(stroke); ctx.lineJoin = 'miter'; }
     if (fill) ctx.fillStyle = css(fill);
@@ -308,6 +354,63 @@ export class GLRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
     // Canvas rows run top-down: flip while blending in.
     this.blend(this.textTex!, alpha, null, false, true);
+  }
+
+  /** A colour with the tints in force applied (alpha kept). */
+  private tinted(c: RGBA): RGBA {
+    let r = c[0], g = c[1], b = c[2];
+    for (const t of this.tints) { r += (t.color[0] - r) * t.amount; g += (t.color[1] - g) * t.amount; b += (t.color[2] - b) * t.amount; }
+    return [r, g, b, c[3]];
+  }
+
+  /** A Gaussian blur of a working-size texture (sigma in pixels); returns the blurred texture. */
+  private blurTexture(src: WebGLTexture, sigma: number): WebGLTexture {
+    const gl = this.gl;
+    const [a, b] = [this.scratchTarget(0), this.scratchTarget(1)];
+    gl.disable(gl.BLEND);
+    gl.useProgram(this.blurProg);
+    gl.bindVertexArray(this.quadVao);
+    gl.viewport(0, 0, this.w, this.h);
+    gl.activeTexture(gl.TEXTURE0);
+    const u = (n: string) => gl.getUniformLocation(this.blurProg, n);
+    gl.uniform1i(u('u_tex'), 0);
+    gl.uniform1f(u('u_sigma'), Math.min(sigma, 200));
+    gl.uniform2f(u('u_size'), this.w, this.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+    gl.bindTexture(gl.TEXTURE_2D, src);
+    gl.uniform2f(u('u_step'), 1, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
+    gl.bindTexture(gl.TEXTURE_2D, a.tex);
+    gl.uniform2f(u('u_step'), 0, 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.enable(gl.BLEND);
+    gl.bindVertexArray(this.vao);
+    return b.tex;
+  }
+
+  private scratchTarget(i: number): { fb: WebGLFramebuffer; tex: WebGLTexture } {
+    if (this.scratch[i]) return this.scratch[i];
+    const gl = this.gl;
+    const tex = this.texture(this.w, this.h);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    this.scratch[i] = { fb, tex };
+    return this.scratch[i];
+  }
+
+  /** An RGBA texture that can be sampled smoothly (linear, clamped at the edges). */
+  private texture(w: number, h: number): WebGLTexture {
+    const gl = this.gl;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return tex;
   }
 
   // ---------- offscreen layers ----------
@@ -367,9 +470,7 @@ export class GLRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, ds);
-    const tex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.w, this.h);
+    const tex = this.texture(this.w, this.h);
     const rfb = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, rfb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -385,7 +486,9 @@ export class GLRenderer {
       gl.deleteRenderbuffer(t.color); gl.deleteRenderbuffer(t.ds);
       gl.deleteTexture(t.tex);
     }
+    for (const t of this.scratch) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.tex); }
     this.pool = [];
+    this.scratch = [];
   }
 
   dispose(): void { this.freeTargets(); }

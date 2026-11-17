@@ -91,6 +91,8 @@ function drawItemSvg(it: DrawItem): string {
   switch (it.kind) {
     case 'fade': return `<g opacity="${n(it.opacity)}">${drawItemsSvg(it.body)}</g>`;
     case 'masked': return maskedMarkup(it.id, it.invert, drawItemsSvg(it.body), drawItemsSvg(it.mask));
+    // FoxPack-only effects (Keyfox never makes them): drawn plain in SVG.
+    case 'tint': case 'blur': return drawItemsSvg(it.body);
     case 'shape': return shapeEl(it.node, it.props, '', undefined, it.t);
     case 'text': {
       const { node, props: p } = it;
