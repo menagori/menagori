@@ -14,7 +14,7 @@ import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './ef
 import type { CameraProp, EffectParamDef, Shot, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
 import type { Keyframe } from '../core/types';
 import {
-  activeCamera, addInstance, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
+  activeCamera, addInstance, openBundleFile, sceneBundleFile, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
   removeSelected, setCameraValue, setFP, setInstanceValue, setValue as setV, startFoxPack, toggleKey, undo, useFP,
 } from './store';
 import { frameCount, renderSceneVideo, videoSize } from './renderVideo';
@@ -656,6 +656,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
 function TopBar() {
   const { scene, scenes } = useFP();
   const [exporting, setExporting] = useState(false);
+  const [note, setNote] = useState('');
   return (
     <header className="fp-top">
       <span className="fp-logo">FoxPack</span>
@@ -666,6 +667,9 @@ function TopBar() {
       <button type="button" className="fp-btn small" onClick={createScene}>New scene</button>
       <button type="button" className="fp-btn small" onClick={() => { if (confirm(`Delete “${scene.name}”?`)) void deleteScene(); }}>Delete</button>
       <span className="fp-muted">{scene.width} × {scene.height} · {scene.fps} fps{scene.step ? ` · moves in ${scene.step} steps/s` : ''}</span>
+      <button type="button" className="fp-btn small" onClick={() => { const { blob, filename } = sceneBundleFile(); downloadBlob(blob, filename); }} title="Save this scene with its assets in one file (to open it in another browser or keep it safe)">Save .foxpack</button>
+      <label className="fp-btn small" title="Open a scene saved as a .foxpack file; its assets join your library">Open .foxpack<input type="file" accept=".foxpack,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openBundleFile(f).then((m) => setNote(m), (err: Error) => setNote(err.message)); }} /></label>
+      {note && <span className="fp-note" onClick={() => setNote('')}>{note}</span>}
       <a className="fp-link" href="../">Open Keyfox</a>
       <button type="button" className="fp-btn primary" onClick={() => { setFP({ playing: false }); setExporting(true); }}>Export video</button>
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}

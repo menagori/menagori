@@ -82,3 +82,4 @@ select, input { background: #292524; color: #f5f5f4; border: 1px solid #44403c; 
 .fp-shot.on { border-color: #fb923c; }
 .fp-shot-head { display: flex; gap: 4px; margin-bottom: 6px; }
 .fp-shot-head input { flex: 1; min-width: 0; }
+.fp-note { color: #fed7aa; font-size: 12px; max-width: 420px; cursor: pointer; }

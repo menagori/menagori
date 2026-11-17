@@ -2,7 +2,9 @@
 // undo / redo, and autosave of scenes to the browser's database (next to Keyfox's projects).
 
 import { useSyncExternalStore } from 'react';
-import { listLibrary, loadFromLibrary } from '../state/library';
+import { listLibrary, loadFromLibrary, saveToLibrary } from '../state/library';
+import { BUNDLE_EXTENSION, makeBundle, parseBundle, planImport, serializeBundle } from '../core/bundle';
+import { staticSvg } from '../core/svgExport';
 import type { ProjectMeta } from '../state/library';
 import { idbAll, idbDelete, idbPut } from '../state/imageStore';
 import { newInstance, newScene, newShot, propAt, sequenceAt } from '../core/scene';
@@ -208,4 +210,36 @@ export async function startFoxPack(): Promise<void> {
   if (last && state.scenes.some((s) => s.id === last)) await openScene(last);
   else if (state.scenes[0]) await openScene(state.scenes[0].id);
   else { createScene(); await refreshAssets(); }
+}
+
+// ---------- .foxpack files ----------
+
+/** The open scene with its assets, as a .foxpack file. */
+export function sceneBundleFile(): { blob: Blob; filename: string } {
+  const b = makeBundle(state.scene, state.assets);
+  const base = (state.scene.name || 'scene').replace(/[^\w.-]+/g, '-');
+  return { blob: new Blob([serializeBundle(b)], { type: 'application/json' }), filename: `${base}${BUNDLE_EXTENSION}` };
+}
+
+/** Opens a .foxpack file: its assets go into the library (never over yours), its scene opens. Returns a note for the user. */
+export async function openBundleFile(file: File): Promise<string> {
+  const b = parseBundle(await file.text());
+  const scenes = await idbAll<Scene>('scenes').catch(() => [] as Scene[]);
+  const lib = new Map<string, Project>();
+  await Promise.all(Object.keys(b.assets).map(async (id) => { const p = await loadFromLibrary(id).catch(() => undefined); if (p) lib.set(id, p); }));
+  const plan = planImport(b, (id) => lib.get(id), (id) => scenes.some((x) => x.id === id), newId);
+  for (const [id, p] of plan.save) {
+    let thumb = '';
+    try { thumb = staticSvg(p, 0, { scale: Math.min(1, 240 / Math.max(p.width, p.height)) }); } catch { /* no picture */ }
+    await saveToLibrary(id, p, thumb);
+  }
+  await idbPut('scenes', plan.scene.id, plan.scene);
+  await listScenes();
+  await openScene(plan.scene.id);
+  const added = plan.save.length - plan.copies.length;
+  return [
+    `Opened “${plan.scene.name}”.`,
+    added ? `${added} asset${added > 1 ? 's' : ''} added to the library.` : '',
+    plan.copies.length ? `Your library had other versions of ${plan.copies.join(', ')}: the file's versions came in as copies.` : '',
+  ].filter(Boolean).join(' ');
 }
