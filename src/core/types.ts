@@ -109,6 +109,8 @@ export interface PathPoint extends Vec {
   out?: Vec;
   /** Morph pin letter (A, B, C …): pinned points travel to the point with the same letter on the next shape. */
   pin?: string;
+  /** Height above the picture, for lighting in FoxPack (low-poly shading). Not drawn in Keyfox. */
+  z?: number;
 }
 
 export type ArrowMode = 'none' | 'end' | 'start' | 'both';

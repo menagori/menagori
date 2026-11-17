@@ -296,7 +296,13 @@ export function morphAt(keys: Keyframe[], t: number): ShapeValue {
   const span = b.time - a.time;
   const p = span <= 0 ? 1 : ease(a.easing, (t - a.time) / span, a.bezier);
   const norm = normalizeTrack(keys);
-  return fromCubics(lerpCubics(norm.lists[i], norm.lists[i + 1], p), norm.closed);
+  const out = fromCubics(lerpCubics(norm.lists[i], norm.lists[i + 1], p), norm.closed);
+  // Heights (for lighting) blend point by point when both outlines have the same points.
+  const A = (a.value as ShapeValue).points, B = (b.value as ShapeValue).points;
+  if (A.length === B.length && out.points.length === A.length && (A.some((q) => q.z !== undefined) || B.some((q) => q.z !== undefined))) {
+    out.points.forEach((q, j) => { q.z = (A[j].z ?? 0) + ((B[j].z ?? 0) - (A[j].z ?? 0)) * p; });
+  }
+  return out;
 }
 
 /** Blended outline as path data (used for drawing in-between frames exactly as exported). */

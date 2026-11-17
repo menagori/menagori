@@ -10,6 +10,8 @@ import { positionAt } from '../core/interpolate';
 import { ensureEditablePoints } from '../core/shapes';
 import { makeClip, uniqueClipName } from '../core/clips';
 import { extractSmear } from '../core/smearExtract';
+import { clearHeights, generateHeights, setHeights } from '../core/heights';
+import type { HeightNoise } from '../core/heights';
 import type { SmearPart } from '../core/smearExtract';
 import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
 import { allKeyRefs, deleteKeys, timesOf, moveKeysFrom, scaleKeysFrom, setKeysEasing } from '../core/multiKey';
@@ -1403,4 +1405,36 @@ export function closeSelection(): void {
     for (const id of st.selectedIds) { const n = findNode(p.nodes, id); if (n) run(n); }
   });
   showToast(done ? `Closed ${done} ${done === 1 ? 'shape' : 'shapes'}` : 'Nothing to close: select an open path.');
+}
+
+/** Selected layers and every layer inside the selected groups (null when nothing is selected: all). */
+function selectionDeep(): string[] | null {
+  const s = getState();
+  if (!s.selectedIds.length) return null;
+  const out: string[] = [];
+  for (const id of s.selectedIds) {
+    const n = findNode(s.project.nodes, id);
+    if (n) walk([n], (m) => { out.push(m.id); });
+  }
+  return out;
+}
+
+/** Heights for lighting in FoxPack, from noise: corners on the same spot get the same height. */
+export function generateHeightsForSelection(o: HeightNoise): void {
+  const ids = selectionDeep();
+  let count = 0;
+  edit((p) => { count = generateHeights(p.nodes, ids, o, getState().time); });
+  showToast(count ? `Heights set on ${count} points. They show as light and shade in FoxPack.` : 'No path points to set heights on: heights work on paths (convert shapes to paths first).');
+}
+
+export function clearHeightsForSelection(): void {
+  const ids = selectionDeep();
+  edit((p) => { clearHeights(p.nodes, ids); });
+}
+
+/** The selected points (and the points of other shapes joined to them) get this height. */
+export function setPointHeight(z: number | undefined): void {
+  const s = getState();
+  if (!s.selectedId || !s.selectedPoints.length) return;
+  edit((p) => { setHeights(p.nodes, s.selectedId!, s.selectedPoints, z, s.time); });
 }

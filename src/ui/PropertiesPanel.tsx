@@ -26,6 +26,8 @@ import { pinStatus } from '../core/morph';
 import { curvedSegments, hasMotionPath } from '../core/motion';
 import { dashKind, dashPreset } from '../core/strokes';
 import { getState, setUi, showToast } from '../state/store';
+import { HEIGHT_NOISE_DEFAULTS, heightRange } from '../core/heights';
+import { clearHeightsForSelection, generateHeightsForSelection } from '../state/actions';
 
 type Kind = 'num' | 'pct' | 'deg' | 'color';
 interface FieldDef { prop: PropName; short: string; kind: Kind; min?: number; max?: number }
@@ -355,6 +357,7 @@ export function PropertiesPanel() {
       <MaskSection node={node} />
       <MorphSection />
       <SmearSection node={node} />
+      {(node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
       <EffectsList node={node} />
       {isGroup && <ColorsSection ids={[node.id]} />}
       <PanelLayoutReset />
@@ -1118,6 +1121,7 @@ function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) 
       <TimingSection ids={nodes.map((n) => n.id)} />
       <MaskSection node={primary} />
       <MorphSection />
+      <HeightsSection nodes={nodes} />
       <ColorsSection ids={nodes.map((n) => n.id)} />
       <PanelLayoutReset />
     </aside>
@@ -1310,5 +1314,34 @@ function MotionLinesFields({ node }: { node: SceneNode }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Heights of path points, for low-poly lighting in FoxPack (not drawn in Keyfox or its SVG). */
+function HeightsSection({ nodes }: { nodes: SceneNode[] }) {
+  const [o, setO] = useState(HEIGHT_NOISE_DEFAULTS);
+  let lo = Infinity, hi = -Infinity, paths = 0;
+  walk(nodes, (n) => {
+    if (n.type !== 'path') return;
+    paths++;
+    const r = heightRange(n);
+    if (r) { lo = Math.min(lo, r[0]); hi = Math.max(hi, r[1]); }
+  });
+  if (!paths) return null;
+  const has = lo <= hi;
+  return (
+    <Sec id="heights" title="Heights" summary={has ? `${Math.round(lo)} to ${Math.round(hi)}` : 'flat'}
+      info="How far each point stands out of the picture. Keyfox and its SVG ignore heights; in FoxPack, the scene light shades each face by how it turns towards the light, for a low-poly look. Corners that touch get the same height, so faces stay joined. Set one point's height with the Direct selection tool.">
+      <div className="grid-2">
+        <PlainNumber id="height-scale" label="Size" value={o.scale} min={10} max={2000} step={10} onChange={(v) => setO({ ...o, scale: v })} title="How big the hills and valleys are, in pixels" />
+        <PlainNumber id="height-strength" label="Height" value={o.strength} min={0} max={500} step={5} onChange={(v) => setO({ ...o, strength: v })} title="How high the hills are, in pixels" />
+        <PlainNumber id="height-seed" label="Variation" value={o.seed} min={1} max={9999} onChange={(v) => setO({ ...o, seed: Math.round(v) })} title="Another number gives other hills" />
+      </div>
+      <div className="row" style={{ marginTop: 6, gap: 6, display: 'flex' }}>
+        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => generateHeightsForSelection(o)}>Generate heights</button>
+        {has && <button type="button" className="btn small" onClick={clearHeightsForSelection}>Make flat</button>}
+      </div>
+      <p className="note">Applies to {nodes.length > 1 || nodes[0].type === 'group' ? `the ${paths} paths selected` : 'this path'}. Rectangles and ellipses need converting to paths first.</p>
+    </Sec>
   );
 }

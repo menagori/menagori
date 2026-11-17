@@ -5,7 +5,7 @@ import type { PathPoint, SceneNode } from '../core/types';
 import type { ShapeKind } from '../core/shapes';
 import { SHAPE_LABELS } from '../core/shapes';
 import { findNode } from '../core/tree';
-import { cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
+import { setPointHeight, cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
@@ -143,6 +143,8 @@ export function ToolOptionsBar() {
       const sel = pts ? selectedPoints.filter((i) => i < pts.length) : [];
       const radii = sel.map((i) => pts![i].radius ?? 0);
       const shared = radii.length && radii.every((r) => r === radii[0]) ? radii[0] : 0;
+      const zs = sel.map((i) => pts![i].z ?? 0);
+      const sharedZ = zs.length && zs.every((z) => z === zs[0]) ? zs[0] : 0;
       body = (
         <>
           <NumberOption
@@ -159,6 +161,11 @@ export function ToolOptionsBar() {
               }
             })}
           />
+          {node?.type === 'path' && sel.length > 0 && (
+            <span title="How far the point stands out of the picture: FoxPack's light shades the faces from it (not drawn in Keyfox). Joined points of other shapes get it too.">
+              <NumberOption label="Height" value={Math.round(sharedZ * 10) / 10} min={-999} max={999} onChange={(v) => setPointHeight(v || undefined)} />
+            </span>
+          )}
           <PinOption node={node} pts={pts} sel={sel} time={time} />
           <button type="button" className="btn-chip" disabled={sel.length !== 1} title="Cut the path at the selected point: a closed path opens there, an open path becomes two layers" onClick={cutPathAtPoint}>Cut at point</button>
           <label className="opt" title="Points of other shapes on the same spot (ringed) move along: neighbouring shapes stay joined. Drag a point onto another shape's point to join them; turn this off to pull one away.">
