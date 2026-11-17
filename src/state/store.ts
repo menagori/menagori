@@ -14,7 +14,7 @@ import type { KeyRef } from '../core/multiKey';
 import type { Project } from '../core/types';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant';
+export type ToolId = 'select' | 'direct' | 'pen' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly';
 
 export interface ToolOptions extends ShapeOptions {
   shape: ShapeKind;
@@ -34,6 +34,12 @@ export interface ToolOptions extends ShapeOptions {
   assistKind: 'line' | 'circle';
   /** Pencil and pen strokes snap to drawing assistants. */
   assistSnap: boolean;
+  /** Low-poly tool: colour of new faces (without a reference), keep triangles as clicked (no tidying), colour from the reference image, palette size (0 = free), snap to edges in the reference. */
+  lpColor?: string;
+  lpKeep?: boolean;
+  lpFromRef?: boolean;
+  lpPalette?: number;
+  lpSnap?: boolean;
   /** Point select: points of other shapes on the same spot (joints) move along. */
   joinPoints?: boolean;
 }

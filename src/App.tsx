@@ -132,6 +132,7 @@ export function App() {
         case 't': case 'T': setTool('text'); break;
         case 'm': case 'M': setTool('builder'); break;
         case 'w': case 'W': setTool('width'); break;
+        case 'l': case 'L': setTool('lowpoly'); break;
         case '\\': toggleTimelineCollapsed(); break;
         // [ and ]: start and end of the play range at the playhead.
         case '[': setPlayRangeEdge('from'); break;

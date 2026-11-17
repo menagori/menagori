@@ -11,6 +11,9 @@ import { ensureEditablePoints } from '../core/shapes';
 import { makeClip, uniqueClipName } from '../core/clips';
 import { extractSmear } from '../core/smearExtract';
 import { clearHeights, generateHeights, setHeights } from '../core/heights';
+import { addOutline, meshFromOutline } from '../core/mesh';
+import type { Mesh, MVec } from '../core/mesh';
+import { apply, insideMatrix, invert, newMeshGroup, readMesh, writeMesh } from '../core/meshGroup';
 import type { HeightNoise } from '../core/heights';
 import type { SmearPart } from '../core/smearExtract';
 import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
@@ -26,7 +29,7 @@ import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../cor
 import { autoHandles, pathKeyTimes } from '../core/motion';
 import { cloneWithNewIds, layersFromClipboardText, layersToClipboardText, shiftPosition } from '../core/transformGeom';
 import { applyShift } from '../core/shift';
-import type { AnimClip, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
+import type { Vec, AnimClip, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
 import { newId } from '../core/ids';
 import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
 import { outlineStroke } from '../core/outlineStroke';
@@ -1444,4 +1447,67 @@ export async function sendToFoxPack(): Promise<void> {
   await saveCurrentToLibrary();
   const id = getState().projectId;
   window.open(`foxpack/?add=${encodeURIComponent(id)}`, 'foxpack');
+}
+
+// ---------- Low-poly tool ----------
+
+/** The mesh the Low-poly tool works on: the selected group, or the group of the selected face. */
+export function lowPolyTarget(): string | null {
+  const s = getState();
+  if (!s.selectedId) return null;
+  const n = findNode(s.project.nodes, s.selectedId);
+  if (!n) return null;
+  if (n.type === 'group') return n.id;
+  let parent: string | null = null;
+  walk(s.project.nodes, (x, _d, par) => { if (x.id === n.id && par?.type === 'group') parent = par.id; });
+  return parent;
+}
+
+/** Changes the mesh of a group (read at the playhead, changed, written back). history false: part of a drag. */
+export function editMesh(groupId: string, fn: (m: Mesh) => Mesh | null, history = true): void {
+  const t = getState().time;
+  edit((p) => {
+    const g = findNode(p.nodes, groupId);
+    if (!g || g.type !== 'group') return;
+    const next = fn(readMesh(g, t));
+    if (next) writeMesh(g, recolorMesh(next, g, t), t);
+  }, { history });
+}
+
+/** Hook for colouring faces from the reference image (set by the canvas; identity without one). */
+let recolor: ((m: Mesh, inside: (p: MVec) => MVec) => Mesh) | null = null;
+export function setMeshRecolor(fn: typeof recolor): void { recolor = fn; }
+function recolorMesh(m: Mesh, g: SceneNode, t: number): Mesh {
+  if (!recolor) return m;
+  const M = insideMatrix(getState().project.nodes, g.id, t);
+  if (!M) return m;
+  return recolor(m, (p) => ({ x: M[0] * p.x + M[2] * p.y + M[4], y: M[1] * p.x + M[3] * p.y + M[5] }));
+}
+
+/**
+ * A closed outline (artboard coordinates) drawn with the Low-poly tool: added to the target mesh
+ * (corners near its own join them), or a new mesh group when there is none.
+ */
+export function lowPolyOutline(art: Vec[], tolArt: number): void {
+  const s = getState();
+  const o = s.toolOptions;
+  const fill = o.lpColor ?? '#4ade80';
+  const target = lowPolyTarget();
+  if (target) {
+    const M = insideMatrix(s.project.nodes, target, s.time);
+    if (M) {
+      const inv = invert(M), k = Math.sqrt(Math.abs(inv[0] * inv[3] - inv[1] * inv[2])) || 1;
+      editMesh(target, (m) => addOutline(m, art.map((p) => apply(inv, p)), fill, tolArt * k, !!o.lpKeep));
+      return;
+    }
+  }
+  const g = newMeshGroup(`Mesh ${nextLayerNumber()}`);
+  const seamsOn = !s.project.seams;
+  edit((p) => {
+    p.nodes.push(g);
+    writeMesh(g, recolorMesh(meshFromOutline(art, fill, !!o.lpKeep), g, s.time), s.time);
+    p.seams = true;
+  });
+  setUi({ selectedId: g.id, selectedIds: [g.id], selectedKeys: [] });
+  if (seamsOn) showToast('New mesh. “Hide seams” is now on (Artboard), so no hairlines show between its triangles.');
 }

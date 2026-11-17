@@ -174,6 +174,8 @@ export interface SceneNode {
   widthDraw?: 'mask';
   /** Smear: fading copies behind the layer (echoes) and / or a trail drawn out of its outline. */
   smear?: Smear;
+  /** Low-poly tool: the fill it gave this face (while the fill is still that, the tool may recolour it). */
+  autoFill?: string;
 }
 
 /** A point of a width profile: where along the line (0 = start, 1 = end) and how wide (× stroke width). */

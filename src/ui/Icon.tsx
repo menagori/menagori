@@ -30,6 +30,7 @@ export const ICONS = {
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   magnet: 'M6 3v8a6 6 0 0 0 12 0V3M6 7h4M14 7h4',
   toolWidth: 'M3 12c3-6 6-6 9 0s6 6 9 0 M12 7v10 M10 9l2-2 2 2 M10 15l2 2 2-2',
+  toolLowPoly: 'M4 18L9 5l11 4-4 11Z M9 5l7 15 M4 18l16-9',
   toolBuilder: 'M9 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10M15 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10',
   grid: 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16',
   close: 'M6 6l12 12M18 6L6 18',

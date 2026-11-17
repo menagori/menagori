@@ -5,6 +5,7 @@ import { buildSnapper } from './snapping';
 import { RefImages, RulersAndGuides, ViewMenu, startRefDrag, startRefResize } from './CanvasAids';
 import { MotionPathOverlay } from './MotionPathOverlay';
 import { WidthToolOverlay } from './WidthToolOverlay';
+import { LowPolyOverlay } from './LowPolyOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
@@ -694,6 +695,9 @@ export function Canvas() {
     (document.activeElement as HTMLElement | null)?.blur?.();
     const wrap = e.currentTarget;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+
+    // The Low-poly tool takes the pointer in its own layer (LowPolyOverlay).
+    if (tool === 'lowpoly') return;
 
     if (tool === 'shape') {
       const a = snapArt(e.clientX, e.clientY, e);
@@ -1619,6 +1623,7 @@ export function Canvas() {
       <ViewMenu />
       <MotionPathOverlay canvasEl={() => wrapRef.current} />
       <WidthToolOverlay canvasEl={() => wrapRef.current} />
+      <LowPolyOverlay canvasEl={() => wrapRef.current} />
       <svg className="overlay" aria-hidden="true">
         {pivot && !draft && (() => {
           const r = pivotBig ? 11 : 6;

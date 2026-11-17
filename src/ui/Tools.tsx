@@ -40,6 +40,7 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] =
   { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect },
   { id: 'text', label: 'Text', key: 'T', icon: ICONS.text },
   { id: 'builder', label: 'Shape builder', key: 'M', icon: ICONS.toolBuilder },
+  { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
 ];
 
@@ -227,6 +228,30 @@ export function ToolOptionsBar() {
           ) : (
             <span className="opt-hint">While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it</span>
           )}
+        </>
+      );
+      break;
+    case 'lowpoly':
+      body = (
+        <>
+          <label className="opt" title="Colour of new faces when they are not coloured from a reference image">
+            Colour <input type="color" value={o.lpColor ?? '#4ade80'} onChange={(e) => setToolOptions({ lpColor: e.target.value })} />
+          </label>
+          <label className="opt" title="Colour each face with the average colour of the reference image under it (updates as points move; faces you recolour by hand keep their colour)">
+            <input type="checkbox" checked={o.lpFromRef !== false} onChange={(e) => setToolOptions({ lpFromRef: e.target.checked })} /> Colours from reference
+          </label>
+          <label className="opt" title="Fewer, cleaner colours: similar colours from the reference become one">
+            Palette
+            <select value={o.lpPalette ?? 0} onChange={(e) => setToolOptions({ lpPalette: Number(e.target.value) })}>
+              <option value={0}>free</option><option value={6}>6 colours</option><option value={12}>12 colours</option><option value={24}>24 colours</option>
+            </select>
+          </label>
+          <label className="opt" title="New points snap onto edges in the reference image (hold Shift for a free point)">
+            <input type="checkbox" checked={o.lpSnap !== false} onChange={(e) => setToolOptions({ lpSnap: e.target.checked })} /> Snap to image edges
+          </label>
+          <label className="opt" title="Off: triangles round new and moved points are tidied (no thin slivers where avoidable). On: they stay exactly as you made them.">
+            <input type="checkbox" checked={!!o.lpKeep} onChange={(e) => setToolOptions({ lpKeep: e.target.checked })} /> Keep my triangles
+          </label>
         </>
       );
       break;
