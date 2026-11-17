@@ -161,7 +161,8 @@ function closingField(plain: (x: number, y: number) => number, S: Prepared[], R:
   for (let j = 0; j < ny; j++) pass(nx, (q) => D[j * nx + q], (q, val) => { D[j * nx + q] = val; });
   for (let i = 0; i < nx; i++) pass(ny, (q) => D[q * nx + i], (q, val) => { D[q * nx + i] = val; });
   const C = new Float64Array(nx * ny);
-  for (let q = 0; q < C.length; q++) C[q] = R - Math.sqrt(D[q]) * h;
+  // Half a cell less filled: the grid then never lets the skin out past a shape's outer edge.
+  for (let q = 0; q < C.length; q++) C[q] = R - Math.sqrt(D[q]) * h + 0.5 * h;
   return (x: number, y: number) => {
     const gx = (x - x0) / h, gy = (y - y0) / h;
     if (gx < 0 || gy < 0 || gx >= nx - 1 || gy >= ny - 1) return R;
@@ -224,15 +225,27 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
     }
     return F;
   };
-  // Bridges: every held shape stays joined to the pouch (Reach is the capture radius) by a bridge
-  // to its nearest held neighbour, in a tree grown from the anchor: thin tendrils at low tension.
-  // A shape letting go keeps its bridge as wide as its neck was when it started letting go,
+  // Bridges: every held shape stays joined to the anchor (the nucleus, or the middle point) by its
+  // own neck, like legs growing out of a body: thin tendrils at low tension. Reach is the capture
+  // radius. A shape letting go keeps its neck as wide as it was when it started letting go,
   // thinning with the hold to nothing at Reach: necks always thin steadily and part at zero width.
   const tendril = 1 + 6 * t;
+  const pad = Math.max(0, o.padding);
+  /** A shape's own depth at its middle (never past its edge, so a ring or a C has none). */
+  const ownDepth = (q: Prepared) => Math.max(0, Math.min(-shapeDistance(q, q.cx, q.cy), Math.min(q.x1 - q.x0, q.y1 - q.y0) / 2));
+  // The hub: the nucleus, or with Auto the shape the middle point falls in (the body). Every other
+  // held shape grows its own neck to the hub's centre. With no body at the middle (a ring of
+  // shapes round an empty centre) shapes chain to their nearest held neighbour instead.
+  let hub = nucleus ? S.indexOf(nucleus) : -1;
+  if (hub < 0) {
+    let bd = 0;
+    S.forEach((q, j) => { if (w[j] > 0) { const d = -shapeDistance(q, anchor.x, anchor.y); if (d > bd && shapeDistance(q, q.cx, q.cy) < 0) { bd = d; hub = j; } } });
+  }
   const parent = new Array<number>(S.length).fill(-1);
-  {
+  if (hub >= 0) S.forEach((_, i) => { if (i !== hub) parent[i] = hub; });
+  else {
     const inTree = S.map(() => false);
-    const start0 = nucleus ? S.indexOf(nucleus) : S.reduce((b, s, i) => (Math.hypot(s.cx - anchor.x, s.cy - anchor.y) < Math.hypot(S[b].cx - anchor.x, S[b].cy - anchor.y) ? i : b), 0);
+    const start0 = S.reduce((b, s, i) => (Math.hypot(s.cx - anchor.x, s.cy - anchor.y) < Math.hypot(S[b].cx - anchor.x, S[b].cy - anchor.y) ? i : b), 0);
     inTree[start0] = true;
     for (let n = 1; n < S.length; n++) {
       let bi = -1, bj = -1, bd = Infinity;
@@ -243,8 +256,11 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
   }
   const bridges = S.map((s, i) => {
     const pj = parent[i];
-    if (pj < 0 || w[i] <= 0) return null;
-    const p = S[pj];
+    if (w[i] <= 0 || pj < 0) return null;
+    const T: Pt = { x: S[pj].cx, y: S[pj].cy };
+    // Its middle already inside the shape it joins: nothing to bridge.
+    if (shapeDistance(s, T.x, T.y) < 0 || shapeDistance(S[pj], s.cx, s.cy) < 0) return null;
+    const dT = Math.max(0, Math.min(-shapeDistance(S[pj], T.x, T.y), Math.min(S[pj].x1 - S[pj].x0, S[pj].y1 - S[pj].y0) / 2));
     let r = tendril;
     if (w[i] < 1 && o.reach !== null) {
       // The neck when it started letting go: the shape put back at the start of the band, fully held.
@@ -258,8 +274,8 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       const plainM = (x: number, y: number) => { let m = Infinity; Sm.forEach((q, j) => { if (vanish && full[j] <= 0) return; const g = vanish ? (1 - full[j]) * (q.size + o.padding + 14) : 0; m = Math.min(m, shapeDistance(q, x, y) + g); }); return m; };
       const closeM = S.length > 1 && R > 1 ? closingField(plainM, Sm, R) : null;
       const F = (x: number, y: number) => { const n = natural(x, y, full, { i, s: moved }); return (closeM ? Math.max(n, Math.min(plainM(x, y), closeM(x, y))) : n) - o.padding; };
-      // Its narrowest point along the line to its neighbour, then its width across there.
-      const vx = p.cx - moved.cx, vy = p.cy - moved.cy, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;
+      // Its narrowest point along the line to the anchor, then its width across there.
+      const vx = T.x - moved.cx, vy = T.y - moved.cy, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;
       let sx = moved.cx, sy = moved.cy, top = -Infinity;
       for (let q = 0; q <= 40; q++) {
         const x = moved.cx + vx * (q / 40), y = moved.cy + vy * (q / 40);
@@ -274,31 +290,37 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
           for (let it = 0; it < 24; it++) { const m = (lo + hi) / 2; if (F(sx + nx * sgn * m, sy + ny * sgn * m) <= 0) lo = m; else hi = m; }
           half += lo / 2;
         }
-        // A straight bridge never wider than its ends (or it would bulge past the smaller shape).
-        r = Math.max(r, Math.min(half, 0.9 * Math.min(s.size, p.size) + o.padding));
+        // Never wider than its ends (or it would bulge past the smaller).
+        r = Math.max(r, Math.min(half, 0.9 * Math.min(s.size, dT > 0 ? dT : s.size) + o.padding));
       }
       r *= w[i];
     }
-    // A neck, not a tube: it flares out into each shape (the way two drops pull apart) and is
-    // thinnest in the middle. The flare is as big as the shape is deep at the bridge's end (never
-    // past its edge, so a ring or a C does not grow a blob), and fades with the hold like the rest.
-    const depth = (q: Prepared) => Math.max(0, Math.min(-shapeDistance(q, q.cx, q.cy), Math.min(q.x1 - q.x0, q.y1 - q.y0) / 2));
-    const hold = w[i] < 1 ? w[i] : 1, pad = Math.max(0, o.padding);
-    const da = depth(s), db = depth(p);
-    const ra = Math.max(r, (0.62 * da + pad) * hold), rb = Math.max(r, (0.62 * db + pad) * hold);
-    // Never wider than the taper from one end shape to the other (or it bulges past the smaller).
-    const ca = Math.max(r, (0.9 * da + pad) * hold), cb = Math.max(r, (0.9 * db + pad) * hold);
-    const la = Math.max(4, 1.25 * Math.min(s.x1 - s.x0, s.y1 - s.y0) / 2), lb = Math.max(4, 1.25 * Math.min(p.x1 - p.x0, p.y1 - p.y0) / 2);
-    return { ax: s.cx, ay: s.cy, bx: p.cx, by: p.cy, r, ra, rb, la, lb, ca, cb };
+    // A neck, not a tube: it flares out of each end (the way a drop pulls away), with a curved
+    // fillet that settles to the neck's own width within about the end's size. The flare is as big
+    // as the end is deep, and fades with the hold like the rest.
+    const hold = w[i] < 1 ? w[i] : 1;
+    const da = ownDepth(s), db = dT;
+    const end = (d: number) => ({ A: d > 0 ? Math.max(r, (0.78 * d + pad) * hold) : r, s0: 0.5 * d, l: Math.max(2, 0.6 * d) });
+    // Never wider than the taper from one end to the other (or it bulges past the smaller one).
+    const ca = da > 0 ? Math.max(r, (0.9 * da + pad) * hold) : r, cb = db > 0 ? Math.max(r, (0.9 * db + pad) * hold) : r;
+    return { ax: s.cx, ay: s.cy, bx: T.x, by: T.y, r, ea: end(da), eb: end(db), ca, cb };
   });
-  type Bridge = { ax: number; ay: number; bx: number; by: number; r: number; ra: number; rb: number; la: number; lb: number; ca: number; cb: number };
+  type End = { A: number; s0: number; l: number };
+  type Bridge = { ax: number; ay: number; bx: number; by: number; r: number; ea: End; eb: End; ca: number; cb: number };
+  /** An end's flare at distance `d` from it: its extra width over the neck, and how fast that changes. */
+  const flareAt = (e: End, r: number, d: number) => {
+    const x = Math.max(0, d - e.s0) / e.l, g = Math.exp(-x * x), A = e.A - r;
+    return { w: A * g, dw: (-2 * A * x * g) / e.l };
+  };
   const capsule = (b: Bridge, x: number, y: number) => {
     const ex = b.bx - b.ax, ey = b.by - b.ay, wx = x - b.ax, wy = y - b.ay, L = Math.hypot(ex, ey) || 1e-9;
-    const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (L * L)));
-    const sa = (t * L) / b.la, sb = ((1 - t) * L) / b.lb, ga = Math.exp(-sa * sa), gb = Math.exp(-sb * sb);
-    const rad = Math.min(b.r + (b.ra - b.r) * ga + (b.rb - b.r) * gb, Math.max(b.r, b.ca + (b.cb - b.ca) * t));
-    // How steeply the radius changes along the bridge: divide it out so the field stays a distance.
-    const slope = ((b.ra - b.r) * 2 * sa * ga) / b.la - ((b.rb - b.r) * 2 * sb * gb) / b.lb;
+    const t0 = (wx * ex + wy * ey) / (L * L), t = Math.max(0, Math.min(1, t0));
+    const fa = flareAt(b.ea, b.r, t * L), fb = flareAt(b.eb, b.r, (1 - t) * L);
+    const flared = b.r + fa.w + fb.w, cap = Math.max(b.r, b.ca + (b.cb - b.ca) * t);
+    const rad = Math.min(flared, cap);
+    // How steeply the radius changes along the bridge (of whichever side is nearer): divide it out
+    // so the field stays a distance. Past either end it is a round cap: no slope.
+    const slope = t0 <= 0 || t0 >= 1 ? 0 : flared < cap ? fa.dw - fb.dw : cap > b.r ? (b.cb - b.ca) / L : 0;
     // Padding is already in its width: add it back, since the whole field gets it taken off.
     return (Math.hypot(wx - ex * t, wy - ey * t) - rad) / Math.sqrt(1 + slope * slope) + o.padding;
   };

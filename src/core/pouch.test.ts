@@ -89,5 +89,15 @@ test('padding 0: the skin touches the outer edges of overlapping shapes at any t
   let union = 0;
   for (let y = -40; y < 200; y++) for (let x = 60; x < 290; x++) if (s.some((c) => signedDistance(c.loops, x + 0.5, y + 0.5) < 0)) union++;
   const mid = covered(pieces(s, set({ tension: 0.52, padding: 0 })));
-  assert.ok(mid > union + 100, `${mid} > ${union}`);
+  assert.ok(mid > union + 50, `${mid} > ${union}`);
+});
+
+test('every shape grows its own neck to the anchor (not to its nearest neighbour)', () => {
+  // A chain: c is nearest to b, but with the body as anchor its neck goes to the body.
+  const s = [circle('body', 0, 0, 40), circle('b', 120, 0, 12), circle('c', 120, 60, 12)];
+  const f = pouchField(s, set({ anchor: 'body', tension: 0.2, padding: 0 }))!;
+  // On the straight line from c to the body's centre, halfway: inside the skin.
+  assert.ok(f.at(60, 30) <= 0, 'c is joined to the body directly');
+  // Between b and c (their nearest-neighbour link): open.
+  assert.ok(f.at(120, 30) > 0, 'no neck between b and c');
 });
