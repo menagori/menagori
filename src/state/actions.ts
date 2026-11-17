@@ -1438,3 +1438,10 @@ export function setPointHeight(z: number | undefined): void {
   if (!s.selectedId || !s.selectedPoints.length) return;
   edit((p) => { setHeights(p.nodes, s.selectedId!, s.selectedPoints, z, s.time); });
 }
+
+/** Saves the project, then opens FoxPack (in its own tab, reused) with it placed in the open scene. */
+export async function sendToFoxPack(): Promise<void> {
+  await saveCurrentToLibrary();
+  const id = getState().projectId;
+  window.open(`foxpack/?add=${encodeURIComponent(id)}`, 'foxpack');
+}

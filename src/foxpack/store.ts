@@ -9,7 +9,7 @@ import type { ProjectMeta } from '../state/library';
 import { idbAll, idbDelete, idbPut } from '../state/imageStore';
 import { newInstance, newScene, newShot, propAt, sequenceAt } from '../core/scene';
 import type { Camera, CameraProp, InstanceProp, Scene } from '../core/scene';
-import type { Keyframe, Project } from '../core/types';
+import type { EasingName, Keyframe, Project } from '../core/types';
 import { newId } from '../core/ids';
 import { migrateLookToEffects } from './effects';
 
@@ -210,6 +210,15 @@ export async function startFoxPack(): Promise<void> {
   if (last && state.scenes.some((s) => s.id === last)) await openScene(last);
   else if (state.scenes[0]) await openScene(state.scenes[0].id);
   else { createScene(); await refreshAssets(); }
+  // Sent from Keyfox (Use in FoxPack): place that asset in the open scene.
+  const url = new URL(location.href);
+  const add = url.searchParams.get('add');
+  if (add) {
+    url.searchParams.delete('add');
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+    if (!state.assets.has(add)) await refreshAssets();
+    if (state.assets.has(add)) addInstance(add);
+  }
 }
 
 // ---------- .foxpack files ----------
@@ -242,4 +251,26 @@ export async function openBundleFile(file: File): Promise<string> {
     added ? `${added} asset${added > 1 ? 's' : ''} added to the library.` : '',
     plan.copies.length ? `Your library had other versions of ${plan.copies.join(', ')}: the file's versions came in as copies.` : '',
   ].filter(Boolean).join(' ');
+}
+
+// ---------- easing of keys ----------
+
+/** The keyed things the selection stands for: an instance, the camera in use, the look, or every effect. */
+export function keyedOf(s: Scene, selected: string | null, shot: string | null): Keyed<string>[] {
+  if (selected === 'camera' || selected === 'shots') return [activeCamera(s, shot) as unknown as Keyed<string>];
+  if (selected === 'look') return s.look ? [s.look as unknown as Keyed<string>] : [];
+  if (selected === 'effects') return (s.effects ?? []).map((e) => e.params as unknown as Keyed<string>);
+  const i = s.instances.find((x) => x.id === selected);
+  return i ? [i as unknown as Keyed<string>] : [];
+}
+
+/** Keys of the selection at time t. */
+export function keysAt(s: Scene, selected: string | null, shot: string | null, t: number): Keyframe[] {
+  return keyedOf(s, selected, shot).flatMap((o) => (Object.values(o.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).filter((k) => Math.abs(k.time - t) < 1e-4)));
+}
+
+/** How the selection's keys at the playhead move on to the next ones. */
+export function setEasingAt(easing: EasingName): void {
+  const { selected, shot, time } = state;
+  editScene((s) => { for (const k of keysAt(s, selected, shot, time)) { k.easing = easing; delete k.bezier; } });
 }

@@ -9,12 +9,14 @@ import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
 import { PARTICLE_DEFAULTS, PARTICLE_PRESETS } from '../core/particles';
 import type { Particles } from '../core/particles';
+import { instanceEnd, moveKeysAt, shiftInstance } from '../core/scene';
 import { cameraLayers, instanceBox, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList, sequenceDrawList, sequenceDuration, shotLength, shotStarts } from '../core/scene';
 import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
 import type { CameraProp, EffectParamDef, Shot, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
-import type { Keyframe } from '../core/types';
+import type { EasingName, Keyframe } from '../core/types';
+import { EASINGS } from '../core/easing';
 import {
-  activeCamera, addInstance, openBundleFile, sceneBundleFile, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
+  activeCamera, keysAt, setEasingAt, addInstance, openBundleFile, sceneBundleFile, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
   removeSelected, setCameraValue, setFP, setInstanceValue, setValue as setV, startFoxPack, toggleKey, undo, useFP,
 } from './store';
 import { frameCount, renderSceneVideo, videoSize } from './renderVideo';
@@ -157,36 +159,137 @@ function Playback() {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
-  const sel = getFP().selected;
-  const cam = activeCamera(scene, shot);
-  const objs = sel === 'camera' || sel === 'shots' ? [cam] : sel === 'look' ? [scene.look] : sel === 'effects' ? (scene.effects ?? []).map((e) => e.params) : [scene.instances.find((i) => i.id === sel)];
-  const keyTimes = [...new Set(objs.flatMap((o) => (o ? (Object.values(o.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)) : [])))];
   const frame = 1 / scene.fps;
   const len = edit ? sequenceDuration(scene) : scene.duration;
   const now = edit ? seq! : time;
   const go = (v: number) => { const c = Math.max(0, Math.min(len, v)); if (edit) setSeq(c); else setFP({ time: c }); setFP({ playing: false }); };
   const starts = shotStarts(scene);
   return (
-    <div className="fp-play">
-      <button type="button" className="fp-btn" onClick={() => setFP({ playing: !playing })} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-      <button type="button" className="fp-btn" onClick={() => go(now - frame)} aria-label="Previous frame">‹</button>
-      <button type="button" className="fp-btn" onClick={() => go(now + frame)} aria-label="Next frame">›</button>
-      {shots.length > 0 && (
-        <div className="fp-seg" role="group" aria-label="Timeline">
-          <button type="button" className={!edit ? 'on' : ''} onClick={() => { if (edit) setFP({ seq: null, playing: false }); }} title="Scene time: place and animate things">Scene</button>
-          <button type="button" className={edit ? 'on' : ''} onClick={() => { if (!edit) { const i = Math.max(0, shots.findIndex((x) => x.id === shot)); setSeq(starts[i] + (active && time >= active.from && time <= active.to ? time - active.from : 0)); setFP({ playing: false }); } }} title="The edit: the shots one after another, as the video will be">Edit</button>
-        </div>
-      )}
-      <div className="fp-scrub">
-        {edit
-          ? shots.map((sh, i) => <span key={sh.id} className={`fp-shotband${sh.id === shot ? ' on' : ''}`} style={{ left: `${(starts[i] / len) * 100}%`, width: `${(shotLength(sh) / len) * 100}%` }}>{sh.name}</span>)
-          : <>
-              {active && <span className="fp-shotband on" style={{ left: `${(active.from / len) * 100}%`, width: `${((active.to - active.from) / len) * 100}%` }}>{active.name}</span>}
-              {keyTimes.map((t) => <span key={t} className="fp-keymark" style={{ left: `${(t / len) * 100}%` }} />)}
-            </>}
-        <input type="range" min={0} max={len} step={frame / 4} value={now} onChange={(e) => go(Number(e.target.value))} aria-label="Playhead" />
+    <div className="fp-play-wrap">
+      <div className="fp-play">
+        <button type="button" className="fp-btn" onClick={() => setFP({ playing: !playing })} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
+        <button type="button" className="fp-btn" onClick={() => go(now - frame)} aria-label="Previous frame">‹</button>
+        <button type="button" className="fp-btn" onClick={() => go(now + frame)} aria-label="Next frame">›</button>
+        {shots.length > 0 && (
+          <div className="fp-seg" role="group" aria-label="Timeline">
+            <button type="button" className={!edit ? 'on' : ''} onClick={() => { if (edit) setFP({ seq: null, playing: false }); }} title="Scene time: place and animate things">Scene</button>
+            <button type="button" className={edit ? 'on' : ''} onClick={() => { if (!edit) { const i = Math.max(0, shots.findIndex((x) => x.id === shot)); setSeq(starts[i] + (active && time >= active.from && time <= active.to ? time - active.from : 0)); setFP({ playing: false }); } }} title="The edit: the shots one after another, as the video will be">Edit</button>
+          </div>
+        )}
+        <KeyEasing />
+        <span className="fp-time">{edit ? `edit ${now.toFixed(2)} / ${len.toFixed(2)} s · scene ${time.toFixed(2)}` : `${time.toFixed(2)} / ${len.toFixed(2)} s · frame ${Math.round(time * scene.fps)}`}</span>
       </div>
-      <span className="fp-time">{edit ? `edit ${now.toFixed(2)} / ${len.toFixed(2)} s · scene ${time.toFixed(2)}` : `${time.toFixed(2)} / ${len.toFixed(2)} s · frame ${Math.round(time * scene.fps)}`}</span>
+      <div className="fp-scrub-row">
+        <span className="fp-tk-name fp-muted">{edit ? 'Edit' : 'Time'}</span>
+        <div className="fp-scrub">
+          {edit
+            ? shots.map((sh, i) => <span key={sh.id} className={`fp-shotband${sh.id === shot ? ' on' : ''}`} style={{ left: `${(starts[i] / len) * 100}%`, width: `${(shotLength(sh) / len) * 100}%` }}>{sh.name}</span>)
+            : active && <span className="fp-shotband on" style={{ left: `${(active.from / len) * 100}%`, width: `${((active.to - active.from) / len) * 100}%` }}>{active.name}</span>}
+          <input type="range" min={0} max={len} step={frame / 4} value={now} onChange={(e) => go(Number(e.target.value))} aria-label="Playhead" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The easing of the selection's keys at the playhead: how they move on to the next keys. */
+function KeyEasing() {
+  const { scene, selected, shot, time } = useFP();
+  const keys = keysAt(scene, selected, shot, time);
+  if (!keys.length) return null;
+  const e = keys.every((k) => k.easing === keys[0].easing) ? keys[0].easing : '';
+  return (
+    <label className="fp-ease" title="How the keys here move on to the next ones">
+      <span>◆ {keys.length > 1 ? `${keys.length} keys` : 'key'}</span>
+      <select value={e} onChange={(ev) => setEasingAt(ev.target.value as EasingName)}>
+        {!e && <option value="">mixed</option>}
+        {EASINGS.filter((x) => x.id !== 'custom' || e === 'custom').map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+      </select>
+    </label>
+  );
+}
+
+const trackKeyTimes = (o: { tracks: Partial<Record<string, Keyframe[]>> } | undefined) =>
+  o ? [...new Set((Object.values(o.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)))] : [];
+
+/**
+ * The timeline under the playback bar: a row for the camera in use and one per instance, with
+ * a bar for when it plays and its keys. Drag a bar to move the instance in time (keys too),
+ * drag a key to retime it, click a key or an empty spot to move the playhead there.
+ */
+function Tracks() {
+  const { scene, time, selected, shot, seq, assets } = useFP();
+  const lane = useRef<HTMLDivElement>(null);
+  if (seq !== null && scene.shots?.length) return null;
+  const D = scene.duration;
+  const pct = (t: number) => `${(Math.max(0, Math.min(D, t)) / D) * 100}%`;
+  const snap = (t: number) => Math.max(0, Math.min(D, Math.round(t * scene.fps) / scene.fps));
+  const cam = activeCamera(scene, shot);
+  const camName = scene.shots?.find((x) => x.id === shot)?.name;
+
+  /** A drag along the lane: calls `move` with the total change so far in seconds (whole frames); a click without moving calls `click`. */
+  const drag = (e: React.PointerEvent, move: (dt: number) => void, click: () => void) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    const w = lane.current?.getBoundingClientRect().width ?? 1;
+    const x0 = e.clientX;
+    let began = false, last = 0;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const mv = (ev: PointerEvent) => {
+      const dt = Math.round((((ev.clientX - x0) / w) * D) * scene.fps) / scene.fps;
+      if (!began && Math.abs(ev.clientX - x0) < 3) return;
+      if (!began) { beginGesture(); began = true; }
+      if (dt !== last) { move(dt); last = dt; }
+    };
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); if (began) endGesture(); else click(); };
+    el.addEventListener('pointermove', mv);
+    el.addEventListener('pointerup', up);
+  };
+  const keyDot = (t: number, n: number, owner: string, edit: (fn: (o: { tracks: Partial<Record<string, Keyframe[]>> }) => void) => void) => {
+    let at = t;
+    return (
+      <span key={n} className="fp-tk-key" onClick={(e) => e.stopPropagation()} style={{ left: pct(t) }} title={`Key at ${t.toFixed(2)} s: drag to move it, click to go there`}
+        onPointerDown={(e) => { setFP({ selected: owner }); drag(e, (dt) => { const to = snap(t + dt); if (to !== at) { const from = at; edit((o) => moveKeysAt(o, from, to)); at = to; setFP({ time: to }); } }, () => setFP({ time: t, playing: false })); }} />
+    );
+  };
+  const laneClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setFP({ time: snap(((e.clientX - r.left) / r.width) * D), playing: false });
+  };
+  const rows = [...scene.instances].sort((a, b) => a.depth - b.depth);
+  return (
+    <div className="fp-tracks">
+      <div className={`fp-tk-row${selected === 'camera' ? ' on' : ''}`}>
+        <div className="fp-tk-name" onClick={() => setFP({ selected: 'camera' })}>🎥 {camName ? `Camera · ${camName}` : 'Camera'}</div>
+        <div className="fp-tk-lane" ref={lane} onClick={laneClick}>
+          {shot && (() => { const sh = scene.shots!.find((x) => x.id === shot)!; return <span className="fp-tk-shot" style={{ left: pct(sh.from), width: `${((sh.to - sh.from) / D) * 100}%` }} />; })()}
+          {trackKeyTimes(cam).map((t, n) => keyDot(t, n, 'camera', (fn) => editScene((s) => fn(activeCamera(s)), false)))}
+          <span className="fp-tk-head" style={{ left: pct(time) }} />
+        </div>
+      </div>
+      {rows.map((inst) => {
+        const end = instanceEnd(inst, assets.get(inst.asset), D);
+        const on = selected === inst.id;
+        const edit = (fn: (i: Instance) => void) => editScene((s) => { const i = s.instances.find((x) => x.id === inst.id); if (i) fn(i); }, false);
+        return (
+          <div key={inst.id} className={`fp-tk-row${on ? ' on' : ''}${inst.hidden ? ' off' : ''}`}>
+            <div className="fp-tk-name" onClick={() => setFP({ selected: inst.id })} title={`depth ${inst.depth}`}>{inst.particles ? '❄ ' : ''}{inst.name}</div>
+            <div className="fp-tk-lane" onClick={laneClick}>
+              <span className={`fp-tk-bar${inst.loop ? ' loop' : ''}`} onClick={(e) => e.stopPropagation()} style={{ left: pct(inst.start), width: `${((end - inst.start) / D) * 100}%` }}
+                title={`Plays from ${inst.start.toFixed(2)} s${inst.loop ? ', looping' : ` to ${end.toFixed(2)} s, then holds`}. Drag to move it (and its keys) in time.`}
+                onPointerDown={(e) => {
+                  setFP({ selected: inst.id });
+                  // From where it was when the drag began (no drift from many small steps).
+                  const before = structuredClone(getFP().scene.instances.find((x) => x.id === inst.id)!);
+                  drag(e, (dt) => edit((i) => { const d = Math.max(dt, -before.start); i.start = before.start; i.tracks = structuredClone(before.tracks); shiftInstance(i, d); }), () => {});
+                }} />
+              {trackKeyTimes(inst).map((t, n) => keyDot(t, n, inst.id, (fn) => edit((i) => fn(i))))}
+              <span className="fp-tk-head" style={{ left: pct(time) }} />
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -700,7 +803,7 @@ function FoxPack() {
       <TopBar />
       <div className="fp-body">
         <Sidebar />
-        <main className="fp-center"><Preview /><Playback /></main>
+        <main className="fp-center"><Preview /><Playback /><Tracks /></main>
         <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'effects' ? <EffectsPanel /> : selected === 'shots' ? <ShotsPanel /> : <ScenePanel />}</aside>
       </div>
     </div>

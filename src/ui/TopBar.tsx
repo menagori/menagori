@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
+import { sendToFoxPack, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
 import { canRedo, canUndo, redo, setUi, showToast, undo, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { Toolbar } from './Tools';
@@ -72,6 +72,7 @@ export function TopBar() {
         <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => svgRef.current?.click()}>
           <Icon d={ICONS.upload} size={16} /> Import SVG
         </button>
+        <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title="Place this animation in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.">Use in FoxPack</button>
         <button type="button" className="btn primary" onClick={() => setUi({ exportOpen: true, playing: false })} title="Export (⌘E)">Export</button>
       </div>
 

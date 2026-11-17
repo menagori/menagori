@@ -347,3 +347,30 @@ export function sequenceDrawList(scene: Scene, T: number, assets: Map<string, Pr
   if (m.dip > 0.001) list.items = [{ kind: 'tint', color: scene.background, amount: m.dip, body: list.items }];
   return { list, t: m.t };
 }
+
+/** When an instance stops changing in scene time: the end of its clip, or never while it loops (the scene's end). */
+export function instanceEnd(inst: Instance, asset: Project | undefined, sceneDuration: number): number {
+  if (inst.loop || !asset || !(inst.speed > 0)) return sceneDuration;
+  const clip = inst.clip ? asset.clips?.find((c) => c.id === inst.clip) : undefined;
+  const len = clip ? clip.to - clip.from : asset.duration;
+  return Math.min(sceneDuration, inst.start + len / inst.speed);
+}
+
+/** Moves every key of a keyed thing that sits at `from` to `to` (a key already at `to` is replaced). */
+export function moveKeysAt(o: { tracks: Partial<Record<string, Keyframe[]>> }, from: number, to: number): void {
+  for (const ks of Object.values(o.tracks)) {
+    if (!ks) continue;
+    const k = ks.find((x) => Math.abs(x.time - from) < 1e-4);
+    if (!k) continue;
+    const clash = ks.findIndex((x) => x !== k && Math.abs(x.time - to) < 1e-4);
+    if (clash >= 0) ks.splice(clash, 1);
+    k.time = Number(to.toFixed(6));
+    ks.sort((a, b) => a.time - b.time);
+  }
+}
+
+/** Shifts an instance in scene time: when it starts and all its keys. */
+export function shiftInstance(inst: Instance, dt: number): void {
+  inst.start = Math.max(0, Number((inst.start + dt).toFixed(6)));
+  for (const ks of Object.values(inst.tracks)) for (const k of ks ?? []) k.time = Number((k.time + dt).toFixed(6));
+}

@@ -143,3 +143,23 @@ test('a particle emitter draws copies of its asset around its position', async (
   const p0 = placed.body[0] as DrawLayer;
   assert.ok(p0.kind === 'layer' && p0.body.length > 0, 'each particle is a copy of the asset');
 });
+
+test('timeline helpers: where an instance ends, moving keys and whole instances', async () => {
+  const { instanceEnd, moveKeysAt, shiftInstance } = await import('./scene');
+  const s = newScene();
+  const ast = asset();
+  const i = newInstance(s, ast, 'a');
+  assert.equal(instanceEnd(i, ast, 5), 5, 'looping: to the end');
+  i.loop = false; i.start = 1; i.speed = 2;
+  assert.equal(instanceEnd(i, ast, 5), 2, 'a 2 s asset at double speed from 1 s');
+  i.clip = ast.clips![1].id;
+  assert.equal(instanceEnd(i, ast, 5), 1.5);
+  i.tracks.x = [{ id: 'a', time: 1, value: 0, easing: 'linear' }, { id: 'b', time: 2, value: 10, easing: 'linear' }];
+  i.tracks.y = [{ id: 'c', time: 1, value: 0, easing: 'linear' }];
+  moveKeysAt(i, 1, 3);
+  assert.deepEqual(i.tracks.x.map((k) => k.id), ['b', 'a'], 'kept in time order');
+  assert.equal(i.tracks.y[0].time, 3);
+  shiftInstance(i, 0.5);
+  assert.equal(i.start, 1.5);
+  assert.deepEqual(i.tracks.x.map((k) => k.time), [2.5, 3.5]);
+});
