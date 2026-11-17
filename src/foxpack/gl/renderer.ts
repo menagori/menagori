@@ -47,6 +47,20 @@ void main() {
   o = col;
 }`;
 
+// Averages each block of n × n pixels of the big picture into one (box filter).
+const DOWN_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex; uniform int u_n;
+out vec4 o;
+void main() {
+  ivec2 base = ivec2(gl_FragCoord.xy) * u_n;
+  vec4 sum = vec4(0.0);
+  for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) {
+    if (x < u_n && y < u_n) sum += texelFetch(u_tex, base + ivec2(x, y), 0);
+  }
+  o = sum / float(u_n * u_n);
+}`;
+
 interface Target { fb: WebGLFramebuffer; color: WebGLRenderbuffer; ds: WebGLRenderbuffer; rfb: WebGLFramebuffer; tex: WebGLTexture }
 
 export interface RenderOptions {
@@ -55,12 +69,18 @@ export interface RenderOptions {
   height: number;
   /** Leave the background out (transparent pixels). */
   transparent?: boolean;
+  /**
+   * Draw this many times larger, then average down (1–4). With the 4× multisampling that gives
+   * 16–64 samples per pixel: smoother edges for video, at the cost of time. Default 1.
+   */
+  supersample?: number;
 }
 
 export class GLRenderer {
   readonly gl: WebGL2RenderingContext;
   private solid: WebGLProgram;
   private quad: WebGLProgram;
+  private down: WebGLProgram;
   private buf: WebGLBuffer;
   private quadBuf: WebGLBuffer;
   private vao: WebGLVertexArrayObject;
@@ -81,6 +101,7 @@ export class GLRenderer {
     this.samples = Math.min(opts.samples ?? 4, gl.getParameter(gl.MAX_SAMPLES) as number);
     this.solid = program(gl, SOLID_VS, SOLID_FS);
     this.quad = program(gl, QUAD_VS, QUAD_FS);
+    this.down = program(gl, QUAD_VS, DOWN_FS);
     const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n)!;
     this.loc = {
       m0: u(this.solid, 'u_m0'), m1: u(this.solid, 'u_m1'), size: u(this.solid, 'u_size'), color: u(this.solid, 'u_color'),
@@ -108,24 +129,46 @@ export class GLRenderer {
   render(list: DrawList, o: RenderOptions): void {
     const gl = this.gl;
     const W = Math.max(1, Math.round(o.width)), H = Math.max(1, Math.round(o.height));
+    const ss = Math.max(1, Math.min(4, Math.round(o.supersample ?? 1)));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    if (W !== this.w || H !== this.h) { this.freeTargets(); this.w = W; this.h = H; }
+    // Everything is drawn at the (possibly larger) working size.
+    const w = W * ss, h = H * ss;
+    if (w !== this.w || h !== this.h) { this.freeTargets(); this.w = w; this.h = h; }
     this.depth = 0;
     const main = this.target(0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb);
-    gl.viewport(0, 0, W, H);
+    gl.viewport(0, 0, w, h);
     const bg = o.transparent ? null : paintColor(list.background);
     if (bg) gl.clearColor(bg[0] * bg[3], bg[1] * bg[3], bg[2] * bg[3], bg[3]); else gl.clearColor(0, 0, 0, 0);
     gl.clearStencil(0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    const view: Mat2D = [W / list.width, 0, 0, H / list.height, 0, 0];
+    const view: Mat2D = [w / list.width, 0, 0, h / list.height, 0, 0];
     this.items(list.items, view, 1, main);
-    // Multisampled → the canvas.
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    if (ss === 1) {
+      // Multisampled → the canvas.
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    } else {
+      // Multisampled → a texture at the working size → averaged down into the canvas.
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.rfb);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, W, H);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.down);
+      gl.bindVertexArray(this.quadVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, main.tex);
+      gl.uniform1i(gl.getUniformLocation(this.down, 'u_tex'), 0);
+      gl.uniform1i(gl.getUniformLocation(this.down, 'u_n'), ss);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.enable(gl.BLEND);
+      gl.bindVertexArray(this.vao);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
