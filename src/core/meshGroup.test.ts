@@ -61,3 +61,30 @@ test('in an animated face, the edit goes into its outline key at that moment; ha
   assert.equal(f.base.fill, '#f00');
   assert.equal(g.children![1].base.fill, '#00f', 'the tool recolours its own faces');
 });
+
+test('making a part: its faces move into a subgroup turning at the joint; a cap when it shares an edge', async () => {
+  const { makePart, moveJoinedPoints } = await import('./meshGroup');
+  const { meshFromPolygons } = await import('./mesh');
+  const g = newMeshGroup('Mesh');
+  writeMesh(g, meshFromPolygons([
+    { pts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }], fill: '#a00' },
+    { pts: [{ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], fill: '#a00' },
+    { pts: [{ x: 100, y: 100 }, { x: 140, y: 160 }, { x: 110, y: 170 }], fill: '#0a0' },
+    { pts: [{ x: 0, y: 100 }, { x: 100, y: 100 }, { x: 60, y: 160 }], fill: '#00a' },
+  ]), 0);
+  const [, , leg, flap] = g.children!;
+  const a = makePart(g, [leg.id], 0, 'Leg')!;
+  assert.ok(a.plan.clean);
+  assert.deepEqual(a.part.anchor, { x: 100, y: 100 });
+  assert.deepEqual(a.part.children!.map((c) => c.id), [leg.id], 'the same layer, moved');
+  assert.equal(readMesh(g, 0).faces.length, 3, 'the body mesh no longer has it');
+  const b = makePart(g, [flap.id], 0, 'Flap')!;
+  assert.ok(!b.plan.clean);
+  const capIdx = g.children!.findIndex((c) => c.meshRole === 'cap');
+  assert.equal(g.children![capIdx + 1].id, b.part.id, 'the cap right behind the part');
+  assert.equal(readMesh(g, 0).faces.length, 2, 'the cap is not a face');
+  // Dragging a corner moves the part's corner on the same spot too.
+  const n = moveJoinedPoints([g], { x: 100, y: 100 }, { x: 105, y: 95 }, 0, new Set());
+  assert.ok(n >= 4, `moved ${n}`);
+  assert.ok(shapeAt(leg, 0)!.points.some((p) => p.x === 105 && p.y === 95));
+});

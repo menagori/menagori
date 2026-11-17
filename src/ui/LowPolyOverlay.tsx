@@ -5,6 +5,8 @@
 //  - click just outside the outline: a triangle grows from the nearest edge
 //  - drag a point: every face on it follows · Alt-click an edge: flip it
 //  - Backspace: remove the point under the pointer, else the face under it (or the last outline point) · Esc: drop the outline
+//  - Shift-click faces (or Shift-drag round them) to pick them, then Make part: they turn on their own at the joint
+//  - ⌘/Ctrl: place a point without snapping to the reference's edges
 // A dashed preview shows what a click would do.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -15,7 +17,8 @@ import type { Mesh } from '../core/mesh';
 import { apply, insideMatrix, invert, readMesh } from '../core/meshGroup';
 import type { Mat2D } from '../core/drawList';
 import { mulMat } from '../core/drawList';
-import { editMesh, lowPolyOutline, lowPolyTarget, selectNode } from '../state/actions';
+import { editMesh, lowPolyOutline, lowPolyTarget, makeMeshPart, moveJoinedArt, selectNode } from '../state/actions';
+import { facesInLasso, planPart } from '../core/meshParts';
 import { beginGesture, getState, showToast, useEditor } from '../state/store';
 import { prepareReferences, snapToImageEdge } from './lowPolyRef';
 
@@ -37,6 +40,10 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   const [draft, setDraft] = useState<Vec[]>([]);
   const [cursor, setCursor] = useState<{ x: number; y: number; alt: boolean } | null>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  /** Faces picked for a part (layer ids), the chosen hinge (mesh units), a lasso being drawn (screen). */
+  const [picks, setPicks] = useState<string[]>([]);
+  const [hinge, setHinge] = useState<Vec | null>(null);
+  const [lasso, setLasso] = useState<Vec[] | null>(null);
   const active = tool === 'lowpoly';
   const target = active ? lowPolyTarget() : null;
   const group = target ? findNode(project.nodes, target) : null;
@@ -56,6 +63,9 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     setFrame({ artToScreen, screenToArt: invert(artToScreen), toScreen, fromScreen: toScreen ? invert(toScreen) : null, k: toScreen ? Math.sqrt(Math.abs(toScreen[0] * toScreen[3] - toScreen[1] * toScreen[2])) : 1 });
   }, [active, project, time, view, target, selectedId, canvasEl]);
 
+  // Picks belong to one mesh.
+  useEffect(() => { setPicks([]); setHinge(null); }, [target]);
+
   // The reference images' pixels, for snapping and colours.
   useEffect(() => { if (active) prepareReferences(project.references); }, [active, project.references]);
 
@@ -65,6 +75,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select, [contenteditable]')) return;
       if (e.key === 'Escape' && draft.length) { setDraft([]); e.stopImmediatePropagation(); e.preventDefault(); }
+      else if (e.key === 'Escape' && picks.length) { setPicks([]); setHinge(null); e.stopImmediatePropagation(); e.preventDefault(); }
       else if (e.key === 'Enter' && draft.length >= 3) { closeOutline(draft); e.stopImmediatePropagation(); e.preventDefault(); }
       else if (e.key === 'Backspace' || e.key === 'Delete') {
         if (draft.length) { setDraft(draft.slice(0, -1)); e.stopImmediatePropagation(); e.preventDefault(); return; }
@@ -117,7 +128,12 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     if (!mesh) return { kind: 'outline' };
     const v = nearestVertex(mesh, p, tol);
     if (v >= 0) return { kind: 'vertex', v };
-    if (alt) { const e = nearestEdge(mesh, p, tol); if (e && e.faces.length === 2) return { kind: 'flip', a: e.a, b: e.b }; }
+    if (alt) {
+      const e = nearestEdge(mesh, p, tol);
+      if (e && e.faces.length === 2) return { kind: 'flip', a: e.a, b: e.b };
+      // Alt away from inner edges: a new outline (e.g. a leg drawn from the body's corner).
+      if (faceAt(mesh, p) < 0) return { kind: 'outline' };
+    }
     const r = addPoint(mesh, p, tol, reach, keep);
     if (r.how === 'none' || r.vertex < 0) return { kind: 'outline' };
     return { kind: 'add', result: r.mesh, v: r.vertex };
@@ -132,12 +148,36 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     if (draft.length) {
       const first = apply(frame.artToScreen, draft[0]);
       if (draft.length >= 3 && Math.hypot(first.x - s.x, first.y - s.y) <= HIT + 2) { closeOutline(draft); return; }
-      const a = toArtSnapped(s, e.shiftKey);
+      let a = toArtSnapped(s, e.metaKey || e.ctrlKey);
+      // On a corner of the mesh: exactly there (the new faces join it).
+      if (mesh && frame.toScreen) { const v = nearestVertex(mesh, apply(frame.fromScreen!, s), tol); if (v >= 0) a = apply(frame.screenToArt, apply(frame.toScreen, mesh.verts[v])); }
       const last = apply(frame.artToScreen, draft[draft.length - 1]);
       if (Math.hypot(last.x - s.x, last.y - s.y) > 3) setDraft([...draft, a]);
       return;
     }
-    const art = toArtSnapped(s, e.shiftKey);
+    // Shift: pick faces for a part (click one, or drag round several).
+    if (e.shiftKey && mesh) {
+      const pts: Vec[] = [s];
+      const mv = (ev: PointerEvent) => { pts.push(local(ev)); setLasso([...pts]); };
+      const up = (ev: PointerEvent) => {
+        window.removeEventListener('pointermove', mv);
+        window.removeEventListener('pointerup', up);
+        setLasso(null);
+        const e2 = local(ev);
+        const far = pts.some((q) => Math.hypot(q.x - s.x, q.y - s.y) > 6);
+        let ids: string[];
+        if (far && pts.length > 2) ids = facesInLasso(mesh, pts.map((q) => apply(frame.fromScreen!, q))).map((i) => mesh.faces[i].id!).filter(Boolean);
+        else { const fi = faceAt(mesh, apply(frame.fromScreen!, e2)); ids = fi >= 0 && mesh.faces[fi].id ? [mesh.faces[fi].id!] : []; }
+        if (!ids.length) return;
+        setHinge(null);
+        // A click toggles one; a lasso adds.
+        setPicks((cur) => (!far && ids.length === 1 && cur.includes(ids[0]) ? cur.filter((x) => x !== ids[0]) : [...new Set([...cur, ...ids])]));
+      };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up);
+      return;
+    }
+    const art = toArtSnapped(s, e.metaKey || e.ctrlKey);
     const p = toInside(art);
     const it = intent(p, e.altKey);
     if (it.kind === 'flip') {
@@ -155,7 +195,9 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
         const hn = findNode(getState().project.nodes, hitId);
         if (hn) { selectNode(hitId); return; }
       }
-      setDraft([art]);
+      // Starting on a corner of the mesh: exactly there.
+      const v0 = mesh ? nearestVertex(mesh, p, tol) : -1;
+      setDraft([v0 >= 0 && frame.toScreen ? apply(frame.screenToArt, apply(frame.toScreen, mesh!.verts[v0])) : art]);
       return;
     }
     // A point to drag: an existing one, or the one just added.
@@ -166,19 +208,25 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     } else at = mesh!.verts[it.v];
     let began = it.kind === 'add';
     const start = s;
+    // The mesh's own faces move with editMesh; other layers' corners on the same spot follow (parts).
+    const own = new Set(mesh?.faces.map((f) => f.id!).filter(Boolean) ?? []);
+    const insideToArt = (q: Vec) => apply(frame.screenToArt, apply(frame.toScreen!, q));
     const move = (ev: PointerEvent) => {
       const q = local(ev);
       if (!began && Math.hypot(q.x - start.x, q.y - start.y) < 3) return;
       if (!began) { beginGesture(); began = true; }
-      const next = toInside(toArtSnapped(q, ev.shiftKey));
+      const next = toInside(toArtSnapped(q, ev.metaKey || ev.ctrlKey));
       const from = at;
       editMesh(target!, (m) => { const v = nearestVertex(m, from, 0.01); return v >= 0 ? moveVertex(m, v, next) : null; }, false);
+      moveJoinedArt(insideToArt(from), insideToArt(next), own);
       at = next;
       setCursor({ ...q, alt: ev.altKey });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      // A click (no drag) on a shared corner of the picked faces: that is where the part will turn.
+      if (!began && it.kind === 'vertex' && plan?.shared.includes(it.v)) setHinge(mesh!.verts[it.v]);
       // Tidy the triangles round the moved point.
       if (began && !getState().toolOptions.lpKeep) editMesh(target!, (m) => delaunay(m), false);
     };
@@ -187,6 +235,10 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   };
 
   const onDouble = () => { if (frame && draft.length >= 3) closeOutline(draft); };
+
+  const pickedIdx = mesh ? mesh.faces.map((f, i) => (f.id && picks.includes(f.id) ? i : -1)).filter((i) => i >= 0) : [];
+  const hv = hinge && mesh ? nearestVertex(mesh, hinge, 0.5) : -1;
+  const plan = mesh && pickedIdx.length ? planPart(mesh, pickedIdx, hv >= 0 ? hv : undefined) : null;
 
   // ---------- drawing ----------
   const S = (p: Vec) => (frame?.toScreen ? apply(frame.toScreen, p) : p);
@@ -217,6 +269,10 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
           return <line key={`${e.a},${e.b}`} className={bset.has(`${e.a},${e.b}`) ? 'lp-edge outer' : 'lp-edge'} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />;
         })}
         {mesh && frame && mesh.verts.map((v, i) => { const q = S(v); return <circle key={i} className="lp-vert" cx={q.x} cy={q.y} r={2.6} />; })}
+        {mesh && frame && pickedIdx.map((i) => <polygon key={`p${i}`} className="lp-picked" points={mesh.faces[i].v.map((k) => { const q = S(mesh.verts[k]); return `${q.x},${q.y}`; }).join(' ')} />)}
+        {plan && frame && plan.shared.map((v) => { const q = S(mesh!.verts[v]); return <circle key={`s${v}`} className="lp-shared" cx={q.x} cy={q.y} r={5} />; })}
+        {plan && frame && (() => { const q = S(plan.hinge); return <g className="lp-hinge"><circle cx={q.x} cy={q.y} r={8} /><line x1={q.x - 11} y1={q.y} x2={q.x + 11} y2={q.y} /><line x1={q.x} y1={q.y - 11} x2={q.x} y2={q.y + 11} /></g>; })()}
+        {lasso && <polygon className="lp-lasso" points={lasso.map((q) => `${q.x},${q.y}`).join(' ')} />}
         {preview}
         {draft.length > 0 && frame && (
           <g className="lp-draft">
@@ -225,12 +281,19 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
           </g>
         )}
       </svg>
-      {active && (
+      {plan && (
+        <div className="lp-parts" onPointerDown={(e) => e.stopPropagation()}>
+          <span>{pickedIdx.length} face{pickedIdx.length > 1 ? 's' : ''} picked · {plan.shared.length === 1 ? 'one shared corner: turns without gaps' : plan.shared.length ? `${plan.shared.length} shared corners (red): click one to turn there; a joint cap will cover the gap` : 'loose: turns round its middle'}</span>
+          <button type="button" className="btn small primary" onClick={() => { makeMeshPart(target!, picks, plan.hinge); setPicks([]); setHinge(null); }}>Make part</button>
+          <button type="button" className="btn small" onClick={() => { setPicks([]); setHinge(null); }}>Clear</button>
+        </div>
+      )}
+      {active && !plan && (
         <div className="lp-hint">{draft.length
           ? `Outline: ${draft.length} point${draft.length > 1 ? 's' : ''} · click the first point, Enter or double-click to close · Backspace takes one back · Esc drops it`
           : mesh
-            ? 'Click in a face or on an edge to add a point · just outside to grow · drag points · Alt-click an edge to flip · Backspace removes the point (or face) under the pointer'
-            : 'Click round the shape to outline it (over a reference image, points snap to its edges; Shift: free)'}</div>
+            ? 'Click in a face or on an edge to add a point · just outside to grow · drag points · Alt-click an edge to flip, Alt-click outside to start a new outline · Backspace removes the point (or face) under the pointer · Shift-click or Shift-drag faces to make a part'
+            : 'Click round the shape to outline it (over a reference image, points snap to its edges; ⌘/Ctrl: free)'}</div>
       )}
     </div>
   );

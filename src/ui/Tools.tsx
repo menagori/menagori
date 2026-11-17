@@ -247,7 +247,7 @@ export function ToolOptionsBar() {
               <option value={0}>free</option><option value={6}>6 colours</option><option value={12}>12 colours</option><option value={24}>24 colours</option>
             </select>
           </label>
-          <label className="opt" title="New points snap onto edges in the reference image (hold Shift for a free point)">
+          <label className="opt" title="New points snap onto edges in the reference image (hold ⌘/Ctrl for a free point)">
             <input type="checkbox" checked={o.lpSnap !== false} onChange={(e) => setToolOptions({ lpSnap: e.target.checked })} /> Snap to image edges
           </label>
           <label className="opt" title="Off: triangles round new and moved points are tidied (no thin slivers where avoidable). On: they stay exactly as you made them.">

@@ -13,7 +13,7 @@ import { extractSmear } from '../core/smearExtract';
 import { clearHeights, generateHeights, setHeights } from '../core/heights';
 import { addOutline, meshFromOutline } from '../core/mesh';
 import type { Mesh, MVec } from '../core/mesh';
-import { apply, insideMatrix, invert, newMeshGroup, readMesh, writeMesh } from '../core/meshGroup';
+import { apply, insideMatrix, invert, makePart, moveJoinedPoints, newMeshGroup, readMesh, writeMesh } from '../core/meshGroup';
 import type { HeightNoise } from '../core/heights';
 import type { SmearPart } from '../core/smearExtract';
 import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
@@ -1514,4 +1514,32 @@ export function lowPolyOutline(art: Vec[], tolArt: number): void {
   });
   setUi({ selectedId: g.id, selectedIds: [g.id], selectedKeys: [] });
   if (seamsOn) showToast('New mesh. “Hide seams” is now on (Artboard), so no hairlines show between its triangles.');
+}
+
+/** Low-poly: picked faces of a mesh become a part (see core/meshGroup makePart). */
+export function makeMeshPart(groupId: string, faceIds: string[], hinge?: MVec): void {
+  const t = getState().time;
+  let made: ReturnType<typeof makePart> = null;
+  let name = 'Part';
+  edit((p) => {
+    const g = findNode(p.nodes, groupId);
+    if (!g || g.type !== 'group') return;
+    const n = (g.children ?? []).filter((c) => c.type === 'group' && /^Part \d+$/.test(c.name)).length + 1;
+    name = `Part ${n}`;
+    made = makePart(g, faceIds, t, name, hinge);
+  });
+  const m = made as ReturnType<typeof makePart>;
+  if (!m) return;
+  setUi({ selectedId: m.part.id, selectedIds: [m.part.id], selectedKeys: [] });
+  showToast(m.plan.clean
+    ? `${name} turns round its one shared corner: it never comes apart. Turn it with the Select tool (R) to pose it.`
+    : m.plan.shared.length
+      ? `${name} shares ${m.plan.shared.length} corners with the body: it turns round their ${m.plan.cap && m.plan.shared.length > 1 ? 'middle (or the corner you chose)' : 'joint'}, and a joint cap behind it covers the gap when it turns.`
+      : `${name} is loose: it turns round its own middle.`);
+}
+
+/** Points of other layers on the dragged corner's spot follow it (parts stay joined to the body). */
+export function moveJoinedArt(from: MVec, to: MVec, skip: Set<string>): void {
+  const t = getState().time;
+  edit((p) => { moveJoinedPoints(p.nodes, from, to, t, skip); }, { history: false });
 }

@@ -7,6 +7,8 @@ import type { Mat2D } from './drawList';
 import { resolveProps } from './interpolate';
 import { shapeAt, withShapeAt } from './keyframes';
 import { meshFromPolygons } from './mesh';
+import { planPart } from './meshParts';
+import type { PartPlan } from './meshParts';
 import type { Mesh, MVec } from './mesh';
 import { pathNode } from './shapes';
 import type { SceneNode } from './types';
@@ -39,7 +41,7 @@ export function insideMatrix(nodes: SceneNode[], id: string, t: number): Mat2D |
 
 /** A path that is a plain polygon: closed, straight sides (no curve handles, no rounded corners). */
 export function isFace(n: SceneNode, t: number): boolean {
-  if (n.type !== 'path' || n.children) return false;
+  if (n.type !== 'path' || n.children || n.meshRole) return false;
   const sh = shapeAt(n, t);
   return !!sh && sh.closed && sh.points.length >= 3 && sh.points.every((p) => !p.in && !p.out && !p.radius);
 }
@@ -89,4 +91,55 @@ const round = (v: number) => Math.round(v * 100) / 100;
 /** A new, empty mesh group. */
 export function newMeshGroup(name: string): SceneNode {
   return { id: newId(), name, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [] };
+}
+
+/**
+ * Moves the points of path layers that sit at `from` (artboard units, within tol) to `to`:
+ * joined corners of other parts and meshes follow a dragged one. Layers in `skip` are left alone.
+ */
+export function moveJoinedPoints(nodes: SceneNode[], from: MVec, to: MVec, t: number, skip: Set<string>, tol = 0.5): number {
+  let moved = 0;
+  const go = (list: SceneNode[], m: Mat2D) => {
+    for (const n of list) {
+      const own = mulMat(m, ownMatrix(n, t));
+      if (n.children) { go(n.children, own); continue; }
+      if (n.type !== 'path' || skip.has(n.id)) continue;
+      const pts = shapeAt(n, t)?.points;
+      if (!pts) continue;
+      const hit = pts.map((p, i) => ({ i, q: apply(own, p) })).filter(({ q }) => Math.hypot(q.x - from.x, q.y - from.y) <= tol).map(({ i }) => i);
+      if (!hit.length) continue;
+      const local = apply(invert(own), to);
+      withShapeAt(n, t, (sh) => { for (const i of hit) { sh.points[i].x = round(local.x); sh.points[i].y = round(local.y); } });
+      moved += hit.length;
+    }
+  };
+  go(nodes, IDENTITY);
+  return moved;
+}
+
+/**
+ * Makes faces of a mesh group a part: a subgroup (in place of the topmost of them) holding those
+ * faces' layers, turning round the hinge; with a joint cap just behind it when it shares several
+ * corners with the rest. Returns the part and its plan, or null.
+ */
+export function makePart(group: SceneNode, faceIds: string[], t: number, name: string, hinge?: MVec): { part: SceneNode; plan: PartPlan } | null {
+  const mesh = readMesh(group, t);
+  const picked = mesh.faces.map((f, i) => (f.id && faceIds.includes(f.id) ? i : -1)).filter((i) => i >= 0);
+  if (!picked.length) return null;
+  const hv = hinge ? mesh.verts.findIndex((v) => Math.hypot(v.x - hinge.x, v.y - hinge.y) < 0.5) : -1;
+  const plan = planPart(mesh, picked, hv >= 0 ? hv : undefined);
+  const kids = group.children ?? [];
+  const ids = new Set(picked.map((i) => mesh.faces[i].id!));
+  const lastIdx = Math.max(...kids.map((c, i) => (ids.has(c.id) ? i : -1)));
+  const part: SceneNode = { id: newId(), name, type: 'group', base: defaultBase(), anchor: { x: plan.hinge.x, y: plan.hinge.y }, geom: {}, tracks: {}, children: kids.filter((c) => ids.has(c.id)) };
+  const out: SceneNode[] = [];
+  kids.forEach((c, i) => {
+    if (!ids.has(c.id)) out.push(c);
+    if (i === lastIdx) {
+      if (plan.cap) for (const pts of plan.cap.polys) { const cap = pathNode(`${name} joint cap`, pts, true, { fill: plan.cap.fill, stroke: 'none', strokeWidth: 0 }); cap.meshRole = 'cap'; out.push(cap); }
+      out.push(part);
+    }
+  });
+  group.children = out;
+  return { part, plan };
 }

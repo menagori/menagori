@@ -176,6 +176,8 @@ export interface SceneNode {
   smear?: Smear;
   /** Low-poly tool: the fill it gave this face (while the fill is still that, the tool may recolour it). */
   autoFill?: string;
+  /** Low-poly tool: a joint cap (drawn behind a part to hide the gap when it turns): not a mesh face. */
+  meshRole?: 'cap';
 }
 
 /** A point of a width profile: where along the line (0 = start, 1 = end) and how wide (× stroke width). */
