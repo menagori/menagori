@@ -74,7 +74,7 @@ test('camera zoom and turn happen around the middle of the picture; missing asse
 });
 
 test('fog and focus by depth: far layers fade into the fog colour, out-of-focus ones blur', async () => {
-  const { fogAt, blurAt, lookAt, postAt } = await import('./scene');
+  const { fogAt, blurAt, lookAt } = await import('./scene');
   const a = asset(), s = newScene();
   s.look = { base: { fog: 0.8, fogNear: 1, fogFar: 5, blur: 12, focus: 1, focusRange: 2 }, tracks: {}, fogColor: '#bae6fd' };
   assert.equal(fogAt(s, 1, 0), 0, 'nothing at the near edge');
@@ -92,9 +92,8 @@ test('fog and focus by depth: far layers fade into the fog colour, out-of-focus 
   assert.equal(tint.kind, 'tint');
   assert.ok(Math.abs(tint.amount - 0.4) < 1e-9 && tint.color === '#bae6fd');
   assert.equal(items[1].kind, 'layer', 'in focus and in front of the fog: untouched');
-  // Look values take keyframes (time of day).
-  s.look.tracks.exposure = [{ id: 'k', time: 0, value: 0, easing: 'linear' }, { id: 'k2', time: 2, value: -1, easing: 'linear' }];
-  assert.equal(lookAt(s, 'exposure', 1), -0.5);
-  assert.equal(postAt(s, 1).exposure, -0.5);
-  assert.equal(lookAt(newScene(), 'bloomThreshold', 0), 0.75, 'defaults');
+  // Look values take keyframes (pulling focus).
+  s.look.tracks.focus = [{ id: 'k', time: 0, value: 1, easing: 'linear' }, { id: 'k2', time: 2, value: 3, easing: 'linear' }];
+  assert.equal(lookAt(s, 'focus', 1), 2);
+  assert.equal(lookAt(newScene(), 'fogFar', 0), 6, 'defaults');
 });

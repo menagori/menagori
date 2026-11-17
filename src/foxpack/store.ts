@@ -9,11 +9,12 @@ import { newInstance, newScene, propAt } from '../core/scene';
 import type { CameraProp, InstanceProp, Scene } from '../core/scene';
 import type { Keyframe, Project } from '../core/types';
 import { newId } from '../core/ids';
+import { migrateLookToEffects } from './effects';
 
 export interface FPState {
   scene: Scene;
   scenes: { id: string; name: string }[];
-  /** An instance id, 'camera', 'look', or null (the scene itself). */
+  /** An instance id, 'camera', 'look', 'effects', or null (the scene itself). */
   selected: string | null;
   time: number;
   playing: boolean;
@@ -21,9 +22,11 @@ export interface FPState {
   assets: Map<string, Project>;
   /** Bumped when assets reload, so views redraw. */
   assetsVersion: number;
+  /** Effects that did not compile in the last preview: effect id → message. */
+  effectErrors: Record<string, string>;
 }
 
-let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0 };
+let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0, effectErrors: {} };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 export const getFP = () => state;
@@ -108,7 +111,7 @@ export function addInstance(assetId: string): void {
 
 export function removeSelected(): void {
   const id = state.selected;
-  if (!id || id === 'camera' || id === 'look') return;
+  if (!id || id === 'camera' || id === 'look' || id === 'effects') return;
   editScene((s) => { s.instances = s.instances.filter((i) => i.id !== id); });
   setFP({ selected: null });
 }
@@ -135,7 +138,10 @@ export async function openScene(id: string): Promise<void> {
   const s = all.find((x) => x.id === id);
   if (!s) return;
   past = []; future = [];
+  // Scenes saved before effects kept grading in the Look: it becomes effects.
+  const moved = migrateLookToEffects(s);
   setFP({ scene: s, selected: null, time: 0, playing: false });
+  if (moved) scheduleSave();
   localStorage.setItem('foxpack.current', s.id);
   await refreshAssets();
 }

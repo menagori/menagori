@@ -44,19 +44,31 @@ export interface Camera {
   tracks: Partial<Record<CameraProp, Keyframe[]>>;
 }
 
-/** The look of the whole scene: atmosphere, focus and the final picture's grading. Numbers take keyframes. */
-export type LookProp =
-  | 'fog' | 'fogNear' | 'fogFar'
-  | 'blur' | 'focus' | 'focusRange'
-  | 'exposure' | 'contrast' | 'saturation' | 'warmth'
-  | 'vignette' | 'grain' | 'bloom' | 'bloomThreshold' | 'aberration';
+/** The look of the scene by depth: atmosphere and focus. Numbers take keyframes. (Picture-wide effects are in `effects`.) */
+export type LookProp = 'fog' | 'fogNear' | 'fogFar' | 'blur' | 'focus' | 'focusRange';
 
 export const LOOK_DEFAULTS: Record<LookProp, number> = {
   fog: 0, fogNear: 1, fogFar: 6,
   blur: 0, focus: 1, focusRange: 1,
-  exposure: 0, contrast: 0, saturation: 0, warmth: 0,
-  vignette: 0, grain: 0, bloom: 0, bloomThreshold: 0.75, aberration: 0,
 };
+
+/** A slider of an effect. */
+export interface EffectParamDef { id: string; label: string; default: number; min?: number; max?: number; step?: number; title?: string }
+
+/**
+ * A picture-wide effect, run as a pass over the finished picture, in list order. `type` is a
+ * built-in effect (FoxPack's effect list) or 'custom': then `code` is GLSL and `customParams` its sliders.
+ * Every slider value takes keyframes.
+ */
+export interface SceneEffect {
+  id: string;
+  type: string;
+  enabled: boolean;
+  name?: string;
+  params: { base: Record<string, number>; tracks: Partial<Record<string, Keyframe[]>> };
+  code?: string;
+  customParams?: EffectParamDef[];
+}
 
 export interface Look {
   base: Partial<Record<LookProp, number>>;
@@ -80,6 +92,8 @@ export interface Scene {
   camera: Camera;
   instances: Instance[];
   look?: Look;
+  /** Picture-wide effects (grading, bloom, custom GLSL …), applied in this order. */
+  effects?: SceneEffect[];
 }
 
 export function newScene(name = 'Untitled scene'): Scene {
@@ -139,13 +153,6 @@ export function blurAt(scene: Scene, depth: number, t: number): number {
   if (!(max > 0)) return 0;
   const d = Math.abs(depth - lookAt(scene, 'focus', t)) / Math.max(0.05, lookAt(scene, 'focusRange', t));
   return max * Math.min(1, d);
-}
-
-/** The picture-wide look at time t, for the renderer's final pass. */
-export interface PostLook { exposure: number; contrast: number; saturation: number; warmth: number; vignette: number; grain: number; bloom: number; bloomThreshold: number; aberration: number; seed: number }
-export function postAt(scene: Scene, t: number): PostLook {
-  const v = (p: LookProp) => lookAt(scene, p, t);
-  return { exposure: v('exposure'), contrast: v('contrast'), saturation: v('saturation'), warmth: v('warmth'), vignette: v('vignette'), grain: v('grain'), bloom: v('bloom'), bloomThreshold: v('bloomThreshold'), aberration: v('aberration'), seed: Math.round(t * scene.fps) };
 }
 
 /** How strongly a layer at this depth follows the camera (1 at the main plane). */

@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/core/*.test.ts",
+    "test": "tsx --test src/core/*.test.ts src/foxpack/*.test.ts",
     "showcases": "tsx src/showcases/makeShowcases.ts examples"
   },
   "dependencies": {

@@ -61,3 +61,15 @@ select, input { background: #292524; color: #f5f5f4; border: 1px solid #44403c; 
 .fp-key { background: none; border: 0; color: #a8a29e; cursor: pointer; font-size: 13px; padding: 0 2px; }
 .fp-key.on { color: #fb923c; }
 .fp-check { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
+.fp-effect { background: #292524; border: 1px solid #3a3532; border-radius: 8px; padding: 8px; margin: 8px 0; }
+.fp-effect.off { opacity: .55; }
+.fp-effect-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.fp-effect-head strong { flex: 1; }
+.fp-effect-name { flex: 1; }
+.fp-effect-tools { display: flex; gap: 2px; margin-left: auto; }
+.fp-key:disabled { opacity: .3; cursor: default; }
+.fp-code { width: 100%; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: #0c0a09; color: #e7e5e4; border: 1px solid #44403c; border-radius: 6px; padding: 8px; margin-top: 6px; resize: vertical; tab-size: 2; white-space: pre; }
+.fp-error-box { background: #450a0a; color: #fecaca; border-radius: 6px; padding: 6px 8px; font: 11px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; margin: 6px 0; }
+.fp-sliders { margin-top: 6px; }
+.fp-slider-row { display: grid; grid-template-columns: 1fr 1.3fr .8fr .8fr .8fr auto; gap: 3px; margin-bottom: 3px; }
+.fp-sliders code { color: #fdba74; }

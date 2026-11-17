@@ -7,8 +7,9 @@ import { createRoot } from 'react-dom/client';
 import { GLRenderer } from './gl/renderer';
 import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
-import { cameraLayers, LOOK_DEFAULTS, lookAt, postAt, propAt, sceneDrawList } from '../core/scene';
-import type { CameraProp, Instance, InstanceProp, Look, LookProp, Scene } from '../core/scene';
+import { cameraLayers, LOOK_DEFAULTS, lookAt, propAt, sceneDrawList } from '../core/scene';
+import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
+import type { CameraProp, EffectParamDef, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
 import type { Keyframe } from '../core/types';
 import {
   addInstance, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
@@ -67,7 +68,9 @@ function Preview() {
     try {
       if (!renderer.current) renderer.current = new GLRenderer(canvas.current);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr, post: postAt(scene, time) });
+      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), time, frame: Math.round(time * scene.fps) });
+      const errs = Object.fromEntries(renderer.current.effectErrors);
+      if (JSON.stringify(errs) !== JSON.stringify(getFP().effectErrors)) setFP({ effectErrors: errs });
       setErr('');
     } catch (e) { setErr((e as Error).message); }
   }, [scene, time, box, assetsVersion]);
@@ -138,8 +141,8 @@ function Playback() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
   const sel = getFP().selected;
-  const obj = sel === 'camera' ? scene.camera : sel === 'look' ? scene.look : scene.instances.find((i) => i.id === sel);
-  const keyTimes = obj ? [...new Set((Object.values(obj.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)))] : [];
+  const objs = sel === 'camera' ? [scene.camera] : sel === 'look' ? [scene.look] : sel === 'effects' ? (scene.effects ?? []).map((e) => e.params) : [scene.instances.find((i) => i.id === sel)];
+  const keyTimes = [...new Set(objs.flatMap((o) => (o ? (Object.values(o.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)) : [])))];
   const frame = 1 / scene.fps;
   return (
     <div className="fp-play">
@@ -247,21 +250,107 @@ function LookPanel() {
         </div>
         <p className="fp-muted">Key Focus to pull focus from one layer to another.</p>
       </Section>
-      <Section title="Picture">
-        <div className="fp-grid">
-          <LookField p="exposure" label="Exposure" step={0.1} title="Brighter (+) or darker (−), in stops" />
-          <LookField p="contrast" label="Contrast" title="−1 … +1" />
-          <LookField p="saturation" label="Colour" title="Saturation: −1 = grey, +1 = twice as strong" />
-          <LookField p="warmth" label="Warmth" title="+ warmer (orange), − cooler (blue)" />
-          <LookField p="vignette" label="Vignette" title="Darker corners (0–1)" />
-          <LookField p="grain" label="Grain" title="Film grain, new every frame (0–1)" />
-          <LookField p="bloom" label="Bloom" title="Glow around bright parts (0–2)" />
-          <LookField p="bloomThreshold" label="Glow from" title="How bright a part must be to glow (0–1)" />
-          <LookField p="aberration" label="Fringe" title="Chromatic aberration: colour fringes towards the edges (0–1)" />
-        </div>
-        <p className="fp-muted">Applied to the whole picture, in the preview and the video. Every value can be keyed (a sunset: key Warmth and Exposure).</p>
-      </Section>
     </>
+  );
+}
+
+/** One keyable slider of an effect. */
+function EffectField({ e, p }: { e: SceneEffect; p: EffectParamDef }) {
+  const { time } = useFP();
+  const keyed = !!e.params.tracks[p.id]?.find((k) => Math.abs(k.time - time) < 1e-4);
+  const edit = (fn: (x: SceneEffect) => void) => editScene((s) => { const x = s.effects?.find((y) => y.id === e.id); if (x) { x.params.base[p.id] ??= p.default; fn(x); } });
+  return (
+    <NumField label={p.label} value={effectValue(e, p, time)} step={p.step ?? 0.05} title={p.title} keyed={keyed}
+      onChange={(v) => edit((x) => setV(x.params as never, p.id as never, Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, v)), getFP().time))}
+      onKey={() => edit((x) => toggleKey(x.params as never, p.id as never, getFP().time))} />
+  );
+}
+
+/** The GLSL of a custom effect: applied when the field loses focus or with ⌘↵. */
+function CodeEditor({ e }: { e: SceneEffect }) {
+  const [code, setCode] = useState(e.code ?? '');
+  useEffect(() => setCode(e.code ?? ''), [e.code]);
+  const apply = () => { if (code !== e.code) editScene((s) => { const x = s.effects?.find((y) => y.id === e.id); if (x) x.code = code; }); };
+  return (
+    <textarea className="fp-code" spellCheck={false} value={code} rows={Math.min(24, Math.max(8, code.split('\n').length + 1))}
+      onChange={(ev) => setCode(ev.target.value)} onBlur={apply}
+      onKeyDown={(ev) => {
+        if ((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter') { ev.preventDefault(); apply(); }
+        if (ev.key === 'Tab') { ev.preventDefault(); const t = ev.currentTarget, a = t.selectionStart; setCode(code.slice(0, a) + '  ' + code.slice(t.selectionEnd)); requestAnimationFrame(() => { t.selectionStart = t.selectionEnd = a + 2; }); }
+      }}
+      aria-label="Effect code (GLSL)" />
+  );
+}
+
+/** The sliders of a custom effect: names (used in the code as p_<name>), labels, defaults and ranges. */
+function SliderEditor({ e }: { e: SceneEffect }) {
+  const params = e.customParams ?? [];
+  const edit = (fn: (ps: EffectParamDef[]) => void) => editScene((s) => { const x = s.effects?.find((y) => y.id === e.id); if (x) { x.customParams ??= []; fn(x.customParams); } });
+  return (
+    <div className="fp-sliders">
+      {params.map((p, i) => (
+        <div key={i} className="fp-slider-row">
+          <input aria-label="Slider name (p_name in the code)" title="Name in the code: p_ + this" value={p.id} onChange={(ev) => { const v = ev.target.value.replace(/[^A-Za-z0-9_]/g, ''); edit((ps) => { ps[i].id = v; }); }} />
+          <input aria-label="Label" value={p.label} onChange={(ev) => edit((ps) => { ps[i].label = ev.target.value; })} />
+          <input aria-label="Default" title="Default" inputMode="decimal" defaultValue={p.default} onBlur={(ev) => { const v = parseFloat(ev.target.value); if (Number.isFinite(v)) edit((ps) => { ps[i].default = v; }); }} />
+          <input aria-label="Lowest" title="Lowest" inputMode="decimal" defaultValue={p.min ?? ''} onBlur={(ev) => { const v = parseFloat(ev.target.value); edit((ps) => { ps[i].min = Number.isFinite(v) ? v : undefined; }); }} />
+          <input aria-label="Highest" title="Highest" inputMode="decimal" defaultValue={p.max ?? ''} onBlur={(ev) => { const v = parseFloat(ev.target.value); edit((ps) => { ps[i].max = Number.isFinite(v) ? v : undefined; }); }} />
+          <button type="button" className="fp-key" title="Remove this slider" onClick={() => edit((ps) => { ps.splice(i, 1); })}>✕</button>
+        </div>
+      ))}
+      <button type="button" className="fp-btn small" onClick={() => edit((ps) => { let n = ps.length + 1; while (ps.some((p) => p.id === `s${n}`)) n++; ps.push({ id: `s${n}`, label: `Slider ${n}`, default: 0.5, min: 0, max: 1, step: 0.05 }); })}>+ Slider</button>
+      <p className="fp-muted">Name · label · default · lowest · highest. In the code a slider named <code>mix</code> is <code>p_mix</code>. One named <code>blur</code> sets the soft copy's radius (% of the height).</p>
+    </div>
+  );
+}
+
+function EffectCard({ e, index, count }: { e: SceneEffect; index: number; count: number }) {
+  const { effectErrors } = useFP();
+  const def = effectDef(e);
+  const set = (fn: (x: SceneEffect) => void) => editScene((s) => { const x = s.effects?.find((y) => y.id === e.id); if (x) fn(x); });
+  const move = (d: number) => editScene((s) => { const l = s.effects!; const [x] = l.splice(index, 1); l.splice(index + d, 0, x); });
+  const error = effectErrors[e.id];
+  return (
+    <div className={`fp-effect${e.enabled ? '' : ' off'}`}>
+      <div className="fp-effect-head">
+        <input type="checkbox" checked={e.enabled} onChange={(ev) => set((x) => { x.enabled = ev.target.checked; })} aria-label={`${def?.name ?? e.type} on`} />
+        {e.type === 'custom'
+          ? <input className="fp-effect-name" value={e.name ?? ''} onChange={(ev) => set((x) => { x.name = ev.target.value; })} aria-label="Effect name" />
+          : <strong title={def?.description}>{def?.name ?? e.type}</strong>}
+        <span className="fp-effect-tools">
+          <button type="button" className="fp-key" disabled={index === 0} onClick={() => move(-1)} title="Earlier (runs before the one above)">↑</button>
+          <button type="button" className="fp-key" disabled={index === count - 1} onClick={() => move(1)} title="Later">↓</button>
+          <button type="button" className="fp-key" onClick={() => editScene((s) => { s.effects = s.effects!.filter((y) => y.id !== e.id); })} title="Remove">✕</button>
+        </span>
+      </div>
+      {def && <div className="fp-grid">{def.params.map((p) => <EffectField key={p.id} e={e} p={p} />)}</div>}
+      {e.type === 'custom' && (
+        <>
+          <CodeEditor e={e} />
+          {error && <pre className="fp-error-box">{error}</pre>}
+          <SliderEditor e={e} />
+        </>
+      )}
+      {e.type !== 'custom' && error && <pre className="fp-error-box">{error}</pre>}
+    </div>
+  );
+}
+
+function EffectsPanel() {
+  const { scene } = useFP();
+  const list = scene.effects ?? [];
+  return (
+    <Section title="Effects">
+      <p className="fp-muted">Run over the finished picture, top to bottom, in the preview and the video. Every slider can be keyed.</p>
+      {list.map((e, i) => <EffectCard key={e.id} e={e} index={i} count={list.length} />)}
+      <label className="fp-field wide"><span>Add</span>
+        <select value="" onChange={(ev) => { const t = ev.target.value; if (t) editScene((s) => { (s.effects ??= []).push(newEffect(t)); }); }}>
+          <option value="">choose an effect…</option>
+          {EFFECTS.map((d) => <option key={d.id} value={d.id}>{d.name}: {d.description}</option>)}
+          <option value="custom">Custom GLSL: write your own</option>
+        </select>
+      </label>
+    </Section>
   );
 }
 
@@ -315,7 +404,8 @@ function Sidebar() {
       <h3>In the scene</h3>
       <ul className="fp-list">
         <li className={selected === 'camera' ? 'on' : ''} onClick={() => setFP({ selected: 'camera' })}>🎥 Camera</li>
-        <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look</li>
+        <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look <span className="fp-muted">fog, focus</span></li>
+        <li className={selected === 'effects' ? 'on' : ''} onClick={() => setFP({ selected: 'effects' })}>✨ Effects <span className="fp-muted">{(scene.effects ?? []).filter((e) => e.enabled).length || ''}</span></li>
         {byDepth.map((i) => (
           <li key={i.id} className={`${selected === i.id ? 'on' : ''}${i.hidden ? ' off' : ''}`} onClick={() => setFP({ selected: i.id })}>
             {i.name} <span className="fp-muted">depth {i.depth}</span>
@@ -460,7 +550,7 @@ function FoxPack() {
       <div className="fp-body">
         <Sidebar />
         <main className="fp-center"><Preview /><Playback /></main>
-        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : <ScenePanel />}</aside>
+        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'effects' ? <EffectsPanel /> : <ScenePanel />}</aside>
       </div>
     </div>
   );
