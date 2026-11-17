@@ -176,6 +176,12 @@ export function pouchShapes(group: SceneNode, t: number, fps: number): PouchShap
 
 const pouchCache = new Map<string, { key: string; d: string }>();
 
+/** A pouch group's skin at time t as outline loops (for animated export), uncached. */
+export function pouchSkinLoops(group: SceneNode, t: number, fps: number, quality = pouchQuality): { x: number; y: number }[][] {
+  if (!group.pouch) return [];
+  return pouchSkin(pouchShapes(group, t, fps), group.pouch, quality)?.loops ?? [];
+}
+
 /** A pouch group's skin at time t (path data in the group's coordinates); '' when there is none. */
 export function pouchSkinD(group: SceneNode, t: number, fps: number, quality = pouchQuality): string {
   if (!group.pouch) return '';

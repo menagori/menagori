@@ -41,3 +41,20 @@ test('clip: a shape past Reach is masked out; with Skin it keeps a droplet', () 
   const c = (skinD('clip').mask![0] as { node: SceneNode }).node.geom.d!;
   assert.ok((s.match(/M/g) ?? []).length > (c.match(/M/g) ?? []).length, `skin pieces ${(s.match(/M/g) ?? []).length}, clip pieces ${(c.match(/M/g) ?? []).length}`);
 });
+
+test('animated SVG: the skin per frame (stepped), once when still; clip as a clip path', async () => {
+  const { animatedSvg } = await import('./svgExport');
+  const p = project('skin');
+  const still = animatedSvg(p, { loop: true });
+  assert.equal((still.match(/attributeName="d"/g) ?? []).length, 0, 'nothing moves: written once');
+  assert.match(still, /<path d="M[^"]+" fill="#e1f5ee"/);
+  const drop = p.nodes[0].children![1];
+  drop.tracks.x = [{ id: 'k0', time: 0, value: 0, easing: 'linear' }, { id: 'k1', time: 1, value: 120, easing: 'linear' }];
+  p.nodes[0].pouch!.reach = 150;
+  const moving = animatedSvg(p, { loop: true });
+  assert.equal((moving.match(/attributeName="d"/g) ?? []).length, 1);
+  p.nodes[0].pouch!.use = 'both';
+  const both = animatedSvg(p, { loop: true });
+  assert.match(both, /<clipPath id="kfp-[^"]+"><path d="M[^"]+"><animate attributeName="d"/);
+  assert.match(both, /<g clip-path="url\(#kfp-/);
+});

@@ -13,7 +13,7 @@ import { expandWidthStroke, hasWidthProfile } from './widthStroke';
 import { drawnGeom, geomAtSize, pivotFraction, sizeAnimated, staticBox } from './size';
 import { mergedFrom, mergeSiblings } from './mergeShapes';
 import { closeSeams } from './joints';
-import { drawList } from './drawList';
+import { drawList, pouchSkinD, pouchSkinLoops } from './drawList';
 import type { DrawItem } from './drawList';
 import { ECHO_FADE, echoCount, echoGap, trailFrames, trailSource } from './smear';
 import { pathDataMatch } from './pathData';
@@ -368,8 +368,10 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
 
   // Content (shape, text or children)
   let inner: string;
-  if (node.type === 'group') inner = listMarkup(ctx.merge ? mergeSiblings(node.children ?? []) : node.children ?? [], (c) => renderMaybeMerged(c, ctx), `kfm-${ctx.idp}`);
-  else if (node.type === 'text') inner = animatedText(node, ctx);
+  if (node.type === 'group') {
+    inner = listMarkup(ctx.merge ? mergeSiblings(node.children ?? []) : node.children ?? [], (c) => renderMaybeMerged(c, ctx), `kfm-${ctx.idp}`);
+    if (node.pouch) inner = pouchMarkup(node, inner, ctx);
+  } else if (node.type === 'text') inner = animatedText(node, ctx);
   else {
     const dashed = !!node.strokeStyle?.dash?.length && !has('draw') && node.base.draw >= 0.9999;
     const paintTracks = (['fill', 'stroke', 'strokeWidth', 'fillOpacity', 'draw', ...(dashed ? ['dashOffset'] : [])] as PropName[]).filter(has).map((p) => ({ prop: p, keys: track(p) }));
@@ -542,6 +544,107 @@ export function clipsSvg(base: Project, clips: SvgClip[], o: AnimatedSvgOptions 
   const defs = masks ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
   const svg = `${open(base, o)}<title>${esc(base.name)}</title>${defs}<style>${css.join('')}${REDUCED_MOTION}</style>${background(base, o)}${body}${script}</svg>`;
   return roundPathData(svg, pathDecimals(base, o.precision));
+}
+
+/**
+ * A Shape Pouch in an animated SVG, behind the children, as their clip path, or both.
+ * Blob: the skin morphs smoothly between keys a few frames apart (each piece resampled to the same
+ * number of points, start points kept aligned); where pieces split or join it switches at that
+ * frame, unseen since the neck is already at zero width. Polygon: a value per frame (stepped).
+ * A skin that never changes is written once.
+ */
+function pouchMarkup(node: SceneNode, children: string, ctx: Ctx): string {
+  const o = node.pouch!;
+  const count = Math.max(1, Math.round(ctx.duration * ctx.fps));
+  const at = (f: number) => Math.min(ctx.duration, f / ctx.fps);
+  const frames: string[] = [];
+  for (let f = 0; f <= count; f++) frames.push(pouchSkinD(node, at(f), ctx.fps, 1.3));
+  const still = frames.every((d) => d === frames[0]);
+  const smil = still ? '' : o.mode === 'blob' ? pouchMorphSmil(node, frames, ctx) : framesSmil(frames, ctx);
+  const path = (paint: string) => (smil ? `<path d="${frames[0] || 'M0 0'}"${paint}>${smil}</path>` : `<path d="${frames[0] || 'M0 0'}"${paint}/>`);
+  const skin = o.use !== 'clip' ? path(attr('fill', o.fill) + (o.strokeWidth > 0 && o.stroke !== 'none' ? attr('stroke', o.stroke) + attr('stroke-width', n(o.strokeWidth)) : '')) : '';
+  if (o.use === 'skin') return skin + children;
+  const id = `kfp-${ctx.idp}${node.id}`;
+  return `${skin}<clipPath id="${id}">${path('')}</clipPath><g clip-path="url(#${id})">${children}</g>`;
+}
+
+type P2 = { x: number; y: number };
+
+/** A closed loop as n points evenly spaced along it, starting nearest `near` (or its top). */
+function resampleLoop(l: P2[], count: number, near?: P2): P2[] {
+  const len: number[] = [0];
+  for (let i = 1; i <= l.length; i++) len.push(len[i - 1] + Math.hypot(l[i % l.length].x - l[i - 1].x, l[i % l.length].y - l[i - 1].y));
+  const total = len[l.length] || 1e-9;
+  const pts: P2[] = [];
+  let seg = 0;
+  for (let k = 0; k < count; k++) {
+    const target = (total * k) / count;
+    while (seg < l.length - 1 && len[seg + 1] < target) seg++;
+    const a = l[seg], b = l[(seg + 1) % l.length], u = (target - len[seg]) / ((len[seg + 1] - len[seg]) || 1e-9);
+    pts.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+  }
+  let start = 0, best = Infinity;
+  pts.forEach((p, i) => { const d = near ? Math.hypot(p.x - near.x, p.y - near.y) : p.y * 1e6 + p.x; if (d < best) { best = d; start = i; } });
+  return [...pts.slice(start), ...pts.slice(0, start)];
+}
+
+/** Smooth closed curve through points (Catmull–Rom as cubics): the same commands for the same count. */
+function smoothLoopD(p: P2[]): string {
+  const m = p.length, f = (v: number) => n(Math.round(v * 100) / 100);
+  let d = `M${f(p[0].x)} ${f(p[0].y)}`;
+  for (let i = 0; i < m; i++) {
+    const a = p[(i - 1 + m) % m], b = p[i], c = p[(i + 1) % m], e = p[(i + 2) % m];
+    d += `C${f(b.x + (c.x - a.x) / 6)} ${f(b.y + (c.y - a.y) / 6)} ${f(c.x - (e.x - b.x) / 6)} ${f(c.y - (e.y - b.y) / 6)} ${f(c.x)} ${f(c.y)}`;
+  }
+  return d + 'Z';
+}
+
+function pouchMorphSmil(node: SceneNode, frames: string[], ctx: Ctx): string {
+  const D = ctx.duration, fps = ctx.fps, last = frames.length - 1;
+  const loopsAt = (f: number) => pouchSkinLoops(node, Math.min(D, f / fps), fps, 1.3).filter((l) => l.length >= 3);
+  // Keys every few frames (about ten a second), plus the frames where the pieces change.
+  const step = Math.max(1, Math.round(fps / 10));
+  const pieceCount = frames.map((d) => (d.match(/M/g) ?? []).length);
+  const keyFrames = new Set<number>([0, last]);
+  for (let f = 0; f <= last; f += step) keyFrames.add(f);
+  for (let f = 1; f <= last; f++) if (pieceCount[f] !== pieceCount[f - 1]) { keyFrames.add(f - 1); keyFrames.add(f); }
+  const keys = [...keyFrames].sort((a, b) => a - b);
+  const times: string[] = [], values: string[] = [];
+  let prev: { c: P2; area: number; pts: P2[] }[] | null = null;
+  let prevCount = -1;
+  for (const f of keys) {
+    const loops = loopsAt(f).map((l) => {
+      const area = l.reduce((s, a, i) => { const b = l[(i + 1) % l.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
+      const c = { x: l.reduce((s, p) => s + p.x, 0) / l.length, y: l.reduce((s, p) => s + p.y, 0) / l.length };
+      return { l, area, c };
+    }).filter((x) => Math.abs(x.area) > 1);
+    const same: boolean = !!prev && loops.length === prevCount;
+    // Within a run, each piece follows the nearest piece of the key before (same winding).
+    const order: typeof loops = [];
+    if (same && prev) {
+      const left = [...loops];
+      for (const pp of prev) {
+        let bi = 0, bd = Infinity;
+        left.forEach((x, i) => { const d = Math.hypot(x.c.x - pp.c.x, x.c.y - pp.c.y) + (Math.sign(x.area) !== Math.sign(pp.area) ? 1e9 : 0); if (d < bd) { bd = d; bi = i; } });
+        order.push(left.splice(bi, 1)[0]);
+      }
+    } else order.push(...loops);
+    const cur: { c: P2; area: number; pts: P2[] }[] = order.map((x, i) => {
+      const perim = x.l.reduce((s, p, k) => s + Math.hypot(x.l[(k + 1) % x.l.length].x - p.x, x.l[(k + 1) % x.l.length].y - p.y), 0);
+      const nPts: number = same && prev ? prev[i].pts.length : Math.max(12, Math.min(48, Math.round(perim / 12)));
+      return { c: x.c, area: x.area, pts: resampleLoop(x.l, nPts, same && prev ? prev[i].pts[0] : undefined) };
+    });
+    const d = cur.map((x) => smoothLoopD(x.pts)).join('') || 'M0 0';
+    const t = n(Math.min(1, f / fps / D));
+    // Pieces changed: jump (two values at the same moment).
+    if (!same && values.length) { times.push(t); values.push(values[values.length - 1]); }
+    times.push(t); values.push(d);
+    prev = cur; prevCount = loops.length;
+  }
+  if (values.length === 1) { times.push('1'); values.push(values[0]); }
+  const fix = (d: string) => roundPathData(` d="${d}"`, ctx.dec).slice(4, -1);
+  const repeat = ctx.iter === 'infinite' ? ' repeatCount="indefinite"' : ' fill="freeze"';
+  return `<animate attributeName="d" dur="${n(D)}s" begin="${n(ctx.delay)}s"${repeat} calcMode="linear" keyTimes="${times.join(';')}" values="${values.map(fix).join(';')}"/>`;
 }
 
 /** Outlines that change every frame (variable-width strokes that animate): one path per frame. */
