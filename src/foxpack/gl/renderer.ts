@@ -12,6 +12,8 @@ import type { DrawItem, DrawLayer, DrawList, DrawShape, DrawText, Mat2D } from '
 import { layerMatrix, mulMat } from '../../core/drawList';
 import { paintColor, shapeOutline, shapePaint } from '../../core/drawGeometry';
 import { dashPolylines, fillFans, flatten, strokeTriangles, trimPolylines } from '../../core/flatten';
+import type { Polyline } from '../../core/flatten';
+import type { PathPoint } from '../../core/types';
 import type { RGBA } from '../../core/color';
 import { letterAlpha } from '../../core/svgExport';
 import type { ResolvedEffect } from '../effects';
@@ -31,6 +33,20 @@ precision mediump float;
 uniform vec4 u_color;
 out vec4 o;
 void main() { o = u_color; }`;
+// Batched triangles: positions already in pixels, colour per vertex (premultiplied).
+const BATCH_VS = `#version 300 es
+in vec2 a_pos; in vec4 a_col;
+uniform vec2 u_size;
+out vec4 v_col;
+void main() {
+  v_col = a_col;
+  gl_Position = vec4(a_pos.x / u_size.x * 2.0 - 1.0, 1.0 - a_pos.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+const BATCH_FS = `#version 300 es
+precision mediump float;
+in vec4 v_col;
+out vec4 o;
+void main() { o = v_col; }`;
 const QUAD_VS = `#version 300 es
 in vec2 a_pos;
 void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }`;
@@ -117,6 +133,16 @@ export interface RenderOptions {
 export class GLRenderer {
   readonly gl: WebGL2RenderingContext;
   private solid: WebGLProgram;
+  private batchProg: WebGLProgram;
+  private batchVao: WebGLVertexArrayObject;
+  private batchBuf: WebGLBuffer;
+  /** Triangles waiting to be drawn in one go: x, y, r, g, b, a per vertex. */
+  private batch = new Float32Array(6 * 3 * 4096);
+  private batchLen = 0;
+  /** Tessellated shapes, by draw item and detail (particles share their items: tessellated once). */
+  private geoCache = new WeakMap<DrawShape, ShapeEntry>();
+  /** Counters of the last render (for tuning): shapes batched / drawn with the stencil, draw calls. */
+  readonly stats = { batched: 0, stencil: 0, calls: 0 };
   private quad: WebGLProgram;
   private down: WebGLProgram;
   private blurProg: WebGLProgram;
@@ -149,6 +175,7 @@ export class GLRenderer {
     this.gl = gl;
     this.samples = Math.min(opts.samples ?? 4, gl.getParameter(gl.MAX_SAMPLES) as number);
     this.solid = program(gl, SOLID_VS, SOLID_FS);
+    this.batchProg = program(gl, BATCH_VS, BATCH_FS);
     this.quad = program(gl, QUAD_VS, QUAD_FS);
     this.down = program(gl, QUAD_VS, DOWN_FS);
     this.blurProg = program(gl, QUAD_VS, BLUR_FS);
@@ -165,6 +192,15 @@ export class GLRenderer {
     const a = gl.getAttribLocation(this.solid, 'a_pos');
     gl.enableVertexAttribArray(a);
     gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    this.batchBuf = gl.createBuffer()!;
+    this.batchVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.batchVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.batchBuf);
+    const bp = gl.getAttribLocation(this.batchProg, 'a_pos'), bc = gl.getAttribLocation(this.batchProg, 'a_col');
+    gl.enableVertexAttribArray(bp);
+    gl.vertexAttribPointer(bp, 2, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(bc);
+    gl.vertexAttribPointer(bc, 4, gl.FLOAT, false, 24, 8);
     this.quadBuf = gl.createBuffer()!;
     this.quadVao = gl.createVertexArray()!;
     gl.bindVertexArray(this.quadVao);
@@ -186,6 +222,7 @@ export class GLRenderer {
     const w = W * ss, h = H * ss;
     if (w !== this.w || h !== this.h) { this.freeTargets(); this.w = w; this.h = h; }
     this.depth = 0;
+    this.stats.batched = 0; this.stats.stencil = 0; this.stats.calls = 0;
     this.light = o.light && o.light.strength > 0 ? o.light : null;
     const main = this.target(0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb);
@@ -198,6 +235,7 @@ export class GLRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const view: Mat2D = [w / list.width, 0, 0, h / list.height, 0, 0];
     this.items(list.items, view, 1, main);
+    this.flush();
     const post = o.effects?.length ? o.effects : null;
     if (ss === 1 && !post) {
       // Multisampled → the canvas.
@@ -287,29 +325,99 @@ export class GLRenderer {
   private light: SceneLight | null = null;
 
   private shape(it: DrawShape, m: Mat2D, alpha: number): void {
-    const p = shapePaint(it);
+    const e = this.entry(it);
+    const p = e.paint;
     if (!p.fill && !p.stroke) return;
     const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
-    const tol = 0.2 / s;
-    const lines = flatten(shapeOutline(it), tol);
-    if (p.fill && p.fillOpacity > 0) {
+    const g = this.geometry(it, e, 0.2 / s);
+    if (p.fill && p.fillOpacity > 0 && g.fill.length >= 6) {
       let fill = p.fill;
-      const pts = this.light && it.node.type === 'path' ? shapeAt(it.node, it.t)?.points : undefined;
+      if (this.light && e.points === undefined) e.points = it.node.type === 'path' ? shapeAt(it.node, it.t)?.points ?? null : null;
+      const pts = this.light ? e.points : null;
       const k = pts ? faceShade(pts, m, this.light!) : null;
       if (k !== null) fill = [Math.min(1, fill[0] * k), Math.min(1, fill[1] * k), Math.min(1, fill[2] * k), fill[3]];
-      this.stencilCover(fillFans(lines), m, fill, p.fillOpacity * alpha, true);
+      // A convex outline: its fan covers it exactly once, no stencil needed.
+      if (g.convex) this.push(g.fill, m, fill, p.fillOpacity * alpha);
+      else this.stencilCover(g.fill, m, fill, p.fillOpacity * alpha, true);
     }
-    if (p.stroke) {
+    if (p.stroke && g.stroke && g.stroke.length >= 6) {
+      // Opaque strokes may overlap themselves harmlessly; see-through ones need the stencil.
+      if (this.tinted(p.stroke)[3] * alpha >= 0.999) this.push(g.stroke, m, p.stroke, alpha);
+      else this.stencilCover(g.stroke, m, p.stroke, alpha, false);
+    }
+  }
+
+  /** Fill and stroke triangles of a shape at this detail (cached; detail rounded to powers of two). */
+  private entry(it: DrawShape): ShapeEntry {
+    let e = this.geoCache.get(it);
+    if (!e) { e = { paint: shapePaint(it), byTol: new Map() }; this.geoCache.set(it, e); }
+    return e;
+  }
+
+  private geometry(it: DrawShape, e: ShapeEntry, tol: number): ShapeGeo {
+    const p = e.paint, byTol = e.byTol;
+    const bucket = Math.floor(Math.log2(tol));
+    let g = byTol.get(bucket);
+    if (g) return g;
+    const t = 2 ** bucket;
+    const lines = flatten(shapeOutline(it), t);
+    let stroke: number[] | null = null;
+    if (p.stroke && p.draw > 0) {
       let ls = lines;
       if (p.draw < 0.9999) ls = trimPolylines(lines, p.draw);
       else if (p.dash) ls = dashPolylines(lines, p.dash, p.dashOffset);
-      if (p.draw > 0) this.stencilCover(strokeTriangles(ls, p.strokeWidth, p.cap, p.join, tol), m, p.stroke, alpha, false);
+      stroke = strokeTriangles(ls, p.strokeWidth, p.cap, p.join, t);
     }
+    g = { fill: p.fill ? fillFans(lines) : [], convex: !!p.fill && isConvex(lines), stroke };
+    byTol.set(bucket, g);
+    return g;
+  }
+
+  /** Adds triangles (layer coordinates) to the batch, in pixels, with their colour. */
+  private push(tris: number[], m: Mat2D, c: RGBA, alpha: number): void {
+    const tc = this.tinted(c);
+    const a = tc[3] * alpha;
+    if (a <= 0) return;
+    const r = tc[0] * a, gg = tc[1] * a, b = tc[2] * a;
+    const n = tris.length / 2;
+    if ((this.batchLen + n) * 6 > this.batch.length) {
+      // Grow (up to ~4M vertices), so a whole picture is usually one draw call.
+      if (this.batch.length < 24e6) { const big = new Float32Array(Math.max(this.batch.length * 2, (this.batchLen + n) * 6)); big.set(this.batch.subarray(0, this.batchLen * 6)); this.batch = big; }
+      else this.flush();
+    }
+    const B = this.batch;
+    let o = this.batchLen * 6;
+    for (let i = 0; i < tris.length; i += 2) {
+      const x = tris[i], y = tris[i + 1];
+      B[o] = m[0] * x + m[2] * y + m[4]; B[o + 1] = m[1] * x + m[3] * y + m[5];
+      B[o + 2] = r; B[o + 3] = gg; B[o + 4] = b; B[o + 5] = a;
+      o += 6;
+    }
+    this.batchLen += n;
+    this.stats.batched++;
+  }
+
+  /** Draws the waiting triangles (before anything that changes buffers or needs the stencil). */
+  private flush(): void {
+    if (!this.batchLen) return;
+    const gl = this.gl;
+    gl.useProgram(this.batchProg);
+    gl.bindVertexArray(this.batchVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.batchBuf);
+    gl.uniform2f(this.uniform(this.batchProg, 'u_size')!, this.w, this.h);
+    gl.bufferData(gl.ARRAY_BUFFER, this.batch.subarray(0, this.batchLen * 6), gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, this.batchLen);
+    this.batchLen = 0;
+    this.stats.calls++;
+    gl.bindVertexArray(this.vao);
   }
 
   /** Triangles into the stencil (windings for fills, plain coverage for strokes), then one colour quad over them. */
   private stencilCover(tris: number[], m: Mat2D, c: RGBA, alpha: number, nonzero: boolean): void {
     if (tris.length < 6) return;
+    this.flush();
+    this.stats.stencil++;
+    this.stats.calls += 2;
     const gl = this.gl;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < tris.length; i += 2) { const x = tris[i], y = tris[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -345,6 +453,7 @@ export class GLRenderer {
 
   /** Text: the browser lays it out and draws it (same font rules as SVG), then it is blended in. */
   private text(it: DrawText, m: Mat2D, alpha: number, into: Target): void {
+    this.flush();
     const { node, props: p } = it;
     const g = node.geom;
     const text = g.text ?? '';
@@ -570,15 +679,18 @@ export class GLRenderer {
     this.depth--;
   }
 
-  private layerTarget(): Target { this.depth++; return this.target(this.depth); }
+  /** The next offscreen buffer (waiting triangles go out first: making a buffer changes the binding). */
+  private layerTarget(): Target { this.flush(); this.depth++; return this.target(this.depth); }
 
   /** Clears the target, draws into it, then resolves it to its texture (a mask's coverage is its alpha). */
   private drawInto(t: Target, draw: () => void): void {
     const gl = this.gl;
+    this.flush();
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     draw();
+    this.flush();
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fb);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.rfb);
     gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
@@ -678,3 +790,31 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
   return p;
 }
 
+
+interface ShapeGeo { fill: number[]; convex: boolean; stroke: number[] | null }
+/** What the renderer keeps per drawn shape: its paint, its points (for lighting), its triangles by detail. */
+interface ShapeEntry { paint: ReturnType<typeof shapePaint>; points?: PathPoint[] | null; byTol: Map<number, ShapeGeo> }
+
+/** One closed outline that turns the same way all round, once (a fan from its first point covers it exactly). */
+export function isConvex(lines: Polyline[]): boolean {
+  if (lines.length !== 1) return false;
+  let pts = lines[0].points;
+  const n0 = pts.length;
+  if (n0 > 2 && Math.abs(pts[0].x - pts[n0 - 1].x) < 1e-9 && Math.abs(pts[0].y - pts[n0 - 1].y) < 1e-9) pts = pts.slice(0, -1);
+  const n = pts.length;
+  if (n < 3) return false;
+  let sign = 0, turn = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], c = pts[(i + 2) % n];
+    const ux = b.x - a.x, uy = b.y - a.y, vx = c.x - b.x, vy = c.y - b.y;
+    const cr = ux * vy - uy * vx;
+    if (Math.abs(cr) > 1e-9) {
+      const sg = Math.sign(cr);
+      if (sign && sg !== sign) return false;
+      sign = sg;
+    }
+    if ((ux || uy) && (vx || vy)) turn += Math.atan2(cr, ux * vx + uy * vy);
+  }
+  // Once round (a star drawn in one line turns twice).
+  return sign !== 0 && Math.abs(Math.abs(turn) - 2 * Math.PI) < 1e-3;
+}

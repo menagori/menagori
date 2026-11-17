@@ -7,7 +7,9 @@ import { createRoot } from 'react-dom/client';
 import { GLRenderer } from './gl/renderer';
 import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
-import { cameraLayers, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList, sequenceDrawList, sequenceDuration, shotLength, shotStarts } from '../core/scene';
+import { PARTICLE_DEFAULTS, PARTICLE_PRESETS } from '../core/particles';
+import type { Particles } from '../core/particles';
+import { cameraLayers, instanceBox, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList, sequenceDrawList, sequenceDuration, shotLength, shotStarts } from '../core/scene';
 import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
 import type { CameraProp, EffectParamDef, Shot, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
 import type { Keyframe } from '../core/types';
@@ -27,9 +29,10 @@ function instanceQuads(scene: Scene, t: number): { id: string; corners: { x: num
   const list = sceneDrawList(scene, t, assets, activeCamera(scene));
   return cameraLayers(list).map((cam) => {
     const placed = cam.body[0] as DrawLayer;
-    const a = assets.get(scene.instances.find((i) => i.id === placed.id)?.asset ?? '');
+    const inst = scene.instances.find((i) => i.id === placed.id);
+    const a = assets.get(inst?.asset ?? '');
     const m = mulMat(layerMatrix(cam), layerMatrix(placed));
-    const w = a?.width ?? 0, h = a?.height ?? 0;
+    const { width: w, height: h } = inst && a ? instanceBox(inst, a) : { width: 0, height: 0 };
     return { id: placed.id, corners: [ap(m, 0, 0), ap(m, w, 0), ap(m, w, h), ap(m, 0, h)] };
   }).reverse();
 }
@@ -237,8 +240,62 @@ function InstancePanel({ inst }: { inst: Instance }) {
         {field('opacity', 'Opacity', 0.05)}
         <p className="fp-muted">Drag it in the picture to move it. ◇ keys a value at the playhead; once a value has keys, changing it keys it.</p>
       </Section>
+      <ParticlesSection inst={inst} />
       <button type="button" className="fp-btn danger" onClick={removeSelected}>Remove from scene</button>
     </>
+  );
+}
+
+/** Particles: the instance emits copies of its asset. */
+function ParticlesSection({ inst }: { inst: Instance }) {
+  const p = inst.particles;
+  const set = (fn: (q: Particles, i: Instance) => void) => editScene((s) => { const i = s.instances.find((x) => x.id === inst.id); if (i?.particles) fn(i.particles, i); });
+  const turnOn = (on: boolean) => editScene((s) => {
+    const i = s.instances.find((x) => x.id === inst.id);
+    if (!i) return;
+    if (!on) { delete i.particles; return; }
+    // Snow over the whole picture by default: a line along the top, small flakes.
+    i.particles = { ...PARTICLE_DEFAULTS, ...PARTICLE_PRESETS[0].set, width: s.width * 1.2, seed: Math.floor(Math.random() * 9999) + 1 };
+    i.base.y = -40; i.base.x = s.width / 2; i.base.scale = Math.min(i.base.scale, 0.15);
+  });
+  const num = (k: keyof Particles, label: string, step: number, title: string, min = 0) => (
+    <NumField label={label} value={(p?.[k] as number | undefined) ?? (PARTICLE_DEFAULTS[k] as number)} step={step} title={title}
+      onChange={(v) => set((q) => { (q as unknown as Record<string, number>)[k] = Math.max(min, v); })} />
+  );
+  return (
+    <Section title="Particles">
+      <label className="fp-check"><input type="checkbox" checked={!!p} onChange={(e) => turnOn(e.target.checked)} /> Emit particles: many copies of this asset</label>
+      {p && (
+        <>
+          <label className="fp-field wide"><span>Preset</span>
+            <select value="" onChange={(e) => { const pr = PARTICLE_PRESETS.find((x) => x.name === e.target.value); if (pr) set((q) => Object.assign(q, pr.set)); }}>
+              <option value="">Apply a preset…</option>
+              {PARTICLE_PRESETS.map((x) => <option key={x.name}>{x.name}</option>)}
+            </select>
+          </label>
+          <div className="fp-grid">
+            {num('rate', 'Per second', 1, 'New particles each second')}
+            {num('burst', 'Burst', 10, 'Particles all at once when it starts (at Start)')}
+            {num('life', 'Life', 0.5, 'Seconds each particle lives')}
+            {num('fade', 'Fade', 0.05, 'Part of the life spent fading in and out (0–0.5)')}
+            {num('width', 'Area W', 10, 'Width of the area they start in (scene units)')}
+            {num('height', 'Area H', 10, 'Height of the area they start in')}
+            {num('speed', 'Speed', 10, 'Units per second')}
+            {num('speedVar', '± speed', 0.1, 'How much speeds differ (0–1)')}
+            {num('direction', 'Direction', 5, 'Degrees: 0 = up, 90 = right, 180 = down', -360)}
+            {num('spread', '± angle', 5, 'How far directions differ, degrees')}
+            {num('gravity', 'Gravity', 20, 'Pull downwards, units per second² (negative floats up)', -10000)}
+            {num('sway', 'Sway', 5, 'Side-to-side drift, units')}
+            {num('swayRate', 'Sways/s', 0.1, 'How often they sway, per second')}
+            {num('spin', 'Spin', 10, 'Turning, up to this many degrees per second either way')}
+            {num('sizeVar', '± size', 0.1, 'How much sizes differ (0–1); Scale above sets the size')}
+            {num('seed', 'Variation', 1, 'Another number: other random particles', 1)}
+          </div>
+          <label className="fp-check"><input type="checkbox" checked={p.prewarm} onChange={(e) => set((q) => { q.prewarm = e.target.checked; })} /> Already going when the scene starts</label>
+          <p className="fp-muted">The position is the middle of the emitter area (outlined in the picture while selected); Scale sizes each particle. Each particle plays the asset{inst.clip ? '’s clip' : ''} from its birth. Put a second emitter at another depth for layers of snow.</p>
+        </>
+      )}
+    </Section>
   );
 }
 

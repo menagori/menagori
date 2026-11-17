@@ -127,3 +127,19 @@ test('shots: the sequence plays them in order, each with its own camera and scen
   assert.ok(Math.abs(sequenceAt(s, 2.1).dip - 0.5) < 1e-9);
   assert.equal(sequenceDrawList(s, 2.0, assets).list.items[0].kind, 'tint');
 });
+
+test('a particle emitter draws copies of its asset around its position', async () => {
+  const { PARTICLE_DEFAULTS } = await import('./particles');
+  const s = newScene();
+  const ast = asset();
+  const inst = newInstance(s, ast, 'a');
+  inst.particles = { ...PARTICLE_DEFAULTS, rate: 10, life: 2, prewarm: true, width: 300, height: 0 };
+  s.instances.push(inst);
+  const cam = sceneDrawList(s, 1, new Map([['a', ast]])).items[0] as DrawLayer;
+  const placed = cam.body[0] as DrawLayer;
+  assert.equal(placed.id, inst.id);
+  assert.equal(placed.body.length, 20);
+  assert.equal(placed.x, inst.base.x - 150, 'the emitter area is centred on the position');
+  const p0 = placed.body[0] as DrawLayer;
+  assert.ok(p0.kind === 'layer' && p0.body.length > 0, 'each particle is a copy of the asset');
+});

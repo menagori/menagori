@@ -9,6 +9,8 @@ import type { DrawItem, DrawLayer, DrawList } from './drawList';
 import { newId } from './ids';
 import { valueAt } from './interpolate';
 import type { Keyframe, Project } from './types';
+import { particleLayers, particlesAt } from './particles';
+import type { Particles } from './particles';
 
 export type InstanceProp = 'x' | 'y' | 'scale' | 'rotation' | 'opacity';
 export type CameraProp = 'x' | 'y' | 'zoom' | 'rotation';
@@ -33,6 +35,8 @@ export interface Instance {
   /** Motion in steps: frames per second of its animation (e.g. 8 for a choppy hand-made look); none = smooth. */
   step?: number;
   hidden?: boolean;
+  /** Emits copies of the asset instead of showing one (snow, sparks …); the placement is the emitter's. */
+  particles?: Particles;
   /** Placement: where the asset's centre goes, its size, turn and opacity (keyframes override). */
   base: Record<InstanceProp, number>;
   tracks: Partial<Record<InstanceProp, Keyframe[]>>;
@@ -148,14 +152,43 @@ const stepped = (t: number, fps?: number) => (fps && fps > 0 ? Math.floor(t * fp
 
 /** The moment of the asset an instance shows at scene time t (within its clip). */
 export function instanceTime(inst: Instance, asset: Project, t: number, sceneStep?: number): number {
+  return playTime(inst, asset, t - inst.start, sceneStep);
+}
+
+/** The moment of the asset `elapsed` seconds into playing it (clip, speed, steps, loop). */
+function playTime(inst: Instance, asset: Project, elapsed: number, sceneStep?: number): number {
   const clip = inst.clip ? asset.clips?.find((c) => c.id === inst.clip) : undefined;
   const from = clip ? clip.from : 0, to = clip ? clip.to : asset.duration;
   const len = Math.max(1e-6, to - from);
-  let local = Math.max(0, (t - inst.start) * Math.max(0, inst.speed));
+  let local = Math.max(0, elapsed * Math.max(0, inst.speed));
   local = stepped(local, inst.step ?? sceneStep);
   if (inst.loop) local = local % len;
   else local = Math.min(local, len);
   return from + local;
+}
+
+/**
+ * An asset's drawing at moment t, kept for later frames: the same moment comes back (loops,
+ * particles of the same age), and then so do the renderer's cached triangles. Per asset object
+ * (a reloaded asset starts afresh), at most ASSET_FRAMES moments each.
+ */
+const frameCache = new WeakMap<Project, Map<number, DrawItem[]>>();
+const ASSET_FRAMES = 400;
+export function assetFrame(asset: Project, t: number): DrawItem[] {
+  let m = frameCache.get(asset);
+  if (!m) { m = new Map(); frameCache.set(asset, m); }
+  const key = Math.round(t * 1e4);
+  let items = m.get(key);
+  if (items) { m.delete(key); m.set(key, items); return items; } // most recent last
+  items = drawList(asset, key / 1e4).items;
+  m.set(key, items);
+  if (m.size > ASSET_FRAMES) m.delete(m.keys().next().value!);
+  return items;
+}
+
+/** Size of what an instance shows (the asset's artboard, or a particle emitter's area). */
+export function instanceBox(inst: Instance, asset: { width: number; height: number }): { width: number; height: number } {
+  return inst.particles ? { width: Math.max(1, inst.particles.width), height: Math.max(1, inst.particles.height) } : { width: asset.width, height: asset.height };
 }
 
 /** A look value at time t (its default when not set). */
@@ -198,13 +231,29 @@ export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Proje
     const ti = stepped(t, inst.step ?? scene.step);
     const at = instanceTime(inst, asset, t, scene.step);
     const v = (p: InstanceProp) => propAt(inst, p, ti);
-    const placed: DrawLayer = {
-      kind: 'layer', id: inst.id,
-      x: v('x') - asset.width / 2, y: v('y') - asset.height / 2,
-      anchor: { x: asset.width / 2, y: asset.height / 2 },
-      rotation: v('rotation'), scale: v('scale'), opacity: v('opacity'),
-      body: drawList(asset, at).items,
-    };
+    let placed: DrawLayer;
+    if (inst.particles) {
+      // The emitter: its area sits on the position; the particles move in the scene's units
+      // (scale sizes each particle, not the paths they take).
+      const ps = inst.particles, box = instanceBox(inst, asset);
+      // Particles of the same age look the same: each moment of the asset (to the frame) is drawn once.
+      const body = (age: number) => assetFrame(asset, playTime(inst, asset, Math.round(age * scene.fps) / scene.fps, scene.step));
+      placed = {
+        kind: 'layer', id: inst.id,
+        x: v('x') - box.width / 2, y: v('y') - box.height / 2,
+        anchor: { x: box.width / 2, y: box.height / 2 },
+        rotation: v('rotation'), scale: 1, opacity: v('opacity'),
+        body: particleLayers(ps, particlesAt(ps, inst.start, ti), asset, v('scale'), body, inst.id),
+      };
+    } else {
+      placed = {
+        kind: 'layer', id: inst.id,
+        x: v('x') - asset.width / 2, y: v('y') - asset.height / 2,
+        anchor: { x: asset.width / 2, y: asset.height / 2 },
+        rotation: v('rotation'), scale: v('scale'), opacity: v('opacity'),
+        body: assetFrame(asset, at),
+      };
+    }
     // The camera, as this depth sees it: the point it looks at lands in the middle of the picture.
     const k = parallax(inst.depth);
     const look = { x: C.x + (cx - C.x) * k, y: C.y + (cy - C.y) * k };
