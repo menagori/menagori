@@ -8,7 +8,7 @@ import { drawList } from '../../core/drawList';
 import { staticSvg } from '../../core/svgExport';
 import { parseProject } from '../../core/projectFile';
 
-const EXAMPLES = ['01-morph-with-pins', '02-paper-plane-motion-path', '03-masks-wipe-and-spotlight', '04-stroke-styles', '05-brush-strokes-width-tool', '06-loaders', '07-title-card', '08-tap-hand', '09-rigged-figure', '10-smears', '11-motion-lines', '12-clips', '13-low-poly-joints'];
+const EXAMPLES = ['01-morph-with-pins', '02-paper-plane-motion-path', '03-masks-wipe-and-spotlight', '04-stroke-styles', '05-brush-strokes-width-tool', '06-loaders', '07-title-card', '08-tap-hand', '09-rigged-figure', '10-smears', '11-motion-lines', '12-clips', '13-low-poly-joints', '14-shape-pouch'];
 const W = 800;
 
 async function svgPixels(svg: string, w: number, h: number): Promise<ImageData> {

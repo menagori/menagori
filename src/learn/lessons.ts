@@ -74,6 +74,8 @@ const meshes = (s: EditorState) => meshGroups(s).length;
 const meshFaces = (s: EditorState) => allNodes(s).filter((n) => n.type === 'path' && n.autoFill !== undefined).length;
 const parts = (s: EditorState) => allNodes(s).filter((n) => n.type === 'group' && /^Part \d+$/.test(n.name)).length;
 
+const pouches = (s: EditorState) => allNodes(s).filter((n) => !!n.pouch);
+
 const nothingSelected: Step = {
   text: (s) => `Click an empty spot next to the artboard${s.tabletMode ? '' : ' (or press Esc)'} so nothing is selected: Properties now shows the **Project**.`,
   target: 'svg.artboard',
@@ -508,7 +510,7 @@ export const LESSONS: Lesson[] = [
     title: 'Low-poly meshes',
     summary: 'Trace a picture into joined triangles coloured from it, and make parts that turn at their joints.',
     minutes: 4,
-    next: 'rigging',
+    next: 'pouch',
     steps: [
       { text: 'Tracing a picture is easiest: with nothing selected, open **Reference images** in Properties and **Add image…** (any photo or drawing). Or skip this and work without one. Press **Next**.', target: '.panel.right', optional: true },
       { text: (s) => `Pick the **Low-poly** tool (${kp(s, 'L', 'top bar')}).`, target: tool('Low-poly'), done: (s) => s.tool === 'lowpoly' },
@@ -520,6 +522,22 @@ export const LESSONS: Lesson[] = [
       { text: (s) => `Pick the **Select** tool (${kp(s, 'V', 'top bar')}) and turn the part (R in Properties, or the round knob): it turns at the joint. Sharing one corner, it never comes apart; sharing more, a joint cap fills the gap.`, target: '#f-rotation', done: (s) => allNodes(s).some((n) => n.type === 'group' && /^Part \d+$/.test(n.name) && (n.base.rotation !== 0 || !!n.tracks.rotation?.length)) },
       { text: 'Back in the Low-poly tool: **Palette** gives fewer, cleaner colours (then **Recolour**), and **Merge flat areas** makes neighbours of one colour a single shape: a smaller file. Press **Next**.', target: '.tool-options' },
       { text: 'For light and shade in FoxPack, select the mesh and press **Generate heights** under **Heights** in Properties. Press **Finish**.', target: '[data-sec="heights"]' },
+    ],
+  },
+  {
+    id: 'pouch',
+    title: 'Shape Pouch',
+    summary: 'One organic skin round a group of shapes: it bridges, stretches and pinches off as they move.',
+    minutes: 3,
+    next: 'rigging',
+    steps: [
+      { text: 'You need a few shapes near each other: draw three or four with the **Shapes** tool, or open **examples/14-shape-pouch** and skip ahead. Press **Next** when they are there.', target: 'svg.artboard' },
+      { text: 'Select them all (drag a box round them with **Select**), right-click one and choose **Wrap in a pouch**. One skin now wraps them.', target: 'svg.artboard', done: (s) => allNodes(s).some((n) => !!n.pouch) },
+      { text: 'Under **Pouch** in Properties, set **Tension** to 10: the skin hugs each shape with thin tendrils. Then 90: taut, like shrink-wrap.', target: '[data-sec="pouch"]', done: (s, c) => pouches(s).some((p) => { const o = pouches(c.start).find((q) => q.id === p.id); return !!o && p.pouch!.tension !== o.pouch!.tension; }) },
+      { text: 'Tick **Limit the reach**: a dashed circle appears round the anchor (the cross). Drag its handle so one shape is outside it, or move a shape out.', target: '[data-sec="pouch"]', done: (s) => pouches(s).some((p) => p.pouch!.reach !== null) },
+      { text: 'Move a shape slowly out across the circle (or animate it): its bridge thins and parts at zero width, never with a pop. **Let go** sets how gradually. Press **Next**.', target: 'svg.artboard' },
+      { text: 'Switch **Skin behind** to **Clip the shapes**: the shapes now show only inside the pouch, so one leaving the reach is masked out.', target: '[data-sec="pouch"]', done: (s) => pouches(s).some((p) => p.pouch!.use !== 'skin'), optional: true },
+      { text: 'Try **Polygon** for straight sides, **Padding** to grow the skin and **Keep holes** for rings. The pouch never moves your shapes: animate them and it follows, in every export. Press **Finish**.', target: '[data-sec="pouch"]' },
     ],
   },
   {
@@ -563,6 +581,7 @@ export const TIPS: Tip[] = [
   { id: 'rulers', lesson: 'layout', text: 'Rulers are on. Want to see guides, grid snapping and reference images?', when: (s, p) => s.canvasPrefs.rulers && !p.canvasPrefs.rulers },
   { id: 'mask', lesson: 'masks', text: 'You made a mask. Want the tour: inverted masks, animated reveals, onion skin?', when: (s, p) => allNodes(s).some((n) => !!n.mask) && !allNodes(p).some((n) => !!n.mask) },
   { id: 'lowpoly', lesson: 'lowpoly', text: 'First time with the Low-poly tool? A four-minute tour: tracing a picture, adding detail, parts that turn.', when: (s, p) => s.tool === 'lowpoly' && p.tool !== 'lowpoly' },
+  { id: 'pouch', lesson: 'pouch', text: 'Your first Shape Pouch: want a three-minute tour of tension, reach and clipping?', when: (s, p) => allNodes(s).some((n) => !!n.pouch) && !allNodes(p).some((n) => !!n.pouch) },
   { id: 'tablet', lesson: 'tablet', text: 'Tablet mode is on. A two-minute tour of the pen buttons?', when: (s, p) => s.tabletMode && !p.tabletMode },
 ];
 

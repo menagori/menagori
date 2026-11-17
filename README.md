@@ -90,6 +90,7 @@ The `examples/` folder has nine ready-made projects. Open one with **Open…** i
 | `08-tap-hand` | A tap icon: the hand (one path) draws itself on in one stroke, taps, and the ripple circle appears (the original icon is inside as a hidden reference image) |
 | `09-rigged-figure` | A figure rigged with nested groups and pivots at the joints: it waves from the shoulder and elbow, tilts its head and bobs |
 | `10-smears` | Smears on a moving ball and a turning bar: echoes, streaks, halfway, blob, plain stretch with echoes |
+| `14-shape-pouch` | A Shape Pouch: one skin wrapped round a body and its bubbles. The drop drifts past the dashed Reach circle, its bridge thins and parts, and it floats back in; try Tension, Clip and Polygon under Pouch |
 | `13-low-poly-joints` | A low-poly hill: 30 triangles that share their corners. With Point select, drag a corner and every triangle meeting there follows; seams hidden |
 | `12-clips` | Named clips on one timeline: idle, jump (plays once), spin and blink (a morph); export them as four files or one switchable SVG |
 | `11-motion-lines` | Motion lines: speed lines behind a dashing ball, thin bunched lines in their own colour, arcs on a swinging arm, rim arcs pushed out from a spinning wheel |
