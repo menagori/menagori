@@ -14,6 +14,8 @@ import {
   addInstance, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
   removeSelected, setCameraValue, setFP, setInstanceValue, setValue as setV, startFoxPack, toggleKey, undo, useFP,
 } from './store';
+import { frameCount, renderSceneVideo, videoSize } from './renderVideo';
+import { downloadBlob } from '../ui/exporter';
 import './foxpack.css';
 
 const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
@@ -284,8 +286,82 @@ function Sidebar() {
   );
 }
 
+const QUALITY: [number, string, string][] = [[1, 'Draft', 'fastest; edges a little rough'], [2, 'Smooth', 'edges like the browser draws them'], [3, 'Finest', 'slowest']];
+
+function ExportDialog({ onClose }: { onClose: () => void }) {
+  const { scene, assets } = useFP();
+  const [format, setFormat] = useState<'mp4' | 'webm'>('mp4');
+  const [height, setHeight] = useState(Math.min(scene.height, 1080));
+  const [ss, setSs] = useState(2);
+  const [transparent, setTransparent] = useState(false);
+  const [busy, setBusy] = useState<{ done: number; total: number; label: string } | null>(null);
+  const [done, setDone] = useState('');
+  const [error, setError] = useState('');
+  const cancelled = useRef(false);
+  const size = videoSize(scene, height);
+  const frames = frameCount(scene);
+  const heights = [...new Set([2160, 1440, 1080, 720, 480, scene.height])].sort((a, b) => b - a);
+  const start = async () => {
+    cancelled.current = false;
+    setError(''); setDone('');
+    const t0 = performance.now();
+    setBusy({ done: 0, total: frames, label: 'Starting' });
+    try {
+      const { blob, filename } = await renderSceneVideo(scene, assets, { format, height, supersample: ss, transparent: format === 'webm' && transparent },
+        (d, t, label) => setBusy({ done: d, total: t, label }), () => { if (cancelled.current) throw new Error('Cancelled.'); });
+      downloadBlob(blob, filename);
+      setDone(`${filename} · ${(blob.size / 1e6).toFixed(1)} MB · made in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="fp-modal-back" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="fp-modal" role="dialog" aria-label="Export video">
+        <h2>Export video</h2>
+        <div className="fp-grid">
+          <label className="fp-field"><span>Format</span>
+            <select value={format} onChange={(e) => setFormat(e.target.value as 'mp4' | 'webm')} disabled={!!busy}>
+              <option value="mp4">MP4 (H.264)</option>
+              <option value="webm">WebM (VP9)</option>
+            </select>
+          </label>
+          <label className="fp-field"><span>Size</span>
+            <select value={height} onChange={(e) => setHeight(Number(e.target.value))} disabled={!!busy}>
+              {heights.map((hh) => { const z = videoSize(scene, hh); return <option key={hh} value={hh}>{z.width} × {z.height}{hh === scene.height ? ' (scene)' : ''}</option>; })}
+            </select>
+          </label>
+        </div>
+        <label className="fp-field wide"><span>Quality</span>
+          <select value={ss} onChange={(e) => setSs(Number(e.target.value))} disabled={!!busy}>
+            {QUALITY.map(([n, name, note]) => <option key={n} value={n}>{name}: {note}</option>)}
+          </select>
+        </label>
+        {format === 'webm' && <label className="fp-check"><input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} disabled={!!busy} /> Transparent background</label>}
+        <p className="fp-muted">{size.width} × {size.height} · {scene.fps} fps · {frames} frames ({scene.duration} s){scene.step ? ` · moves in ${scene.step} steps/s` : ''}. Rendered frame by frame, so heavy scenes just take longer.</p>
+        {busy && (
+          <div className="fp-progress">
+            <div className="fp-bar"><div style={{ width: `${(busy.done / Math.max(1, busy.total)) * 100}%` }} /></div>
+            <span className="fp-muted">{busy.label} · {busy.done} / {busy.total}</span>
+          </div>
+        )}
+        {done && <p className="fp-ok">Saved {done}</p>}
+        {error && <p className="fp-error-text">{error}</p>}
+        <div className="fp-actions">
+          {busy
+            ? <button type="button" className="fp-btn" onClick={() => { cancelled.current = true; }}>Cancel</button>
+            : <><button type="button" className="fp-btn" onClick={onClose}>Close</button><button type="button" className="fp-btn primary" onClick={() => void start()} disabled={!scene.instances.length}>Export {format.toUpperCase()}</button></>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function TopBar() {
   const { scene, scenes } = useFP();
+  const [exporting, setExporting] = useState(false);
   return (
     <header className="fp-top">
       <span className="fp-logo">FoxPack</span>
@@ -297,6 +373,8 @@ function TopBar() {
       <button type="button" className="fp-btn small" onClick={() => { if (confirm(`Delete “${scene.name}”?`)) void deleteScene(); }}>Delete</button>
       <span className="fp-muted">{scene.width} × {scene.height} · {scene.fps} fps{scene.step ? ` · moves in ${scene.step} steps/s` : ''}</span>
       <a className="fp-link" href="../">Open Keyfox</a>
+      <button type="button" className="fp-btn primary" onClick={() => { setFP({ playing: false }); setExporting(true); }}>Export video</button>
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </header>
   );
 }
