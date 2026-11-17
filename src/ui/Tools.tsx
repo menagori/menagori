@@ -5,7 +5,7 @@ import type { PathPoint, SceneNode } from '../core/types';
 import type { ShapeKind } from '../core/shapes';
 import { SHAPE_LABELS } from '../core/shapes';
 import { findNode } from '../core/tree';
-import { setPointHeight, cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
+import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
@@ -240,6 +240,7 @@ export function ToolOptionsBar() {
           <label className="opt" title="Colour each face with the average colour of the reference image under it (updates as points move; faces you recolour by hand keep their colour)">
             <input type="checkbox" checked={o.lpFromRef !== false} onChange={(e) => setToolOptions({ lpFromRef: e.target.checked })} /> Colours from reference
           </label>
+          <button type="button" className="btn-chip" disabled={!lowPolyTarget()} title="Colour the mesh's faces from the reference again (after changing the palette or the picture). Faces you coloured by hand keep their colour." onClick={() => { const t = lowPolyTarget(); if (t) editMesh(t, (m) => m); }}>Recolour</button>
           <label className="opt" title="Fewer, cleaner colours: similar colours from the reference become one">
             Palette
             <select value={o.lpPalette ?? 0} onChange={(e) => setToolOptions({ lpPalette: Number(e.target.value) })}>

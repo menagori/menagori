@@ -1501,11 +1501,15 @@ export function lowPolyOutline(art: Vec[], tolArt: number): void {
       return;
     }
   }
-  const g = newMeshGroup(`Mesh ${nextLayerNumber()}`);
+  let meshes = 0;
+  walk(s.project.nodes, (n) => { if (n.type === 'group' && /^Mesh \d+$/.test(n.name)) meshes++; });
+  const g = newMeshGroup(`Mesh ${meshes + 1}`);
   const seamsOn = !s.project.seams;
   edit((p) => {
     p.nodes.push(g);
-    writeMesh(g, recolorMesh(meshFromOutline(art, fill, !!o.lpKeep), g, s.time), s.time);
+    // A new group at the top: its inside is the artboard.
+    const m = meshFromOutline(art, fill, !!o.lpKeep);
+    writeMesh(g, recolor ? recolor(m, (q) => q) : m, s.time);
     p.seams = true;
   });
   setUi({ selectedId: g.id, selectedIds: [g.id], selectedKeys: [] });

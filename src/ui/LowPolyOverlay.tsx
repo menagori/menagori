@@ -17,7 +17,7 @@ import type { Mat2D } from '../core/drawList';
 import { mulMat } from '../core/drawList';
 import { editMesh, lowPolyOutline, lowPolyTarget, selectNode } from '../state/actions';
 import { beginGesture, getState, showToast, useEditor } from '../state/store';
-import { snapToImageEdge } from './lowPolyRef';
+import { prepareReferences, snapToImageEdge } from './lowPolyRef';
 
 const HIT = 8; // screen pixels
 
@@ -55,6 +55,9 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     const toScreen = M ? mulMat(artToScreen, M) : null;
     setFrame({ artToScreen, screenToArt: invert(artToScreen), toScreen, fromScreen: toScreen ? invert(toScreen) : null, k: toScreen ? Math.sqrt(Math.abs(toScreen[0] * toScreen[3] - toScreen[1] * toScreen[2])) : 1 });
   }, [active, project, time, view, target, selectedId, canvasEl]);
+
+  // The reference images' pixels, for snapping and colours.
+  useEffect(() => { if (active) prepareReferences(project.references); }, [active, project.references]);
 
   // Keys while the tool is on (before the editor's own: Backspace must not delete the layer).
   useEffect(() => {
@@ -99,7 +102,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   /** A screen point → artboard, pulled onto an edge of the reference image when snapping is on (Shift: not). */
   const toArtSnapped = (p: Vec, free: boolean): Vec => {
     const a = apply(frame!.screenToArt, p);
-    return toolOptions.lpSnap !== false && !free ? snapToImageEdge(a, 10 / Math.sqrt(Math.abs(frame!.artToScreen[0] * frame!.artToScreen[3] - frame!.artToScreen[1] * frame!.artToScreen[2]))) : a;
+    return toolOptions.lpSnap !== false && !free ? snapToImageEdge(a, 12 / Math.sqrt(Math.abs(frame!.artToScreen[0] * frame!.artToScreen[3] - frame!.artToScreen[1] * frame!.artToScreen[2]))) : a;
   };
   const toInside = (a: Vec) => (frame?.toScreen ? apply(frame.fromScreen!, apply(frame.artToScreen, a)) : a);
 
