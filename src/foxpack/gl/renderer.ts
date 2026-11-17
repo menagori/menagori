@@ -14,6 +14,7 @@ import { paintColor, shapeOutline, shapePaint } from '../../core/drawGeometry';
 import { dashPolylines, fillFans, flatten, strokeTriangles, trimPolylines } from '../../core/flatten';
 import type { RGBA } from '../../core/color';
 import { letterAlpha } from '../../core/svgExport';
+import type { PostLook } from '../../core/scene';
 
 const SOLID_VS = `#version 300 es
 in vec2 a_pos;
@@ -81,6 +82,52 @@ void main() {
   o = sum / wsum;
 }`;
 
+// Bright parts only (for bloom).
+const BRIGHT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex; uniform vec2 u_size; uniform float u_threshold;
+out vec4 o;
+void main() {
+  vec4 c = texture(u_tex, gl_FragCoord.xy / u_size);
+  vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+  // By brightness, keeping the colour: only parts brighter than the threshold glow, in their own colour.
+  float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  float k = smoothstep(u_threshold, min(1.0, u_threshold + 0.25), l);
+  o = vec4(rgb * k * c.a, c.a);
+}`;
+
+// The final pass: chromatic aberration, bloom, exposure, contrast, saturation, warmth, vignette, grain.
+const POST_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_img; uniform sampler2D u_bloomTex; uniform vec2 u_size;
+uniform float u_exposure, u_contrast, u_saturation, u_warmth, u_vignette, u_grain, u_bloom, u_ab, u_seed;
+uniform int u_hasBloom;
+out vec4 o;
+float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_size;
+  vec2 c = uv - 0.5;
+  vec4 col;
+  if (u_ab > 0.0) {
+    vec2 off = c * u_ab * 0.008;
+    vec4 g = texture(u_img, uv);
+    col = vec4(texture(u_img, uv - off).r, g.g, texture(u_img, uv + off).b, g.a);
+  } else col = texture(u_img, uv);
+  float a = col.a;
+  vec3 rgb = a > 0.0 ? col.rgb / a : vec3(0.0);
+  if (u_hasBloom == 1) rgb += texture(u_bloomTex, uv).rgb * u_bloom * 0.6;
+  rgb *= exp2(u_exposure);
+  rgb = (rgb - 0.5) * (1.0 + u_contrast) + 0.5;
+  float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+  rgb = mix(vec3(l), rgb, 1.0 + u_saturation);
+  rgb += vec3(0.08, 0.02, -0.08) * u_warmth;
+  float aspect = u_size.x / u_size.y;
+  float d = length(c * vec2(aspect, 1.0)) / length(vec2(aspect, 1.0) * 0.5);
+  rgb *= mix(1.0, 1.0 - smoothstep(0.35, 1.05, d), clamp(u_vignette, 0.0, 1.0));
+  if (u_grain > 0.0) rgb += (hash(gl_FragCoord.xy + u_seed * 31.7) - 0.5) * u_grain * 0.2;
+  o = vec4(clamp(rgb, 0.0, 1.0) * a, a);
+}`;
+
 interface Target { fb: WebGLFramebuffer; color: WebGLRenderbuffer; ds: WebGLRenderbuffer; rfb: WebGLFramebuffer; tex: WebGLTexture }
 
 export interface RenderOptions {
@@ -89,6 +136,8 @@ export interface RenderOptions {
   height: number;
   /** Leave the background out (transparent pixels). */
   transparent?: boolean;
+  /** The final pass over the picture (grading, vignette, grain, bloom, aberration); none = as drawn. */
+  post?: PostLook;
   /**
    * Draw this many times larger, then average down (1–4). With the 4× multisampling that gives
    * 16–64 samples per pixel: smoother edges for video, at the cost of time. Default 1.
@@ -102,6 +151,10 @@ export class GLRenderer {
   private quad: WebGLProgram;
   private down: WebGLProgram;
   private blurProg: WebGLProgram;
+  private brightProg: WebGLProgram;
+  private postProg: WebGLProgram;
+  /** Output-size and bloom-size buffers for the final pass. */
+  private outBufs: { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number }[] = [];
   private scratch: { fb: WebGLFramebuffer; tex: WebGLTexture }[] = [];
   /** Fog and other tints in force (outermost first): colours are mixed towards each in turn. */
   private tints: { color: RGBA; amount: number }[] = [];
@@ -127,6 +180,8 @@ export class GLRenderer {
     this.quad = program(gl, QUAD_VS, QUAD_FS);
     this.down = program(gl, QUAD_VS, DOWN_FS);
     this.blurProg = program(gl, QUAD_VS, BLUR_FS);
+    this.brightProg = program(gl, QUAD_VS, BRIGHT_FS);
+    this.postProg = program(gl, QUAD_VS, POST_FS);
     const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n)!;
     this.loc = {
       m0: u(this.solid, 'u_m0'), m1: u(this.solid, 'u_m1'), size: u(this.solid, 'u_size'), color: u(this.solid, 'u_color'),
@@ -171,26 +226,34 @@ export class GLRenderer {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const view: Mat2D = [w / list.width, 0, 0, h / list.height, 0, 0];
     this.items(list.items, view, 1, main);
-    if (ss === 1) {
+    const post = o.post && postActive(o.post) ? o.post : null;
+    if (ss === 1 && !post) {
       // Multisampled → the canvas.
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     } else {
-      // Multisampled → a texture at the working size → averaged down into the canvas.
+      // Multisampled → a texture at the working size.
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, main.fb);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, main.rfb);
       gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, W, H);
       gl.disable(gl.BLEND);
-      gl.useProgram(this.down);
       gl.bindVertexArray(this.quadVao);
       gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, main.tex);
-      gl.uniform1i(gl.getUniformLocation(this.down, 'u_tex'), 0);
-      gl.uniform1i(gl.getUniformLocation(this.down, 'u_n'), ss);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      // Averaged down to the output size: into the canvas, or into a buffer for the final pass.
+      let img = main.tex;
+      if (ss > 1) {
+        const out = post ? this.outBuf(0, W, H) : null;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
+        gl.viewport(0, 0, W, H);
+        gl.useProgram(this.down);
+        gl.bindTexture(gl.TEXTURE_2D, main.tex);
+        gl.uniform1i(gl.getUniformLocation(this.down, 'u_tex'), 0);
+        gl.uniform1i(gl.getUniformLocation(this.down, 'u_n'), ss);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        if (out) img = out.tex;
+      }
+      if (post) this.postPass(img, W, H, post);
       gl.enable(gl.BLEND);
       gl.bindVertexArray(this.vao);
     }
@@ -356,6 +419,77 @@ export class GLRenderer {
     this.blend(this.textTex!, alpha, null, false, true);
   }
 
+  /** The final pass into the canvas: bloom (bright parts, blurred, added back) and the grading. */
+  private postPass(img: WebGLTexture, W: number, H: number, p: PostLook): void {
+    const gl = this.gl;
+    let bloomTex: WebGLTexture | null = null;
+    if (p.bloom > 0) {
+      // At half size: bright pass, then blur across and down.
+      const bw = Math.max(1, W >> 1), bh = Math.max(1, H >> 1);
+      const a = this.outBuf(1, bw, bh), b = this.outBuf(2, bw, bh);
+      gl.viewport(0, 0, bw, bh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+      gl.useProgram(this.brightProg);
+      gl.bindTexture(gl.TEXTURE_2D, img);
+      gl.uniform1i(gl.getUniformLocation(this.brightProg, 'u_tex'), 0);
+      gl.uniform2f(gl.getUniformLocation(this.brightProg, 'u_size'), bw, bh);
+      gl.uniform1f(gl.getUniformLocation(this.brightProg, 'u_threshold'), Math.min(0.99, Math.max(0, p.bloomThreshold)));
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      const sigma = Math.max(1, bh * 0.025);
+      gl.useProgram(this.blurProg);
+      const u = (n: string) => gl.getUniformLocation(this.blurProg, n);
+      gl.uniform1i(u('u_tex'), 0);
+      gl.uniform1f(u('u_sigma'), sigma);
+      gl.uniform2f(u('u_size'), bw, bh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
+      gl.bindTexture(gl.TEXTURE_2D, a.tex);
+      gl.uniform2f(u('u_step'), 1, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, a.fb);
+      gl.bindTexture(gl.TEXTURE_2D, b.tex);
+      gl.uniform2f(u('u_step'), 0, 1);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      bloomTex = a.tex;
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(this.postProg);
+    const u = (n: string) => gl.getUniformLocation(this.postProg, n);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, img);
+    gl.uniform1i(u('u_img'), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bloomTex);
+    gl.uniform1i(u('u_bloomTex'), 1);
+    gl.uniform1i(u('u_hasBloom'), bloomTex ? 1 : 0);
+    gl.uniform2f(u('u_size'), W, H);
+    gl.uniform1f(u('u_exposure'), p.exposure);
+    gl.uniform1f(u('u_contrast'), p.contrast);
+    gl.uniform1f(u('u_saturation'), p.saturation);
+    gl.uniform1f(u('u_warmth'), p.warmth);
+    gl.uniform1f(u('u_vignette'), p.vignette);
+    gl.uniform1f(u('u_grain'), p.grain);
+    gl.uniform1f(u('u_bloom'), p.bloom);
+    gl.uniform1f(u('u_ab'), p.aberration);
+    gl.uniform1f(u('u_seed'), p.seed % 1000);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** A plain (not multisampled) buffer of the given size, reused between frames. */
+  private outBuf(i: number, w: number, h: number): { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } {
+    const gl = this.gl;
+    const b = this.outBufs[i];
+    if (b && b.w === w && b.h === h) return b;
+    if (b) { gl.deleteFramebuffer(b.fb); gl.deleteTexture(b.tex); }
+    const tex = this.texture(w, h);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    this.outBufs[i] = { fb, tex, w, h };
+    return this.outBufs[i];
+  }
+
   /** A colour with the tints in force applied (alpha kept). */
   private tinted(c: RGBA): RGBA {
     let r = c[0], g = c[1], b = c[2];
@@ -491,7 +625,11 @@ export class GLRenderer {
     this.scratch = [];
   }
 
-  dispose(): void { this.freeTargets(); }
+  dispose(): void {
+    this.freeTargets();
+    for (const b of this.outBufs) { this.gl.deleteFramebuffer(b.fb); this.gl.deleteTexture(b.tex); }
+    this.outBufs = [];
+  }
 }
 
 /**
@@ -506,6 +644,12 @@ function plain(items: DrawItem[]): boolean {
   if (it.kind !== 'shape') return false;
   const p = shapePaint(it);
   return !(p.fill && p.fillOpacity > 0 && p.stroke);
+}
+
+/** Does the final pass change anything? */
+function postActive(p: PostLook): boolean {
+  return Math.abs(p.exposure) > 1e-4 || Math.abs(p.contrast) > 1e-4 || Math.abs(p.saturation) > 1e-4 || Math.abs(p.warmth) > 1e-4
+    || p.vignette > 1e-4 || p.grain > 1e-4 || p.bloom > 1e-4 || p.aberration > 1e-4;
 }
 
 function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {

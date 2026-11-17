@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { GLRenderer } from './gl/renderer';
 import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
-import { cameraLayers, LOOK_DEFAULTS, lookAt, propAt, sceneDrawList } from '../core/scene';
+import { cameraLayers, LOOK_DEFAULTS, lookAt, postAt, propAt, sceneDrawList } from '../core/scene';
 import type { CameraProp, Instance, InstanceProp, Look, LookProp, Scene } from '../core/scene';
 import type { Keyframe } from '../core/types';
 import {
@@ -67,7 +67,7 @@ function Preview() {
     try {
       if (!renderer.current) renderer.current = new GLRenderer(canvas.current);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr });
+      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr, post: postAt(scene, time) });
       setErr('');
     } catch (e) { setErr((e as Error).message); }
   }, [scene, time, box, assetsVersion]);
@@ -246,6 +246,20 @@ function LookPanel() {
           <LookField p="focusRange" label="Range" step={0.1} title="How far from the focus the blur reaches its full amount" />
         </div>
         <p className="fp-muted">Key Focus to pull focus from one layer to another.</p>
+      </Section>
+      <Section title="Picture">
+        <div className="fp-grid">
+          <LookField p="exposure" label="Exposure" step={0.1} title="Brighter (+) or darker (−), in stops" />
+          <LookField p="contrast" label="Contrast" title="−1 … +1" />
+          <LookField p="saturation" label="Colour" title="Saturation: −1 = grey, +1 = twice as strong" />
+          <LookField p="warmth" label="Warmth" title="+ warmer (orange), − cooler (blue)" />
+          <LookField p="vignette" label="Vignette" title="Darker corners (0–1)" />
+          <LookField p="grain" label="Grain" title="Film grain, new every frame (0–1)" />
+          <LookField p="bloom" label="Bloom" title="Glow around bright parts (0–2)" />
+          <LookField p="bloomThreshold" label="Glow from" title="How bright a part must be to glow (0–1)" />
+          <LookField p="aberration" label="Fringe" title="Chromatic aberration: colour fringes towards the edges (0–1)" />
+        </div>
+        <p className="fp-muted">Applied to the whole picture, in the preview and the video. Every value can be keyed (a sunset: key Warmth and Exposure).</p>
       </Section>
     </>
   );
