@@ -86,6 +86,8 @@ test('padding 0: the skin touches the outer edges of overlapping shapes at any t
     assert.ok(left > 71.4, `tension ${t}: left ${left.toFixed(1)} (shapes start at 72)`);
   }
   // …and the dips between them are still filled.
-  const lo = covered(pieces(s, set({ tension: 0, padding: 0 }))), mid = covered(pieces(s, set({ tension: 0.52, padding: 0 })));
-  assert.ok(mid > lo + 50, `${mid} > ${lo}`);
+  let union = 0;
+  for (let y = -40; y < 200; y++) for (let x = 60; x < 290; x++) if (s.some((c) => signedDistance(c.loops, x + 0.5, y + 0.5) < 0)) union++;
+  const mid = covered(pieces(s, set({ tension: 0.52, padding: 0 })));
+  assert.ok(mid > union + 100, `${mid} > ${union}`);
 });

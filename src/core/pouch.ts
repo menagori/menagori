@@ -279,13 +279,28 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       }
       r *= w[i];
     }
-    return { ax: s.cx, ay: s.cy, bx: p.cx, by: p.cy, r };
+    // A neck, not a tube: it flares out into each shape (the way two drops pull apart) and is
+    // thinnest in the middle. The flare is as big as the shape is deep at the bridge's end (never
+    // past its edge, so a ring or a C does not grow a blob), and fades with the hold like the rest.
+    const depth = (q: Prepared) => Math.max(0, Math.min(-shapeDistance(q, q.cx, q.cy), Math.min(q.x1 - q.x0, q.y1 - q.y0) / 2));
+    const hold = w[i] < 1 ? w[i] : 1, pad = Math.max(0, o.padding);
+    const da = depth(s), db = depth(p);
+    const ra = Math.max(r, (0.62 * da + pad) * hold), rb = Math.max(r, (0.62 * db + pad) * hold);
+    // Never wider than the taper from one end shape to the other (or it bulges past the smaller).
+    const ca = Math.max(r, (0.9 * da + pad) * hold), cb = Math.max(r, (0.9 * db + pad) * hold);
+    const la = Math.max(4, 1.25 * Math.min(s.x1 - s.x0, s.y1 - s.y0) / 2), lb = Math.max(4, 1.25 * Math.min(p.x1 - p.x0, p.y1 - p.y0) / 2);
+    return { ax: s.cx, ay: s.cy, bx: p.cx, by: p.cy, r, ra, rb, la, lb, ca, cb };
   });
-  const capsule = (b: { ax: number; ay: number; bx: number; by: number; r: number }, x: number, y: number) => {
-    const ex = b.bx - b.ax, ey = b.by - b.ay, wx = x - b.ax, wy = y - b.ay;
-    const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1e-12)));
+  type Bridge = { ax: number; ay: number; bx: number; by: number; r: number; ra: number; rb: number; la: number; lb: number; ca: number; cb: number };
+  const capsule = (b: Bridge, x: number, y: number) => {
+    const ex = b.bx - b.ax, ey = b.by - b.ay, wx = x - b.ax, wy = y - b.ay, L = Math.hypot(ex, ey) || 1e-9;
+    const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (L * L)));
+    const sa = (t * L) / b.la, sb = ((1 - t) * L) / b.lb, ga = Math.exp(-sa * sa), gb = Math.exp(-sb * sb);
+    const rad = Math.min(b.r + (b.ra - b.r) * ga + (b.rb - b.r) * gb, Math.max(b.r, b.ca + (b.cb - b.ca) * t));
+    // How steeply the radius changes along the bridge: divide it out so the field stays a distance.
+    const slope = ((b.ra - b.r) * 2 * sa * ga) / b.la - ((b.rb - b.r) * 2 * sb * gb) / b.lb;
     // Padding is already in its width: add it back, since the whole field gets it taken off.
-    return Math.hypot(wx - ex * t, wy - ey * t) - b.r + o.padding;
+    return (Math.hypot(wx - ex * t, wy - ey * t) - rad) / Math.sqrt(1 + slope * slope) + o.padding;
   };
   // The blend fills dips and gaps between shapes, but on its own it also pushes the skin out past
   // their outer edges (more where shapes overlap). So the skin is held inside the shapes' closing:
@@ -308,7 +323,7 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
   const at = (x: number, y: number): number => {
     let F = natural(x, y, w), P = lastMin;
     const skipped = lastSkip;
-    for (const b of bridges) if (b) { const cv = capsule(b, x, y); P = Math.min(P, cv); F = smin(F, cv, Math.min(2, b.r)); }
+    for (const b of bridges) if (b) { const cv = capsule(b, x, y); P = Math.min(P, cv); F = smin(F, cv, Math.min(10, 1.5 * b.r)); }
     if (closing) {
       const c = closing(x, y);
       // The exact plain minimum only when a skipped shape could undercut what was seen.

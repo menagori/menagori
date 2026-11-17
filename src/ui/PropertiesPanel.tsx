@@ -1181,7 +1181,7 @@ function ColorsSection({ ids }: { ids?: string[] }) {
 function PlainNumber({ id, label, value, min, max, step = 1, onChange, title, unit }: { id: string; label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; title?: string; unit?: string }) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
-  const commit = () => { const v = parseFloat(draft); if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v))); else setDraft(String(value)); };
+  const commit = () => { const v = parseFloat(draft); if (Number.isFinite(v)) { const c = Math.min(max, Math.max(min, v)); if (c !== value) onChange(c); else setDraft(String(value)); } else setDraft(String(value)); };
   return (
     <div className="field-row">
       <label className="field" htmlFor={id} title={title}>

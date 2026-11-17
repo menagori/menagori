@@ -2,7 +2,8 @@
 // (drag along it; the further, the more), with − and + for single steps.
 
 import { useEffect, useRef, useState } from 'react';
-import { beginGesture, useEditor } from '../state/store';
+import { flushSync } from 'react-dom';
+import { beginGesture, holdHistory, useEditor } from '../state/store';
 
 export interface SliderTarget {
   get(): number;
@@ -29,11 +30,17 @@ function generic(el: HTMLInputElement): SliderTarget {
   const num = () => parseFloat(el.value);
   return {
     get: () => (Number.isFinite(num()) ? num() : 0),
-    set: (v) => {
+    set: (v, history) => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       set.call(el, String(Math.round(v * 100) / 100));
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+      // Typed into (the field's draft updates now), then applied as if the field were left, so the
+      // value takes effect while dragging. A drag is one undo step (beginGesture at its start).
+      flushSync(() => {
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      if (!history) holdHistory(true);
+      try { flushSync(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); }); } finally { holdHistory(false); }
     },
     step: parseFloat(el.step) || 1,
     perPx: (parseFloat(el.step) || 1) * 0.5,

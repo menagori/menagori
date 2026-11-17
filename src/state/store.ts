@@ -302,7 +302,7 @@ export interface EditOptions {
 export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void {
   const draft = structuredClone(state.project);
   fn(draft);
-  if (opts.history !== false) {
+  if (opts.history !== false && !holding) {
     past.push(state.project);
     if (past.length > HISTORY_LIMIT) past.shift();
     future = [];
@@ -311,6 +311,10 @@ export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void
   scheduleAutosave();
   emit();
 }
+
+let holding = false;
+/** While on, edits make no undo steps (a drag that applies values through code that would). */
+export function holdHistory(on: boolean): void { holding = on; }
 
 /** Saves one undo step at the start of a drag; the drag then edits with history: false. */
 export function beginGesture(): void {
