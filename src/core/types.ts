@@ -145,6 +145,16 @@ export interface Geometry {
   dFrames?: string[];
 }
 
+/** A low-poly part that bends: where it is joined, how far the bend reaches, and its angle over time. */
+export interface BendData {
+  /** The corners it shares with the body, in the part's coordinates (taken when bending starts). */
+  joint: Vec[];
+  /** How far from the joint the bend reaches full angle (units). */
+  zone: number;
+  /** Angle (degrees) at times; between keys it moves with the key's easing. */
+  keys: { time: number; angle: number; easing: EasingName }[];
+}
+
 export interface SceneNode {
   id: string;
   name: string;
@@ -177,7 +187,9 @@ export interface SceneNode {
   /** Low-poly tool: the fill it gave this face (while the fill is still that, the tool may recolour it). */
   autoFill?: string;
   /** Low-poly tool: a joint cap (drawn behind a part to hide the gap when it turns): not a mesh face. */
-  meshRole?: 'cap';
+  meshRole?: 'cap' | 'part';
+  /** Low-poly part: bends at its joint instead of turning (see core/bend.ts). */
+  bend?: BendData;
 }
 
 /** A point of a width profile: where along the line (0 = start, 1 = end) and how wide (× stroke width). */

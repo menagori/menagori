@@ -13,7 +13,8 @@ import { extractSmear } from '../core/smearExtract';
 import { clearHeights, generateHeights, setHeights } from '../core/heights';
 import { addOutline, meshFromOutline } from '../core/mesh';
 import type { Mesh, MVec } from '../core/mesh';
-import { apply, insideMatrix, invert, makePart, moveJoinedPoints, newMeshGroup, readMesh, writeMesh } from '../core/meshGroup';
+import { apply, insideMatrix, invert, makePart, moveJoinedPoints, newMeshGroup, ownMatrix, readMesh, writeMesh } from '../core/meshGroup';
+import { bakeBend, jointDistance } from '../core/bend';
 import type { HeightNoise } from '../core/heights';
 import type { SmearPart } from '../core/smearExtract';
 import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
@@ -1466,6 +1467,7 @@ export function lowPolyTarget(): string | null {
 /** Changes the mesh of a group (read at the playhead, changed, written back). history false: part of a drag. */
 export function editMesh(groupId: string, fn: (m: Mesh) => Mesh | null, history = true): void {
   const t = getState().time;
+  if (findNode(getState().project.nodes, groupId)?.bend) { showToast('This part bends: its triangles are set by the bend. Clear the bend (Properties) to edit them.'); return; }
   edit((p) => {
     const g = findNode(p.nodes, groupId);
     if (!g || g.type !== 'group') return;
@@ -1542,4 +1544,68 @@ export function makeMeshPart(groupId: string, faceIds: string[], hinge?: MVec): 
 export function moveJoinedArt(from: MVec, to: MVec, skip: Set<string>): void {
   const t = getState().time;
   edit((p) => { moveJoinedPoints(p.nodes, from, to, t, skip); }, { history: false });
+}
+
+// ---------- bending parts ----------
+
+export const isMeshPart = (n: SceneNode | undefined | null) => !!n && n.type === 'group' && (n.meshRole === 'part' || /^Part \d+$/.test(n.name));
+
+/** Sets a part's bend angle at the playhead (starting the bend if needed). */
+export function setPartBend(partId: string, angle: number): void {
+  const s = getState();
+  const t = s.time;
+  let note = '';
+  edit((p) => {
+    let parent: SceneNode | null = null;
+    walk(p.nodes, (n, _d, par) => { if (n.id === partId) parent = par ?? null; });
+    const part = findNode(p.nodes, partId);
+    if (!part || !isMeshPart(part)) return;
+    if (!part.bend) {
+      if ((part.children ?? []).some((f) => f.tracks.shape?.some((k) => !k.id.startsWith('bend-')))) { note = 'This part’s faces already change shape over time: bending would replace that. Remove those outline keys first.'; return; }
+      // The joint: the part's corners on the body's corners (in the part's own coordinates).
+      const pm = ownMatrix(part, t), inv = invert(pm);
+      const body = parent ? readMesh(parent as SceneNode, t).verts : [];
+      const joint: Vec[] = [];
+      for (const f of part.children ?? []) {
+        for (const q of f.geom.points ?? []) {
+          const at = apply(pm, apply(ownMatrix(f, t), q));
+          if (body.some((v) => Math.hypot(v.x - at.x, v.y - at.y) < 0.5) && !joint.some((j) => Math.hypot(j.x - q.x, j.y - q.y) < 0.01)) joint.push({ x: q.x, y: q.y });
+        }
+      }
+      if (!joint.length) joint.push(apply(inv, apply(pm, part.anchor)));
+      const reach = Math.max(...(part.children ?? []).flatMap((f) => (f.geom.points ?? []).map((q) => jointDistance(q, joint))), 1);
+      part.bend = { joint, zone: Math.round(reach * 0.6), keys: [] };
+      // Bending closes the joint itself: its caps go.
+      if (parent) (parent as SceneNode).children = (parent as SceneNode).children!.filter((c) => !(c.meshRole === 'cap' && c.name === `${part.name} joint cap`));
+      if (part.base.rotation || part.tracks.rotation?.length) note = 'Bending replaces turning: the part’s rotation was reset.';
+      part.base.rotation = 0; delete part.tracks.rotation;
+    }
+    const ks = part.bend.keys;
+    const k = ks.find((x) => Math.abs(x.time - t) < 1e-4);
+    if (k) k.angle = angle; else { ks.push({ time: t, angle, easing: 'easeInOut' }); ks.sort((a, b) => a.time - b.time); }
+    if (bakeBend(part) < 0.1 && !note) note = 'At this angle some triangles fold over. Add points across the bend (clear the bend, add them with the Low-poly tool, bend again) or make the Zone larger.';
+  });
+  if (note) showToast(note);
+}
+
+export function setPartBendZone(partId: string, zone: number): void {
+  let folded = false;
+  edit((p) => { const part = findNode(p.nodes, partId); if (!part?.bend) return; part.bend.zone = Math.max(1, zone); folded = bakeBend(part) < 0.1; });
+  if (folded) showToast('With this zone some triangles fold over: make it larger, or add points across the bend.');
+}
+
+/** Removes the bend key at the playhead (the last one: the bend ends, the faces go back to rest). */
+export function removePartBendKey(partId: string): void {
+  const t = getState().time;
+  edit((p) => {
+    const part = findNode(p.nodes, partId);
+    if (!part?.bend) return;
+    part.bend.keys = part.bend.keys.filter((k) => Math.abs(k.time - t) >= 1e-4);
+    if (!part.bend.keys.length) delete part.bend;
+    bakeBend(part);
+  });
+}
+
+export function clearPartBend(partId: string): void {
+  edit((p) => { const part = findNode(p.nodes, partId); if (!part?.bend) return; delete part.bend; bakeBend(part); });
 }

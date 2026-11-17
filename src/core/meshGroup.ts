@@ -102,7 +102,8 @@ export function moveJoinedPoints(nodes: SceneNode[], from: MVec, to: MVec, t: nu
   const go = (list: SceneNode[], m: Mat2D) => {
     for (const n of list) {
       const own = mulMat(m, ownMatrix(n, t));
-      if (n.children) { go(n.children, own); continue; }
+      // A bent part keeps its own joint: its faces follow the bend, not drags.
+      if (n.children) { if (!n.bend) go(n.children, own); continue; }
       if (n.type !== 'path' || skip.has(n.id)) continue;
       const pts = shapeAt(n, t)?.points;
       if (!pts) continue;
@@ -131,7 +132,7 @@ export function makePart(group: SceneNode, faceIds: string[], t: number, name: s
   const kids = group.children ?? [];
   const ids = new Set(picked.map((i) => mesh.faces[i].id!));
   const lastIdx = Math.max(...kids.map((c, i) => (ids.has(c.id) ? i : -1)));
-  const part: SceneNode = { id: newId(), name, type: 'group', base: defaultBase(), anchor: { x: plan.hinge.x, y: plan.hinge.y }, geom: {}, tracks: {}, children: kids.filter((c) => ids.has(c.id)) };
+  const part: SceneNode = { id: newId(), name, type: 'group', base: defaultBase(), anchor: { x: plan.hinge.x, y: plan.hinge.y }, geom: {}, tracks: {}, children: kids.filter((c) => ids.has(c.id)), meshRole: 'part' };
   const out: SceneNode[] = [];
   kids.forEach((c, i) => {
     if (!ids.has(c.id)) out.push(c);

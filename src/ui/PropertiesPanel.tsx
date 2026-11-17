@@ -27,7 +27,8 @@ import { curvedSegments, hasMotionPath } from '../core/motion';
 import { dashKind, dashPreset } from '../core/strokes';
 import { getState, setUi, showToast } from '../state/store';
 import { HEIGHT_NOISE_DEFAULTS, heightRange } from '../core/heights';
-import { clearHeightsForSelection, generateHeightsForSelection } from '../state/actions';
+import { clearHeightsForSelection, generateHeightsForSelection, isMeshPart, setPartBend, setPartBendZone, removePartBendKey, clearPartBend } from '../state/actions';
+import { bendAngleAt } from '../core/bend';
 
 type Kind = 'num' | 'pct' | 'deg' | 'color';
 interface FieldDef { prop: PropName; short: string; kind: Kind; min?: number; max?: number }
@@ -358,6 +359,7 @@ export function PropertiesPanel() {
       <MorphSection />
       <SmearSection node={node} />
       {(node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
+      {isMeshPart(node) && <BendSection node={node} />}
       <EffectsList node={node} />
       {isGroup && <ColorsSection ids={[node.id]} />}
       <PanelLayoutReset />
@@ -1342,6 +1344,30 @@ function HeightsSection({ nodes }: { nodes: SceneNode[] }) {
         {has && <button type="button" className="btn small" onClick={clearHeightsForSelection}>Make flat</button>}
       </div>
       <p className="note">Applies to {nodes.length > 1 || nodes[0].type === 'group' ? `the ${paths} paths selected` : 'this path'}. Rectangles and ellipses need converting to paths first.</p>
+    </Sec>
+  );
+}
+
+/** Low-poly part: bend at the joint instead of turning (keys at the playhead). */
+function BendSection({ node }: { node: SceneNode }) {
+  const { time } = useEditor();
+  const b = node.bend;
+  const angle = b ? Math.round(bendAngleAt(b, time) * 10) / 10 : 0;
+  const keyHere = !!b?.keys.some((k) => Math.abs(k.time - time) < 1e-4);
+  return (
+    <Sec id="bend" title="Bend" summary={b ? `${angle}°${b.keys.length > 1 ? ` · ${b.keys.length} keys` : ''}` : 'off'}
+      info="Bending keeps the corners this part shares with the body where they are and turns the rest gradually: the triangles near the joint stretch, so no gap opens (no joint cap needed). Each angle is keyed at the playhead. Use it instead of rotating the part.">
+      <div className="grid-2">
+        <PlainNumber id="bend-angle" label={keyHere ? '◆ Angle' : 'Angle'} value={angle} min={-360} max={360} step={5} onChange={(v) => setPartBend(node.id, v)} title="Bend angle in degrees, keyed at the playhead" />
+        {b && <PlainNumber id="bend-zone" label="Zone" value={b.zone} min={1} max={5000} step={5} onChange={(v) => setPartBendZone(node.id, v)} title="How far from the joint the bend reaches its full angle: small = a sharp knee, large = a soft curve" />}
+      </div>
+      {b && (
+        <div className="row" style={{ marginTop: 6, gap: 6, display: 'flex' }}>
+          {keyHere && <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => removePartBendKey(node.id)}>Remove key here</button>}
+          <button type="button" className="btn small" style={{ marginLeft: keyHere ? undefined : 0 }} onClick={() => clearPartBend(node.id)}>Clear bend</button>
+        </div>
+      )}
+      <p className="note">{b ? 'Move the playhead and set another angle to animate it. The faces get outline keys from the bend; edit the bend here, not the faces.' : 'Type an angle to bend the part at its joint instead of turning it.'}</p>
     </Sec>
   );
 }
