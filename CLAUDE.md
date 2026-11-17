@@ -1,0 +1,90 @@
+# Keyfox: guide for coding agents
+
+Read this file first. It is a map, kept short on purpose: details live in `docs/`, one file per
+area. **Open only the docs for the area you are working on.**
+
+## What this repo is
+
+Two browser apps built from one TypeScript + React code base (Vite, no backend):
+
+| App | URL | Target |
+|---|---|---|
+| **Keyfox** | `/` (`index.html`, `src/main.tsx`) | A friendly, no-code animation editor for SVG. Users draw or import artwork, animate it with keyframes and one-click effects, and export small animated SVGs, video, GIF, WebP, APNG, PNG and sprite sheets. Aimed at people who are not animators: plain words, safe defaults, everything undoable. |
+| **FoxPack** | `/foxpack/` (`foxpack/index.html`, `src/foxpack/main.tsx`) | A scene editor for video. Keyfox projects become *assets*, placed as instances in a scene with a camera, parallax depth, shots, lighting, picture effects, particles and sound, then rendered with WebGL to MP4 / WebM. |
+
+FoxPack reads Keyfox projects from the same browser library (IndexedDB). "Use in FoxPack" in
+Keyfox sends the open project there.
+
+## Commands
+
+```bash
+npm install
+npm run dev         # both apps (Vite); FoxPack at /foxpack/
+npm test            # unit tests: tsx --test src/core/*.test.ts src/foxpack/*.test.ts
+npm run typecheck   # tsc --noEmit: must pass before every commit
+npm run build       # typecheck + production build (Keyfox, FoxPack, FoxPack parity page)
+npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
+```
+
+## Map of the code
+
+| Path | What it holds | Doc |
+|---|---|---|
+| `src/core/` | Pure TypeScript: the project model, interpolation, effects, geometry, every renderer's draw list, SVG import/export, encoders, FoxPack's scene model. No React, no DOM (except where noted). Unit-tested. | [architecture](docs/architecture.md) |
+| `src/state/` | The editor store (one state object, undo/redo, autosave), all editing actions, the project library (IndexedDB) | [architecture](docs/architecture.md) |
+| `src/ui/` | Keyfox's React UI: canvas, tools and overlays, panels, timeline, export dialog, tablet mode | [editor UI](docs/editor-ui.md) |
+| `src/learn/` | Built-in hands-on lessons and contextual tips | [lessons](docs/lessons.md) |
+| `src/foxpack/` | FoxPack's UI, store, WebGL renderer (`gl/`), picture effects, lighting, sound, video render, parity dev page (`dev/`) | [FoxPack](docs/foxpack.md) |
+| `src/showcases/` | Generator for example projects 01–09 | [testing](docs/testing.md) |
+| `examples/` | Example `.keyfox.json` projects (also used by tests and the parity page) | [testing](docs/testing.md) |
+
+## Docs index (open what you need)
+
+- [docs/architecture.md](docs/architecture.md): data model (Project, SceneNode, tracks), store and undo, the shared draw path, library and autosave.
+- [docs/rendering-and-export.md](docs/rendering-and-export.md): draw list vs editor SVG vs animated SVG; every export format; Optimize, suggestions and the visual check; quality and performance.
+- [docs/editor-ui.md](docs/editor-ui.md): tools, canvas overlays, Properties sections, timeline and graph editor, tablet mode, shortcuts.
+- [docs/animation-features.md](docs/animation-features.md): keyframes, easing, effects, motion paths, morphs and pins, masks, strokes and width tool, smears, clips, timing and loop tools, joints and rigging.
+- [docs/low-poly.md](docs/low-poly.md): the low-poly tool, meshes, parts, joint caps, bend, heights for lighting.
+- [docs/shape-pouch.md](docs/shape-pouch.md): Shape Pouch: skin field, tension, reach and pinch-off, bridges, closing clamp, caches; its invariants and performance.
+- [docs/foxpack.md](docs/foxpack.md): scenes, instances, camera and shots, look and lighting, effects, particles, sound, bundles, WebGL renderer, video render.
+- [docs/lessons.md](docs/lessons.md): how lessons and tips work and when they must be updated.
+- [docs/testing.md](docs/testing.md): unit tests, typecheck gate, examples, parity page, checking things in a browser.
+
+## Rules that matter everywhere
+
+1. **One picture, many outputs.** `core/drawList.ts` is the single description of "the project at
+   time t". Static SVG, PNG, GIF/WebP/APNG, video, thumbnails and FoxPack's WebGL renderer all
+   draw from it. The editor canvas (`ui/SceneSvg.tsx`) and the animated SVG export
+   (`core/svgExport.ts`) are separate code paths. **A new visual feature must work in all three**
+   (draw list, SceneSvg, animated SVG) and be checked in FoxPack (parity page). See
+   [rendering-and-export](docs/rendering-and-export.md).
+2. **Everything is keyframes.** Effects, loop tools, bends and morph helpers write ordinary
+   keyframes, so they stay editable and every export handles them the same way.
+3. **Core stays pure.** `src/core` takes data and returns data; UI and state call into it. New logic
+   goes in core with tests where possible.
+4. **Every change is undoable.** Edits go through `edit()` in `state/store.ts`; a drag calls
+   `beginGesture()` once and then edits with `history: false`, so it is one undo step.
+5. **Plain words in the UI.** Labels, tooltips, toasts and lesson text are short, friendly and
+   free of jargon ("Let go", "Keep holes", not "detachment threshold"). Tooltips say what a
+   setting does and what the extremes look like.
+6. **Performance is a feature.** Projects should stay smooth with many layers. Anything computed
+   per frame (pouch skins, smears, trails) must be cached and must not block the UI thread for
+   long; exports slice heavy work with `await` breaks. Measure before and after.
+7. **Typecheck and tests gate every commit**: `npm run typecheck` (rc 0) and `npm test`.
+
+## Keep the docs current (required)
+
+Docs are part of the change, not an afterthought:
+
+- **When you change an area, update its doc in `docs/`** in the same commit: new files, renamed
+  functions, changed behaviour, new invariants, gotchas you hit. If a doc says something the code
+  no longer does, fix the doc.
+- **When you add an area**, add a doc for it and link it from the index above. Keep this file
+  short; put details in the area's doc.
+- **User-visible changes also update**:
+  - `README.md` (the feature list, shortcuts, examples table),
+  - **the lessons** in `src/learn/lessons.ts`: a changed feature must keep its lesson working
+    (selectors, wording, `done` checks); a new feature gets a lesson or a step, and a tip if it
+    is easy to miss. See [docs/lessons.md](docs/lessons.md).
+  - an example in `examples/` when the feature is best shown by one (and the parity list in
+    `src/foxpack/dev/parity.ts` if FoxPack must draw it).
