@@ -155,6 +155,8 @@ export interface BendData {
   keys: { time: number; angle: number; easing: EasingName }[];
 }
 
+import type { PouchSettings } from './pouch';
+
 export interface SceneNode {
   id: string;
   name: string;
@@ -190,6 +192,10 @@ export interface SceneNode {
   meshRole?: 'cap' | 'part';
   /** Low-poly part: bends at its joint instead of turning (see core/bend.ts). */
   bend?: BendData;
+  /** Group: a Shape Pouch, a skin wrapped round its children (see core/pouch.ts). */
+  pouch?: PouchSettings;
+  /** Inside a pouch: drawn (and clipped) but does not shape the skin. */
+  pouchContent?: boolean;
 }
 
 /** A point of a width profile: where along the line (0 = start, 1 = end) and how wide (× stroke width). */

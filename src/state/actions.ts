@@ -15,6 +15,8 @@ import { addOutline, meshFromOutline } from '../core/mesh';
 import type { Mesh, MVec } from '../core/mesh';
 import { apply, insideMatrix, invert, makePart, moveJoinedPoints, newMeshGroup, ownMatrix, readMesh, writeMesh } from '../core/meshGroup';
 import { bakeBend, jointDistance } from '../core/bend';
+import { POUCH_DEFAULTS } from '../core/pouch';
+import type { PouchSettings } from '../core/pouch';
 import type { HeightNoise } from '../core/heights';
 import type { SmearPart } from '../core/smearExtract';
 import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
@@ -1608,4 +1610,31 @@ export function removePartBendKey(partId: string): void {
 
 export function clearPartBend(partId: string): void {
   edit((p) => { const part = findNode(p.nodes, partId); if (!part?.bend) return; delete part.bend; bakeBend(part); });
+}
+
+// ---------- Shape Pouch ----------
+
+/** Turns the selected group into a pouch (or groups the selected layers into one first). */
+export function makePouch(): void {
+  const s = getState();
+  let n = s.selectedId ? findNode(s.project.nodes, s.selectedId) : null;
+  if (!n) { showToast('Select the shapes to wrap (or a group) first.'); return; }
+  if (n.type !== 'group' || s.selectedIds.length > 1) {
+    groupSelection();
+    const g = getState().selectedId;
+    n = g ? findNode(getState().project.nodes, g) : null;
+    if (!n || n.type !== 'group') return;
+  }
+  const id = n.id;
+  editNode(id, (g) => { g.pouch = { ...POUCH_DEFAULTS }; if (/^Group( \d+)?$/.test(g.name)) g.name = g.name.replace('Group', 'Pouch'); });
+  showToast('A pouch wraps the shapes inside it. Shape it under Pouch in Properties; move or animate the shapes and it follows.');
+}
+
+export function setPouch(groupId: string, patch: Partial<PouchSettings> | null, history = true): void {
+  editNode(groupId, (g) => { if (patch === null) delete g.pouch; else g.pouch = { ...(g.pouch ?? POUCH_DEFAULTS), ...patch }; }, history);
+}
+
+/** Inside a pouch: drawn and clipped, but not shaping the skin. */
+export function setPouchContent(id: string, on: boolean): void {
+  editNode(id, (n) => { if (on) n.pouchContent = true; else delete n.pouchContent; });
 }

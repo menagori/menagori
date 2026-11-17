@@ -1,6 +1,7 @@
 // Exporting in the browser: draws frames from the SVG of each moment and encodes them.
 
 import { encodeGif, gifDelays } from '../core/gif';
+import { setPouchQuality } from '../core/drawList';
 import { animatedSvg, clipsSvg, staticSvg } from '../core/svgExport';
 import { clipFileName, clipLoops, clipProject } from '../core/clips';
 import type { ExportFormat } from '../core/svgExport';
@@ -68,6 +69,12 @@ const bytesOf = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
 
 /** Runs an export and returns the file. `cancelled()` is checked between frames. */
 export async function runExport(project: Project, o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
+  // Pouch skins at a finer grid for files (put back afterwards).
+  setPouchQuality(1.6);
+  try { return await runExportInner(project, o, progress, cancelled); } finally { setPouchQuality(1); }
+}
+
+async function runExportInner(project: Project, o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
   const base = (project.name || 'animation').replace(/[^\w.-]+/g, '-');
   const frames = Math.max(1, Math.round(project.duration * project.fps));
   const W = Math.round(project.width * o.scale);

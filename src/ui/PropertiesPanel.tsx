@@ -27,6 +27,7 @@ import { curvedSegments, hasMotionPath } from '../core/motion';
 import { dashKind, dashPreset } from '../core/strokes';
 import { getState, setUi, showToast } from '../state/store';
 import { HEIGHT_NOISE_DEFAULTS, heightRange } from '../core/heights';
+import { makePouch, setPouch, setPouchContent } from '../state/actions';
 import { clearHeightsForSelection, generateHeightsForSelection, isMeshPart, setPartBend, setPartBendZone, removePartBendKey, clearPartBend } from '../state/actions';
 import { bendAngleAt } from '../core/bend';
 
@@ -360,6 +361,8 @@ export function PropertiesPanel() {
       <SmearSection node={node} />
       {(node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
       {isMeshPart(node) && <BendSection node={node} />}
+      {isGroup && <PouchSection node={node} />}
+      <PouchMemberRow node={node} />
       <EffectsList node={node} />
       {isGroup && <ColorsSection ids={[node.id]} />}
       <PanelLayoutReset />
@@ -1369,5 +1372,75 @@ function BendSection({ node }: { node: SceneNode }) {
       )}
       <p className="note">{b ? 'Move the playhead and set another angle to animate it. The faces get outline keys from the bend; edit the bend here, not the faces.' : 'Type an angle to bend the part at its joint instead of turning it.'}</p>
     </Sec>
+  );
+}
+
+/** Shape Pouch: a skin wrapped round the group's shapes (see core/pouch.ts). */
+function PouchSection({ node }: { node: SceneNode }) {
+  const o = node.pouch;
+  const set = (patch: Parameters<typeof setPouch>[1]) => setPouch(node.id, patch);
+  if (!o) {
+    return (
+      <Sec id="pouch" title="Pouch" summary="off" info="A pouch wraps one organic skin round the shapes inside the group: it bridges near shapes, stretches as they move and pinches off the ones that go out of reach.">
+        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => { setUi({ selectedId: node.id, selectedIds: [node.id] }); makePouch(); }}>Make this group a pouch</button>
+      </Sec>
+    );
+  }
+  const kids = node.children ?? [];
+  return (
+    <Sec id="pouch" title="Pouch" summary={`${o.mode === 'blob' ? 'blob' : 'polygon'} · ${o.use === 'skin' ? 'skin' : o.use === 'clip' ? 'clip' : 'skin + clip'}`}
+      info="One skin round the shapes inside: Tension sets how tightly it wraps (low: hugs each shape with thin tendrils; high: taut like shrink-wrap). Shapes within Reach of the anchor stay in it; as one moves out, its bridge thins and parts at zero width (Let go sets how gradually). The pouch never moves the shapes.">
+      <div className="seg-row" role="group" aria-label="Pouch shape" style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
+        <button type="button" className={`btn small${o.mode === 'blob' ? ' active' : ''}`} style={{ marginLeft: 0 }} aria-pressed={o.mode === 'blob'} onClick={() => set({ mode: 'blob' })}>Blob</button>
+        <button type="button" className={`btn small${o.mode === 'polygon' ? ' active' : ''}`} aria-pressed={o.mode === 'polygon'} onClick={() => set({ mode: 'polygon' })}>Polygon</button>
+        <select value={o.use} onChange={(e) => set({ use: e.target.value as typeof o.use })} title="Skin: drawn behind the shapes. Clip: the shapes show only inside it (a shape out of reach is masked out). Both." style={{ marginLeft: 'auto' }}>
+          <option value="skin">Skin behind</option>
+          <option value="clip">Clip the shapes</option>
+          <option value="both">Skin and clip</option>
+        </select>
+      </div>
+      <label className="field-row" style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+        <span className="note" style={{ margin: 0, minWidth: 54 }}>Anchor</span>
+        <select value={o.anchor} onChange={(e) => set({ anchor: e.target.value })} title="The nucleus: Reach is measured from it">
+          <option value="auto">Auto (middle of the shapes)</option>
+          {kids.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </label>
+      <div className="grid-2">
+        <PlainNumber id="pouch-tension" label="Tension" value={Math.round(o.tension * 100)} min={0} max={100} step={5} onChange={(v) => set({ tension: v / 100 })} title="0: hugs each shape with thin tendrils · 100: taut round them all, like shrink-wrap" />
+        <PlainNumber id="pouch-padding" label="Padding" value={o.padding} min={-200} max={500} step={1} onChange={(v) => set({ padding: v })} title="Grows (or, negative, shrinks) the skin" />
+        {o.reach !== null && <PlainNumber id="pouch-reach" label="Reach" value={Math.round(o.reach)} min={0} max={100000} step={10} onChange={(v) => set({ reach: v })} title="Shapes farther than this from the anchor pinch off and detach" />}
+        {o.reach !== null && <PlainNumber id="pouch-letgo" label="Let go" value={Math.round(o.letGo)} min={0} max={100000} step={5} onChange={(v) => set({ letGo: v })} title="How gradually a shape lets go before Reach: its bridge thins over this distance" />}
+        {o.mode === 'polygon' && <PlainNumber id="pouch-detail" label="Detail" value={o.detail} min={0.5} max={200} step={1} onChange={(v) => set({ detail: v })} title="How far a straight side may stray from the smooth outline: bigger = fewer, longer sides" />}
+      </div>
+      <label className="check" style={{ display: 'flex', gap: 6, marginTop: 6 }}><input type="checkbox" checked={o.reach !== null} onChange={(e) => set({ reach: e.target.checked ? 300 : null })} /> Limit the reach (shapes farther away detach)</label>
+      <label className="check" style={{ display: 'flex', gap: 6 }}><input type="checkbox" checked={o.holes} onChange={(e) => set({ holes: e.target.checked })} /> Keep holes (gaps the skin surrounds)</label>
+      {o.use !== 'clip' && (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 6 }}>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Skin colour">Fill <input type="color" value={o.fill.startsWith('#') && o.fill.length === 7 ? o.fill : '#e1f5ee'} onChange={(e) => set({ fill: e.target.value })} /></label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }} title="Skin outline">Outline <input type="color" value={o.stroke.startsWith('#') && o.stroke.length === 7 ? o.stroke : '#0f6e56'} onChange={(e) => set({ stroke: e.target.value })} /></label>
+          <PlainNumber id="pouch-sw" label="Width" value={o.strokeWidth} min={0} max={100} step={0.5} onChange={(v) => set({ strokeWidth: v })} title="Outline width (0 = none)" />
+        </div>
+      )}
+      <div className="row" style={{ marginTop: 6, display: 'flex' }}>
+        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => set(null)}>Remove pouch</button>
+      </div>
+    </Sec>
+  );
+}
+
+/** A layer inside a pouch: does it shape the skin, or is it content only (drawn and clipped)? */
+function PouchMemberRow({ node }: { node: SceneNode }) {
+  const { project } = useEditor();
+  let parent: SceneNode | null = null;
+  walk(project.nodes, (n, _d, par) => { if (n.id === node.id) parent = par ?? null; });
+  const p = parent as SceneNode | null;
+  if (!p?.pouch) return null;
+  return (
+    <section className="section">
+      <label className="check" style={{ display: 'flex', gap: 6 }} title="Off: this layer is drawn (and clipped in Clip mode) but the skin ignores it: a texture or highlight inside the pouch">
+        <input type="checkbox" checked={!node.pouchContent} onChange={(e) => setPouchContent(node.id, !e.target.checked)} /> Shapes the pouch “{p.name}”
+      </label>
+    </section>
   );
 }

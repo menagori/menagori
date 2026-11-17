@@ -1,0 +1,403 @@
+// Shape Pouch: a skin wrapped round the shapes inside a group. Each wrapped shape adds a soft
+// field (its signed distance); the fields blend with a smooth minimum, and the skin is where the
+// blend crosses the padding. That gives bridges between near shapes, tendrils at low tension, and
+// pinching off that always narrows to nothing before it parts (a contour cannot jump).
+//   Tension: how far the blending reaches (towards the convex hull at the top).
+//   Reach: shapes fade out of the blend near this distance from the anchor and part.
+// Pure geometry: outlines in, loops out (the group's coordinates).
+
+export interface Pt { x: number; y: number }
+
+export interface PouchSettings {
+  /** Smooth curves, or straight sides. */
+  mode: 'blob' | 'polygon';
+  /** 'auto': the middle of the wrapped shapes; or a child layer's id (the nucleus). */
+  anchor: string;
+  /** 0..1: hug each shape (tendrils) … stretch taut round them all. */
+  tension: number;
+  /** Capture distance from the anchor (units); null = no limit. */
+  reach: number | null;
+  /** How gradually a shape lets go before Reach (units). */
+  letGo: number;
+  /** Grows (or, negative, shrinks) the skin. */
+  padding: number;
+  /** Keep enclosed gaps as holes (else they fill). */
+  holes: boolean;
+  /** Skin behind the shapes, the shapes clipped to it, or both. */
+  use: 'skin' | 'clip' | 'both';
+  /** Polygon: how far a straight side may stray from the smooth outline (units). */
+  detail: number;
+  /** Skin paint. */
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+}
+
+export const POUCH_DEFAULTS: PouchSettings = {
+  mode: 'blob', anchor: 'auto', tension: 0.35, reach: null, letGo: 40, padding: 8, holes: false,
+  use: 'skin', detail: 8, fill: '#e1f5ee', stroke: '#0f6e56', strokeWidth: 2,
+};
+
+/**
+ * A wrapped shape, in the group's coordinates: filled outline loops (closed), open lines (strokes
+ * without a fill), and how far its stroke reaches past them (half the stroke width).
+ */
+export interface PouchShape { id: string; loops: Pt[][]; lines?: Pt[][]; grow?: number }
+
+// ---------- distances ----------
+
+interface Prepared { id: string; loops: Pt[][]; lines: Pt[][]; grow: number; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number; size: number }
+
+function prepare(s: PouchShape): Prepared | null {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const grow = Math.max(0, s.grow ?? 0);
+  for (const l of [...s.loops, ...(s.lines ?? [])]) for (const p of l) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+  if (!(x1 >= x0)) return null;
+  x0 -= grow; y0 -= grow; x1 += grow; y1 += grow;
+  return { id: s.id, loops: s.loops.filter((l) => l.length >= 2), lines: (s.lines ?? []).filter((l) => l.length >= 2), grow, x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, size: Math.hypot(x1 - x0, y1 - y0) / 2 };
+}
+
+/** A prepared shape's signed distance: its filled loops, its lines, its stroke. */
+function shapeDistance(s: Prepared, x: number, y: number): number {
+  let d = s.loops.length ? signedDistance(s.loops, x, y) : Infinity;
+  for (const l of s.lines) {
+    for (let i = 1; i < l.length; i++) {
+      const a = l[i - 1], b = l[i], ex = b.x - a.x, ey = b.y - a.y, wx = x - a.x, wy = y - a.y;
+      const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1e-12)));
+      d = Math.min(d, Math.hypot(wx - ex * t, wy - ey * t));
+    }
+  }
+  return d - s.grow;
+}
+
+/** Signed distance to a shape's outline: negative inside (even–odd over its loops). */
+export function signedDistance(loops: Pt[][], x: number, y: number): number {
+  let d = Infinity, inside = false;
+  for (const l of loops) {
+    for (let i = 0, j = l.length - 1; i < l.length; j = i++) {
+      const a = l[j], b = l[i];
+      const ex = b.x - a.x, ey = b.y - a.y, wx = x - a.x, wy = y - a.y;
+      const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1e-12)));
+      const dx = wx - ex * t, dy = wy - ey * t;
+      const q = dx * dx + dy * dy;
+      if (q < d) d = q;
+      if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    }
+  }
+  return inside ? -Math.sqrt(d) : Math.sqrt(d);
+}
+
+/** Polynomial smooth minimum: blends a and b over k (k → 0: plain minimum). */
+export function smin(a: number, b: number, k: number): number {
+  if (k <= 1e-3) return Math.min(a, b);
+  // Exponential: no hard cut-off, so necks thin out gradually instead of snapping.
+  const kk = k / 4, m = Math.min(a, b);
+  return m - kk * Math.log(Math.exp((m - a) / kk) + Math.exp((m - b) / kk));
+}
+
+function convexHull(pts: Pt[]): Pt[] {
+  const P = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (P.length < 3) return P;
+  const cr = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: Pt[] = [], up: Pt[] = [];
+  for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of [...P].reverse()) { while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
+// ---------- the field ----------
+
+export interface PouchField {
+  /** Field value at a point: ≤ 0 inside the skin. */
+  at: (x: number, y: number) => number;
+  /** Where to look (the skin is inside this box). */
+  box: { x0: number; y0: number; x1: number; y1: number };
+  anchor: Pt;
+  /** How much each shape is held (1 = in, 0 = let go), by id. */
+  held: Map<string, number>;
+}
+
+/** The pouch's field for these shapes. `released`: let-go shapes keep a droplet ('skin') or vanish ('clip'). */
+export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField | null {
+  const S = shapes.map(prepare).filter((x): x is Prepared => !!x);
+  if (!S.length) return null;
+  const nucleus = o.anchor !== 'auto' ? S.find((s) => s.id === o.anchor) : undefined;
+  const anchor = nucleus ? { x: nucleus.cx, y: nucleus.cy } : { x: S.reduce((a, s) => a + s.cx, 0) / S.length, y: S.reduce((a, s) => a + s.cy, 0) / S.length };
+  const held = new Map<string, number>();
+  const w = S.map((s) => {
+    let v = 1;
+    if (s !== nucleus && o.reach !== null) {
+      const d = Math.hypot(s.cx - anchor.x, s.cy - anchor.y), from = o.reach - Math.max(0, o.letGo);
+      if (d >= o.reach) v = 0;
+      else if (d > from) { const u = (d - from) / Math.max(1e-6, o.letGo); v = 1 - u * u * (3 - 2 * u); }
+    }
+    held.set(s.id, v);
+    return v;
+  });
+  const t = Math.max(0, Math.min(1, o.tension));
+  // Blending widens up to 60 %; above that the skin morphs into the shrink-wrap (convex hull).
+  const k = 2 + 75 * Math.min(1, t / 0.6);
+  const vanish = o.use !== 'skin';
+  // The nucleus first: everything blends into it.
+  const order = nucleus ? [S.indexOf(nucleus), ...S.map((_, i) => i).filter((i) => S[i] !== nucleus)] : S.map((_, i) => i);
+  // Shrink-wrap: towards the convex hull of the shapes (pulled in by how much each is held).
+  const sh = Math.max(0, Math.min(1, (t - 0.6) / 0.4));
+  let hull: Pt[] | null = null;
+  if (sh > 0) {
+    const pts: Pt[] = [];
+    S.forEach((s, i) => { if (w[i] > 0) for (const l of [...s.loops, ...s.lines]) for (const p of l) pts.push({ x: anchor.x + (p.x - anchor.x) * w[i], y: anchor.y + (p.y - anchor.y) * w[i] }); });
+    hull = pts.length >= 3 ? convexHull(pts) : null;
+  }
+  /** The blended field (no bridges, no hull), each shape held by `ws`. */
+  const natural = (x: number, y: number, ws: number[], swap?: { i: number; s: Prepared }): number => {
+    let F = Infinity;
+    for (const i of order) {
+      const s = swap && swap.i === i ? swap.s : S[i];
+      if (vanish && ws[i] <= 0) continue;
+      const g = vanish ? (1 - ws[i]) * (s.size + o.padding + 14) : 0;
+      // Far from a shape's box, it cannot matter: skip the exact distance.
+      const bx = Math.max(s.x0 - x, 0, x - s.x1), by = Math.max(s.y0 - y, 0, y - s.y1);
+      // Letting go: the blend fades faster than the hold (the bridge below takes over).
+      const ki = k * ws[i] * ws[i];
+      if (F !== Infinity && Math.hypot(bx, by) + g > F + ki) continue;
+      const d = shapeDistance(s, x, y) + g;
+      F = F === Infinity ? d : smin(F, d, ki);
+    }
+    return F;
+  };
+  // Bridges: every held shape stays joined to the pouch (Reach is the capture radius) by a bridge
+  // to its nearest held neighbour, in a tree grown from the anchor: thin tendrils at low tension.
+  // A shape letting go keeps its bridge as wide as its neck was when it started letting go,
+  // thinning with the hold to nothing at Reach: necks always thin steadily and part at zero width.
+  const tendril = 1 + 6 * t;
+  const parent = new Array<number>(S.length).fill(-1);
+  {
+    const inTree = S.map(() => false);
+    const start0 = nucleus ? S.indexOf(nucleus) : S.reduce((b, s, i) => (Math.hypot(s.cx - anchor.x, s.cy - anchor.y) < Math.hypot(S[b].cx - anchor.x, S[b].cy - anchor.y) ? i : b), 0);
+    inTree[start0] = true;
+    for (let n = 1; n < S.length; n++) {
+      let bi = -1, bj = -1, bd = Infinity;
+      S.forEach((s, i) => { if (inTree[i] || w[i] <= 0) return; S.forEach((p, j) => { if (!inTree[j]) return; const d = Math.hypot(s.cx - p.cx, s.cy - p.cy); if (d < bd) { bd = d; bi = i; bj = j; } }); });
+      if (bi < 0) break;
+      inTree[bi] = true; parent[bi] = bj;
+    }
+  }
+  const bridges = S.map((s, i) => {
+    const pj = parent[i];
+    if (pj < 0 || w[i] <= 0) return null;
+    const p = S[pj];
+    let r = tendril;
+    if (w[i] < 1 && o.reach !== null) {
+      // The neck when it started letting go: the shape put back at the start of the band, fully held.
+      const dist = Math.hypot(s.cx - anchor.x, s.cy - anchor.y) || 1e-9;
+      const ux = (anchor.x - s.cx) / dist, uy = (anchor.y - s.cy) / dist;
+      const back = dist - Math.max(0, o.reach - o.letGo);
+      const moved: Prepared = { ...s, loops: s.loops.map((l) => l.map((q) => ({ x: q.x + ux * back, y: q.y + uy * back }))), x0: s.x0 + ux * back, x1: s.x1 + ux * back, y0: s.y0 + uy * back, y1: s.y1 + uy * back, cx: s.cx + ux * back, cy: s.cy + uy * back };
+      const full = w.map((v, j) => (j === i ? 1 : v));
+      const F = (x: number, y: number) => natural(x, y, full, { i, s: moved }) - o.padding;
+      // Its narrowest point along the line to its neighbour, then its width across there.
+      const vx = p.cx - moved.cx, vy = p.cy - moved.cy, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;
+      let sx = moved.cx, sy = moved.cy, top = -Infinity;
+      for (let q = 0; q <= 40; q++) {
+        const x = moved.cx + vx * (q / 40), y = moved.cy + vy * (q / 40);
+        const v = F(x, y);
+        if (v > top) { top = v; sx = x; sy = y; }
+      }
+      if (top < 0) {
+        let half = 0;
+        for (const sgn of [1, -1]) {
+          let lo = 0, hi = 1;
+          while (F(sx + nx * sgn * hi, sy + ny * sgn * hi) <= 0 && hi < 1e5) hi *= 2;
+          for (let it = 0; it < 24; it++) { const m = (lo + hi) / 2; if (F(sx + nx * sgn * m, sy + ny * sgn * m) <= 0) lo = m; else hi = m; }
+          half += lo / 2;
+        }
+        // A straight bridge never wider than its ends (or it would bulge past the smaller shape).
+        r = Math.max(r, Math.min(half, 0.9 * Math.min(s.size, p.size) + o.padding));
+      }
+      r *= w[i];
+    }
+    return { ax: s.cx, ay: s.cy, bx: p.cx, by: p.cy, r };
+  });
+  const capsule = (b: { ax: number; ay: number; bx: number; by: number; r: number }, x: number, y: number) => {
+    const ex = b.bx - b.ax, ey = b.by - b.ay, wx = x - b.ax, wy = y - b.ay;
+    const t = Math.max(0, Math.min(1, (wx * ex + wy * ey) / (ex * ex + ey * ey || 1e-12)));
+    // Padding is already in its width: add it back, since the whole field gets it taken off.
+    return Math.hypot(wx - ex * t, wy - ey * t) - b.r + o.padding;
+  };
+  const at = (x: number, y: number): number => {
+    let F = natural(x, y, w);
+    for (const b of bridges) if (b) F = smin(F, capsule(b, x, y), Math.min(2, b.r));
+    if (hull) F = F + (Math.min(F, signedDistance([hull], x, y)) - F) * sh;
+    return F - o.padding;
+  };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  S.forEach((s) => { x0 = Math.min(x0, s.x0); y0 = Math.min(y0, s.y0); x1 = Math.max(x1, s.x1); y1 = Math.max(y1, s.y1); });
+  const m = Math.max(0, o.padding) + k * 0.5 + 4;
+  return { at, box: { x0: x0 - m, y0: y0 - m, x1: x1 + m, y1: y1 + m }, anchor, held };
+}
+
+// ---------- the outline ----------
+
+/**
+ * The skin's outline loops: marching squares over the field on a grid of `step` units, holes
+ * filled unless kept, loops turned so holes run against their outline (fills with nonzero).
+ */
+export function pouchLoops(f: PouchField, holes: boolean, step: number): Pt[][] {
+  const { x0, y0, x1, y1 } = f.box;
+  const nx = Math.max(3, Math.ceil((x1 - x0) / step) + 3), ny = Math.max(3, Math.ceil((y1 - y0) / step) + 3);
+  const ox = x0 - step, oy = y0 - step;
+  const v = new Float64Array(nx * ny);
+  // Coarse first (every 4th point): the field changes by at most one unit per unit moved, so a
+  // point whose coarse neighbour is clearly farther from the outline than from it is surely on
+  // the same side. Only the band near the outline is worked out exactly.
+  const C = 4, cnx = Math.ceil((nx - 1) / C) + 1, cny = Math.ceil((ny - 1) / C) + 1;
+  const coarse = new Float64Array(cnx * cny);
+  for (let cj = 0; cj < cny; cj++) for (let ci = 0; ci < cnx; ci++) coarse[cj * cnx + ci] = f.at(ox + ci * C * step, oy + cj * C * step);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let val: number;
+    if (i === 0 || j === 0 || i === nx - 1 || j === ny - 1) val = 1;
+    else {
+      const ci = Math.min(cnx - 1, Math.round(i / C)), cj = Math.min(cny - 1, Math.round(j / C));
+      const cv = coarse[cj * cnx + ci], gap = Math.hypot(ci * C - i, cj * C - j) * step;
+      val = Math.abs(cv) > gap + 2 * step ? cv : f.at(ox + i * step, oy + j * step);
+    }
+    if (val === 0) val = -1e-9;
+    v[j * nx + i] = val;
+  }
+  if (!holes) {
+    // Gaps the outside cannot reach become inside.
+    const seen = new Uint8Array(nx * ny), q: number[] = [];
+    for (let i = 0; i < nx; i++) q.push(i, (ny - 1) * nx + i);
+    for (let j = 0; j < ny; j++) q.push(j * nx, j * nx + nx - 1);
+    while (q.length) {
+      const c = q.pop()!;
+      if (seen[c] || v[c] <= 0) continue;
+      seen[c] = 1;
+      const i = c % nx, j = (c / nx) | 0;
+      if (i > 0) q.push(c - 1);
+      if (i < nx - 1) q.push(c + 1);
+      if (j > 0) q.push(c - nx);
+      if (j < ny - 1) q.push(c + nx);
+    }
+    for (let c = 0; c < nx * ny; c++) if (!seen[c] && v[c] > 0) v[c] = -1e-6;
+  }
+  // Segments with edge keys; inside (≤ 0) on the left of each segment's direction.
+  const P = (ia: number, ib: number, ax: number, ay: number, bx: number, by: number): Pt => {
+    const t = v[ia] / (v[ia] - v[ib]);
+    return { x: ox + (ax + (bx - ax) * t) * step, y: oy + (ay + (by - ay) * t) * step };
+  };
+  const next = new Map<string, { key: string; p: Pt }>();
+  const pointOf = new Map<string, Pt>();
+  const add = (k1: string, p1: Pt, k2: string, p2: Pt) => { next.set(k1, { key: k2, p: p2 }); pointOf.set(k1, p1); };
+  for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const a = j * nx + i, b = a + 1, c = a + nx + 1, d = a + nx;
+    const n = (v[a] <= 0 ? 1 : 0) | (v[b] <= 0 ? 2 : 0) | (v[c] <= 0 ? 4 : 0) | (v[d] <= 0 ? 8 : 0);
+    if (n === 0 || n === 15) continue;
+    const T = () => P(a, b, i, j, i + 1, j), R = () => P(b, c, i + 1, j, i + 1, j + 1), B = () => P(d, c, i, j + 1, i + 1, j + 1), L = () => P(a, d, i, j, i, j + 1);
+    const kT = `h${i},${j}`, kR = `v${i + 1},${j}`, kB = `h${i},${j + 1}`, kL = `v${i},${j}`;
+    const seg = (k1: string, f1: () => Pt, k2: string, f2: () => Pt) => add(k1, f1(), k2, f2());
+    // Each case: from the edge where we enter (outside → inside on the left) to where we leave.
+    switch (n) {
+      case 1: seg(kL, L, kT, T); break;
+      case 2: seg(kT, T, kR, R); break;
+      case 3: seg(kL, L, kR, R); break;
+      case 4: seg(kR, R, kB, B); break;
+      case 5: seg(kL, L, kB, B); seg(kR, R, kT, T); break;
+      case 6: seg(kT, T, kB, B); break;
+      case 7: seg(kL, L, kB, B); break;
+      case 8: seg(kB, B, kL, L); break;
+      case 9: seg(kB, B, kT, T); break;
+      case 10: seg(kT, T, kL, L); seg(kB, B, kR, R); break;
+      case 11: seg(kB, B, kR, R); break;
+      case 12: seg(kR, R, kL, L); break;
+      case 13: seg(kR, R, kT, T); break;
+      case 14: seg(kT, T, kL, L); break;
+    }
+  }
+  const loops: Pt[][] = [];
+  const done = new Set<string>();
+  for (const start of next.keys()) {
+    if (done.has(start)) continue;
+    const loop: Pt[] = [];
+    let k: string | undefined = start;
+    while (k !== undefined && !done.has(k)) { done.add(k); loop.push(pointOf.get(k)!); k = next.get(k)?.key; }
+    if (loop.length >= 3) loops.push(loop);
+  }
+  return loops;
+}
+
+// ---------- smoothing and simplifying ----------
+
+const area = (l: Pt[]) => l.reduce((s, a, i) => { const b = l[(i + 1) % l.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2;
+export const loopArea = area;
+
+function chaikin(l: Pt[], n: number): Pt[] {
+  for (let r = 0; r < n; r++) {
+    const o: Pt[] = [];
+    for (let i = 0; i < l.length; i++) {
+      const a = l[i], b = l[(i + 1) % l.length];
+      o.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    l = o;
+  }
+  return l;
+}
+
+/** Douglas–Peucker on a closed loop (split at its two farthest points). */
+export function simplifyLoop(l: Pt[], eps: number): Pt[] {
+  if (l.length < 4) return l;
+  let a = 0, b = 0, best = -1;
+  const stride = Math.max(1, Math.floor(l.length / 32));
+  for (let i = 0; i < l.length; i += stride) for (let j = i + 1; j < l.length; j += stride) { const d = Math.hypot(l[i].x - l[j].x, l[i].y - l[j].y); if (d > best) { best = d; a = i; b = j; } }
+  const rec = (P: Pt[]): Pt[] => {
+    if (P.length < 3) return P;
+    const A = P[0], B = P[P.length - 1], ex = B.x - A.x, ey = B.y - A.y, len = Math.hypot(ex, ey) || 1e-9;
+    let m = -1, k = 0;
+    for (let i = 1; i < P.length - 1; i++) { const d = Math.abs((P[i].x - A.x) * ey - (P[i].y - A.y) * ex) / len; if (d > m) { m = d; k = i; } }
+    if (m <= eps) return [A, B];
+    return rec(P.slice(0, k + 1)).slice(0, -1).concat(rec(P.slice(k)));
+  };
+  const out = rec(l.slice(a, b + 1)).slice(0, -1).concat(rec([...l.slice(b), ...l.slice(0, a + 1)]).slice(0, -1));
+  return out.length >= 3 ? out : l;
+}
+
+/** The skin as SVG path data: smooth curves (Catmull–Rom as cubics) or straight sides. */
+export function pouchPathD(loops: Pt[][], mode: PouchSettings['mode'], detail: number, step: number, dec = 2): string {
+  const f = (x: number) => { const r = Number(x.toFixed(dec)); return Object.is(r, -0) ? '0' : String(r); };
+  let d = '';
+  for (const raw of loops) {
+    if (Math.abs(area(raw)) < step * step * 0.5) continue;
+    if (mode === 'polygon') {
+      const l = simplifyLoop(raw, Math.max(0.5, detail));
+      if (l.length < 3) continue;
+      d += `M${f(l[0].x)} ${f(l[0].y)}` + l.slice(1).map((p) => `L${f(p.x)} ${f(p.y)}`).join('') + 'Z';
+    } else {
+      const l = simplifyLoop(chaikin(raw, 2), step * 0.15);
+      const n = l.length;
+      if (n < 3) continue;
+      d += `M${f(l[0].x)} ${f(l[0].y)}`;
+      for (let i = 0; i < n; i++) {
+        const p0 = l[(i - 1 + n) % n], p1 = l[i], p2 = l[(i + 1) % n], p3 = l[(i + 2) % n];
+        d += `C${f(p1.x + (p2.x - p0.x) / 6)} ${f(p1.y + (p2.y - p0.y) / 6)} ${f(p2.x - (p3.x - p1.x) / 6)} ${f(p2.y - (p3.y - p1.y) / 6)} ${f(p2.x)} ${f(p2.y)}`;
+      }
+      d += 'Z';
+    }
+  }
+  return d;
+}
+
+/** Grid size for a pouch: fine enough for detail, bounded in cost (about 40k cells at most). */
+export function pouchStep(f: PouchField, quality = 1): number {
+  const { x0, y0, x1, y1 } = f.box;
+  const span = Math.max(x1 - x0, y1 - y0, 1);
+  return Math.max(span / (200 * quality), Math.sqrt(((x1 - x0) * (y1 - y0)) / (40000 * quality * quality)), 0.5);
+}
+
+/** Everything at once: the skin's path data for these shapes (empty when there is nothing to wrap). */
+export function pouchSkin(shapes: PouchShape[], o: PouchSettings, quality = 1): { d: string; loops: Pt[][]; field: PouchField } | null {
+  const f = pouchField(shapes, o);
+  if (!f) return null;
+  const step = pouchStep(f, quality);
+  const loops = pouchLoops(f, o.holes, step);
+  return { d: pouchPathD(loops, o.mode, o.detail, step), loops, field: f };
+}

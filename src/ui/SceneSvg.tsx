@@ -4,6 +4,7 @@ import { closeSeams } from '../core/joints';
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { MASK_REGION, maskPlan } from '../core/masks';
+import { pouchSkinD } from '../core/drawList';
 import { expandStrokeAlign, strokeStyleAttrs } from '../core/strokes';
 import { expandWidthStroke, hasWidthProfile } from '../core/widthStroke';
 import { resolveProps } from '../core/interpolate';
@@ -155,6 +156,18 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
   switch (node.type) {
     case 'group':
       inner = <NodeList nodes={node.children ?? []} time={time} ghost={ghost || expanded} prefix={expanded ? `${prefix}s-` : prefix} fps={fps} />;
+      if (node.pouch && !outline) {
+        // Shape Pouch: the skin behind the children, the children clipped to it, or both.
+        const d = pouchSkinD(node, time, fps);
+        const o = node.pouch;
+        const clipId = `kfpouch-${prefix}${node.id}`;
+        const skin = d && o.use !== 'clip' ? <path d={d} fill={o.fill} stroke={o.stroke} strokeWidth={o.strokeWidth} data-pouch-skin={ghost ? undefined : node.id} /> : null;
+        inner = o.use === 'skin'
+          ? <>{skin}{inner}</>
+          : d
+            ? <>{skin}<clipPath id={clipId}><path d={d} /></clipPath><g clipPath={`url(#${clipId})`}>{inner}</g></>
+            : null;
+      }
       break;
     case 'path':
       inner = <path d={node.tracks.shape?.length ? morphDAt(node.tracks.shape, time) : node.tracks.pathData?.length ? p.pathData : g.points ? pointsToD(g.points, !!g.closed, g.arrow, p.strokeWidth) : g.d} {...paint} {...dash} />;

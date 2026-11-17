@@ -12,6 +12,10 @@ import { ECHO_FADE, echoCount, echoGap, trailNodesAt, trailSource } from './smea
 import { expandStrokeAlign } from './strokes';
 import { expandWidthStroke, hasWidthProfile } from './widthStroke';
 import type { BaseProps, Project, SceneNode, Vec } from './types';
+import { pouchField, pouchSkin } from './pouch';
+import type { PouchShape } from './pouch';
+import { shapeOutline } from './drawGeometry';
+import { flatten } from './flatten';
 
 /** A layer: its own transform and opacity around what it draws. */
 export interface DrawLayer {
@@ -90,7 +94,10 @@ function layerItem(original: SceneNode, t: number, fps: number): DrawLayer | nul
   const node = hasWidthProfile(original) ? expandWidthStroke(original, t) : expandStrokeAlign(original);
   const p = resolveProps(node, t);
   let body: DrawItem[];
-  if (node.type === 'group') body = listItems(node.children ?? [], (c) => nodeItems(c, t, fps));
+  if (node.type === 'group') {
+    body = listItems(node.children ?? [], (c) => nodeItems(c, t, fps));
+    if (node.pouch) body = pouchItems(node, body, t, fps);
+  }
   else if (node.type === 'text') body = [{ kind: 'text', node, props: p }];
   else body = [{ kind: 'shape', node, props: p, t }];
   return {
@@ -129,4 +136,83 @@ export function layerMatrix(l: DrawLayer): Mat2D {
   const r = (l.rotation * Math.PI) / 180, c = Math.cos(r) * l.scale, s = Math.sin(r) * l.scale, a = l.anchor;
   const m: Mat2D = [c, s, -s, c, l.x + a.x - (c * a.x - s * a.y), l.y + a.y - (s * a.x + c * a.y)];
   return l.geomTransform ? mulMat(m, transformAttrMatrix(l.geomTransform)) : m;
+}
+
+// ---------- Shape Pouch ----------
+
+/** Grid fineness for pouch skins (1 = normal): editors lower it while things move, exports raise it. */
+let pouchQuality = 1;
+export function setPouchQuality(q: number): void { pouchQuality = q; }
+
+/** The wrapped children's outlines at time t, in the group's coordinates (see core/pouch.ts). */
+export function pouchShapes(group: SceneNode, t: number, fps: number): PouchShape[] {
+  const out: PouchShape[] = [];
+  for (const c of group.children ?? []) {
+    if (c.hidden || c.pouchContent) continue;
+    const shape: PouchShape = { id: c.id, loops: [], lines: [], grow: 0 };
+    const collect = (items: DrawItem[], m: Mat2D) => {
+      for (const it of items) {
+        if (it.kind === 'layer') collect(it.body, mulMat(m, layerMatrix(it)));
+        else if (it.kind === 'masked') collect(it.body, m);
+        else if (it.kind === 'shape') {
+          const p = it.props;
+          const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+          const filled = p.fill !== 'none' && (p.fillOpacity ?? 1) > 0;
+          const stroked = p.stroke !== 'none' && p.strokeWidth > 0;
+          if (!filled && !stroked) continue;
+          for (const pl of flatten(shapeOutline(it), 0.5 / scale)) {
+            const pts = pl.points.map((q) => ({ x: m[0] * q.x + m[2] * q.y + m[4], y: m[1] * q.x + m[3] * q.y + m[5] }));
+            if (filled && pl.closed && pts.length >= 3) shape.loops.push(pts); else shape.lines!.push(pts);
+          }
+          if (stroked) shape.grow = Math.max(shape.grow ?? 0, (p.strokeWidth * scale) / 2);
+        }
+      }
+    };
+    collect(nodeItems(c, t, fps).filter((x) => x.kind !== 'fade'), IDENTITY);
+    if (shape.loops.length || shape.lines!.length) out.push(shape);
+  }
+  return out;
+}
+
+const pouchCache = new Map<string, { key: string; d: string }>();
+
+/** A pouch group's skin at time t (path data in the group's coordinates); '' when there is none. */
+export function pouchSkinD(group: SceneNode, t: number, fps: number, quality = pouchQuality): string {
+  if (!group.pouch) return '';
+  const shapes = pouchShapes(group, t, fps);
+  // Same outlines and settings as last time: the same skin.
+  let h = 0;
+  for (const s of shapes) for (const l of [...s.loops, ...(s.lines ?? [])]) for (const p of l) h = (h * 31 + Math.round(p.x * 100) * 7 + Math.round(p.y * 100)) | 0;
+  const key = `${h}|${shapes.map((s) => `${s.id}:${s.grow}`).join(',')}|${JSON.stringify(group.pouch)}|${quality}`;
+  const hit = pouchCache.get(group.id);
+  if (hit && hit.key === key) return hit.d;
+  const d = pouchSkin(shapes, group.pouch, quality)?.d ?? '';
+  pouchCache.set(group.id, { key, d });
+  if (pouchCache.size > 500) pouchCache.delete(pouchCache.keys().next().value!);
+  return d;
+}
+
+/** The skin as a path layer of its own (drawn like any shape; not a layer in the document). */
+export function pouchSkinNode(group: SceneNode, d: string): SceneNode {
+  const o = group.pouch!;
+  const base = { ...group.base, x: 0, y: 0, rotation: 0, scale: 1, opacity: 1, fill: o.fill, fillOpacity: 1, stroke: o.stroke, strokeWidth: o.strokeWidth, draw: 1 };
+  return { id: `${group.id}-pouch`, name: 'Pouch skin', type: 'path', base, anchor: { x: 0, y: 0 }, geom: { d, closed: true }, tracks: {} };
+}
+
+/** A pouch group's contents: the skin behind its children, the children clipped to it, or both. */
+function pouchItems(node: SceneNode, children: DrawItem[], t: number, fps: number): DrawItem[] {
+  const d = pouchSkinD(node, t, fps);
+  if (!d) return node.pouch!.use === 'skin' ? children : [];
+  const skin = pouchSkinNode(node, d);
+  const skinItem: DrawShape = { kind: 'shape', node: skin, props: resolveProps(skin, t), t };
+  const use = node.pouch!.use;
+  if (use === 'skin') return [skinItem, ...children];
+  const clipped: DrawMasked = { kind: 'masked', id: `kfp-${node.id}`, invert: false, body: children, mask: [{ ...skinItem, props: { ...skinItem.props, fill: '#ffffff', stroke: 'none', strokeWidth: 0 } }] };
+  return use === 'clip' ? [clipped] : [skinItem, clipped];
+}
+
+/** Where a pouch group's anchor is at time t (the group's coordinates), or null. */
+export function pouchAnchorAt(group: SceneNode, t: number, fps: number): Vec | null {
+  if (!group.pouch) return null;
+  return pouchField(pouchShapes(group, t, fps), group.pouch)?.anchor ?? null;
 }

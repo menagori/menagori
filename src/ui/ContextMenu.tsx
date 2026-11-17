@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { findNode, walk } from '../core/tree';
-import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection } from '../state/actions';
+import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths } from './measure';
 
@@ -47,6 +47,7 @@ export function ContextMenu() {
     'sep',
     { label: 'Group', keys: '⌘G', run: groupSelection, off: none },
     { label: 'Ungroup', keys: '⇧⌘G', run: ungroupSelection, off: !hasGroup },
+    { label: 'Wrap in a pouch', run: makePouch, off: none },
     'sep',
     { label: 'Bring to front', keys: '⇧⌘]', run: () => arrangeSelection('front'), off: none },
     { label: 'Bring forward', keys: '⌘]', run: () => arrangeSelection('forward'), off: none },

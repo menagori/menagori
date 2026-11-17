@@ -673,3 +673,12 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .lp-lasso { fill: rgba(250, 204, 21, 0.15); stroke: #ca8a04; stroke-width: 1; stroke-dasharray: 4 3; }
 .lp-parts { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(24, 24, 27, 0.9); color: #fafafa; font-size: 12px; padding: 6px 10px; border-radius: 8px; max-width: 92%; }
 .lp-parts .btn { white-space: nowrap; }
+
+/* Shape Pouch handles */
+.pouch-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.pouch-reach { fill: none; stroke: #0f6e56; stroke-width: 1.2; stroke-dasharray: 6 5; }
+.pouch-letgo { fill: none; stroke: #0f6e56; stroke-width: 1; stroke-dasharray: 2 6; opacity: 0.8; }
+.pouch-anchor { stroke: #0f6e56; stroke-width: 1.5; }
+.pouch-handle { pointer-events: all; cursor: ew-resize; }
+.pouch-handle circle { fill: #fff; stroke: #0f6e56; stroke-width: 1.5; }
+.pouch-handle text { fill: #0f6e56; font-size: 11px; pointer-events: none; }
