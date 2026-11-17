@@ -2,7 +2,7 @@
 // preview is untouched), supersampled for smooth edges, then encoded to MP4 or WebM.
 
 import { GLRenderer } from './gl/renderer';
-import { lightAt, sceneDrawList } from '../core/scene';
+import { lightAt, sequenceDrawList, sequenceDuration } from '../core/scene';
 import { resolveEffects } from './effects';
 import type { Scene } from '../core/scene';
 import type { Project } from '../core/types';
@@ -21,7 +21,8 @@ export interface SceneVideoOptions {
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 export const videoSize = (scene: Scene, height: number) => ({ width: even((scene.width * height) / scene.height), height: even(height) });
-export const frameCount = (scene: Scene) => Math.max(1, Math.round(scene.duration * scene.fps));
+/** Frames of the video: the edit (shots in order) or, without shots, the whole scene. */
+export const frameCount = (scene: Scene) => Math.max(1, Math.round(sequenceDuration(scene) * scene.fps));
 
 export async function renderSceneVideo(scene: Scene, assets: Map<string, Project>, o: SceneVideoOptions, progress: (done: number, total: number, label: string) => void, check: () => void): Promise<{ blob: Blob; filename: string }> {
   const { width: w, height: h } = videoSize(scene, o.height);
@@ -34,8 +35,8 @@ export async function renderSceneVideo(scene: Scene, assets: Map<string, Project
     const blob = await encodeVideoFrames({
       format: o.format, width: w, height: h, fps: scene.fps, frames: frameCount(scene), progress, check,
       frame: async (i) => {
-        const t = i / scene.fps;
-        r.render(sceneDrawList(scene, t, assets), { width: w, height: h, supersample: o.supersample, transparent: alpha, effects: resolveEffects(scene, t), light: lightAt(scene, t), time: t, frame: i });
+        const { list, t } = sequenceDrawList(scene, i / scene.fps, assets);
+        r.render(list, { width: w, height: h, supersample: o.supersample, transparent: alpha, effects: resolveEffects(scene, t), light: lightAt(scene, t), time: i / scene.fps, frame: i });
         return canvas as CanvasImageSource;
       },
       alphaPixels: alpha

@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react';
 import { listLibrary, loadFromLibrary } from '../state/library';
 import type { ProjectMeta } from '../state/library';
 import { idbAll, idbDelete, idbPut } from '../state/imageStore';
-import { newInstance, newScene, propAt } from '../core/scene';
-import type { CameraProp, InstanceProp, Scene } from '../core/scene';
+import { newInstance, newScene, newShot, propAt, sequenceAt } from '../core/scene';
+import type { Camera, CameraProp, InstanceProp, Scene } from '../core/scene';
 import type { Keyframe, Project } from '../core/types';
 import { newId } from '../core/ids';
 import { migrateLookToEffects } from './effects';
@@ -24,9 +24,13 @@ export interface FPState {
   assetsVersion: number;
   /** Effects that did not compile in the last preview: effect id → message. */
   effectErrors: Record<string, string>;
+  /** The shot whose camera is in use (shown and edited); null = the scene camera. */
+  shot: string | null;
+  /** Watching the edit: the sequence playhead (seconds). null = editing the scene in scene time. */
+  seq: number | null;
 }
 
-let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0, effectErrors: {} };
+let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0, effectErrors: {}, shot: null, seq: null };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 export const getFP = () => state;
@@ -85,8 +89,47 @@ export const hasKeyAt = <P extends string>(o: Keyed<P>, p: P, t: number) => !!ke
 export function setInstanceValue(id: string, p: InstanceProp, v: number, history = true): void {
   editScene((s) => { const i = s.instances.find((x) => x.id === id); if (i) setValue(i, p, v, state.time); }, history);
 }
+/** The camera in use: the active shot's, or the scene's. */
+export function activeCamera(s: Scene, shot = state.shot): Camera {
+  return (shot && s.shots?.find((x) => x.id === shot)?.camera) || s.camera;
+}
 export function setCameraValue(p: CameraProp, v: number, history = true): void {
-  editScene((s) => setValue(s.camera, p, v, state.time), history);
+  editScene((s) => setValue(activeCamera(s), p, v, state.time), history);
+}
+
+// ---------- shots ----------
+
+/** A new shot from the playhead (2 s, or to the end), starting with the camera in use. */
+export function addShot(): void {
+  const s0 = state.scene;
+  const from = Math.min(state.time, Math.max(0, s0.duration - 0.5));
+  const to = Math.min(s0.duration, from + 2);
+  const sh = newShot(s0, Number(from.toFixed(3)), Number(to.toFixed(3)), activeCamera(s0));
+  editScene((s) => { (s.shots ??= []).push(sh); });
+  setFP({ shot: sh.id, time: sh.from, seq: null, selected: 'shots' });
+}
+export function removeShot(id: string): void {
+  editScene((s) => { s.shots = s.shots?.filter((x) => x.id !== id); if (!s.shots?.length) delete s.shots; });
+  if (state.shot === id) setFP({ shot: null });
+  if (!state.scene.shots?.length) setFP({ seq: null });
+}
+export function moveShot(id: string, by: number): void {
+  editScene((s) => {
+    const l = s.shots ?? [], i = l.findIndex((x) => x.id === id), j = i + by;
+    if (i < 0 || j < 0 || j >= l.length) return;
+    [l[i], l[j]] = [l[j], l[i]];
+  });
+}
+/** Look through a shot's camera (null: the scene camera); the playhead goes into its time. */
+export function lookThroughShot(id: string | null): void {
+  const sh = id ? state.scene.shots?.find((x) => x.id === id) : undefined;
+  const time = sh && (state.time < sh.from || state.time > sh.to) ? sh.from : state.time;
+  setFP({ shot: sh ? sh.id : null, time, seq: null });
+}
+/** Moves the sequence playhead: the scene time and the shot follow. */
+export function setSeq(T: number): void {
+  const m = sequenceAt(state.scene, T);
+  setFP({ seq: T, time: m.t, shot: m.shot?.id ?? null });
 }
 
 // ---------- assets ----------
@@ -111,7 +154,7 @@ export function addInstance(assetId: string): void {
 
 export function removeSelected(): void {
   const id = state.selected;
-  if (!id || id === 'camera' || id === 'look' || id === 'effects') return;
+  if (!id || id === 'camera' || id === 'look' || id === 'effects' || id === 'shots') return;
   editScene((s) => { s.instances = s.instances.filter((i) => i.id !== id); });
   setFP({ selected: null });
 }
@@ -140,7 +183,7 @@ export async function openScene(id: string): Promise<void> {
   past = []; future = [];
   // Scenes saved before effects kept grading in the Look: it becomes effects.
   const moved = migrateLookToEffects(s);
-  setFP({ scene: s, selected: null, time: 0, playing: false });
+  setFP({ scene: s, selected: null, time: 0, playing: false, shot: null, seq: null });
   if (moved) scheduleSave();
   localStorage.setItem('foxpack.current', s.id);
   await refreshAssets();
@@ -148,7 +191,7 @@ export async function openScene(id: string): Promise<void> {
 export function createScene(): void {
   past = []; future = [];
   const s = newScene(`Scene ${state.scenes.length + 1}`);
-  setFP({ scene: s, selected: null, time: 0, playing: false });
+  setFP({ scene: s, selected: null, time: 0, playing: false, shot: null, seq: null });
   scheduleSave();
 }
 export async function deleteScene(): Promise<void> {

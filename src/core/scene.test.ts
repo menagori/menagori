@@ -97,3 +97,33 @@ test('fog and focus by depth: far layers fade into the fog colour, out-of-focus 
   assert.equal(lookAt(s, 'focus', 1), 2);
   assert.equal(lookAt(newScene(), 'fogFar', 0), 6, 'defaults');
 });
+
+test('shots: the sequence plays them in order, each with its own camera and scene time', async () => {
+  const { newShot, sequenceAt, sequenceDuration, sequenceDrawList, shotStarts } = await import('./scene');
+  const s = newScene();
+  assert.equal(sequenceDuration(s), s.duration, 'no shots: the scene straight through');
+  assert.equal(sequenceAt(s, 1.2).t, 1.2);
+  const wide = newShot(s, 0, 2, s.camera);
+  const close = newShot(s, 1, 2.5, { base: { x: 900, y: 500, zoom: 2, rotation: 0 }, tracks: {} });
+  s.shots = [wide, close];
+  assert.equal(sequenceDuration(s), 3.5);
+  assert.deepEqual(shotStarts(s), [0, 2]);
+  const a = sequenceAt(s, 1.5), b = sequenceAt(s, 2.25);
+  assert.equal(a.shot, wide); assert.equal(a.t, 1.5);
+  assert.equal(b.shot, close); assert.equal(b.t, 1.25, 'the close-up shows the same action again');
+  assert.equal(sequenceAt(s, 99).t, 2.5, 'past the end: the last frame');
+  // The shot's camera is the one used.
+  const ast = asset();
+  s.instances.push(newInstance(s, ast, "a"));
+  const assets = new Map([["a", ast]]);
+  const cam = (T: number) => (sequenceDrawList(s, T, assets).list.items[0] as DrawLayer).scale;
+  assert.equal(cam(0.5), 1);
+  assert.equal(cam(2.5), 2);
+  // A dip: half out of the shot before, half into the next.
+  close.transition = 'dip'; close.dip = 0.4;
+  assert.equal(sequenceAt(s, 1.0).dip, 0);
+  assert.ok(Math.abs(sequenceAt(s, 1.9).dip - 0.5) < 1e-9);
+  assert.ok(Math.abs(sequenceAt(s, 2.0).dip - 1) < 1e-9);
+  assert.ok(Math.abs(sequenceAt(s, 2.1).dip - 0.5) < 1e-9);
+  assert.equal(sequenceDrawList(s, 2.0, assets).list.items[0].kind, 'tint');
+});

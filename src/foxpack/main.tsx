@@ -7,12 +7,12 @@ import { createRoot } from 'react-dom/client';
 import { GLRenderer } from './gl/renderer';
 import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
-import { cameraLayers, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList } from '../core/scene';
+import { cameraLayers, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList, sequenceDrawList, sequenceDuration, shotLength, shotStarts } from '../core/scene';
 import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
-import type { CameraProp, EffectParamDef, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
+import type { CameraProp, EffectParamDef, Shot, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
 import type { Keyframe } from '../core/types';
 import {
-  addInstance, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
+  activeCamera, addInstance, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
   removeSelected, setCameraValue, setFP, setInstanceValue, setValue as setV, startFoxPack, toggleKey, undo, useFP,
 } from './store';
 import { frameCount, renderSceneVideo, videoSize } from './renderVideo';
@@ -24,7 +24,7 @@ const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4],
 /** Where each instance's asset artboard lands in the picture (scene units), top first. */
 function instanceQuads(scene: Scene, t: number): { id: string; corners: { x: number; y: number }[] }[] {
   const { assets } = getFP();
-  const list = sceneDrawList(scene, t, assets);
+  const list = sceneDrawList(scene, t, assets, activeCamera(scene));
   return cameraLayers(list).map((cam) => {
     const placed = cam.body[0] as DrawLayer;
     const a = assets.get(scene.instances.find((i) => i.id === placed.id)?.asset ?? '');
@@ -45,7 +45,7 @@ function inQuad(q: { x: number; y: number }[], p: { x: number; y: number }): boo
 }
 
 function Preview() {
-  const { scene, time, selected, assetsVersion } = useFP();
+  const { scene, time, selected, assetsVersion, shot, seq } = useFP();
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<GLRenderer | null>(null);
@@ -68,12 +68,13 @@ function Preview() {
     try {
       if (!renderer.current) renderer.current = new GLRenderer(canvas.current);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), light: lightAt(scene, time), time, frame: Math.round(time * scene.fps) });
+      const list = seq !== null && scene.shots?.length ? sequenceDrawList(scene, seq, getFP().assets).list : sceneDrawList(scene, time, getFP().assets, activeCamera(scene, shot));
+      renderer.current.render(list, { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), light: lightAt(scene, time), time, frame: Math.round(time * scene.fps) });
       const errs = Object.fromEntries(renderer.current.effectErrors);
       if (JSON.stringify(errs) !== JSON.stringify(getFP().effectErrors)) setFP({ effectErrors: errs });
       setErr('');
     } catch (e) { setErr((e as Error).message); }
-  }, [scene, time, box, assetsVersion]);
+  }, [scene, time, box, assetsVersion, shot, seq]);
 
   const k = box.w / scene.width;
   const quads = instanceQuads(scene, time);
@@ -90,7 +91,7 @@ function Preview() {
     const inst = s0.instances.find((i) => i.id === hit.id)!;
     const x0 = propAt(inst, 'x', time), y0 = propAt(inst, 'y', time);
     // A move on screen → a move in the instance's own plane (undo the camera's zoom and turn there).
-    const cam = cameraLayers(sceneDrawList(s0, time, getFP().assets)).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
+    const cam = cameraLayers(sceneDrawList(s0, time, getFP().assets, activeCamera(s0))).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
     const m = layerMatrix(cam), det = m[0] * m[3] - m[1] * m[2] || 1;
     const sx = e.clientX, sy = e.clientY;
     let began = false;
@@ -125,35 +126,64 @@ function Preview() {
 }
 
 function Playback() {
-  const { scene, time, playing } = useFP();
+  const { scene, time, playing, shot, seq } = useFP();
+  const shots = scene.shots ?? [];
+  const edit = seq !== null && shots.length > 0;
+  const active = shots.find((x) => x.id === shot);
   useEffect(() => {
     if (!playing) return;
     let last = performance.now(), raf = 0;
     const tick = (now: number) => {
       const s = getFP();
-      let t = s.time + (now - last) / 1000;
+      const dt = (now - last) / 1000;
       last = now;
-      if (t > s.scene.duration) t = 0;
-      setFP({ time: t });
+      if (s.seq !== null && s.scene.shots?.length) {
+        let T = s.seq + dt;
+        if (T > sequenceDuration(s.scene)) T = 0;
+        setSeq(T);
+      } else {
+        // Looking through a shot: play its stretch of time over and over.
+        const sh = s.scene.shots?.find((x) => x.id === s.shot);
+        const from = sh ? sh.from : 0, to = sh ? sh.to : s.scene.duration;
+        let t = s.time + dt;
+        if (t > to || t < from) t = from;
+        setFP({ time: t });
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [playing]);
   const sel = getFP().selected;
-  const objs = sel === 'camera' ? [scene.camera] : sel === 'look' ? [scene.look] : sel === 'effects' ? (scene.effects ?? []).map((e) => e.params) : [scene.instances.find((i) => i.id === sel)];
+  const cam = activeCamera(scene, shot);
+  const objs = sel === 'camera' || sel === 'shots' ? [cam] : sel === 'look' ? [scene.look] : sel === 'effects' ? (scene.effects ?? []).map((e) => e.params) : [scene.instances.find((i) => i.id === sel)];
   const keyTimes = [...new Set(objs.flatMap((o) => (o ? (Object.values(o.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)) : [])))];
   const frame = 1 / scene.fps;
+  const len = edit ? sequenceDuration(scene) : scene.duration;
+  const now = edit ? seq! : time;
+  const go = (v: number) => { const c = Math.max(0, Math.min(len, v)); if (edit) setSeq(c); else setFP({ time: c }); setFP({ playing: false }); };
+  const starts = shotStarts(scene);
   return (
     <div className="fp-play">
       <button type="button" className="fp-btn" onClick={() => setFP({ playing: !playing })} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
-      <button type="button" className="fp-btn" onClick={() => setFP({ time: Math.max(0, time - frame), playing: false })} aria-label="Previous frame">‹</button>
-      <button type="button" className="fp-btn" onClick={() => setFP({ time: Math.min(scene.duration, time + frame), playing: false })} aria-label="Next frame">›</button>
+      <button type="button" className="fp-btn" onClick={() => go(now - frame)} aria-label="Previous frame">‹</button>
+      <button type="button" className="fp-btn" onClick={() => go(now + frame)} aria-label="Next frame">›</button>
+      {shots.length > 0 && (
+        <div className="fp-seg" role="group" aria-label="Timeline">
+          <button type="button" className={!edit ? 'on' : ''} onClick={() => { if (edit) setFP({ seq: null, playing: false }); }} title="Scene time: place and animate things">Scene</button>
+          <button type="button" className={edit ? 'on' : ''} onClick={() => { if (!edit) { const i = Math.max(0, shots.findIndex((x) => x.id === shot)); setSeq(starts[i] + (active && time >= active.from && time <= active.to ? time - active.from : 0)); setFP({ playing: false }); } }} title="The edit: the shots one after another, as the video will be">Edit</button>
+        </div>
+      )}
       <div className="fp-scrub">
-        {keyTimes.map((t) => <span key={t} className="fp-keymark" style={{ left: `${(t / scene.duration) * 100}%` }} />)}
-        <input type="range" min={0} max={scene.duration} step={frame / 4} value={time} onChange={(e) => setFP({ time: Number(e.target.value), playing: false })} aria-label="Playhead" />
+        {edit
+          ? shots.map((sh, i) => <span key={sh.id} className={`fp-shotband${sh.id === shot ? ' on' : ''}`} style={{ left: `${(starts[i] / len) * 100}%`, width: `${(shotLength(sh) / len) * 100}%` }}>{sh.name}</span>)
+          : <>
+              {active && <span className="fp-shotband on" style={{ left: `${(active.from / len) * 100}%`, width: `${((active.to - active.from) / len) * 100}%` }}>{active.name}</span>}
+              {keyTimes.map((t) => <span key={t} className="fp-keymark" style={{ left: `${(t / len) * 100}%` }} />)}
+            </>}
+        <input type="range" min={0} max={len} step={frame / 4} value={now} onChange={(e) => go(Number(e.target.value))} aria-label="Playhead" />
       </div>
-      <span className="fp-time">{time.toFixed(2)} / {scene.duration.toFixed(2)} s · frame {Math.round(time * scene.fps)}</span>
+      <span className="fp-time">{edit ? `edit ${now.toFixed(2)} / ${len.toFixed(2)} s · scene ${time.toFixed(2)}` : `${time.toFixed(2)} / ${len.toFixed(2)} s · frame ${Math.round(time * scene.fps)}`}</span>
     </div>
   );
 }
@@ -363,16 +393,67 @@ function EffectsPanel() {
 }
 
 function CameraPanel() {
-  const { scene, time } = useFP();
-  const c = scene.camera;
+  const { scene, time, shot } = useFP();
+  const c = activeCamera(scene, shot);
   const field = (p: CameraProp, label: string, step = 1) => (
     <NumField label={label} value={propAt(c, p, time)} step={step} keyed={c.tracks[p]?.length ? hasKeyAt(c, p, time) : false} onChange={(v) => setCameraValue(p, v)}
-      onKey={() => editScene((s) => toggleKey(s.camera, p, getFP().time))} />
+      onKey={() => editScene((s) => toggleKey(activeCamera(s), p, getFP().time))} />
   );
+  const sh = scene.shots?.find((x) => x.id === shot);
   return (
-    <Section title="Camera">
+    <Section title={sh ? `Camera · ${sh.name}` : 'Camera'}>
+      {!!scene.shots?.length && (
+        <label className="fp-field wide"><span>Camera of</span>
+          <select value={shot ?? ''} onChange={(e) => lookThroughShot(e.target.value || null)}>
+            <option value="">the scene (no shot)</option>
+            {scene.shots.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
+      )}
       <div className="fp-grid">{field('x', 'Look X')}{field('y', 'Look Y')}{field('zoom', 'Zoom', 0.05)}{field('rotation', 'Turn')}</div>
       <p className="fp-muted">The point it looks at sits in the middle of the picture. Key a move: things further away (larger depth) move and zoom less.</p>
+    </Section>
+  );
+}
+
+function ShotCard({ sh, i, n }: { sh: Shot; i: number; n: number }) {
+  const { shot } = useFP();
+  const set = (fn: (x: Shot) => void) => editScene((s) => { const x = s.shots?.find((y) => y.id === sh.id); if (x) fn(x); });
+  const on = shot === sh.id;
+  return (
+    <div className={`fp-shot${on ? ' on' : ''}`}>
+      <div className="fp-shot-head">
+        <input value={sh.name} onChange={(e) => set((x) => { x.name = e.target.value; })} aria-label="Shot name" />
+        <button type="button" className="fp-btn small" disabled={i === 0} onClick={() => moveShot(sh.id, -1)} aria-label="Earlier in the edit">↑</button>
+        <button type="button" className="fp-btn small" disabled={i === n - 1} onClick={() => moveShot(sh.id, 1)} aria-label="Later in the edit">↓</button>
+        <button type="button" className="fp-btn small" onClick={() => removeShot(sh.id)} aria-label="Delete shot">✕</button>
+      </div>
+      <div className="fp-grid">
+        <NumField label="From" value={sh.from} step={0.1} onChange={(v) => set((x) => { x.from = Math.max(0, Math.min(v, x.to - 0.05)); })} title="Scene time where the shot starts" />
+        <NumField label="To" value={sh.to} step={0.1} onChange={(v) => set((x) => { x.to = Math.max(x.from + 0.05, v); })} title="Scene time where it ends (it can overlap other shots: another angle on the same action)" />
+        <label className="fp-field"><span>Into it</span>
+          <select value={sh.transition ?? 'cut'} title="How the edit gets into this shot" onChange={(e) => set((x) => { if (e.target.value === 'dip') x.transition = 'dip'; else delete x.transition; })}>
+            <option value="cut">Cut</option>
+            <option value="dip">Dip</option>
+          </select>
+        </label>
+        {sh.transition === 'dip' && <NumField label="Dip" value={sh.dip ?? 0.5} step={0.1} onChange={(v) => set((x) => { x.dip = Math.max(0.05, v); })} title="How long the picture takes to dip into the background colour and back (seconds)" />}
+      </div>
+      <button type="button" className={`fp-btn small${on ? ' primary' : ''}`} onClick={() => { lookThroughShot(on ? null : sh.id); }}>{on ? 'Looking through it' : 'Look through its camera'}</button>
+    </div>
+  );
+}
+
+function ShotsPanel() {
+  const { scene } = useFP();
+  const shots = scene.shots ?? [];
+  return (
+    <Section title="Shots">
+      {shots.map((sh, i) => <ShotCard key={sh.id} sh={sh} i={i} n={shots.length} />)}
+      <button type="button" className="fp-btn small" onClick={addShot}>+ Add shot at the playhead</button>
+      <p className="fp-muted">{shots.length
+        ? `The edit plays these in order: ${sequenceDuration(scene).toFixed(2)} s. Each shot has its own camera: look through it, then move and key the camera (Camera on the left). Shots may overlap, to show the same action from another angle. Switch the timeline to Edit to watch the cut; the video exports the edit.`
+        : 'A shot is a stretch of scene time seen through its own camera. Add a few and the video becomes an edit: wide, close-up, another angle on the same moment, with cuts or dips between them.'}</p>
     </Section>
   );
 }
@@ -413,6 +494,7 @@ function Sidebar() {
       <ul className="fp-list">
         <li className={selected === 'camera' ? 'on' : ''} onClick={() => setFP({ selected: 'camera' })}>🎥 Camera</li>
         <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look <span className="fp-muted">light, fog, focus</span></li>
+        <li className={selected === 'shots' ? 'on' : ''} onClick={() => setFP({ selected: 'shots' })}>🎬 Shots <span className="fp-muted">{scene.shots?.length || ''}</span></li>
         <li className={selected === 'effects' ? 'on' : ''} onClick={() => setFP({ selected: 'effects' })}>✨ Effects <span className="fp-muted">{(scene.effects ?? []).filter((e) => e.enabled).length || ''}</span></li>
         {byDepth.map((i) => (
           <li key={i.id} className={`${selected === i.id ? 'on' : ''}${i.hidden ? ' off' : ''}`} onClick={() => setFP({ selected: i.id })}>
@@ -495,7 +577,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
           </select>
         </label>
         {format === 'webm' && <label className="fp-check"><input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} disabled={!!busy} /> Transparent background</label>}
-        <p className="fp-muted">{size.width} × {size.height} · {scene.fps} fps · {frames} frames ({scene.duration} s){scene.step ? ` · moves in ${scene.step} steps/s` : ''}. Rendered frame by frame, so heavy scenes just take longer.</p>
+        <p className="fp-muted">{size.width} × {size.height} · {scene.fps} fps · {frames} frames ({sequenceDuration(scene).toFixed(2)} s{scene.shots?.length ? `, an edit of ${scene.shots.length} shots` : ''}){scene.step ? ` · moves in ${scene.step} steps/s` : ''}. Rendered frame by frame, so heavy scenes just take longer.</p>
         {busy && (
           <div className="fp-progress">
             <div className="fp-bar"><div style={{ width: `${(busy.done / Math.max(1, busy.total)) * 100}%` }} /></div>
@@ -558,7 +640,7 @@ function FoxPack() {
       <div className="fp-body">
         <Sidebar />
         <main className="fp-center"><Preview /><Playback /></main>
-        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'effects' ? <EffectsPanel /> : <ScenePanel />}</aside>
+        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'effects' ? <EffectsPanel /> : selected === 'shots' ? <ShotsPanel /> : <ScenePanel />}</aside>
       </div>
     </div>
   );

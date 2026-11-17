@@ -73,3 +73,12 @@ select, input { background: #292524; color: #f5f5f4; border: 1px solid #44403c; 
 .fp-sliders { margin-top: 6px; }
 .fp-slider-row { display: grid; grid-template-columns: 1fr 1.3fr .8fr .8fr .8fr auto; gap: 3px; margin-bottom: 3px; }
 .fp-sliders code { color: #fdba74; }
+.fp-seg { display: inline-flex; border: 1px solid #44403c; border-radius: 6px; overflow: hidden; }
+.fp-seg button { background: #292524; color: #d6d3d1; border: 0; padding: 5px 10px; font: inherit; cursor: pointer; }
+.fp-seg button.on { background: #fb923c; color: #1c1917; }
+.fp-shotband { position: absolute; top: -16px; height: 12px; border-left: 1px solid #a8a29e; background: rgba(168, 162, 158, 0.18); font-size: 10px; line-height: 12px; color: #d6d3d1; padding-left: 3px; overflow: hidden; white-space: nowrap; pointer-events: none; box-sizing: border-box; }
+.fp-shotband.on { background: rgba(251, 146, 60, 0.3); border-left-color: #fb923c; color: #fed7aa; }
+.fp-shot { border: 1px solid #3a3532; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+.fp-shot.on { border-color: #fb923c; }
+.fp-shot-head { display: flex; gap: 4px; margin-bottom: 6px; }
+.fp-shot-head input { flex: 1; min-width: 0; }

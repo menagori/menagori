@@ -44,6 +44,23 @@ export interface Camera {
   tracks: Partial<Record<CameraProp, Keyframe[]>>;
 }
 
+/**
+ * A shot: a stretch of scene time (from–to) seen through its own camera. The sequence plays the
+ * shots in order, so the edit can cut between angles on the same action or jump ahead.
+ * Camera keys are in scene time, like everything else.
+ */
+export interface Shot {
+  id: string;
+  name: string;
+  from: number;
+  to: number;
+  camera: Camera;
+  /** How it starts: a cut, or a dip through the background colour (half out, half in). */
+  transition?: 'cut' | 'dip';
+  /** Length of the dip, seconds (default 0.5). */
+  dip?: number;
+}
+
 /** The look of the scene by depth: atmosphere and focus. Numbers take keyframes. (Picture-wide effects are in `effects`.) */
 export type LookProp = 'fog' | 'fogNear' | 'fogFar' | 'blur' | 'focus' | 'focusRange' | 'light' | 'lightAngle' | 'lightHeight';
 
@@ -101,6 +118,8 @@ export interface Scene {
   look?: Look;
   /** Picture-wide effects (grading, bloom, custom GLSL …), applied in this order. */
   effects?: SceneEffect[];
+  /** The edit: shots played in order. None = the scene plays straight through with its camera. */
+  shots?: Shot[];
 }
 
 export function newScene(name = 'Untitled scene'): Scene {
@@ -166,8 +185,8 @@ export function blurAt(scene: Scene, depth: number, t: number): number {
 export const parallax = (depth: number) => 1 / Math.max(0.05, depth);
 
 /** The scene at time t as a draw list (assets that are missing are skipped). */
-export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Project>): DrawList {
-  const cam = (p: CameraProp) => propAt(scene.camera, p, stepped(t, scene.step));
+export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Project>, camera: Camera = scene.camera): DrawList {
+  const cam = (p: CameraProp) => propAt(camera, p, stepped(t, scene.step));
   const cx = cam('x'), cy = cam('y'), zoom = cam('zoom'), crot = cam('rotation');
   const C = { x: scene.width / 2, y: scene.height / 2 };
   // Far first; equal depths keep their order.
@@ -216,4 +235,66 @@ export function cameraLayers(list: DrawList): DrawLayer[] {
   };
   list.items.forEach(visit);
   return out;
+}
+
+// ---------- Shots and the sequence ----------
+
+export const shotLength = (s: Shot) => Math.max(0, s.to - s.from);
+
+/** How long the edit runs: the shots one after another (the scene's length when it has none). */
+export function sequenceDuration(scene: Scene): number {
+  return scene.shots?.length ? scene.shots.reduce((a, s) => a + shotLength(s), 0) : scene.duration;
+}
+
+/** Where each shot starts in the sequence. */
+export function shotStarts(scene: Scene): number[] {
+  const out: number[] = [];
+  let at = 0;
+  for (const s of scene.shots ?? []) { out.push(at); at += shotLength(s); }
+  return out;
+}
+
+/** A new shot over scene time from–to, starting with this camera (copied). */
+export function newShot(scene: Scene, from: number, to: number, camera: Camera): Shot {
+  return { id: newId('sh'), name: `Shot ${(scene.shots?.length ?? 0) + 1}`, from, to, camera: structuredClone(camera) };
+}
+
+export interface SequenceMoment {
+  /** The shot (null: the scene has no shots). */
+  shot: Shot | null;
+  index: number;
+  /** Scene time shown. */
+  t: number;
+  /** How far the picture has dipped into the background colour (0..1). */
+  dip: number;
+}
+
+/** What the edit shows at sequence time T. */
+export function sequenceAt(scene: Scene, T: number): SequenceMoment {
+  const shots = scene.shots ?? [];
+  if (!shots.length) return { shot: null, index: -1, t: T, dip: 0 };
+  const starts = shotStarts(scene);
+  let i = shots.length - 1;
+  for (let k = 0; k < shots.length; k++) if (T < starts[k] + shotLength(shots[k]) - 1e-9) { i = k; break; }
+  const sh = shots[i];
+  const u = Math.max(0, Math.min(shotLength(sh), T - starts[i]));
+  const half = (s: Shot) => (s.transition === 'dip' ? Math.max(0.01, s.dip ?? 0.5) / 2 : 0);
+  let dip = 0;
+  // Into this shot: the dip ends half its length in.
+  const hin = half(sh);
+  if (hin && u < hin) dip = 1 - u / hin;
+  // Out of it: the next shot's dip starts half its length before the end.
+  const next = shots[i + 1];
+  const hout = next ? half(next) : 0;
+  const left = shotLength(sh) - u;
+  if (hout && left < hout) dip = Math.max(dip, 1 - left / hout);
+  return { shot: sh, index: i, t: sh.from + u, dip: Math.min(1, dip) };
+}
+
+/** The edit at sequence time T as a draw list. */
+export function sequenceDrawList(scene: Scene, T: number, assets: Map<string, Project>): { list: DrawList; t: number } {
+  const m = sequenceAt(scene, T);
+  const list = sceneDrawList(scene, m.t, assets, m.shot?.camera);
+  if (m.dip > 0.001) list.items = [{ kind: 'tint', color: scene.background, amount: m.dip, body: list.items }];
+  return { list, t: m.t };
 }
