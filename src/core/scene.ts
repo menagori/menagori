@@ -45,12 +45,19 @@ export interface Camera {
 }
 
 /** The look of the scene by depth: atmosphere and focus. Numbers take keyframes. (Picture-wide effects are in `effects`.) */
-export type LookProp = 'fog' | 'fogNear' | 'fogFar' | 'blur' | 'focus' | 'focusRange';
+export type LookProp = 'fog' | 'fogNear' | 'fogFar' | 'blur' | 'focus' | 'focusRange' | 'light' | 'lightAngle' | 'lightHeight';
 
 export const LOOK_DEFAULTS: Record<LookProp, number> = {
   fog: 0, fogNear: 1, fogFar: 6,
   blur: 0, focus: 1, focusRange: 1,
+  // Light: strength (0 = off), where it comes from (degrees, 0 = top, clockwise), how high (degrees).
+  light: 0, lightAngle: -45, lightHeight: 45,
 };
+
+/** The scene light at t, for shading faces with heights (FoxPack's renderer). */
+export function lightAt(scene: Scene, t: number): { strength: number; angle: number; elevation: number } {
+  return { strength: lookAt(scene, 'light', t), angle: lookAt(scene, 'lightAngle', t), elevation: lookAt(scene, 'lightHeight', t) };
+}
 
 /** A slider of an effect. */
 export interface EffectParamDef { id: string; label: string; default: number; min?: number; max?: number; step?: number; title?: string }

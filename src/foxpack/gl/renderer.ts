@@ -15,6 +15,9 @@ import { dashPolylines, fillFans, flatten, strokeTriangles, trimPolylines } from
 import type { RGBA } from '../../core/color';
 import { letterAlpha } from '../../core/svgExport';
 import type { ResolvedEffect } from '../effects';
+import { faceShade } from '../lighting';
+import type { SceneLight } from '../lighting';
+import { shapeAt } from '../../core/keyframes';
 
 const SOLID_VS = `#version 300 es
 in vec2 a_pos;
@@ -107,6 +110,8 @@ export interface RenderOptions {
    * 16–64 samples per pixel: smoother edges for video, at the cost of time. Default 1.
    */
   supersample?: number;
+  /** The scene light: faces with heights are shaded by it (see foxpack/lighting.ts). */
+  light?: SceneLight;
 }
 
 export class GLRenderer {
@@ -181,6 +186,7 @@ export class GLRenderer {
     const w = W * ss, h = H * ss;
     if (w !== this.w || h !== this.h) { this.freeTargets(); this.w = w; this.h = h; }
     this.depth = 0;
+    this.light = o.light && o.light.strength > 0 ? o.light : null;
     const main = this.target(0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, main.fb);
     gl.viewport(0, 0, w, h);
@@ -278,13 +284,21 @@ export class GLRenderer {
     }
   }
 
+  private light: SceneLight | null = null;
+
   private shape(it: DrawShape, m: Mat2D, alpha: number): void {
     const p = shapePaint(it);
     if (!p.fill && !p.stroke) return;
     const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
     const tol = 0.2 / s;
     const lines = flatten(shapeOutline(it), tol);
-    if (p.fill && p.fillOpacity > 0) this.stencilCover(fillFans(lines), m, p.fill, p.fillOpacity * alpha, true);
+    if (p.fill && p.fillOpacity > 0) {
+      let fill = p.fill;
+      const pts = this.light && it.node.type === 'path' ? shapeAt(it.node, it.t)?.points : undefined;
+      const k = pts ? faceShade(pts, m, this.light!) : null;
+      if (k !== null) fill = [Math.min(1, fill[0] * k), Math.min(1, fill[1] * k), Math.min(1, fill[2] * k), fill[3]];
+      this.stencilCover(fillFans(lines), m, fill, p.fillOpacity * alpha, true);
+    }
     if (p.stroke) {
       let ls = lines;
       if (p.draw < 0.9999) ls = trimPolylines(lines, p.draw);

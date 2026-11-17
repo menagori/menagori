@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { GLRenderer } from './gl/renderer';
 import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
-import { cameraLayers, LOOK_DEFAULTS, lookAt, propAt, sceneDrawList } from '../core/scene';
+import { cameraLayers, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList } from '../core/scene';
 import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
 import type { CameraProp, EffectParamDef, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
 import type { Keyframe } from '../core/types';
@@ -68,7 +68,7 @@ function Preview() {
     try {
       if (!renderer.current) renderer.current = new GLRenderer(canvas.current);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), time, frame: Math.round(time * scene.fps) });
+      renderer.current.render(sceneDrawList(scene, time, getFP().assets), { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), light: lightAt(scene, time), time, frame: Math.round(time * scene.fps) });
       const errs = Object.fromEntries(renderer.current.effectErrors);
       if (JSON.stringify(errs) !== JSON.stringify(getFP().effectErrors)) setFP({ effectErrors: errs });
       setErr('');
@@ -233,6 +233,14 @@ function LookPanel() {
   const fogColor = scene.look?.fogColor ?? scene.background;
   return (
     <>
+      <Section title="Light">
+        <div className="fp-grid">
+          <LookField p="light" label="Strength" title="How strongly faces with heights are shaded (0 = off, 1 = full)" />
+          <LookField p="lightAngle" label="From" step={5} title="Where the light comes from, in degrees: 0 = top, 90 = right, -90 = left" />
+          <LookField p="lightHeight" label="Height" step={5} title="How high the sun stands, in degrees: low = strong contrast, 90 = straight on" />
+        </div>
+        <p className="fp-muted">Shades each face by how it turns towards the light, for the low-poly look. It needs heights on the points: generate them in Keyfox (Heights, on a path or group). Flat shapes keep their colour.</p>
+      </Section>
       <Section title="Fog">
         <div className="fp-grid">
           <LookField p="fog" label="Amount" title="How much of the fog colour the farthest layers take (0–1)" />
@@ -404,7 +412,7 @@ function Sidebar() {
       <h3>In the scene</h3>
       <ul className="fp-list">
         <li className={selected === 'camera' ? 'on' : ''} onClick={() => setFP({ selected: 'camera' })}>🎥 Camera</li>
-        <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look <span className="fp-muted">fog, focus</span></li>
+        <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look <span className="fp-muted">light, fog, focus</span></li>
         <li className={selected === 'effects' ? 'on' : ''} onClick={() => setFP({ selected: 'effects' })}>✨ Effects <span className="fp-muted">{(scene.effects ?? []).filter((e) => e.enabled).length || ''}</span></li>
         {byDepth.map((i) => (
           <li key={i.id} className={`${selected === i.id ? 'on' : ''}${i.hidden ? ' off' : ''}`} onClick={() => setFP({ selected: i.id })}>

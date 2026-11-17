@@ -2,7 +2,7 @@
 // preview is untouched), supersampled for smooth edges, then encoded to MP4 or WebM.
 
 import { GLRenderer } from './gl/renderer';
-import { sceneDrawList } from '../core/scene';
+import { lightAt, sceneDrawList } from '../core/scene';
 import { resolveEffects } from './effects';
 import type { Scene } from '../core/scene';
 import type { Project } from '../core/types';
@@ -35,7 +35,7 @@ export async function renderSceneVideo(scene: Scene, assets: Map<string, Project
       format: o.format, width: w, height: h, fps: scene.fps, frames: frameCount(scene), progress, check,
       frame: async (i) => {
         const t = i / scene.fps;
-        r.render(sceneDrawList(scene, t, assets), { width: w, height: h, supersample: o.supersample, transparent: alpha, effects: resolveEffects(scene, t), time: t, frame: i });
+        r.render(sceneDrawList(scene, t, assets), { width: w, height: h, supersample: o.supersample, transparent: alpha, effects: resolveEffects(scene, t), light: lightAt(scene, t), time: t, frame: i });
         return canvas as CanvasImageSource;
       },
       alphaPixels: alpha
