@@ -1,4 +1,4 @@
-import { ECHO_FADE, echoCount, echoGap, linesSource, trailNodesAt, trailSource } from '../core/smear';
+import { ECHO_FADE, echoCount, echoTime, linesSource, trailNodesAt, trailSource } from '../core/smear';
 import { drawnGeom } from '../core/size';
 import { closeSeams } from '../core/joints';
 import { Fragment } from 'react';
@@ -59,7 +59,7 @@ function WithEchoes({ node, time, ghost, prefix, fps }: { node: SceneNode; time:
   const src = trailSource.get(node) ?? node;
   const copies: ReactNode[] = [];
   for (let k = count; k >= 1; k--) {
-    copies.push(<g key={k} opacity={ECHO_FADE ** k} pointerEvents="none"><NodeView node={src} time={Math.max(0, time - (k * echoGap(node)) / fps)} ghost prefix={`${prefix}e${k}-`} fps={fps} /></g>);
+    copies.push(<g key={k} opacity={ECHO_FADE ** k} pointerEvents="none"><NodeView node={src} time={echoTime(node, time, k, fps)} ghost prefix={`${prefix}e${k}-`} fps={fps} /></g>);
   }
   return <>{copies}{main}</>;
 }

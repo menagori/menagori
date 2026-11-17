@@ -11,7 +11,7 @@ import { describeCheck, verdictOf } from '../core/visualCheck';
 import type { Project } from '../core/types';
 import type { ExportFormat } from '../core/svgExport';
 import { getState, setUi, showToast, useEditor } from '../state/store';
-import { downloadBlob, ExportCancelled, runClipsExport, runExport } from './exporter';
+import { downloadBlob, ExportCancelled, runClipsExport, runExport, warmPouches } from './exporter';
 import { clipLoops, clipProject } from '../core/clips';
 import { sheetLayout } from '../core/spriteSheet';
 import { onlyLayers } from '../core/tree';
@@ -243,6 +243,9 @@ function SvgSizePanel({ project, loop, transparent, precision, setPrecision, bus
   useEffect(() => {
     let alive = true;
     const id = window.setTimeout(async () => {
+      // Pouch skins first, a slice at a time (the SVG below then reuses them): no freeze.
+      await warmPouches(allClips && project.clips?.length ? project.clips.map((c) => clipProject(project, c)) : [project], () => alive);
+      if (!alive) return;
       const text = allClips && project.clips?.length
         ? clipsSvg(project, project.clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent, precision })
         : animatedSvg(project, { loop, transparent, precision });

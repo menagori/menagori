@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { trailD, trailNodesAt, trailFrames } from './smear';
+import { echoTime, trailD, trailNodesAt, trailFrames } from './smear';
 import { makeShape, pathNode } from './shapes';
 import { upsertKey } from './keyframes';
 import { rectPoints } from './pathPoints';
@@ -97,4 +97,12 @@ test('turning on the spot along a motion path (nothing trails) does not break th
   n.tracks.x![0].pathOut = { x: -25, y: -44 };
   n.tracks.x![1].pathIn = { x: 48, y: 40 };
   for (let f = 0; f <= 45; f++) assert.doesNotMatch(staticSvg(proj([n]), f / 30), /NaN/);
+});
+
+test('echo times: whole-frame gaps land on whole frames (reusable), fractional gaps stay exact', () => {
+  const nd = { smear: { echoes: 3 } } as unknown as SceneNode;
+  assert.equal(echoTime(nd, 1.01, 1, 30), Math.round((1.01 - 2 / 30) * 30) / 30);
+  assert.equal(echoTime(nd, 0.02, 2, 30), 0);
+  const frac = { smear: { echoes: 3, echoGap: 1.5 } } as unknown as SceneNode;
+  assert.ok(Math.abs(echoTime(frac, 1, 1, 30) - (1 - 1.5 / 30)) < 1e-12);
 });

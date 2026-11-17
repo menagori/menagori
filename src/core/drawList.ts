@@ -8,7 +8,7 @@ import { resolveProps } from './interpolate';
 import { closeSeams } from './joints';
 import { maskPlan } from './masks';
 import { parseTransformList } from './importAnim';
-import { ECHO_FADE, echoCount, echoGap, trailNodesAt, trailSource } from './smear';
+import { ECHO_FADE, echoCount, echoTime, trailNodesAt, trailSource } from './smear';
 import { expandStrokeAlign } from './strokes';
 import { expandWidthStroke, hasWidthProfile } from './widthStroke';
 import type { BaseProps, Project, SceneNode, Vec } from './types';
@@ -81,7 +81,7 @@ function nodeItems(nd: SceneNode, t: number, fps: number): DrawItem[] {
   const src = trailSource.get(nd) ?? nd;
   const out: DrawItem[] = [];
   for (let k = count; k >= 1; k--) {
-    const g = layerItem(src, Math.max(0, t - (k * echoGap(nd)) / fps), fps);
+    const g = layerItem(src, echoTime(nd, t, k, fps), fps);
     if (g) out.push({ kind: 'fade', opacity: ECHO_FADE ** k, body: [g] });
   }
   if (own) out.push(own);
@@ -174,31 +174,52 @@ export function pouchShapes(group: SceneNode, t: number, fps: number): PouchShap
   return out;
 }
 
-const pouchCache = new Map<string, { key: string; d: string }>();
+/** Skins already made, by pouch and outlines (many: echoes and exports revisit earlier frames). */
+const pouchCache = new Map<string, { d: string; loops: { x: number; y: number }[][] }>();
 
-/** A pouch group's skin at time t as outline loops (for animated export), uncached. */
+function pouchSkinCached(group: SceneNode, t: number, fps: number, quality: number): { d: string; loops: { x: number; y: number }[][] } {
+  const shapes = pouchShapes(group, t, fps);
+  // Same outlines and settings: the same skin.
+  let h = 0;
+  for (const s of shapes) for (const l of [...s.loops, ...(s.lines ?? [])]) for (const p of l) h = (h * 31 + Math.round(p.x * 100) * 7 + Math.round(p.y * 100)) | 0;
+  const ck = `${group.id}|${h}|${shapes.map((s) => `${s.id}:${s.grow}`).join(',')}|${JSON.stringify(group.pouch)}|${quality}`;
+  const hit = pouchCache.get(ck);
+  if (hit) { pouchCache.delete(ck); pouchCache.set(ck, hit); return hit; }
+  const r = pouchSkin(shapes, group.pouch!, quality);
+  const v = { d: r?.d ?? '', loops: r?.loops ?? [] };
+  pouchCache.set(ck, v);
+  if (pouchCache.size > 1500) pouchCache.delete(pouchCache.keys().next().value!);
+  return v;
+}
+
+/**
+ * The skins an animated export of this project will need, one step each (whole frames, at this
+ * quality). Running them first, a few at a time, keeps the app responsive; the export then finds
+ * them all made.
+ */
+export function pouchWarmSteps(project: Project, quality: number): (() => void)[] {
+  const steps: (() => void)[] = [];
+  const count = Math.max(1, Math.round(project.duration * project.fps));
+  const visit = (ns: SceneNode[]) => {
+    for (const n of ns) {
+      if (n.pouch && !n.hidden) for (let f = 0; f <= count; f++) { const t = Math.min(project.duration, f / project.fps); steps.push(() => { pouchSkinCached(n, t, project.fps, quality); }); }
+      if (n.children) visit(n.children);
+    }
+  };
+  visit(project.nodes);
+  return steps;
+}
+
+/** A pouch group's skin at time t as outline loops (for animated export). */
 export function pouchSkinLoops(group: SceneNode, t: number, fps: number, quality = pouchQuality): { x: number; y: number }[][] {
-  if (!group.pouch) return [];
-  return pouchSkin(pouchShapes(group, t, fps), group.pouch, quality)?.loops ?? [];
+  return group.pouch ? pouchSkinCached(group, t, fps, quality).loops : [];
 }
 
 /** A pouch group's skin at time t (path data in the group's coordinates); '' when there is none. */
 export function pouchSkinD(group: SceneNode, t: number, fps: number, quality = pouchQuality): string {
-  if (!group.pouch) return '';
-  const shapes = pouchShapes(group, t, fps);
-  // Same outlines and settings as last time: the same skin.
-  let h = 0;
-  for (const s of shapes) for (const l of [...s.loops, ...(s.lines ?? [])]) for (const p of l) h = (h * 31 + Math.round(p.x * 100) * 7 + Math.round(p.y * 100)) | 0;
-  const key = `${h}|${shapes.map((s) => `${s.id}:${s.grow}`).join(',')}|${JSON.stringify(group.pouch)}|${quality}`;
-  const hit = pouchCache.get(group.id);
-  if (hit && hit.key === key) return hit.d;
-  const d = pouchSkin(shapes, group.pouch, quality)?.d ?? '';
-  pouchCache.set(group.id, { key, d });
-  if (pouchCache.size > 500) pouchCache.delete(pouchCache.keys().next().value!);
-  return d;
+  return group.pouch ? pouchSkinCached(group, t, fps, quality).d : '';
 }
 
-/** The skin as a path layer of its own (drawn like any shape; not a layer in the document). */
 export function pouchSkinNode(group: SceneNode, d: string): SceneNode {
   const o = group.pouch!;
   const base = { ...group.base, x: 0, y: 0, rotation: 0, scale: 1, opacity: 1, fill: o.fill, fillOpacity: 1, stroke: o.stroke, strokeWidth: o.strokeWidth, draw: 1 };

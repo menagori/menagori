@@ -46,7 +46,7 @@ export interface PouchShape { id: string; loops: Pt[][]; lines?: Pt[][]; grow?: 
 
 // ---------- distances ----------
 
-interface Prepared { id: string; loops: Pt[][]; lines: Pt[][]; grow: number; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number; size: number }
+interface Prepared { id: string; loops: Pt[][]; lines: Pt[][]; grow: number; x0: number; y0: number; x1: number; y1: number; cx: number; cy: number; size: number; grid?: DistGrid }
 
 function prepare(s: PouchShape): Prepared | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -54,11 +54,69 @@ function prepare(s: PouchShape): Prepared | null {
   for (const l of [...s.loops, ...(s.lines ?? [])]) for (const p of l) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
   if (!(x1 >= x0)) return null;
   x0 -= grow; y0 -= grow; x1 += grow; y1 += grow;
-  return { id: s.id, loops: s.loops.filter((l) => l.length >= 2), lines: (s.lines ?? []).filter((l) => l.length >= 2), grow, x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, size: Math.hypot(x1 - x0, y1 - y0) / 2 };
+  const p: Prepared = { id: s.id, loops: s.loops.filter((l) => l.length >= 2), lines: (s.lines ?? []).filter((l) => l.length >= 2), grow, x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, size: Math.hypot(x1 - x0, y1 - y0) / 2 };
+  p.grid = distGrid(p);
+  return p;
+}
+
+// ---------- distance grids ----------
+// Exact distances to an outline cost a pass over all its edges, and a skin needs tens of thousands
+// of them. Shapes in an animation mostly move without changing (a ball bouncing, a leg swinging
+// by a translation), so a shape's distance is kept on a grid in its own coordinates and reused,
+// shifted, in every frame it reappears in. Near the outline the exact distance is still used (the
+// grid only answers where it is clearly far), so the skin is exactly as precise as before.
+
+interface DistGrid { h: number; m: number; nx: number; ny: number; v: Float32Array }
+const MARGIN = 160;
+const grids = new Map<string, { seen: number; g?: DistGrid }>();
+
+function shapeKey(p: Prepared): string {
+  const r = (v: number) => Math.round(v * 50);
+  let k = `${r(p.grow)}|${r(p.x1 - p.x0)},${r(p.y1 - p.y0)}`;
+  for (const l of p.loops) { k += ';'; for (const q of l) k += `${r(q.x - p.x0)},${r(q.y - p.y0)} `; }
+  for (const l of p.lines) { k += '/'; for (const q of l) k += `${r(q.x - p.x0)},${r(q.y - p.y0)} `; }
+  return k;
+}
+
+/** The shape's grid if it has been seen before (built on the second sighting: it pays off then). */
+function distGrid(p: Prepared): DistGrid | undefined {
+  const pts = p.loops.reduce((a, l) => a + l.length, 0) + p.lines.reduce((a, l) => a + l.length, 0);
+  if (pts < 12) return undefined; // cheap anyway
+  const key = shapeKey(p);
+  let e = grids.get(key);
+  if (!e) {
+    e = { seen: 0 };
+    grids.set(key, e);
+    if (grids.size > 96) grids.delete(grids.keys().next().value!);
+  } else { grids.delete(key); grids.set(key, e); } // most recent last
+  e.seen++;
+  if (!e.g && e.seen >= 2) {
+    const w = p.x1 - p.x0, hh = p.y1 - p.y0;
+    const h = Math.max(1, Math.min(4, Math.max(w, hh) / 60));
+    const nx = Math.ceil((w + 2 * MARGIN) / h) + 1, ny = Math.ceil((hh + 2 * MARGIN) / h) + 1;
+    const v = new Float32Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) v[j * nx + i] = exactDistance(p, p.x0 - MARGIN + i * h, p.y0 - MARGIN + j * h);
+    e.g = { h, m: MARGIN, nx, ny, v };
+  }
+  return e.g;
 }
 
 /** A prepared shape's signed distance: its filled loops, its lines, its stroke. */
 function shapeDistance(s: Prepared, x: number, y: number): number {
+  const g = s.grid;
+  if (g) {
+    const gx = (x - s.x0 + g.m) / g.h, gy = (y - s.y0 + g.m) / g.h;
+    if (gx >= 0 && gy >= 0 && gx < g.nx - 1 && gy < g.ny - 1) {
+      const i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, q = j * g.nx + i, V = g.v;
+      const d = (V[q] * (1 - fx) + V[q + 1] * fx) * (1 - fy) + (V[q + g.nx] * (1 - fx) + V[q + g.nx + 1] * fx) * fy;
+      if (d > 2.5 * g.h || d < -2.5 * g.h) return d;
+    }
+  }
+  return exactDistance(s, x, y);
+}
+
+
+function exactDistance(s: Prepared, x: number, y: number): number {
   let d = s.loops.length ? signedDistance(s.loops, x, y) : Infinity;
   for (const l of s.lines) {
     for (let i = 1; i < l.length; i++) {
@@ -122,28 +180,36 @@ export interface PouchField {
  * disc of radius R fits clear of the shapes). Worked out on a grid (exact distance transform) and
  * interpolated; callers clamp it with `plain` so it never reaches inside a shape.
  */
-function closingField(plain: (x: number, y: number) => number, S: Prepared[], R: number): (x: number, y: number) => number {
+function closingField(plain: (x: number, y: number) => number, S: Prepared[], R: number, only?: Prepared[]): (x: number, y: number) => number {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of S) { x0 = Math.min(x0, s.x0); y0 = Math.min(y0, s.y0); x1 = Math.max(x1, s.x1); y1 = Math.max(y1, s.y1); }
   const h = Math.max(1, Math.min(6, Math.hypot(x1 - x0, y1 - y0) / 120));
+  // Only round these shapes (a neck being measured): the rest of the grid is not needed.
+  if (only) { x0 = Infinity; y0 = Infinity; x1 = -Infinity; y1 = -Infinity; for (const s of only) { x0 = Math.min(x0, s.x0); y0 = Math.min(y0, s.y0); x1 = Math.max(x1, s.x1); y1 = Math.max(y1, s.y1); } }
   const pad = R + 3 * h;
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
   const nx = Math.ceil((x1 - x0) / h) + 1, ny = Math.ceil((y1 - y0) / h) + 1;
-  // Cells where the disc fits (plain ≥ R): coarse-to-fine, since plain is a distance (Lipschitz 1).
+  // Cells where the disc fits (plain ≥ R), found by splitting squares only where that edge runs
+  // (plain is a distance, Lipschitz 1, so a square's centre value bounds the whole square).
   const INF = 1e20, D = new Float64Array(nx * ny);
-  const B = 4;
-  for (let by = 0; by < ny; by += B) for (let bx = 0; bx < nx; bx += B) {
-    const cx = Math.min(nx - 1, bx + B / 2), cy = Math.min(ny - 1, by + B / 2);
-    const v = plain(x0 + cx * h, y0 + cy * h), rad = B * h;
-    const all = v - rad >= R ? 0 : v + rad < R - 2 * h ? INF : -1;
-    for (let j = by; j < Math.min(ny, by + B); j++) for (let i = bx; i < Math.min(nx, bx + B); i++) {
-      if (all >= 0) { D[j * nx + i] = all; continue; }
-      // Just short of the disc's room: seed with the gap left (in cells), so the distance is
-      // measured to where the edge really is, not to the nearest whole cell.
-      const gap = (R - plain(x0 + i * h, y0 + j * h)) / h;
-      D[j * nx + i] = gap <= 0 ? 0 : gap < 2 ? gap * gap : INF;
+  const fill = (i0: number, j0: number, size: number) => {
+    if (i0 >= nx || j0 >= ny) return;
+    const i1 = Math.min(nx, i0 + size), j1 = Math.min(ny, j0 + size);
+    if (size > 1) {
+      const v = plain(x0 + ((i0 + i1 - 1) / 2) * h, y0 + ((j0 + j1 - 1) / 2) * h), rad = (size * h) * 0.71;
+      const all = v - rad >= R ? 0 : v + rad < R - 2 * h ? INF : -1;
+      if (all >= 0) { for (let j = j0; j < j1; j++) D.fill(all, j * nx + i0, j * nx + i1); return; }
+      const hs = size >> 1;
+      fill(i0, j0, hs); fill(i0 + hs, j0, hs); fill(i0, j0 + hs, hs); fill(i0 + hs, j0 + hs, hs);
+      return;
     }
-  }
+    // Just short of the disc's room: seed with the gap left (in cells), so the distance is
+    // measured to where the edge really is, not to the nearest whole cell.
+    const gap = (R - plain(x0 + i0 * h, y0 + j0 * h)) / h;
+    D[j0 * nx + i0] = gap <= 0 ? 0 : gap < 2 ? gap * gap : INF;
+  };
+  const B = 16;
+  for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) fill(i, j, B);
   // Exact squared distance transform (Felzenszwalb–Huttenlocher), rows then columns.
   const n = Math.max(nx, ny), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
   const pass = (len: number, get: (q: number) => number, put: (q: number, val: number) => void) => {
@@ -267,12 +333,12 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       const dist = Math.hypot(s.cx - anchor.x, s.cy - anchor.y) || 1e-9;
       const ux = (anchor.x - s.cx) / dist, uy = (anchor.y - s.cy) / dist;
       const back = dist - Math.max(0, o.reach - o.letGo);
-      const moved: Prepared = { ...s, loops: s.loops.map((l) => l.map((q) => ({ x: q.x + ux * back, y: q.y + uy * back }))), x0: s.x0 + ux * back, x1: s.x1 + ux * back, y0: s.y0 + uy * back, y1: s.y1 + uy * back, cx: s.cx + ux * back, cy: s.cy + uy * back };
+      const moved: Prepared = { ...s, loops: s.loops.map((l) => l.map((q) => ({ x: q.x + ux * back, y: q.y + uy * back }))), lines: s.lines.map((l) => l.map((q) => ({ x: q.x + ux * back, y: q.y + uy * back }))), x0: s.x0 + ux * back, x1: s.x1 + ux * back, y0: s.y0 + uy * back, y1: s.y1 + uy * back, cx: s.cx + ux * back, cy: s.cy + uy * back };
       const full = w.map((v, j) => (j === i ? 1 : v));
       // Held inside the closing like the real skin, so the bridge starts exactly as wide as the neck was.
       const Sm = S.map((q, j) => (j === i ? moved : q));
-      const plainM = (x: number, y: number) => { let m = Infinity; Sm.forEach((q, j) => { if (vanish && full[j] <= 0) return; const g = vanish ? (1 - full[j]) * (q.size + o.padding + 14) : 0; m = Math.min(m, shapeDistance(q, x, y) + g); }); return m; };
-      const closeM = S.length > 1 && R > 1 ? closingField(plainM, Sm, R) : null;
+      const plainM = (x: number, y: number) => { let m = Infinity; Sm.forEach((q, j) => { if (vanish && full[j] <= 0) return; const g = vanish ? (1 - full[j]) * (q.size + o.padding + 14) : 0; if (Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.y0 - y, 0, y - q.y1)) + g >= m) return; m = Math.min(m, shapeDistance(q, x, y) + g); }); return m; };
+      const closeM = S.length > 1 && R > 1 ? closingField(plainM, Sm, R, [moved, S[pj]]) : null;
       const F = (x: number, y: number) => { const n = natural(x, y, full, { i, s: moved }); return (closeM ? Math.max(n, Math.min(plainM(x, y), closeM(x, y))) : n) - o.padding; };
       // Its narrowest point along the line to the anchor, then its width across there.
       const vx = T.x - moved.cx, vy = T.y - moved.cy, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;

@@ -551,3 +551,13 @@ export function trailBlock(node: SceneNode, t: number): null | 'type' | 'width' 
   if (!o) return 'parts';
   return o.closed ? null : 'open';
 }
+
+/**
+ * When echo k of a layer is drawn: k gaps back. With a whole-frame gap (the usual), on a whole
+ * frame: playback runs between frames, and an echo on whole frames lets costly content made for
+ * an earlier frame (a pouch's skin) be reused. Exports render whole frames: no change there.
+ */
+export function echoTime(nd: SceneNode, t: number, k: number, fps: number): number {
+  const gap = echoGap(nd), at = t - (k * gap) / fps;
+  return Math.max(0, Number.isInteger(gap) ? Math.round(at * fps) / fps : at);
+}

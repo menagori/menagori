@@ -1,7 +1,7 @@
 // Exporting in the browser: draws frames from the SVG of each moment and encodes them.
 
 import { encodeGif, gifDelays } from '../core/gif';
-import { setPouchQuality } from '../core/drawList';
+import { pouchWarmSteps, setPouchQuality } from '../core/drawList';
 import { animatedSvg, clipsSvg, staticSvg } from '../core/svgExport';
 import { clipFileName, clipLoops, clipProject } from '../core/clips';
 import type { ExportFormat } from '../core/svgExport';
@@ -74,6 +74,17 @@ export async function runExport(project: Project, o: ExportOptions, progress: Ex
   try { return await runExportInner(project, o, progress, cancelled); } finally { setPouchQuality(1); }
 }
 
+/** Animated SVG builds pouch skins for every frame: make them first, a slice at a time, so the app stays responsive. */
+export async function warmPouches(projects: Project[], alive: () => boolean = () => true): Promise<void> {
+  const steps = projects.flatMap((p) => pouchWarmSteps(p, 1.3));
+  let t0 = performance.now();
+  for (const step of steps) {
+    if (!alive()) return;
+    step();
+    if (performance.now() - t0 > 24) { await new Promise((r) => setTimeout(r, 0)); t0 = performance.now(); }
+  }
+}
+
 async function runExportInner(project: Project, o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
   const base = (project.name || 'animation').replace(/[^\w.-]+/g, '-');
   const frames = Math.max(1, Math.round(project.duration * project.fps));
@@ -83,6 +94,8 @@ async function runExportInner(project: Project, o: ExportOptions, progress: Expo
 
   switch (o.format) {
     case 'svg': {
+      await warmPouches([project], () => !cancelled());
+      check();
       const text = animatedSvg(project, { loop: o.loop, transparent: o.transparent, scale: o.scale, precision: o.precision });
       return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}.svg` };
     }
@@ -201,6 +214,7 @@ export function downloadBlob(blob: Blob, filename: string): void {
 export async function runClipsExport(project: Project, clips: AnimClip[], mode: 'each' | 'one-svg', o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
   const base = (project.name || 'animation').replace(/[^\w.-]+/g, '-');
   if (mode === 'one-svg') {
+    await warmPouches(clips.map((c) => clipProject(project, c)), () => !cancelled());
     const text = clipsSvg(project, clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent: o.transparent, scale: o.scale, precision: o.precision });
     return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}-clips.svg` };
   }
