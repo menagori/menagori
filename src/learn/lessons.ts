@@ -68,6 +68,12 @@ const sharedPoint = (s: EditorState): boolean => {
 };
 /** How many layers look different now than at `from` (outline or keyframes). */
 const changedLayers = (s: EditorState, from: EditorState) => allNodes(s).filter((n) => { const o = byId(from, n.id); return !!o && !same({ g: n.geom, t: n.tracks }, { g: o.geom, t: o.tracks }); }).length;
+/** Low-poly lessons: meshes (groups with faces the tool made), their faces, and parts. */
+const meshGroups = (s: EditorState) => allNodes(s).filter((n) => n.type === 'group' && !!n.children?.some((c) => c.autoFill !== undefined));
+const meshes = (s: EditorState) => meshGroups(s).length;
+const meshFaces = (s: EditorState) => allNodes(s).filter((n) => n.type === 'path' && n.autoFill !== undefined).length;
+const parts = (s: EditorState) => allNodes(s).filter((n) => n.type === 'group' && /^Part \d+$/.test(n.name)).length;
+
 const nothingSelected: Step = {
   text: (s) => `Click an empty spot next to the artboard${s.tabletMode ? '' : ' (or press Esc)'} so nothing is selected: Properties now shows the **Project**.`,
   target: 'svg.artboard',
@@ -485,6 +491,7 @@ export const LESSONS: Lesson[] = [
     title: 'Joined points',
     summary: 'Shapes that share a corner move together: low-poly art, puzzle pieces, rigs.',
     minutes: 2,
+    next: 'lowpoly',
     steps: [
       { text: 'You need shapes that share a corner: open **examples/13-low-poly-joints**, or draw two triangles with the **Pen** so a corner of the second lands on a corner of the first (points snap). Then press **Next**.', target: 'svg.artboard' },
       { text: (s) => `Pick **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one of the shapes.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && sel(s)?.type === 'path' },
@@ -494,6 +501,25 @@ export const LESSONS: Lesson[] = [
       nothingSelected,
       { text: 'See thin lines between touching shapes? Under **Artboard**, tick **Hide seams between touching shapes**.', target: '[data-sec="p-artboard"]', done: (s) => !!s.project.seams, optional: true },
       { text: 'When joined shapes are animated, they are keyed together, so they keep moving as one. Press **Finish**.' },
+    ],
+  },
+  {
+    id: 'lowpoly',
+    title: 'Low-poly meshes',
+    summary: 'Trace a picture into joined triangles coloured from it, and make parts that turn at their joints.',
+    minutes: 4,
+    next: 'rigging',
+    steps: [
+      { text: 'Tracing a picture is easiest: with nothing selected, open **Reference images** in Properties and **Add image…** (any photo or drawing). Or skip this and work without one. Press **Next**.', target: '.panel.right', optional: true },
+      { text: (s) => `Pick the **Low-poly** tool (${kp(s, 'L', 'top bar')}).`, target: tool('Low-poly'), done: (s) => s.tool === 'lowpoly' },
+      nothingSelected,
+      { text: 'Click round a shape to outline it: points snap onto edges in the picture (hold ⌘/Ctrl to place one freely). Click the **first point** again (or press Enter) to close it. It fills with triangles in the picture’s colours.', target: 'svg.artboard', done: (s, c) => meshes(s) > meshes(c.start) },
+      { text: 'Add detail: click **inside a triangle** or **on an edge**: the dashed preview shows the new triangles. Hold and drag to place the point exactly. Add a few.', target: 'svg.artboard', done: (s, c) => meshFaces(s) >= meshFaces(c.start) + 4 },
+      { text: 'Drag a point: every triangle on it follows. **Alt-click** an edge between two triangles to flip it; **Backspace** removes the point (or triangle) under the pointer. Press **Next**.', target: 'svg.artboard' },
+      { text: 'Make a part that moves on its own (a leg, a head): **Shift-click** the triangles that belong to it (or Shift-drag round them). Its corners shared with the rest show red; then press **Make part**.', target: '.lp-parts, svg.artboard', done: (s, c) => parts(s) > parts(c.start) },
+      { text: (s) => `Pick the **Select** tool (${kp(s, 'V', 'top bar')}) and turn the part (R in Properties, or the round knob): it turns at the joint. Sharing one corner, it never comes apart; sharing more, a joint cap fills the gap.`, target: '#f-rotation', done: (s) => allNodes(s).some((n) => n.type === 'group' && /^Part \d+$/.test(n.name) && (n.base.rotation !== 0 || !!n.tracks.rotation?.length)) },
+      { text: 'Back in the Low-poly tool: **Palette** gives fewer, cleaner colours (then **Recolour**), and **Merge flat areas** makes neighbours of one colour a single shape: a smaller file. Press **Next**.', target: '.tool-options' },
+      { text: 'For light and shade in FoxPack, select the mesh and press **Generate heights** under **Heights** in Properties. Press **Finish**.', target: '[data-sec="heights"]' },
     ],
   },
   {
@@ -536,6 +562,7 @@ export const TIPS: Tip[] = [
   { id: 'effect', lesson: 'effects', text: 'Effects can be stretched, moved and stacked.', when: (s, p) => anyNewEffect(s, p) },
   { id: 'rulers', lesson: 'layout', text: 'Rulers are on. Want to see guides, grid snapping and reference images?', when: (s, p) => s.canvasPrefs.rulers && !p.canvasPrefs.rulers },
   { id: 'mask', lesson: 'masks', text: 'You made a mask. Want the tour: inverted masks, animated reveals, onion skin?', when: (s, p) => allNodes(s).some((n) => !!n.mask) && !allNodes(p).some((n) => !!n.mask) },
+  { id: 'lowpoly', lesson: 'lowpoly', text: 'First time with the Low-poly tool? A four-minute tour: tracing a picture, adding detail, parts that turn.', when: (s, p) => s.tool === 'lowpoly' && p.tool !== 'lowpoly' },
   { id: 'tablet', lesson: 'tablet', text: 'Tablet mode is on. A two-minute tour of the pen buttons?', when: (s, p) => s.tabletMode && !p.tabletMode },
 ];
 

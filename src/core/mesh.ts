@@ -331,3 +331,54 @@ export function removeVertex(mesh: Mesh, v: number, keep = false): Mesh {
   const out = prune(m);
   return closed && !keep ? delaunay(out) : out;
 }
+
+/**
+ * Neighbouring faces of the same colour become one polygon (fewer paths, no hairline between
+ * them). Two faces merge when they share one unbroken chain of edges and the result is a simple
+ * outline; corners inside the chain go (only when no other face uses them, so nothing cracks).
+ * The merged face keeps the first one's layer.
+ */
+export function mergeFlat(mesh: Mesh): Mesh {
+  let m = clone(mesh);
+  const ccw = (f: Face): number[] => (area2(f.v.map((i) => m.verts[i])) >= 0 ? [...f.v] : [...f.v].reverse());
+  /** Where the shared corners run, one after another, in a face: [start, length], or null when broken. */
+  const run = (v: number[], S: Set<number>): [number, number] | null => {
+    const n = v.length, k = v.filter((x) => S.has(x)).length;
+    for (let s0 = 0; s0 < n; s0++) {
+      if (!S.has(v[s0]) || S.has(v[(s0 + n - 1) % n])) continue;
+      for (let j = 0; j < k; j++) if (!S.has(v[(s0 + j) % n])) return null;
+      return [s0, k];
+    }
+    return null;
+  };
+  for (let guard = 0; guard < 10000; guard++) {
+    let merged = false;
+    for (const e of edges(m).values()) {
+      if (e.faces.length !== 2) continue;
+      const [i, j] = e.faces;
+      const f = m.faces[i], g = m.faces[j];
+      if (f.fill.toLowerCase() !== g.fill.toLowerCase()) continue;
+      const S = new Set(f.v.filter((v) => g.v.includes(v)));
+      const a1 = ccw(f), b1 = ccw(g);
+      const ra = run(a1, S), rb = run(b1, S);
+      if (!ra || !rb) continue;
+      const x = a1[ra[0]], y = a1[(ra[0] + ra[1] - 1) % a1.length];
+      // In the other face the chain runs back, y → x.
+      if (b1[rb[0]] !== y || b1[(rb[0] + rb[1] - 1) % b1.length] !== x) continue;
+      // Corners inside the chain disappear: only if nothing else uses them.
+      const inner = Array.from({ length: ra[1] - 2 }, (_, n) => a1[(ra[0] + 1 + n) % a1.length]);
+      if (inner.some((v) => m.faces.some((h, n) => n !== i && n !== j && h.v.includes(v)))) continue;
+      const out: number[] = [];
+      // a from y round to x, then b's own corners from after x to before y.
+      for (let n = 0; n <= a1.length - ra[1] + 1; n++) out.push(a1[(ra[0] + ra[1] - 1 + n) % a1.length]);
+      for (let n = 1; n < b1.length - rb[1] + 1; n++) out.push(b1[(rb[0] + rb[1] - 1 + n) % b1.length]);
+      if (out.length < 3 || new Set(out).size !== out.length) continue;
+      const face: Face = { v: out, ...(f.id ? { id: f.id } : g.id ? { id: g.id } : {}), fill: f.fill, ...(f.auto && g.auto ? { auto: true } : {}) };
+      m = prune({ verts: m.verts, faces: m.faces.filter((_, n) => n !== i && n !== j).concat(face) });
+      merged = true;
+      break;
+    }
+    if (!merged) break;
+  }
+  return m;
+}

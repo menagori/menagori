@@ -89,3 +89,28 @@ test('an outline drawn next to a mesh joins its corners', () => {
   sound(more);
   assert.ok(nearestEdge(more, { x: 100, y: 50 }, 1)!.faces.length === 2, 'the shared side is inside now');
 });
+
+test('merging flat areas: same-colour neighbours become one polygon, others stay', async () => {
+  const { mergeFlat } = await import('./mesh');
+  // A strip of four triangles: three red, one blue at the end.
+  const m: Mesh = {
+    verts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 0 }, { x: 0, y: 100 }, { x: 100, y: 100 }, { x: 200, y: 100 }],
+    faces: [
+      { v: [0, 1, 4], fill: '#F00', id: 'a', auto: true }, { v: [0, 4, 3], fill: '#f00', id: 'b', auto: true },
+      { v: [1, 2, 5], fill: '#f00', id: 'c' }, { v: [1, 5, 4], fill: '#00f', id: 'd' },
+    ],
+  };
+  const r = mergeFlat(m);
+  sound(r);
+  assert.equal(r.faces.length, 3, 'the left square is one quad; the red and blue on the right stay apart');
+  const quad = r.faces.find((f) => f.v.length === 4)!;
+  assert.equal(Math.abs(area2(quad.v.map((i) => r.verts[i]))) / 2, 10000);
+  assert.ok(quad.id === 'a' || quad.id === 'b');
+  assert.equal(areaOf(r), areaOf(m));
+  // A fan of one colour round a point: merges into one polygon.
+  const fan = addPoint(meshFromOutline(sq, '#777'), { x: 50, y: 50 }, 1, 10, true).mesh;
+  const one = mergeFlat(fan);
+  sound(one);
+  assert.equal(one.faces.length, 1);
+  assert.equal(areaOf(one), 10000);
+});

@@ -5,6 +5,7 @@ import type { PathPoint, SceneNode } from '../core/types';
 import type { ShapeKind } from '../core/shapes';
 import { SHAPE_LABELS } from '../core/shapes';
 import { findNode } from '../core/tree';
+import { mergeFlat } from '../core/mesh';
 import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
@@ -241,6 +242,7 @@ export function ToolOptionsBar() {
             <input type="checkbox" checked={o.lpFromRef !== false} onChange={(e) => setToolOptions({ lpFromRef: e.target.checked })} /> Colours from reference
           </label>
           <button type="button" className="btn-chip" disabled={!lowPolyTarget()} title="Colour the mesh's faces from the reference again (after changing the palette or the picture). Faces you coloured by hand keep their colour." onClick={() => { const t = lowPolyTarget(); if (t) editMesh(t, (m) => m); }}>Recolour</button>
+          <button type="button" className="btn-chip" disabled={!lowPolyTarget()} title="Neighbouring faces of the same colour become one shape: fewer paths, a smaller SVG, and no hairline between them (a palette makes more of them match)" onClick={() => { const t = lowPolyTarget(); if (t) editMesh(t, mergeFlat); }}>Merge flat areas</button>
           <label className="opt" title="Fewer, cleaner colours: similar colours from the reference become one">
             Palette
             <select value={o.lpPalette ?? 0} onChange={(e) => setToolOptions({ lpPalette: Number(e.target.value) })}>
