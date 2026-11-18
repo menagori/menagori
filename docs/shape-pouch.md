@@ -27,6 +27,8 @@ both), `anchor` ('auto' or a child id), `tension` 0–1, `reach` (null = no limi
    are (Padding 0 touches them). `skinValue(d, c, R)` combines the plain distance d with the
    closing c. Above 60 % tension the field morphs into the convex hull's distance (exact
    shrink-wrap at 100 %).
+   `skinValue = min(d, c + max(0, d − R))`: one formula, continuous everywhere (choosing between
+   two formulas jumped wherever the grid put c a hair under R).
    *Why not a smooth minimum / rounded union?* They also bulge a thin shape when another sits
    within the blend range behind it (stick-figure limbs), and trimming that bulge with a hard
    limit leaves notches and bumps wherever the two outlines cross. One operator, no crossings.
@@ -39,10 +41,14 @@ both), `anchor` ('auto' or a child id), `tension` 0–1, `reach` (null = no limi
    enough).
 4. **Bridges (necks)**: every held shape grows its own neck to the hub, the anchor's shape (the
    nucleus, or with Auto the shape the middle point falls in). With no shape at the middle (a
-   ring) shapes chain to their nearest neighbour instead. A neck flares out of each end
-   (Gaussian, about the end's size) and settles to its middle width (`1 + 6·tension`), capped by
-   the taper between the two ends. The distance is divided by the slope of its curved side only
-   (round ends and the cap have none), so it stays a true distance away from the neck.
+   ring) shapes chain to their nearest neighbour instead. A neck runs between the **closest
+   points of the two shapes** (`neckEnds`), never from a box centre: a bent shape's box centre
+   lies outside it, and a neck from there stuck out past the shape (the hooks and notches seen on
+   a walking stick figure). It is an **outline** (`neckOutline`): width r in the middle, flaring
+   to about 0.6 of the thinner shape's thickness (`thickness`, measured along the neck) with a
+   curved Gaussian profile, ends buried only as deep as the shape plus padding can cover, round
+   caps. Its distance is the exact distance to that outline (no slope corrections, which made
+   the field jump).
 5. **Reach and letting go**: a shape's hold goes 1 → 0 (smoothstep) over `letGo` before
    `reach`. As it lets go, the closing sees it (and its neck) recede by up to 2R (`distances`:
    `held` vs `own`), so its fillets fade smoothly, while the shape and its neck themselves stay
@@ -55,6 +61,13 @@ both), `anchor` ('auto' or a child id), `tension` 0–1, `reach` (null = no limi
    (no hooks at corners). Polygon: Douglas–Peucker with `detail`.
 
 ## Invariants (tests in `core/pouch.test.ts`, `core/pouchDraw.test.ts`)
+
+How to check a change here: sample `f.at` on a fine grid and look for places where it changes
+faster than one unit per unit moved (any real jump is a bug), and check that the outline
+tracer's coarse shortcut never puts a point on the wrong side; then render a walking figure
+across many frames. Shortcuts that skip work must be true lower bounds: a box distance bounds a
+shape's distance only outside the box.
+
 
 - No pops: moving a shape out through Reach in 2-unit steps never changes the area by more
   than a few % per step.

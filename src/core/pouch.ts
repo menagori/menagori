@@ -116,6 +116,82 @@ function shapeDistance(s: Prepared, x: number, y: number): number {
 }
 
 
+/** The point of a shape's outline (or lines) nearest to (x, y). */
+function nearestOn(s: Prepared, x: number, y: number): Pt {
+  let best = Infinity, bx = s.cx, by = s.cy;
+  for (const l of [...s.loops, ...s.lines]) {
+    const closed = s.loops.includes(l), n = l.length;
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = l[i], b = l[(i + 1) % n], ex = b.x - a.x, ey = b.y - a.y;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey || 1e-12)));
+      const px = a.x + ex * t, py = a.y + ey * t, d = Math.hypot(x - px, y - py);
+      if (d < best) { best = d; bx = px; by = py; }
+    }
+  }
+  return { x: bx, y: by };
+}
+
+/** How thick a shape is where a neck leaves it at A (going away from B): its deepest point along that way. */
+function thickness(s: Prepared, A: Pt, B: Pt): number {
+  let ux = A.x - B.x, uy = A.y - B.y, ul = Math.hypot(ux, uy);
+  if (ul < 1e-6) { ux = s.cx - A.x; uy = s.cy - A.y; ul = Math.hypot(ux, uy); }
+  if (ul < 1e-6) return 0;
+  ux /= ul; uy /= ul;
+  let best = Math.max(0, -shapeDistance(s, A.x, A.y));
+  for (let k = 1; k <= 16; k++) { const t = (k / 16) * s.size * 2; best = Math.max(best, -shapeDistance(s, A.x + ux * t, A.y + uy * t)); }
+  return best;
+}
+
+/**
+ * A neck's outline from A to B: width r in the middle, flaring out towards each end to about
+ * 0.6 of how thick that shape is there (curved, settling over about that distance), ends buried
+ * inside the shapes, round caps. With the hold it all fades (letting go).
+ */
+function neckOutline(A: Pt, B: Pt, r: number, ta: number, tb: number, hold: number, pad: number): Pt[] {
+  let dx = B.x - A.x, dy = B.y - A.y;
+  const L = Math.hypot(dx, dy);
+  if (L < 1e-6) { dx = 1; dy = 0; } else { dx /= L; dy /= L; }
+  const nx = -dy, ny = dx;
+  // A neck is never wider than the thinner of the two shapes it joins.
+  const tm = Math.min(ta, tb);
+  const end = () => ({ A: Math.max(r, (0.6 * tm + pad) * hold), l: Math.max(2, 0.7 * tm) });
+  const ea = end(), eb = end();
+  const radius = (sAlong: number) => {
+    const xa = Math.max(0, sAlong) / ea.l, xb = Math.max(0, L - sAlong) / eb.l;
+    return r + (ea.A - r) * Math.exp(-xa * xa) + (eb.A - r) * Math.exp(-xb * xb);
+  };
+  // Each end is buried inside its shape so the round cap is hidden, but only as deep as the shape
+  // (with its padding) can cover: past a thin line the cap would poke out the other side.
+  const s0 = -Math.max(0, Math.min(ta, ta + pad - ea.A)), s1 = L + Math.max(0, Math.min(tb, tb + pad - eb.A));
+  const N = 28, left: Pt[] = [], right: Pt[] = [];
+  for (let k = 0; k <= N; k++) {
+    const sa = s0 + ((s1 - s0) * k) / N, rr = radius(sa), px = A.x + dx * sa, py = A.y + dy * sa;
+    left.push({ x: px + nx * rr, y: py + ny * rr });
+    right.push({ x: px - nx * rr, y: py - ny * rr });
+  }
+  const cap = (cx: number, cy: number, rr: number, from: number): Pt[] => {
+    const pts: Pt[] = [];
+    for (let k = 1; k < 8; k++) { const a = from + (Math.PI * k) / 8; pts.push({ x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr }); }
+    return pts;
+  };
+  const ang = Math.atan2(ny, nx);
+  const r1 = radius(s1), r0 = radius(s0);
+  return [
+    ...left,
+    // Round end at B (from the +n side round the front to the −n side), back along the −n side,
+    // round end at A (from −n round the back to +n).
+    ...cap(A.x + dx * s1, A.y + dy * s1, r1, ang + Math.PI).reverse(),
+    ...right.reverse(),
+    ...cap(A.x + dx * s0, A.y + dy * s0, r0, ang).reverse(),
+  ];
+}
+
+/** Where a neck between two shapes runs: from the point of `a` nearest to `b` to the point of `b` nearest to that. */
+function neckEnds(a: Prepared, b: Prepared): [Pt, Pt] {
+  const a0 = nearestOn(a, b.cx, b.cy), B = nearestOn(b, a0.x, a0.y), A = nearestOn(a, B.x, B.y);
+  return [A, nearestOn(b, A.x, A.y)];
+}
+
 function exactDistance(s: Prepared, x: number, y: number): number {
   let d = s.loops.length ? signedDistance(s.loops, x, y) : Infinity;
   for (const l of s.lines) {
@@ -148,12 +224,15 @@ export function signedDistance(loops: Pt[][], x: number, y: number): number {
 /** Polynomial smooth minimum: blends a and b over k (k → 0: plain minimum). */
 /**
  * The skin's field from the plain distance d (to the shapes and their necks) and the closing c
- * (see closingField): inside the closing's reach the closing itself, a true round fillet in every
- * inside corner and narrow gap that meets the shapes tangentially (no bumps, no creases);
- * beyond it, the plain distance (so padding wider than the fillet still works).
+ * (see closingField): near the shapes the closing itself, a true round fillet in every inside
+ * corner and narrow gap that meets the shapes tangentially; farther out than R, the plain
+ * distance (so padding wider than the fillet still works).
  */
 function skinValue(d: number, c: number, R: number): number {
-  return c < R ? Math.min(c, d) : Math.max(d, R);
+  // Outside the open region (d < R) this is min(d, c); inside it c = R, and the extra d − R
+  // makes it the plain distance again. One formula, so it is continuous everywhere (choosing
+  // between two formulas jumped wherever the grid gave c a hair under R).
+  return Math.min(d, c + Math.max(0, d - R));
 }
 
 export function smin(a: number, b: number, k: number): number {
@@ -219,7 +298,12 @@ function closingField(plain: (x: number, y: number) => number, S: Prepared[], R:
     // still serves the cells outside.
     if (g >= R) inE[q] = 1;
     if (gl < 1e-9) { if (g >= R) setSeed(q, x, y); return; }
-    setSeed(q, x + ((R - g) * gx) / gl, y + ((R - g) * gy) / gl);
+    // One step along plain's slope lands near the edge; a second step from there (with the slope
+    // where it landed) puts it on the edge even where the edge curves.
+    let px = x + ((R - g) * gx) / gl, py = y + ((R - g) * gy) / gl;
+    const g2 = plain(px, py), hx = plain(px + e, py) - g2, hy = plain(px, py + e) - g2, hl = Math.hypot(hx, hy);
+    if (hl > 1e-9 && Math.abs(R - g2) < band) { px += ((R - g2) * hx) / hl; py += ((R - g2) * hy) / hl; }
+    setSeed(q, px, py);
   };
   const fill = (i0: number, j0: number, size: number) => {
     if (i0 >= nx || j0 >= ny) return;
@@ -323,7 +407,9 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       if (vanish && wi <= 0) continue;
       const gv = vanish ? (1 - wi) * (s.size + o.padding + 14) : 0, gc = gv + (1 - wi) * 2 * R;
       const box = Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.y0 - y, 0, y - s.y1));
-      if (box + gv >= own && box + gc >= held) continue;
+      // Outside its box, the box distance bounds the shape's distance from below (inside it, the
+      // shape may be closer, even negative: never skip then).
+      if (box > 0 && box + gv >= own && box + gc >= held) continue;
       const d = shapeDistance(s, x, y);
       own = Math.min(own, d + gv);
       if (wi > 0) held = Math.min(held, d + gc);
@@ -336,9 +422,6 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
   // radius. A shape letting go keeps its neck as wide as it was when it started letting go,
   // thinning with the hold to nothing at Reach: necks always thin steadily and part at zero width.
   const tendril = 1 + 6 * t;
-  const pad = Math.max(0, o.padding);
-  /** A shape's own depth at its middle (never past its edge, so a ring or a C has none). */
-  const ownDepth = (q: Prepared) => Math.max(0, Math.min(-shapeDistance(q, q.cx, q.cy), Math.min(q.x1 - q.x0, q.y1 - q.y0) / 2));
   // The hub: the nucleus, or with Auto the shape the middle point falls in (the body). Every other
   // held shape grows its own neck to the hub's centre. With no body at the middle (a ring of
   // shapes round an empty centre) shapes chain to their nearest held neighbour instead.
@@ -363,10 +446,9 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
   const bridges = S.map((s, i) => {
     const pj = parent[i];
     if (w[i] <= 0 || pj < 0) return null;
-    const T: Pt = { x: S[pj].cx, y: S[pj].cy };
-    // Its middle already inside the shape it joins: nothing to bridge.
-    if (shapeDistance(s, T.x, T.y) < 0 || shapeDistance(S[pj], s.cx, s.cy) < 0) return null;
-    const dT = Math.max(0, Math.min(-shapeDistance(S[pj], T.x, T.y), Math.min(S[pj].x1 - S[pj].x0, S[pj].y1 - S[pj].y0) / 2));
+    // The neck joins the closest points of the two shapes: always on the shapes themselves
+    // (a box's centre can lie outside a bent shape, and a neck from there stuck out past it).
+    const [A, B] = neckEnds(s, S[pj]);
     let r = tendril;
     if (w[i] < 1 && o.reach !== null) {
       // The neck when it started letting go: the shape put back at the start of the band, fully held.
@@ -380,11 +462,12 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       const plainM = (x: number, y: number) => distances(Sm, full, x, y);
       const closeM = S.length > 1 && R > 1 ? closingField(plainM, Sm, R, [moved, S[pj]]) : null;
       const F = (x: number, y: number) => { const d = plainM(x, y), own = lastOwn; return Math.min(closeM ? skinValue(d, closeM(x, y), R) : d, own) - o.padding; };
-      // Its narrowest point along the line to the anchor, then its width across there.
-      const vx = T.x - moved.cx, vy = T.y - moved.cy, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;
-      let sx = moved.cx, sy = moved.cy, top = -Infinity;
+      // Its narrowest point along its neck (between the closest points), then its width across there.
+      const [MA, MB] = neckEnds(moved, S[pj]);
+      const vx = MB.x - MA.x, vy = MB.y - MA.y, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;
+      let sx = MA.x, sy = MA.y, top = -Infinity;
       for (let q = 0; q <= 40; q++) {
-        const x = moved.cx + vx * (q / 40), y = moved.cy + vy * (q / 40);
+        const x = MA.x + vx * (q / 40), y = MA.y + vy * (q / 40);
         const v = F(x, y);
         if (v > top) { top = v; sx = x; sy = y; }
       }
@@ -397,40 +480,25 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
           half += lo / 2;
         }
         // Never wider than its ends (or it would bulge past the smaller).
-        r = Math.max(r, Math.min(half, 0.9 * Math.min(s.size, dT > 0 ? dT : s.size) + o.padding));
+        r = Math.max(r, Math.min(half, 0.9 * Math.min(s.size, S[pj].size) + o.padding));
       }
       r *= w[i];
     }
-    // A neck, not a tube: it flares out of each end (the way a drop pulls away), with a curved
-    // fillet that settles to the neck's own width within about the end's size. The flare is as big
-    // as the end is deep, and fades with the hold like the rest.
+    // A neck, not a tube: thick where it leaves each shape, curving in to its own width in the
+    // middle (the way a drop pulls away). It is kept as an outline, so its distance is exact like
+    // any shape's (no slope corrections that could make the field jump).
     const hold = w[i] < 1 ? w[i] : 1;
-    const da = ownDepth(s), db = dT;
-    const end = (d: number) => ({ A: d > 0 ? Math.max(r, (0.78 * d + pad) * hold) : r, s0: 0.5 * d, l: Math.max(2, 0.6 * d) });
-    // Never wider than the taper from one end to the other (or it bulges past the smaller one).
-    const ca = da > 0 ? Math.max(r, (0.9 * da + pad) * hold) : r, cb = db > 0 ? Math.max(r, (0.9 * db + pad) * hold) : r;
-    return { ax: s.cx, ay: s.cy, bx: T.x, by: T.y, r, ea: end(da), eb: end(db), ca, cb, hold };
+    const outline = neckOutline(A, B, r, thickness(s, A, B), thickness(S[pj], B, A), hold, Math.max(0, o.padding));
+    let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
+    for (const q of outline) { bx0 = Math.min(bx0, q.x); by0 = Math.min(by0, q.y); bx1 = Math.max(bx1, q.x); by1 = Math.max(by1, q.y); }
+    return { r, hold, outline, bx0, by0, bx1, by1 };
   });
-  type End = { A: number; s0: number; l: number };
-  type Bridge = { ax: number; ay: number; bx: number; by: number; r: number; ea: End; eb: End; ca: number; cb: number; hold: number };
-  /** An end's flare at distance `d` from it: its extra width over the neck, and how fast that changes. */
-  const flareAt = (e: End, r: number, d: number) => {
-    const x = Math.max(0, d - e.s0) / e.l, g = Math.exp(-x * x), A = e.A - r;
-    return { w: A * g, dw: (-2 * A * x * g) / e.l };
-  };
-  const capsule = (b: Bridge, x: number, y: number) => {
-    const ex = b.bx - b.ax, ey = b.by - b.ay, wx = x - b.ax, wy = y - b.ay, L = Math.hypot(ex, ey) || 1e-9;
-    const t0 = (wx * ex + wy * ey) / (L * L), t = Math.max(0, Math.min(1, t0));
-    const fa = flareAt(b.ea, b.r, t * L), fb = flareAt(b.eb, b.r, (1 - t) * L);
-    const flared = b.r + fa.w + fb.w, cap = Math.max(b.r, b.ca + (b.cb - b.ca) * t);
-    const rad = Math.min(flared, cap);
-    // How steeply the radius changes along the bridge (of whichever side is nearer): divide it out
-    // so the field stays a distance. Past either end it is a round cap: no slope.
-    const slope = t0 <= 0 || t0 >= 1 ? 0 : flared < cap ? fa.dw - fb.dw : cap > b.r ? (b.cb - b.ca) / L : 0;
-    // Padding is already in its width: add it back, since the whole field gets it taken off.
-    return (Math.hypot(wx - ex * t, wy - ey * t) - rad) / Math.sqrt(1 + slope * slope) + o.padding;
-  };
-  // The blend fills dips and gaps between shapes, but on its own it also pushes the skin out past
+  type Bridge = { r: number; hold: number; outline: Pt[]; bx0: number; by0: number; bx1: number; by1: number };
+  /** Lower bound of a neck's distance (its box), for skipping. */
+  const neckBox = (b: Bridge, x: number, y: number) => Math.hypot(Math.max(b.bx0 - x, 0, x - b.bx1), Math.max(b.by0 - y, 0, y - b.by1));
+  // Padding is already in its width: add it back, since the whole field gets it taken off.
+  const capsule = (b: Bridge, x: number, y: number) => signedDistance([b.outline], x, y) + o.padding;
+
   // their outer edges (more where shapes overlap). So the skin is held inside the shapes' closing:
   // everything a disc of radius R cannot reach without touching a shape. That keeps every dip and
   // gap narrower than 2R open to the blend, but lays the skin exactly on edges that bulge outward,
@@ -439,7 +507,12 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
     let F = distances(S, w, x, y), own = lastOwn;
     // A neck is part of the skin as it is; for the closing it fades with its shape's hold (even a
     // hair-thin neck would otherwise hold a web of fillets until the very moment it parts).
-    for (const b of bridges) if (b) { const cv = capsule(b, x, y); own = Math.min(own, cv); F = Math.min(F, cv + (1 - b.hold) * 2 * R); }
+    for (const b of bridges) if (b) {
+      const fade = (1 - b.hold) * 2 * R, nb = neckBox(b, x, y), lb = nb + o.padding;
+      if (nb > 0 && lb >= own && lb + fade >= F) continue;
+      const cv = capsule(b, x, y);
+      own = Math.min(own, cv); F = Math.min(F, cv + fade);
+    }
     lastOwn = own;
     return F;
   };
@@ -479,7 +552,8 @@ export function pouchLoops(f: PouchField, holes: boolean, step: number): Pt[][] 
     else {
       const ci = Math.min(cnx - 1, Math.round(i / C)), cj = Math.min(cny - 1, Math.round(j / C));
       const cv = coarse[cj * cnx + ci], gap = Math.hypot(ci * C - i, cj * C - j) * step;
-      val = Math.abs(cv) > gap + 2 * step ? cv : f.at(ox + i * step, oy + j * step);
+      // Margin: interpolated grids can change a little faster than one per unit moved.
+      val = Math.abs(cv) > 2 * (gap + 2 * step) ? cv : f.at(ox + i * step, oy + j * step);
     }
     if (val === 0) val = -1e-9;
     v[j * nx + i] = val;
