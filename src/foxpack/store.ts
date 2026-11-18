@@ -7,8 +7,8 @@ import { BUNDLE_EXTENSION, makeBundle, parseBundle, planImport, serializeBundle 
 import { staticSvg } from '../core/svgExport';
 import type { ProjectMeta } from '../state/library';
 import { idbAll, idbDelete, idbPut } from '../state/imageStore';
-import { newInstance, newScene, newShot, propAt, sequenceAt } from '../core/scene';
-import type { Camera, CameraProp, InstanceProp, Scene } from '../core/scene';
+import { copySceneKeys, deleteKeysAtTimes, moveKeyTimesFrom, newInstance, newScene, newShot, pasteSceneKeys, propAt, sequenceAt } from '../core/scene';
+import type { Camera, CameraProp, CopiedSceneKey, InstanceProp, KeyedThing, Scene } from '../core/scene';
 import type { EasingName, Keyframe, Project } from '../core/types';
 import { newId } from '../core/ids';
 import { migrateLookToEffects } from './effects';
@@ -18,7 +18,7 @@ import type { SoundClip } from '../core/sound';
 export interface FPState {
   scene: Scene;
   scenes: { id: string; name: string }[];
-  /** An instance id, 'camera', 'look', 'effects', or null (the scene itself). */
+  /** An instance id, 'camera', 'look', 'parallax', 'effects', 'shots', 'sounds', or null (the scene itself). */
   selected: string | null;
   time: number;
   playing: boolean;
@@ -34,9 +34,15 @@ export interface FPState {
   seq: number | null;
   /** The preview: through the camera, or pulled back to show (and move) the camera's frame. */
   view: 'camera' | 'overview';
+  /** Selected timeline keys: a dot is every key of one row ('camera' = the camera in use, or an instance id) at one time. */
+  selectedKeys: KeySel[];
+  /** How many keys are on the key clipboard (0 = nothing to paste). */
+  copiedKeys: number;
 }
 
-let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0, effectErrors: {}, shot: null, seq: null, view: 'camera' };
+export interface KeySel { owner: string; time: number }
+
+let state: FPState = { scene: newScene(), scenes: [], selected: null, time: 0, playing: false, library: [], assets: new Map(), assetsVersion: 0, effectErrors: {}, shot: null, seq: null, view: 'camera', selectedKeys: [], copiedKeys: 0 };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 export const getFP = () => state;
@@ -61,8 +67,12 @@ export function editScene(fn: (s: Scene) => void, history = true): void {
 /** A drag is one undo step: call this once when it starts. */
 export function beginGesture(): void { past.push(state.scene); future = []; gestureOpen = true; }
 export function endGesture(): void { gestureOpen = false; }
-export function undo(): void { const p = past.pop(); if (!p) return; future.push(state.scene); state = { ...state, scene: p }; emit(); scheduleSave(); }
-export function redo(): void { const f = future.pop(); if (!f) return; past.push(state.scene); state = { ...state, scene: f }; emit(); scheduleSave(); }
+export function undo(): void { const p = past.pop(); if (!p) return; future.push(state.scene); state = { ...state, scene: p, selectedKeys: liveKeys(p, state.selectedKeys) }; emit(); scheduleSave(); }
+export function redo(): void { const f = future.pop(); if (!f) return; past.push(state.scene); state = { ...state, scene: f, selectedKeys: liveKeys(f, state.selectedKeys) }; emit(); scheduleSave(); }
+/** The selected keys that still exist in a scene (after undo / redo). */
+function liveKeys(s: Scene, sel: KeySel[]): KeySel[] {
+  return sel.filter((k) => Object.values(keyOwner(s, k.owner)?.tracks ?? {}).some((ks) => ks?.some((x) => Math.abs(x.time - k.time) < 1e-4)));
+}
 
 // ---------- values with keyframes (same rule as Keyfox: once a value has keys, changing it keys it at the playhead) ----------
 
@@ -130,7 +140,7 @@ export function moveShot(id: string, by: number): void {
 export function lookThroughShot(id: string | null): void {
   const sh = id ? state.scene.shots?.find((x) => x.id === id) : undefined;
   const time = sh && (state.time < sh.from || state.time > sh.to) ? sh.from : state.time;
-  setFP({ shot: sh ? sh.id : null, time, seq: null });
+  setFP({ shot: sh ? sh.id : null, time, seq: null, selectedKeys: state.selectedKeys.filter((k) => k.owner !== 'camera') });
 }
 /** Moves the sequence playhead: the scene time and the shot follow. */
 export function setSeq(T: number): void {
@@ -160,9 +170,9 @@ export function addInstance(assetId: string): void {
 
 export function removeSelected(): void {
   const id = state.selected;
-  if (!id || id === 'camera' || id === 'look' || id === 'effects' || id === 'shots' || id === 'sounds') return;
+  if (!id || id === 'camera' || id === 'look' || id === 'parallax' || id === 'effects' || id === 'shots' || id === 'sounds') return;
   editScene((s) => { s.instances = s.instances.filter((i) => i.id !== id); });
-  setFP({ selected: null });
+  setFP({ selected: null, selectedKeys: state.selectedKeys.filter((k) => k.owner !== id) });
 }
 
 // ---------- scenes in the database ----------
@@ -189,7 +199,7 @@ export async function openScene(id: string): Promise<void> {
   past = []; future = [];
   // Scenes saved before effects kept grading in the Look: it becomes effects.
   const moved = migrateLookToEffects(s);
-  setFP({ scene: s, selected: null, time: 0, playing: false, shot: null, seq: null });
+  setFP({ scene: s, selected: null, time: 0, playing: false, shot: null, seq: null, selectedKeys: [] });
   if (moved) scheduleSave();
   localStorage.setItem('foxpack.current', s.id);
   await refreshAssets();
@@ -197,7 +207,7 @@ export async function openScene(id: string): Promise<void> {
 export function createScene(): void {
   past = []; future = [];
   const s = newScene(`Scene ${state.scenes.length + 1}`);
-  setFP({ scene: s, selected: null, time: 0, playing: false, shot: null, seq: null });
+  setFP({ scene: s, selected: null, time: 0, playing: false, shot: null, seq: null, selectedKeys: [] });
   scheduleSave();
 }
 export async function deleteScene(): Promise<void> {
@@ -289,10 +299,112 @@ export function keysAt(s: Scene, selected: string | null, shot: string | null, t
   return keyedOf(s, selected, shot).flatMap((o) => (Object.values(o.tracks) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).filter((k) => Math.abs(k.time - t) < 1e-4)));
 }
 
-/** How the selection's keys at the playhead move on to the next ones. */
+/** How keys move on to the next ones: the selected timeline keys, or else the selection's keys at the playhead. */
 export function setEasingAt(easing: EasingName): void {
-  const { selected, shot, time } = state;
-  editScene((s) => { for (const k of keysAt(s, selected, shot, time)) { k.easing = easing; delete k.bezier; } });
+  const { selected, shot, time, selectedKeys } = state;
+  editScene((s) => { for (const k of selectedKeys.length ? selectedKeyObjects(s) : keysAt(s, selected, shot, time)) { k.easing = easing; delete k.bezier; } });
+}
+
+// ---------- timeline keys: select, copy, paste, delete, move ----------
+
+/** The keyed thing a timeline row stands for: the camera in use, or an instance. */
+export function keyOwner(s: Scene, owner: string, shot = state.shot): KeyedThing | undefined {
+  if (owner === 'camera') return activeCamera(s, shot) as unknown as KeyedThing;
+  return s.instances.find((i) => i.id === owner) as unknown as KeyedThing | undefined;
+}
+
+export const sameKeySel = (a: KeySel, b: KeySel) => a.owner === b.owner && Math.abs(a.time - b.time) < 1e-4;
+
+/** The selection grouped by row. */
+function byOwner(sel: KeySel[]): Map<string, number[]> {
+  const m = new Map<string, number[]>();
+  for (const k of sel) m.set(k.owner, [...(m.get(k.owner) ?? []), k.time]);
+  return m;
+}
+
+/** The key objects the selection stands for (in a scene). */
+export function selectedKeyObjects(s: Scene, sel = state.selectedKeys): Keyframe[] {
+  const out: Keyframe[] = [];
+  for (const [owner, times] of byOwner(sel)) {
+    const o = keyOwner(s, owner);
+    for (const ks of Object.values(o?.tracks ?? {})) for (const k of ks ?? []) if (times.some((t) => Math.abs(t - k.time) < 1e-4)) out.push(k);
+  }
+  return out;
+}
+
+/** Every key dot on the timeline (the camera in use and every instance). */
+export function selectAllKeys(): void {
+  const s = state.scene;
+  const sel: KeySel[] = [];
+  for (const owner of ['camera', ...s.instances.map((i) => i.id)]) {
+    const o = keyOwner(s, owner);
+    const times = new Set((Object.values(o?.tracks ?? {}) as (Keyframe[] | undefined)[]).flatMap((ks) => (ks ?? []).map((k) => k.time)));
+    for (const time of times) sel.push({ owner, time });
+  }
+  setFP({ selectedKeys: sel, playing: false });
+}
+
+let keyClipboard: CopiedSceneKey[] = [];
+
+export function copySelectedKeys(): boolean {
+  if (!state.selectedKeys.length) return false;
+  const from = [...byOwner(state.selectedKeys)].flatMap(([owner, times]) => { const o = keyOwner(state.scene, owner); return o ? [{ owner, o, times }] : []; });
+  keyClipboard = copySceneKeys(from);
+  setFP({ copiedKeys: keyClipboard.length });
+  return keyClipboard.length > 0;
+}
+
+/** Deletes the selected keys. Returns false when none are selected. */
+export function deleteSelectedKeys(): boolean {
+  const sel = state.selectedKeys;
+  if (!sel.length) return false;
+  editScene((s) => { for (const [owner, times] of byOwner(sel)) { const o = keyOwner(s, owner); if (o) deleteKeysAtTimes(o, times); } });
+  setFP({ selectedKeys: [] });
+  return true;
+}
+
+export function cutSelectedKeys(): boolean {
+  return copySelectedKeys() && deleteSelectedKeys();
+}
+
+/**
+ * Pastes the copied keys at the playhead. Keys from one row go onto the selected row (an
+ * instance or the camera), so one thing's move can be given to another; keys from several rows
+ * go back onto their own rows. The pasted keys end up selected.
+ */
+export function pasteKeysAtPlayhead(): boolean {
+  if (!keyClipboard.length) return false;
+  const owners = [...new Set(keyClipboard.map((c) => c.owner))];
+  const sel = state.selected === 'shots' ? 'camera' : state.selected;
+  const target = owners.length === 1 && sel && keyOwner(state.scene, sel) ? sel : null;
+  const pasted: KeySel[] = [];
+  editScene((s) => {
+    for (const owner of target ? [target] : owners) {
+      const o = keyOwner(s, owner);
+      if (!o) continue;
+      const keys = target ? keyClipboard : keyClipboard.filter((c) => c.owner === owner);
+      for (const time of pasteSceneKeys(o, keys, state.time, s.duration)) pasted.push({ owner, time });
+    }
+  });
+  setFP({ selectedKeys: pasted });
+  return true;
+}
+
+/**
+ * Moves keys during a drag, by dt from where they were when it began (`original`). The group
+ * moves together and stops at the scene's start and end. Returns the dt used.
+ */
+export function moveKeysFrom(original: Scene, sel: KeySel[], dt: number): number {
+  const lo = Math.min(...sel.map((k) => k.time)), hi = Math.max(...sel.map((k) => k.time));
+  const d = Math.max(-lo, Math.min(original.duration - hi, dt));
+  editScene((s) => {
+    for (const [owner, times] of byOwner(sel)) {
+      const o = keyOwner(s, owner), o0 = keyOwner(original, owner);
+      if (o && o0) moveKeyTimesFrom(o, o0, times, d);
+    }
+  }, false);
+  setFP({ selectedKeys: sel.map((k) => ({ owner: k.owner, time: Number((k.time + d).toFixed(6)) })) });
+  return d;
 }
 
 // ---------- sound ----------

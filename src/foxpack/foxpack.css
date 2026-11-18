@@ -97,6 +97,9 @@ select, input { background: #292524; color: #f5f5f4; border: 1px solid #44403c; 
 .fp-tk-row.on .fp-tk-bar.loop { background: repeating-linear-gradient(90deg, #9a3412 0 12px, #7c2d12 12px 14px); }
 .fp-tk-shot { position: absolute; top: 0; bottom: 0; background: rgba(251, 146, 60, 0.18); pointer-events: none; }
 .fp-tk-key { position: absolute; top: 4px; width: 8px; height: 8px; background: #fb923c; transform: translateX(-50%) rotate(45deg); cursor: ew-resize; z-index: 1; }
+.fp-tk-key.on { background: #fff7ed; box-shadow: 0 0 0 2px #fb923c; }
+.fp-keytools { display: inline-flex; gap: 4px; }
+.fp-tracks { user-select: none; -webkit-user-select: none; }
 .fp-tk-head { position: absolute; top: -2px; bottom: -2px; width: 1px; background: #f5f5f4; pointer-events: none; z-index: 2; }
 .fp-play-wrap { border-top: 1px solid #292524; }
 .fp-play-wrap .fp-play { border-top: 0; padding-bottom: 2px; }
@@ -120,3 +123,32 @@ select, input { background: #292524; color: #f5f5f4; border: 1px solid #44403c; 
 .fp-tk-row.on .fp-tk-bar.fp-tk-sound { background: #1d4ed8; }
 .fp-wave { width: 100%; height: 100%; display: block; pointer-events: none; }
 .fp-wave polygon { fill: #93c5fd; }
+
+/* Resize handles on the selected instance. */
+.fp-overlay .fp-handle { fill: #fff7ed; stroke: #fb923c; stroke-width: 1.5; stroke-dasharray: none; pointer-events: all; }
+
+/* Custom effects: the card keeps only values; code and slider setup open in a window. */
+.fp-effect-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.fp-error-tag { background: #450a0a; color: #fecaca; border: 0; border-radius: 6px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
+.fp-switch > span { flex: 1; }
+.fp-switch input { flex: none; width: auto; }
+.fp-field input { min-width: 0; }
+.fp-codewin { position: fixed; z-index: 20; width: min(760px, calc(100vw - 32px)); height: min(82vh, 900px); min-width: 360px; min-height: 260px; resize: both; overflow: hidden; display: flex; flex-direction: column; background: #1c1917; border: 1px solid #44403c; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.55); }
+.fp-codewin-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #292524; cursor: move; user-select: none; }
+.fp-codewin-head .fp-muted { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-codewin-body { flex: 1; overflow: auto; padding: 10px 14px 14px; }
+.fp-codewin-body h4 { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #a8a29e; }
+.fp-codewin .fp-code { height: 52vh; margin-top: 0; }
+.fp-cf-zone { fill: none; stroke: #fde68a; stroke-width: 1.5; stroke-dasharray: 6 5; pointer-events: none; }
+.fp-depth-row { border-top: 1px solid #292524; padding: 6px 0; }
+.fp-depth-head { display: flex; align-items: center; gap: 8px; }
+.fp-depth-head .fp-field { flex: 0 0 120px; }
+.fp-depth-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.fp-depth-amount { display: flex; align-items: center; gap: 6px; }
+.fp-depth-amount input[type=range] { flex: 1; min-width: 0; }
+.fp-depth-amount .fp-field { flex: 0 0 110px; margin: 0; }
+.fp-depth-auto { font-size: 11px; width: 38px; text-align: center; }
+.fp-field input[readonly] { opacity: .55; cursor: default; }
+.fp-text { flex: 1; min-width: 0; }
+.fp-depth-head .fp-text { background: #292524; border: 1px solid #3a3532; border-radius: 6px; color: inherit; padding: 4px 6px; font: inherit; font-size: 12px; }
+.fp-depth-row > .fp-depth-names { display: block; margin: 2px 0; }

@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { instanceTime, newInstance, newScene, parallax, sceneDrawList } from './scene';
+import { cameraNow, copySceneKeys, deleteKeysAtTimes, instanceTime, moveKeyTimesFrom, newInstance, newScene, parallax, parallaxAt, pasteSceneKeys, sceneDrawList, setParallaxDepth } from './scene';
+import type { KeyedThing } from './scene';
 import { layerMatrix, mulMat } from './drawList';
 import type { DrawLayer } from './drawList';
 import { makeShape } from './shapes';
 import { upsertKey } from './keyframes';
 import { makeClip } from './clips';
-import type { Project } from './types';
+import type { Keyframe, Project } from './types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
 const asset = (): Project => {
@@ -54,7 +55,7 @@ test('parallax: moving the camera moves far layers less, near ones more; far lay
   const shift = (l: DrawLayer) => where(l, 100, 50).x - 960;
   assert.ok(Math.abs(shift(items[1]) + 100) < 1e-9, 'main plane: moves with the camera');
   assert.ok(Math.abs(shift(items[0]) + 25) < 1e-9, 'four times as far: a quarter');
-  assert.ok(Math.abs(shift(items[2]) + 200) < 1e-9, 'twice as close: double');
+  assert.ok(Math.abs(shift(items[2]) + 150) < 1e-9, 'half a step in front: one and a half');
   assert.equal(parallax(2), 0.5);
 });
 
@@ -184,8 +185,169 @@ test('overview: the camera frame on the main plane, and a view that shows it all
   const ast = asset();
   const inst = newInstance(s, ast, 'a');
   s.instances.push(inst);
-  const ovCam = overviewCamera(s, c);
-  const l = sceneDrawList(s, 0, new Map([['a', ast]]), ovCam).items[0] as DrawLayer;
+  s.camera.base.x = c.x;
+  const l = sceneDrawList(s, 0, new Map([['a', ast]]), s.camera, ov).items[0] as DrawLayer;
   const got = where(l, 0, 0), want = onPicture(s, ov, { x: inst.base.x - 100, y: inst.base.y - 50 });
   assert.ok(Math.abs(got.x - want.x) < 1e-6 && Math.abs(got.y - want.y) < 1e-6);
+});
+
+test('overview: far layers sit where the camera sees them, inside its frame', async () => {
+  const { cameraAt, cameraFrame, overviewCamera, onPicture } = await import('./scene');
+  const s = newScene();
+  const ast = asset();
+  const inst = newInstance(s, ast, 'a');
+  inst.depth = 3;
+  s.instances.push(inst);
+  s.camera.base = { x: 1500, y: 700, zoom: 1.5, rotation: 10 };
+  const assets = new Map([['a', ast]]);
+  const c = cameraAt(s.camera, 0), ov = cameraAt(overviewCamera(s, c), 0);
+  const real = where(sceneDrawList(s, 0, assets).items[0] as DrawLayer, 30, 40);
+  const over = where(sceneDrawList(s, 0, assets, s.camera, ov).items[0] as DrawLayer, 30, 40);
+  // A picture point (u, v) of the camera lands at the same spot of its frame in the overview.
+  const f = cameraFrame(s, c).map((p) => onPicture(s, ov, p));
+  const u = real.x / s.width, v = real.y / s.height;
+  const want = { x: f[0].x + (f[1].x - f[0].x) * u + (f[3].x - f[0].x) * v, y: f[0].y + (f[1].y - f[0].y) * u + (f[3].y - f[0].y) * v };
+  assert.ok(Math.abs(over.x - want.x) < 1e-6 && Math.abs(over.y - want.y) < 1e-6, JSON.stringify({ over, want }));
+});
+
+test('negative depth: in front of the main plane, moving more, drawn last', () => {
+  assert.equal(parallax(1), 1);
+  assert.equal(parallax(0), 2);
+  assert.equal(parallax(-1), 3);
+  assert.equal(parallax(0.5), 1.5);
+  for (const d of [-3, -1, 0, 0.5, 0.99, 1, 1.01, 2, 5]) assert.ok(parallax(d - 0.01) > parallax(d), `nearer moves more at ${d}`);
+  const s = newScene();
+  const ast = asset();
+  const front = newInstance(s, ast, 'a'), main = newInstance(s, ast, 'a');
+  front.depth = -1;
+  s.instances.push(front, main);
+  const at = () => (sceneDrawList(s, 0, new Map([['a', ast]])).items as DrawLayer[]).map((l) => ({ id: (l.body[0] as DrawLayer).id, x: where(l, 0, 0).x }));
+  const a = at();
+  assert.deepEqual(a.map((l) => l.id), [main.id, front.id], 'in front: drawn last');
+  s.camera.base.x += 100;
+  const b = at();
+  assert.ok(Math.abs(a[1].x - b[1].x - 300) < 1e-6, 'depth -1 moves three times as much');
+  assert.ok(Math.abs(a[0].x - b[0].x - 100) < 1e-6);
+});
+
+test('depth names: kept with or without an amount, moved with their depth', async () => {
+  const { depthLabel, depthLabels, moveDepth, setDepthLabel } = await import('./scene');
+  const s = newScene();
+  const ast = asset();
+  const i = newInstance(s, ast, 'a');
+  i.depth = 3;
+  s.instances.push(i);
+  setDepthLabel(s, 3, '  Hills ');
+  setDepthLabel(s, -1, 'Grass');
+  assert.equal(depthLabel(s, 3), 'Hills', 'trimmed');
+  assert.deepEqual(depthLabels(s).map((d) => d.label), ['Grass', 'Hills'], 'nearest first');
+  setParallaxDepth(s, 3, 0.2);
+  setParallaxDepth(s, 3, undefined);
+  assert.equal(depthLabel(s, 3), 'Hills', 'clearing the amount keeps the name');
+  setParallaxDepth(s, 3, 0.2);
+  moveDepth(s, 3, 4);
+  assert.equal(i.depth, 4);
+  assert.equal(depthLabel(s, 4), 'Hills');
+  assert.equal(parallaxAt(s, 4), 0.2, 'the amount moves too');
+  assert.equal(depthLabel(s, 3), undefined);
+  setDepthLabel(s, -1, '');
+  setDepthLabel(s, 4, undefined);
+  setParallaxDepth(s, 4, undefined);
+  assert.equal(s.parallax, undefined, 'nothing left');
+});
+
+test('parallax: strength for the scene, an amount per depth', () => {
+  const s = newScene();
+  assert.equal(parallaxAt(s, 2), 0.5);
+  s.parallax = { strength: 0 };
+  assert.equal(parallaxAt(s, 2), 1, 'flat');
+  s.parallax = { strength: 2 };
+  assert.equal(parallaxAt(s, 2), 0);
+  assert.equal(parallaxAt(s, 0.5), 2);
+  assert.equal(parallaxAt(s, -1), 5);
+  setParallaxDepth(s, 2, 0.8);
+  assert.equal(parallaxAt(s, 2), 0.8);
+  assert.equal(parallaxAt(s, 4), 0, 'other depths keep the strength');
+  setParallaxDepth(s, 2, undefined);
+  assert.equal(s.parallax?.depths, undefined);
+  delete s.parallax!.strength;
+  setParallaxDepth(s, 3, undefined);
+  assert.equal(s.parallax, undefined, 'nothing left: no parallax settings');
+  // The draw list uses it: a camera move of 100 moves a depth-2 layer by 80 with amount 0.8.
+  const ast = asset();
+  const inst = newInstance(s, ast, 'a');
+  inst.depth = 2;
+  s.instances.push(inst);
+  setParallaxDepth(s, 2, 0.8);
+  const a = where(sceneDrawList(s, 0, new Map([['a', ast]])).items[0] as DrawLayer, 0, 0);
+  s.camera.base.x += 100;
+  const b = where(sceneDrawList(s, 0, new Map([['a', ast]])).items[0] as DrawLayer, 0, 0);
+  assert.ok(Math.abs(a.x - b.x - 80) < 1e-6);
+});
+
+test('follow: the camera keeps the instance inside the free zone, frame by frame', () => {
+  const s = newScene();
+  s.fps = 10; s.duration = 4;
+  const ast = asset();
+  const inst = newInstance(s, ast, 'a');
+  // Walks right 1000 units over 2 s, then stops.
+  inst.tracks.x = [kf(0, 960), kf(2, 1960)];
+  s.instances.push(inst);
+  s.camera.follow = { target: inst.id, x: true, y: false, zoneW: 20, zoneH: 20, lag: 0 };
+  s.camera.base.y = 300;
+  const screenX = (t: number) => where(sceneDrawList(s, t, new Map([['a', ast]])).items[0] as DrawLayer, 100, 50).x;
+  assert.ok(Math.abs(cameraNow(s, s.camera, 0).x - 960) < 1e-6, 'starts centred');
+  assert.equal(cameraNow(s, s.camera, 1).y, 300, 'up-down not followed: its own key');
+  // Inside the zone (±192 px) the camera stays; then the instance rides the zone's edge.
+  assert.ok(Math.abs(cameraNow(s, s.camera, 0.3).x - 960) < 1e-6);
+  for (const t of [1, 1.5, 2, 3]) assert.ok(Math.abs(screenX(t) - (960 + 192)) < 1e-6, `${t}: ${screenX(t)}`);
+  // Deep layers: the look point makes the instance's own parallax work out.
+  inst.depth = 2;
+  for (const t of [2, 3]) assert.ok(Math.abs(screenX(t) - (960 + 192)) < 1e-6, `deep ${t}: ${screenX(t)}`);
+  // Catching up: behind the edge at first, then back to it once the instance stops.
+  s.camera.follow.lag = 0.5;
+  assert.ok(screenX(2) > 960 + 192 + 1);
+  assert.ok(Math.abs(screenX(4) - (960 + 192)) < 5);
+  // Between frames: halfway between two frames' look points.
+  const m = cameraNow(s, s.camera, 1.05).x, lo = cameraNow(s, s.camera, 1).x, hi = cameraNow(s, s.camera, 1.1).x;
+  assert.ok(Math.abs(m - (lo + hi) / 2) < 1e-6);
+});
+
+// ---------- timeline keys ----------
+
+const kf = (time: number, value: number): Keyframe => ({ id: `k${time}-${value}`, time, value, easing: 'linear' });
+const thing = (): KeyedThing => ({ base: { x: 0, y: 0, scale: 1 }, tracks: { x: [kf(0, 0), kf(1, 10), kf(2, 20)], y: [kf(1, 5)] } });
+
+test('copying keys keeps their spacing from the earliest one', () => {
+  const c = copySceneKeys([{ owner: 'a', o: thing(), times: [1, 2] }]);
+  assert.deepEqual(c.map((k) => [k.prop, k.dt, k.key.value]).sort(), [['x', 0, 10], ['x', 1, 20], ['y', 0, 5]].sort());
+});
+
+test('pasting puts keys at the playhead, replaces a key there, skips missing props and keys past the end', () => {
+  const o = thing();
+  const c = copySceneKeys([{ owner: 'a', o: thing(), times: [1, 2] }]);
+  c.push({ owner: 'cam', prop: 'zoom', dt: 0, key: kf(0, 2) });
+  const times = pasteSceneKeys(o, c, 2, 2.5);
+  assert.deepEqual(times, [2]);
+  assert.deepEqual(o.tracks.x!.map((k) => [k.time, k.value]), [[0, 0], [1, 10], [2, 10]]);
+  assert.deepEqual(o.tracks.y!.map((k) => [k.time, k.value]), [[1, 5], [2, 5]]);
+  assert.equal(o.tracks.zoom, undefined);
+  assert.notEqual(o.tracks.x![2].id, 'k1-10', 'pasted keys get new ids');
+});
+
+test('deleting keys; an emptied property keeps the value of its key', () => {
+  const o = thing();
+  deleteKeysAtTimes(o, [1]);
+  assert.deepEqual(o.tracks.x!.map((k) => k.time), [0, 2]);
+  assert.equal(o.tracks.y, undefined);
+  assert.equal(o.base.y, 5);
+});
+
+test('moving keys from a snapshot replaces keys where they land', () => {
+  const before = thing();
+  const o = thing();
+  moveKeyTimesFrom(o, before, [0], 0.5);
+  moveKeyTimesFrom(o, before, [0], 1);
+  assert.deepEqual(o.tracks.x!.map((k) => [k.time, k.value]), [[1, 0], [2, 20]]);
+  assert.deepEqual(o.tracks.y!.map((k) => k.time), [1]);
 });

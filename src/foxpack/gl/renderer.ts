@@ -7,6 +7,11 @@
 //   SVG composites them. A layer holding just one plain shape skips that and fades its colour.
 // - Smooth edges: multisampling (4×). Colours are blended premultiplied, in sRGB like browsers.
 // - Text: drawn by the browser's 2D canvas into a texture, then blended in like a layer.
+// - Depth for effects: when an effect calls depth(uv), each instance is drawn offscreen and,
+//   where it covers more than half a pixel, its depth is written into a depth picture (far
+//   first, so the nearest wins; no blending, so edges never mix two depths). The depth is
+//   stored as u = (1 + d / (1 + |d|)) / 2 in 16 bits (red = high byte, green = low byte,
+//   alpha = 1 where something is): fine steps near the main plane, any depth fits, negative too.
 
 import type { DrawItem, DrawLayer, DrawList, DrawShape, DrawText, Mat2D } from '../../core/drawList';
 import { layerMatrix, mulMat } from '../../core/drawList';
@@ -101,6 +106,23 @@ void main() {
   o = sum / wsum;
 }`;
 
+// Writes one instance's depth where its offscreen picture covers more than half the pixel.
+const STAMP_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_tex; uniform float u_code;
+out vec4 o;
+void main() {
+  if (texelFetch(u_tex, ivec2(gl_FragCoord.xy), 0).a < 0.5) discard;
+  float q = floor(u_code * 65535.0 + 0.5);
+  float hi = floor(q / 256.0);
+  o = vec4(hi / 255.0, (q - hi * 256.0) / 255.0, 0.0, 1.0);
+}`;
+
+/** A depth as the stamp stores it (0..1, both ends left out). */
+export const depthCode = (d: number) => Math.min(65534 / 65535, Math.max(1 / 65535, (1 + d / (1 + Math.abs(d))) / 2));
+/** A stored depth back (what depth(uv) does in GLSL). */
+export const depthDecode = (u: number) => { const s = 2 * u - 1; return s / Math.max(1e-6, 1 - Math.abs(s)); };
+
 // Passes the picture through unchanged (when every effect failed).
 const COPY_FS = `#version 300 es
 precision highp float;
@@ -128,6 +150,11 @@ export interface RenderOptions {
   supersample?: number;
   /** The scene light: faces with heights are shaded by it (see foxpack/lighting.ts). */
   light?: SceneLight;
+  /**
+   * Depth of the layers that stand for instances (by draw-list id), for effects that read
+   * depth(uv) (see sceneDepths in core/scene.ts). Without it everything is background (depth(uv) = NO_DEPTH).
+   */
+  depths?: { layers: Map<string, number>; near: number; far: number };
 }
 
 export class GLRenderer {
@@ -146,6 +173,10 @@ export class GLRenderer {
   private quad: WebGLProgram;
   private down: WebGLProgram;
   private blurProg: WebGLProgram;
+  private stampProg: WebGLProgram;
+  /** While drawing for an effect that reads depth: layer id → depth, and where depths go. */
+  private depthLayers: Map<string, number> | null = null;
+  private depthBuf: { fb: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number } | null = null;
   /** Effect programs by their source (an Error when it did not compile). */
   private effectPrograms = new Map<string, WebGLProgram | Error>();
   private uniformCache = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
@@ -179,6 +210,7 @@ export class GLRenderer {
     this.quad = program(gl, QUAD_VS, QUAD_FS);
     this.down = program(gl, QUAD_VS, DOWN_FS);
     this.blurProg = program(gl, QUAD_VS, BLUR_FS);
+    this.stampProg = program(gl, QUAD_VS, STAMP_FS);
 
     const u = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n)!;
     this.loc = {
@@ -222,6 +254,15 @@ export class GLRenderer {
     const w = W * ss, h = H * ss;
     if (w !== this.w || h !== this.h) { this.freeTargets(); this.w = w; this.h = h; }
     this.depth = 0;
+    // The depth picture, only when an effect reads it (cleared: -1 = background everywhere).
+    const wantDepth = !!o.effects?.some((e) => e.usesDepth);
+    this.depthBuf = wantDepth ? this.outBuf(5, w, h) : null;
+    this.depthLayers = wantDepth ? o.depths?.layers ?? null : null;
+    if (this.depthBuf) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthBuf.fb);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
     this.stats.batched = 0; this.stats.stencil = 0; this.stats.calls = 0;
     this.light = o.light && o.light.strength > 0 ? o.light : null;
     const main = this.target(0);
@@ -263,7 +304,7 @@ export class GLRenderer {
         gl.drawArrays(gl.TRIANGLES, 0, 6);
         if (out) img = out.tex;
       }
-      if (post) this.effectChain(img, W, H, post, o.time ?? 0, o.frame ?? 0);
+      if (post) this.effectChain(img, W, H, post, o.time ?? 0, o.frame ?? 0, o.depths);
       gl.enable(gl.BLEND);
       gl.bindVertexArray(this.vao);
     }
@@ -281,6 +322,8 @@ export class GLRenderer {
       case 'shape': this.shape(it, m, alpha); return;
       case 'text': this.text(it, m, alpha, into); return;
       case 'layer': {
+        const d = this.depthLayers?.get(it.id);
+        if (d !== undefined) { this.depthLayer(it, m, alpha, into, d); return; }
         const lm = mulMat(m, layerMatrix(it));
         const a = Math.max(0, Math.min(1, it.opacity));
         if (a <= 0) return;
@@ -323,6 +366,35 @@ export class GLRenderer {
   }
 
   private light: SceneLight | null = null;
+
+  /** An instance while the depth picture is made: drawn offscreen, blended in, and its depth stamped where it covers. */
+  private depthLayer(it: DrawLayer, m: Mat2D, alpha: number, into: Target, d: number): void {
+    const gl = this.gl;
+    const layers = this.depthLayers;
+    const t = this.layerTarget();
+    // Inside it, nothing stamps again.
+    this.depthLayers = null;
+    this.drawInto(t, () => this.item(it, m, 1, t));
+    this.depthLayers = layers;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
+    this.blend(t.tex, alpha, null, false, false);
+    if (this.depthBuf) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.depthBuf.fb);
+      gl.disable(gl.BLEND);
+      gl.viewport(0, 0, this.w, this.h);
+      gl.useProgram(this.stampProg);
+      gl.bindVertexArray(this.quadVao);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      gl.uniform1i(this.uniform(this.stampProg, 'u_tex'), 0);
+      gl.uniform1f(this.uniform(this.stampProg, 'u_code'), depthCode(d));
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.enable(gl.BLEND);
+      gl.bindVertexArray(this.vao);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
+    }
+    this.depth--;
+  }
 
   private shape(it: DrawShape, m: Mat2D, alpha: number): void {
     const e = this.entry(it);
@@ -526,7 +598,7 @@ export class GLRenderer {
   }
 
   /** Runs the effects in order over the picture, the last one into the canvas. */
-  private effectChain(img: WebGLTexture, W: number, H: number, effects: ResolvedEffect[], time: number, frame: number): void {
+  private effectChain(img: WebGLTexture, W: number, H: number, effects: ResolvedEffect[], time: number, frame: number, depths?: RenderOptions['depths']): void {
     const gl = this.gl;
     this.effectErrors.clear();
     // Only the ones that compile take part.
@@ -541,11 +613,20 @@ export class GLRenderer {
     if (!runs.length) {
       // Nothing to run (all failed): the picture as it is.
       const copy = this.effectProgram(COPY_FS) as WebGLProgram;
-      runs.push({ e: { id: 'copy', shader: COPY_FS, prefilter: null, blurSigma: 0, uniforms: {} }, main: copy, pre: null });
+      runs.push({ e: { id: 'copy', shader: COPY_FS, prefilter: null, blurSigma: 0, uniforms: {}, usesDepth: false }, main: copy, pre: null });
     }
+    // The depth picture on unit 2 (an empty one reads as background everywhere).
+    const depthBuf = this.depthBuf ?? this.outBuf(5, 1, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, depthBuf.tex);
+    gl.activeTexture(gl.TEXTURE0);
     const common = (p: WebGLProgram, w: number, h: number) => {
       gl.uniform1i(this.uniform(p, 'u_img'), 0);
       gl.uniform1i(this.uniform(p, 'u_blur'), 1);
+      gl.uniform1i(this.uniform(p, 'u_depth'), 2);
+      gl.uniform2f(this.uniform(p, 'u_depthSize'), depthBuf.w, depthBuf.h);
+      gl.uniform1f(this.uniform(p, 'u_depthNear'), depths?.near ?? 1);
+      gl.uniform1f(this.uniform(p, 'u_depthFar'), depths?.far ?? 1);
       gl.uniform2f(this.uniform(p, 'u_size'), w, h);
       gl.uniform1f(this.uniform(p, 'u_time'), time);
       gl.uniform1f(this.uniform(p, 'u_frame'), frame);
@@ -594,6 +675,9 @@ export class GLRenderer {
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       if (out) img = out.tex;
     });
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /** A plain (not multisampled) buffer of the given size, reused between frames. */

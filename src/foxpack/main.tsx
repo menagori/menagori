@@ -9,15 +9,16 @@ import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
 import { PARTICLE_DEFAULTS, PARTICLE_PRESETS } from '../core/particles';
 import type { Particles } from '../core/particles';
-import { cameraAt, cameraFrame, instanceEnd, moveKeysAt, onPicture, overviewCamera, shiftInstance } from '../core/scene';
-import type { Camera } from '../core/scene';
-import { cameraLayers, instanceBox, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList, sequenceDrawList, sequenceDuration, shotLength, shotStarts } from '../core/scene';
-import { EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
+import { cameraAt, cameraFrame, cameraNow, FOLLOW_DEFAULTS, instanceEnd, onPicture, overviewCamera, depthLabel, depthLabels, moveDepth, parallaxAt, parallaxNatural, parallaxOverride, setDepthLabel, setParallaxDepth, shiftInstance } from '../core/scene';
+import type { Camera, CameraFollow, CamValues } from '../core/scene';
+import { cameraLayers, instanceBox, sceneDepths, LOOK_DEFAULTS, lightAt, lookAt, propAt, sceneDrawList, sequenceDrawList, sequenceDuration, shotLength, shotStarts } from '../core/scene';
+import { CUSTOM_EXAMPLES, EFFECTS, effectDef, effectValue, newEffect, resolveEffects } from './effects';
 import type { CameraProp, EffectParamDef, Shot, Instance, InstanceProp, Look, LookProp, Scene, SceneEffect } from '../core/scene';
 import type { EasingName, Keyframe } from '../core/types';
 import { EASINGS } from '../core/easing';
 import {
   addSound, removeSound, activeCamera, keysAt, setEasingAt, addInstance, openBundleFile, sceneBundleFile, addShot, moveShot, removeShot, setSeq, lookThroughShot, beginGesture, createScene, deleteScene, editScene, endGesture, getFP, hasKeyAt, openScene, redo, refreshAssets,
+  copySelectedKeys, cutSelectedKeys, deleteSelectedKeys, moveKeysFrom, pasteKeysAtPlayhead, sameKeySel, selectAllKeys, selectedKeyObjects,
   removeSelected, setCameraValue, setFP, setInstanceValue, setValue as setV, startFoxPack, toggleKey, undo, useFP,
 } from './store';
 import { frameCount, renderSceneVideo, videoSize } from './renderVideo';
@@ -30,9 +31,9 @@ import './foxpack.css';
 const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
 
 /** Where each instance's asset artboard lands in the picture (scene units), top first. */
-function instanceQuads(scene: Scene, t: number, view: Camera): { id: string; corners: { x: number; y: number }[] }[] {
+function instanceQuads(scene: Scene, t: number, cam: Camera, overview?: CamValues): { id: string; corners: { x: number; y: number }[] }[] {
   const { assets } = getFP();
-  const list = sceneDrawList(scene, t, assets, view);
+  const list = sceneDrawList(scene, t, assets, cam, overview);
   return cameraLayers(list).map((cam) => {
     const placed = cam.body[0] as DrawLayer;
     const inst = scene.instances.find((i) => i.id === placed.id);
@@ -58,10 +59,11 @@ function Preview() {
   const editing = !(seq !== null && scene.shots?.length);
   const over = view === 'overview' && editing;
   const cam = activeCamera(scene, shot);
-  const camNow = cameraAt(cam, time);
+  const camNow = cameraNow(scene, cam, time);
   // Pulled back: fits the picture and the frame; kept while dragging the frame so it doesn't swim.
-  const frozen = useRef<Camera | null>(null);
-  const viewCam = over ? frozen.current ?? overviewCamera(scene, camNow) : cam;
+  const frozen = useRef<CamValues | null>(null);
+  // The overview's look point and zoom (none = through the camera). Layers keep this camera's parallax.
+  const overview = over ? frozen.current ?? cameraAt(overviewCamera(scene, camNow), 0) : undefined;
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<GLRenderer | null>(null);
@@ -84,8 +86,8 @@ function Preview() {
     try {
       if (!renderer.current) renderer.current = new GLRenderer(canvas.current);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const list = !editing ? sequenceDrawList(scene, seq!, getFP().assets).list : sceneDrawList(scene, time, getFP().assets, viewCam);
-      renderer.current.render(list, { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), light: lightAt(scene, time), time, frame: Math.round(time * scene.fps) });
+      const list = !editing ? sequenceDrawList(scene, seq!, getFP().assets).list : sceneDrawList(scene, time, getFP().assets, cam, overview);
+      renderer.current.render(list, { width: box.w * dpr, height: box.h * dpr, effects: resolveEffects(scene, time), depths: sceneDepths(scene), light: lightAt(scene, time), time, frame: Math.round(time * scene.fps) });
       const errs = Object.fromEntries(renderer.current.effectErrors);
       if (JSON.stringify(errs) !== JSON.stringify(getFP().effectErrors)) setFP({ effectErrors: errs });
       setErr('');
@@ -93,8 +95,35 @@ function Preview() {
   }, [scene, time, box, assetsVersion, shot, seq, view]);
 
   const k = box.w / scene.width;
-  const quads = instanceQuads(scene, time, viewCam);
+  const quads = instanceQuads(scene, time, cam, overview);
   const sel = quads.find((q) => q.id === selected);
+  // Particle emitters size each particle with Scale, not the area: no handles for them.
+  const resizable = sel && !scene.instances.find((i) => i.id === sel.id)?.particles;
+
+  /** Drag a corner: the instance grows or shrinks around its middle, keeping its shape (one Scale). */
+  const onCorner = (e: React.PointerEvent<SVGCircleElement>, corner: number) => {
+    if (e.button !== 0 || !sel) return;
+    e.stopPropagation();
+    const id = sel.id;
+    const r = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
+    const mid = { x: sel.corners.reduce((a, c) => a + c.x, 0) / 4 * k + r.left, y: sel.corners.reduce((a, c) => a + c.y, 0) / 4 * k + r.top };
+    const c0 = sel.corners[corner];
+    const d0 = Math.hypot(c0.x * k + r.left - mid.x, c0.y * k + r.top - mid.y) || 1;
+    const inst = getFP().scene.instances.find((i) => i.id === id)!;
+    const s0 = propAt(inst, 'scale', time);
+    let began = false;
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (!began) { beginGesture(); began = true; }
+      const f = Math.hypot(ev.clientX - mid.x, ev.clientY - mid.y) / d0;
+      const v = Math.max(0.01, Number((s0 * f).toFixed(3)));
+      editScene((s) => { const i = s.instances.find((x) => x.id === id); if (i) setV(i, 'scale', v, getFP().time); }, false);
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); if (began) endGesture(); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
 
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
@@ -107,7 +136,7 @@ function Preview() {
     const inst = s0.instances.find((i) => i.id === hit.id)!;
     const x0 = propAt(inst, 'x', time), y0 = propAt(inst, 'y', time);
     // A move on screen → a move in the instance's own plane (undo the camera's zoom and turn there).
-    const cam = cameraLayers(sceneDrawList(s0, time, getFP().assets, viewCam)).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
+    const cam = cameraLayers(sceneDrawList(s0, time, getFP().assets, activeCamera(s0), overview)).find((c) => (c.body[0] as DrawLayer).id === hit.id)!;
     const m = layerMatrix(cam), det = m[0] * m[3] - m[1] * m[2] || 1;
     const sx = e.clientX, sy = e.clientY;
     let began = false;
@@ -132,9 +161,14 @@ function Preview() {
         {sel && (
           <svg className="fp-overlay" width={box.w} height={box.h}>
             <polygon points={sel.corners.map((c) => `${c.x * k},${c.y * k}`).join(' ')} />
+            {resizable && sel.corners.map((c, i) => (
+              <circle key={i} className="fp-handle" cx={c.x * k} cy={c.y * k} r={5} style={{ cursor: i % 2 ? 'nesw-resize' : 'nwse-resize' }}
+                onPointerDown={(e) => onCorner(e, i)}><title>Drag to resize (keeps its shape)</title></circle>
+            ))}
           </svg>
         )}
-        {over && <CameraFrame k={k} w={box.w} h={box.h} view={cameraAt(viewCam, 0)} onDrag={(on) => { frozen.current = on ? viewCam : null; }} />}
+        {over && overview && <CameraFrame k={k} w={box.w} h={box.h} view={overview} onDrag={(on) => { frozen.current = on ? overview : null; }} />}
+        {!over && editing && selected === 'camera' && cam.follow && <FollowZone f={cam.follow} w={box.w} h={box.h} />}
         {editing && (
           <div className="fp-viewseg" onPointerDown={(e) => e.stopPropagation()}>
             <button type="button" className={!over ? 'on' : ''} onClick={() => setFP({ view: 'camera' })} title="See the picture through the camera">Camera</button>
@@ -154,7 +188,9 @@ function Preview() {
  */
 function CameraFrame({ k, w, h, view, onDrag }: { k: number; w: number; h: number; view: { x: number; y: number; zoom: number; rotation: number }; onDrag: (on: boolean) => void }) {
   const { scene, shot, time } = useFP();
-  const c = cameraAt(activeCamera(scene, shot), time);
+  const camera = activeCamera(scene, shot);
+  const c = cameraNow(scene, camera, time);
+  const f = camera.follow && scene.instances.some((i) => i.id === camera.follow!.target) ? camera.follow : undefined;
   const pts = cameraFrame(scene, c).map((p) => onPicture(scene, view, p)).map((p) => ({ x: p.x * k, y: p.y * k }));
   const poly = pts.map((p) => `${p.x},${p.y}`).join(' ');
   const centre = onPicture(scene, view, c);
@@ -175,8 +211,9 @@ function CameraFrame({ k, w, h, view, onDrag }: { k: number; w: number; h: numbe
       if (kind === 'move') {
         // Screen → main plane: undo the overview's zoom.
         const dx = (ev.clientX - sx) / k / view.zoom, dy = (ev.clientY - sy) / k / view.zoom;
-        setCameraValue('x', Math.round(c.x + dx), false);
-        setCameraValue('y', Math.round(c.y + dy), false);
+        // Axes that follow an instance are not the camera's to move.
+        if (!f?.x) setCameraValue('x', Math.round(c.x + dx), false);
+        if (!f?.y) setCameraValue('y', Math.round(c.y + dy), false);
       } else {
         const d = Math.hypot(ev.clientX - cx, ev.clientY - cy) || 1;
         setCameraValue('zoom', Math.max(0.05, Number(((c.zoom * d0) / d).toFixed(3))), false);
@@ -190,9 +227,27 @@ function CameraFrame({ k, w, h, view, onDrag }: { k: number; w: number; h: numbe
     <svg className="fp-camframe" width={w} height={h}>
       <path className="fp-cf-dim" fillRule="evenodd" d={`M0 0H${w}V${h}H0Z M${pts.map((p) => `${p.x} ${p.y}`).join('L')}Z`} />
       <polygon className="fp-cf-frame" points={poly} />
+      {f && (() => {
+        // The free zone: the followed instance moves inside it without moving the camera.
+        const m = { x: (pts[0].x + pts[2].x) / 2, y: (pts[0].y + pts[2].y) / 2 };
+        const u = { x: (pts[1].x - pts[0].x) / 2, y: (pts[1].y - pts[0].y) / 2 }, v = { x: (pts[3].x - pts[0].x) / 2, y: (pts[3].y - pts[0].y) / 2 };
+        const zw = f.x ? f.zoneW / 100 : 1, zh = f.y ? f.zoneH / 100 : 1;
+        const z = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => `${m.x + u.x * a * zw + v.x * b * zh},${m.y + u.y * a * zw + v.y * b * zh}`).join(' ');
+        return <polygon className="fp-cf-zone" points={z} />;
+      })()}
       <polygon className="fp-cf-grip" points={poly} onPointerDown={(e) => start(e, 'move')}><title>The camera: drag its edge to move it</title></polygon>
       {pts.map((p, i) => <rect key={i} className="fp-cf-corner" x={p.x - 5} y={p.y - 5} width={10} height={10} onPointerDown={(e) => start(e, 'zoom')}><title>Drag to zoom</title></rect>)}
       <text className="fp-cf-label" x={pts[0].x + 6} y={pts[0].y + 16}>{c.zoom !== 1 ? `zoom ${c.zoom.toFixed(2)}` : 'camera'}</text>
+    </svg>
+  );
+}
+
+/** Through the camera: the free zone of the instance it follows (while the camera is selected). */
+function FollowZone({ f, w, h }: { f: CameraFollow; w: number; h: number }) {
+  const zw = f.x ? (f.zoneW / 100) * w : w, zh = f.y ? (f.zoneH / 100) * h : h;
+  return (
+    <svg className="fp-camframe" width={w} height={h}>
+      <rect className="fp-cf-zone" x={(w - zw) / 2} y={(h - zh) / 2} width={zw} height={zh} />
     </svg>
   );
 }
@@ -248,6 +303,7 @@ function Playback() {
           </div>
         )}
         <KeyEasing />
+        <KeyTools />
         <span className="fp-time">{edit ? `edit ${now.toFixed(2)} / ${len.toFixed(2)} s · scene ${time.toFixed(2)}` : `${time.toFixed(2)} / ${len.toFixed(2)} s · frame ${Math.round(time * scene.fps)}`}</span>
       </div>
       <div className="fp-scrub-row">
@@ -265,18 +321,36 @@ function Playback() {
 
 /** The easing of the selection's keys at the playhead: how they move on to the next keys. */
 function KeyEasing() {
-  const { scene, selected, shot, time } = useFP();
-  const keys = keysAt(scene, selected, shot, time);
+  const { scene, selected, shot, time, selectedKeys } = useFP();
+  const picked = selectedKeys.length > 0;
+  const keys = picked ? selectedKeyObjects(scene, selectedKeys) : keysAt(scene, selected, shot, time);
   if (!keys.length) return null;
   const e = keys.every((k) => k.easing === keys[0].easing) ? keys[0].easing : '';
   return (
-    <label className="fp-ease" title="How the keys here move on to the next ones">
-      <span>◆ {keys.length > 1 ? `${keys.length} keys` : 'key'}</span>
+    <label className="fp-ease" title={picked ? 'How the selected keys move on to the next ones' : 'How the keys here move on to the next ones'}>
+      <span>◆ {picked ? `${selectedKeys.length} selected` : keys.length > 1 ? `${keys.length} keys` : 'key'}</span>
       <select value={e} onChange={(ev) => setEasingAt(ev.target.value as EasingName)}>
         {!e && <option value="">mixed</option>}
         {EASINGS.filter((x) => x.id !== 'custom' || e === 'custom').map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
       </select>
     </label>
+  );
+}
+
+/** Copy, paste and delete for the timeline's keys (also ⌘C, ⌘X, ⌘V, ⌫). */
+function KeyTools() {
+  const { selectedKeys, copiedKeys } = useFP();
+  if (!selectedKeys.length && !copiedKeys) return null;
+  return (
+    <span className="fp-keytools" role="group" aria-label="Keyframes">
+      {selectedKeys.length > 0 && (
+        <>
+          <button type="button" className="fp-btn small" onClick={() => copySelectedKeys()} title="Copy the selected keys (⌘C)">Copy</button>
+          <button type="button" className="fp-btn small" onClick={() => deleteSelectedKeys()} title="Delete the selected keys (⌫)">Delete</button>
+        </>
+      )}
+      {copiedKeys > 0 && <button type="button" className="fp-btn small" onClick={() => pasteKeysAtPlayhead()} title="Paste the copied keys at the playhead (⌘V). Keys from one row go onto the selected instance or camera; keys from several rows go back to their own rows.">Paste</button>}
+    </span>
   );
 }
 
@@ -286,10 +360,11 @@ const trackKeyTimes = (o: { tracks: Partial<Record<string, Keyframe[]>> } | unde
 /**
  * The timeline under the playback bar: a row for the camera in use and one per instance, with
  * a bar for when it plays and its keys. Drag a bar to move the instance in time (keys too),
- * drag a key to retime it, click a key or an empty spot to move the playhead there.
+ * click a key to select it (Shift-click for more) and move the playhead there, drag to move the
+ * selected keys, click an empty spot to move the playhead (and drop the key selection).
  */
 function Tracks() {
-  const { scene, time, selected, shot, seq, assets } = useFP();
+  const { scene, time, selected, shot, seq, assets, selectedKeys } = useFP();
   const lane = useRef<HTMLDivElement>(null);
   if (seq !== null && scene.shots?.length) return null;
   const D = scene.duration;
@@ -317,16 +392,27 @@ function Tracks() {
     el.addEventListener('pointermove', mv);
     el.addEventListener('pointerup', up);
   };
-  const keyDot = (t: number, n: number, owner: string, edit: (fn: (o: { tracks: Partial<Record<string, Keyframe[]>> }) => void) => void) => {
-    let at = t;
+  const keyDot = (t: number, n: number, owner: string) => {
+    const me = { owner, time: t };
+    const on = selectedKeys.some((k) => sameKeySel(k, me));
     return (
-      <span key={n} className="fp-tk-key" onClick={(e) => e.stopPropagation()} style={{ left: pct(t) }} title={`Key at ${t.toFixed(2)} s: drag to move it, click to go there`}
-        onPointerDown={(e) => { setFP({ selected: owner }); drag(e, (dt) => { const to = snap(t + dt); if (to !== at) { const from = at; edit((o) => moveKeysAt(o, from, to)); at = to; setFP({ time: to }); } }, () => setFP({ time: t, playing: false })); }} />
+      <span key={n} className={`fp-tk-key${on ? ' on' : ''}`} onClick={(e) => e.stopPropagation()} style={{ left: pct(t) }}
+        title={`Key at ${t.toFixed(2)} s. Click to select it (Shift-click to add more), drag to move the selected keys. ⌘C copy, ⌘V paste at the playhead, ⌫ delete.`}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const cur = getFP().selectedKeys;
+          if (e.shiftKey) { e.stopPropagation(); setFP({ selected: owner, playing: false, selectedKeys: on ? cur.filter((k) => !sameKeySel(k, me)) : [...cur, me] }); return; }
+          const sel = on ? cur : [me];
+          setFP({ selected: owner, selectedKeys: sel });
+          // Moves from where the keys were when the drag began (no drift from many small steps).
+          const before = structuredClone(getFP().scene);
+          drag(e, (dt) => { const d = moveKeysFrom(before, sel, dt); setFP({ time: snap(t + d) }); }, () => setFP({ time: t, playing: false, selectedKeys: [me] }));
+        }} />
     );
   };
   const laneClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
-    setFP({ time: snap(((e.clientX - r.left) / r.width) * D), playing: false });
+    setFP({ time: snap(((e.clientX - r.left) / r.width) * D), playing: false, ...(e.shiftKey ? {} : { selectedKeys: [] }) });
   };
   const rows = [...scene.instances].sort((a, b) => a.depth - b.depth);
   return (
@@ -335,7 +421,7 @@ function Tracks() {
         <div className="fp-tk-name" onClick={() => setFP({ selected: 'camera' })}>🎥 {camName ? `Camera · ${camName}` : 'Camera'}</div>
         <div className="fp-tk-lane" ref={lane} onClick={laneClick}>
           {shot && (() => { const sh = scene.shots!.find((x) => x.id === shot)!; return <span className="fp-tk-shot" style={{ left: pct(sh.from), width: `${((sh.to - sh.from) / D) * 100}%` }} />; })()}
-          {trackKeyTimes(cam).map((t, n) => keyDot(t, n, 'camera', (fn) => editScene((s) => fn(activeCamera(s)), false)))}
+          {trackKeyTimes(cam).map((t, n) => keyDot(t, n, 'camera'))}
           <span className="fp-tk-head" style={{ left: pct(time) }} />
         </div>
       </div>
@@ -345,7 +431,7 @@ function Tracks() {
         const edit = (fn: (i: Instance) => void) => editScene((s) => { const i = s.instances.find((x) => x.id === inst.id); if (i) fn(i); }, false);
         return (
           <div key={inst.id} className={`fp-tk-row${on ? ' on' : ''}${inst.hidden ? ' off' : ''}`}>
-            <div className="fp-tk-name" onClick={() => setFP({ selected: inst.id })} title={`depth ${inst.depth}`}>{inst.particles ? '❄ ' : ''}{inst.name}</div>
+            <div className="fp-tk-name" onClick={() => setFP({ selected: inst.id })} title={`depth ${inst.depth}${depthLabel(scene, inst.depth) ? ` · ${depthLabel(scene, inst.depth)}` : ''}`}>{inst.particles ? '❄ ' : ''}{inst.name}</div>
             <div className="fp-tk-lane" onClick={laneClick}>
               <span className={`fp-tk-bar${inst.loop ? ' loop' : ''}`} onClick={(e) => e.stopPropagation()} style={{ left: pct(inst.start), width: `${((end - inst.start) / D) * 100}%` }}
                 title={`Plays from ${inst.start.toFixed(2)} s${inst.loop ? ', looping' : ` to ${end.toFixed(2)} s, then holds`}. Drag to move it (and its keys) in time.`}
@@ -355,7 +441,7 @@ function Tracks() {
                   const before = structuredClone(getFP().scene.instances.find((x) => x.id === inst.id)!);
                   drag(e, (dt) => edit((i) => { const d = Math.max(dt, -before.start); i.start = before.start; i.tracks = structuredClone(before.tracks); shiftInstance(i, d); }), () => {});
                 }} />
-              {trackKeyTimes(inst).map((t, n) => keyDot(t, n, inst.id, (fn) => edit((i) => fn(i))))}
+              {trackKeyTimes(inst).map((t, n) => keyDot(t, n, inst.id))}
               <span className="fp-tk-head" style={{ left: pct(time) }} />
             </div>
           </div>
@@ -399,14 +485,14 @@ function Wave({ clip, visible }: { clip: SoundClip; visible: number }) {
 }
 
 
-function NumField({ label, value, onChange, step = 1, keyed, onKey, title }: { label: string; value: number; onChange: (v: number) => void; step?: number; keyed?: boolean | null; onKey?: () => void; title?: string }) {
+function NumField({ label, value, onChange, step = 1, keyed, onKey, title, readOnly }: { label: string; value: number; onChange: (v: number) => void; step?: number; keyed?: boolean | null; onKey?: () => void; title?: string; readOnly?: boolean }) {
   const [v, setV2] = useState(String(value));
   useEffect(() => setV2(String(Number(value.toFixed(3)))), [value]);
   const commit = () => { const n = parseFloat(v); if (Number.isFinite(n) && Math.abs(n - value) > 1e-9) onChange(n); else setV2(String(Number(value.toFixed(3)))); };
   return (
     <label className="fp-field" title={title}>
       <span>{label}</span>
-      <input inputMode="decimal" value={v} step={step} onChange={(e) => setV2(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+      <input inputMode="decimal" value={v} step={step} readOnly={readOnly} onChange={(e) => setV2(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       {onKey && <button type="button" className={`fp-key${keyed ? ' on' : ''}`} onClick={onKey} title={keyed ? 'Remove the keyframe here' : 'Add a keyframe here'} aria-label={`${label} keyframe`}>{keyed ? '◆' : '◇'}</button>}
     </label>
   );
@@ -437,9 +523,10 @@ function InstancePanel({ inst }: { inst: Instance }) {
         <div className="fp-grid">
           <NumField label="Start" value={inst.start} step={0.1} onChange={(v) => set((i) => { i.start = Math.max(0, v); })} title="Scene time when it starts playing (before that it shows its first frame)" />
           <NumField label="Speed" value={inst.speed} step={0.1} onChange={(v) => set((i) => { i.speed = Math.max(0, v); })} />
-          <NumField label="Depth" value={inst.depth} step={0.1} onChange={(v) => set((i) => { i.depth = Math.max(0.05, v); })} title="1 = the main plane; 2 = twice as far (moves half as much with the camera); 0.5 = closer" />
+          <NumField label="Depth" value={inst.depth} step={0.1} onChange={(v) => set((i) => { i.depth = v; })} title="1 = the main plane; 2 = twice as far (moves half as much with the camera); 0 or negative = in front of it (0 moves twice as much, -1 three times)" />
           <NumField label="Steps/s" value={inst.step ?? 0} step={1} onChange={(v) => set((i) => { if (v > 0) i.step = Math.round(v); else delete i.step; })} title="Motion in steps (e.g. 8 for a choppy hand-made look); 0 = as the scene" />
         </div>
+        <LayerPick inst={inst} />
         <label className="fp-check"><input type="checkbox" checked={inst.loop} onChange={(e) => set((i) => { i.loop = e.target.checked; })} /> Loop (off: holds its last frame)</label>
         <label className="fp-check"><input type="checkbox" checked={!!inst.hidden} onChange={(e) => set((i) => { if (e.target.checked) i.hidden = true; else delete i.hidden; })} /> Hidden</label>
       </Section>
@@ -451,6 +538,27 @@ function InstancePanel({ inst }: { inst: Instance }) {
       <ParticlesSection inst={inst} />
       <button type="button" className="fp-btn danger" onClick={removeSelected}>Remove from scene</button>
     </>
+  );
+}
+
+/** Puts an instance on a named depth (names are given in the Parallax panel). */
+function LayerPick({ inst }: { inst: Instance }) {
+  const { scene } = useFP();
+  const named = depthLabels(scene);
+  const cur = named.find((n) => Math.abs(n.depth - inst.depth) < 1e-6);
+  return (
+    <label className="fp-field wide" title="Put it on a named depth. Name depths in Parallax (left list)."><span>Layer</span>
+      <select value={cur ? String(cur.depth) : ''} onChange={(e) => {
+        if (e.target.value === 'name') { setFP({ selected: 'parallax' }); return; }
+        if (e.target.value === '') return;
+        const d = Number(e.target.value);
+        editScene((s) => { const i = s.instances.find((x) => x.id === inst.id); if (i) i.depth = d; });
+      }}>
+        {!cur && <option value="">depth {inst.depth} (no name)</option>}
+        {named.map((n) => <option key={n.depth} value={String(n.depth)}>{n.label} (depth {n.depth})</option>)}
+        <option value="name">Name depths…</option>
+      </select>
+    </label>
   );
 }
 
@@ -562,8 +670,19 @@ function EffectField({ e, p }: { e: SceneEffect; p: EffectParamDef }) {
   const { time } = useFP();
   const keyed = !!e.params.tracks[p.id]?.find((k) => Math.abs(k.time - time) < 1e-4);
   const edit = (fn: (x: SceneEffect) => void) => editScene((s) => { const x = s.effects?.find((y) => y.id === e.id); if (x) { x.params.base[p.id] ??= p.default; fn(x); } });
+  const v = effectValue(e, p, time);
+  // A 0 / 1 slider is a switch.
+  if (p.min === 0 && p.max === 1 && p.step === 1) {
+    return (
+      <label className="fp-field fp-switch" title={p.title}>
+        <input type="checkbox" checked={v >= 0.5} onChange={(ev) => edit((x) => setV(x.params as never, p.id as never, ev.target.checked ? 1 : 0, getFP().time))} />
+        <span>{p.label}</span>
+        <button type="button" className={`fp-key${keyed ? ' on' : ''}`} onClick={(ev) => { ev.preventDefault(); edit((x) => toggleKey(x.params as never, p.id as never, getFP().time)); }} title={keyed ? 'Remove the keyframe here' : 'Add a keyframe here'} aria-label={`${p.label} keyframe`}>{keyed ? '◆' : '◇'}</button>
+      </label>
+    );
+  }
   return (
-    <NumField label={p.label} value={effectValue(e, p, time)} step={p.step ?? 0.05} title={p.title} keyed={keyed}
+    <NumField label={p.label} value={v} step={p.step ?? 0.05} title={p.title} keyed={keyed}
       onChange={(v) => edit((x) => setV(x.params as never, p.id as never, Math.min(p.max ?? Infinity, Math.max(p.min ?? -Infinity, v)), getFP().time))}
       onKey={() => edit((x) => toggleKey(x.params as never, p.id as never, getFP().time))} />
   );
@@ -607,12 +726,54 @@ function SliderEditor({ e }: { e: SceneEffect }) {
   );
 }
 
+/**
+ * A custom effect's code and slider setup, in a window over the editor (not blocking: the
+ * picture updates as the code is applied). Drag the title bar to move it, its corner to resize.
+ */
+function CodeWindow({ e, onClose }: { e: SceneEffect; onClose: () => void }) {
+  const { effectErrors } = useFP();
+  const error = effectErrors[e.id];
+  const [pos, setPos] = useState({ x: 16, y: 56 });
+  useEffect(() => {
+    // Esc closes it (code in the editor is applied first, by its blur).
+    const key = (ev: KeyboardEvent) => { if (ev.key !== 'Escape') return; ev.stopPropagation(); (document.activeElement as HTMLElement | null)?.blur?.(); onClose(); };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [onClose]);
+  const drag = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (ev.button !== 0 || (ev.target as HTMLElement).closest('button, input')) return;
+    const x0 = ev.clientX - pos.x, y0 = ev.clientY - pos.y;
+    const el = ev.currentTarget;
+    el.setPointerCapture(ev.pointerId);
+    const mv = (m: PointerEvent) => setPos({ x: Math.max(0, Math.min(window.innerWidth - 120, m.clientX - x0)), y: Math.max(0, Math.min(window.innerHeight - 40, m.clientY - y0)) });
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', mv);
+    el.addEventListener('pointerup', up);
+  };
+  return (
+    <div className="fp-codewin" style={{ left: pos.x, top: pos.y }} role="dialog" aria-label={`Code of ${e.name || 'the custom effect'}`}>
+      <div className="fp-codewin-head" onPointerDown={drag}>
+        <strong>{e.name || 'Custom'}</strong>
+        <span className="fp-muted">GLSL · applied when you click outside the code, or with ⌘↵</span>
+        <button type="button" className="fp-key" onClick={onClose} title="Close (Esc)" aria-label="Close">✕</button>
+      </div>
+      <div className="fp-codewin-body">
+        <CodeEditor e={e} />
+        {error && <pre className="fp-error-box">{error}</pre>}
+        <h4>Sliders</h4>
+        <SliderEditor e={e} />
+      </div>
+    </div>
+  );
+}
+
 function EffectCard({ e, index, count }: { e: SceneEffect; index: number; count: number }) {
   const { effectErrors } = useFP();
   const def = effectDef(e);
   const set = (fn: (x: SceneEffect) => void) => editScene((s) => { const x = s.effects?.find((y) => y.id === e.id); if (x) fn(x); });
   const move = (d: number) => editScene((s) => { const l = s.effects!; const [x] = l.splice(index, 1); l.splice(index + d, 0, x); });
   const error = effectErrors[e.id];
+  const [coding, setCoding] = useState(false);
   return (
     <div className={`fp-effect${e.enabled ? '' : ' off'}`}>
       <div className="fp-effect-head">
@@ -626,15 +787,15 @@ function EffectCard({ e, index, count }: { e: SceneEffect; index: number; count:
           <button type="button" className="fp-key" onClick={() => editScene((s) => { s.effects = s.effects!.filter((y) => y.id !== e.id); })} title="Remove">✕</button>
         </span>
       </div>
-      {def && <div className="fp-grid">{def.params.map((p) => <EffectField key={p.id} e={e} p={p} />)}</div>}
+      {def && def.params.length > 0 && <div className="fp-grid">{def.params.map((p) => <EffectField key={p.id} e={e} p={p} />)}</div>}
       {e.type === 'custom' && (
-        <>
-          <CodeEditor e={e} />
-          {error && <pre className="fp-error-box">{error}</pre>}
-          <SliderEditor e={e} />
-        </>
+        <div className="fp-effect-code">
+          <button type="button" className="fp-btn small" onClick={() => setCoding(true)} title="Open the code and the slider setup in a window (the picture stays in view)">✎ Edit code and sliders</button>
+          {error && <button type="button" className="fp-error-tag" onClick={() => setCoding(true)} title={error}>⚠ The code has an error</button>}
+        </div>
       )}
       {e.type !== 'custom' && error && <pre className="fp-error-box">{error}</pre>}
+      {coding && <CodeWindow e={e} onClose={() => setCoding(false)} />}
     </div>
   );
 }
@@ -651,6 +812,7 @@ function EffectsPanel() {
           <option value="">choose an effect…</option>
           {EFFECTS.map((d) => <option key={d.id} value={d.id}>{d.name}: {d.description}</option>)}
           <option value="custom">Custom GLSL: write your own</option>
+          {CUSTOM_EXAMPLES.map((x) => <option key={x.id} value={`custom:${x.id}`}>Custom example: {x.name} ({x.description})</option>)}
         </select>
       </label>
     </Section>
@@ -660,12 +822,20 @@ function EffectsPanel() {
 function CameraPanel() {
   const { scene, time, shot } = useFP();
   const c = activeCamera(scene, shot);
-  const field = (p: CameraProp, label: string, step = 1) => (
-    <NumField label={label} value={propAt(c, p, time)} step={step} keyed={c.tracks[p]?.length ? hasKeyAt(c, p, time) : false} onChange={(v) => setCameraValue(p, v)}
-      onKey={() => editScene((s) => toggleKey(activeCamera(s), p, getFP().time))} />
-  );
+  const f = c.follow;
+  const target = f ? scene.instances.find((i) => i.id === f.target) : undefined;
+  const now = cameraNow(scene, c, time);
+  const followed = (p: CameraProp) => !!target && ((p === 'x' && f!.x) || (p === 'y' && f!.y));
+  const field = (p: CameraProp, label: string, step = 1) => followed(p)
+    ? <NumField key={p} label={label} value={Math.round(now[p])} onChange={() => {}} readOnly title={`Follows ${target!.name} (see Follow below)`} />
+    : (
+      <NumField key={p} label={label} value={propAt(c, p, time)} step={step} keyed={c.tracks[p]?.length ? hasKeyAt(c, p, time) : false} onChange={(v) => setCameraValue(p, v)}
+        onKey={() => editScene((s) => toggleKey(activeCamera(s), p, getFP().time))} />
+    );
+  const setFollow = (fn: (f: CameraFollow) => void) => editScene((s) => { const cam = activeCamera(s); if (cam.follow) fn(cam.follow); });
   const sh = scene.shots?.find((x) => x.id === shot);
   return (
+    <>
     <Section title={sh ? `Camera · ${sh.name}` : 'Camera'}>
       {!!scene.shots?.length && (
         <label className="fp-field wide"><span>Camera of</span>
@@ -676,7 +846,99 @@ function CameraPanel() {
         </label>
       )}
       <div className="fp-grid">{field('x', 'Look X')}{field('y', 'Look Y')}{field('zoom', 'Zoom', 0.05)}{field('rotation', 'Turn')}</div>
-      <p className="fp-muted">The point it looks at sits in the middle of the picture. Key a move: things further away (larger depth) move and zoom less.</p>
+      <p className="fp-muted">The point it looks at sits in the middle of the picture. Key a move: things further away (larger depth) move and zoom less (set how much in Parallax).</p>
+    </Section>
+    <Section title="Follow">
+      <label className="fp-field wide" title="The camera keeps this instance in the picture"><span>Follow</span>
+        <select value={f?.target ?? ''} onChange={(e) => editScene((s) => {
+          const cam = activeCamera(s);
+          if (!e.target.value) delete cam.follow;
+          else cam.follow = { ...FOLLOW_DEFAULTS, ...cam.follow, target: e.target.value };
+        })}>
+          <option value="">nothing (the camera's own keys)</option>
+          {scene.instances.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+        </select>
+      </label>
+      {f && !target && <p className="fp-error">The instance it followed is gone: pick another.</p>}
+      {f && target && (
+        <>
+          <label className="fp-check"><input type="checkbox" checked={f.x} onChange={(e) => setFollow((q) => { q.x = e.target.checked; })} /> Left and right</label>
+          <label className="fp-check"><input type="checkbox" checked={f.y} onChange={(e) => setFollow((q) => { q.y = e.target.checked; })} /> Up and down</label>
+          <div className="fp-grid">
+            <NumField label="Free W %" value={f.zoneW} step={5} onChange={(v) => setFollow((q) => { q.zoneW = Math.max(0, Math.min(100, v)); })} title="How wide the free zone is, in % of the picture: inside it the instance moves without moving the camera. 0 = always in the middle, 80 = only near the edges" />
+            <NumField label="Free H %" value={f.zoneH} step={5} onChange={(v) => setFollow((q) => { q.zoneH = Math.max(0, Math.min(100, v)); })} title="How tall the free zone is, in % of the picture" />
+            <NumField label="Catch up" value={f.lag} step={0.1} onChange={(v) => setFollow((q) => { q.lag = Math.max(0, v); })} title="Seconds the camera takes to catch up once the instance leaves the free zone. 0 = at once (stiff), 1 = slow and floaty" />
+          </div>
+          <p className="fp-muted">Starts with {target.name} in the middle. The dashed box in the picture is the free zone. Zoom and Turn keep their keys; axes that aren't followed use Look X / Y.</p>
+        </>
+      )}
+    </Section>
+    </>
+  );
+}
+
+/** A text field that commits on Enter or leaving it (one undo step per change, not per letter). */
+function TextField({ value, onCommit, placeholder, title, label }: { value: string; onCommit: (v: string) => void; placeholder?: string; title?: string; label: string }) {
+  const [v, setV2] = useState(value);
+  useEffect(() => setV2(value), [value]);
+  return (
+    <input className="fp-text" value={v} placeholder={placeholder} title={title} aria-label={label}
+      onChange={(e) => setV2(e.target.value)}
+      onBlur={() => { if (v.trim() !== value) onCommit(v.trim()); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setV2(value); (e.target as HTMLInputElement).blur(); } }} />
+  );
+}
+
+/** How much each depth follows the camera (one strength for the scene, an amount per depth) and the depths' names. */
+function ParallaxPanel() {
+  const { scene } = useFP();
+  const strength = scene.parallax?.strength ?? 1;
+  const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+  const all = [...scene.instances.map((i) => i.depth), ...(scene.parallax?.depths ?? []).map((d) => d.depth)];
+  const depths = all.filter((d, n) => all.findIndex((x) => same(x, d)) === n).sort((a, b) => a - b);
+  const pct = (v: number) => Math.round(v * 1000) / 10;
+  const addDepth = () => editScene((s) => {
+    const ds = [...s.instances.map((i) => i.depth), ...(s.parallax?.depths ?? []).map((d) => d.depth)];
+    const d = ds.length ? Math.floor(Math.max(...ds)) + 1 : 2;
+    setDepthLabel(s, d, `Depth ${d}`);
+  });
+  const row = (d: number) => {
+    const own = parallaxOverride(scene, d);
+    const names = scene.instances.filter((i) => same(i.depth, d)).map((i) => i.name);
+    const amount = parallaxAt(scene, d);
+    return (
+      <div key={d} className="fp-depth-row">
+        <div className="fp-depth-head">
+          <NumField label="Depth" value={d} step={0.1} title="Change this depth: its instances, name and amount move with it"
+            onChange={(v) => editScene((s) => moveDepth(s, d, v))} />
+          <TextField label={`Name of depth ${d}`} value={depthLabel(scene, d) ?? ''} placeholder="Name it (e.g. Sky)"
+            title="A name for this depth (Sky, Hills, Foreground…): shown in the list of things in the scene, and to pick in an instance's Layer"
+            onCommit={(v) => editScene((s) => setDepthLabel(s, d, v))} />
+          {!names.length && <button type="button" className="fp-btn small" onClick={() => editScene((s) => { setDepthLabel(s, d, undefined); setParallaxDepth(s, d, undefined); })} title="Remove this depth (no instances use it)">✕</button>}
+        </div>
+        <div className="fp-muted fp-depth-names" title={names.join(', ')}>{names.length ? names.join(', ') : 'no instances yet: pick it as an instance\'s Layer'}</div>
+        <div className="fp-depth-amount">
+          <input type="range" min={0} max={400} step={1} value={Math.min(400, pct(amount))} aria-label={`How much depth ${d} moves`}
+            onPointerDown={() => beginGesture()} onPointerUp={() => endGesture()}
+            onChange={(e) => editScene((s) => setParallaxDepth(s, d, Number(e.target.value) / 100))} />
+          <NumField label="Moves %" value={pct(amount)} step={5} onChange={(v) => editScene((s) => setParallaxDepth(s, d, Math.max(0, v) / 100))}
+            title="How much it moves and zooms with the camera: 100 = fully (like the main plane), 50 = half, 0 = stays put (the sky), over 100 = faster (things close to the lens)" />
+          {own !== undefined
+            ? <button type="button" className="fp-btn small" onClick={() => editScene((s) => setParallaxDepth(s, d, undefined))} title={`Back to ${pct(parallaxNatural(scene, d))} %, from its depth and Strength`}>Reset</button>
+            : <span className="fp-muted fp-depth-auto" title="From its depth and Strength">auto</span>}
+        </div>
+      </div>
+    );
+  };
+  return (
+    <Section title="Parallax">
+      <div className="fp-grid">
+        <NumField label="Strength" value={strength} step={0.1} title="How much depth matters for the whole scene: 0 = everything moves together (flat), 1 = natural, 2 = twice as deep"
+          onChange={(v) => editScene((s) => { s.parallax = { ...s.parallax, strength: Math.max(0, v) }; if (Math.abs(v - 1) < 1e-9) delete s.parallax.strength; if (!Object.keys(s.parallax).length) delete s.parallax; })} />
+      </div>
+      <p className="fp-muted">Each depth in the scene, nearest first. Name them to keep track of your layers. “Moves” is how much it follows the camera's moves and zoom; auto comes from its depth (behind: 1 / depth; in front: 0 moves 200 %, -1 300 %) and Strength. Set one to tune it.</p>
+      {depths.map(row)}
+      <button type="button" className="fp-btn small" onClick={addDepth} title="Add a named depth behind the others, to put instances on later">+ Add a depth</button>
     </Section>
   );
 }
@@ -807,13 +1069,14 @@ function Sidebar() {
       <h3>In the scene</h3>
       <ul className="fp-list">
         <li className={selected === 'camera' ? 'on' : ''} onClick={() => setFP({ selected: 'camera' })}>🎥 Camera</li>
+        <li className={selected === 'parallax' ? 'on' : ''} onClick={() => setFP({ selected: 'parallax' })}>🏔 Parallax <span className="fp-muted">by depth</span></li>
         <li className={selected === 'look' ? 'on' : ''} onClick={() => setFP({ selected: 'look' })}>🎨 Look <span className="fp-muted">light, fog, focus</span></li>
         <li className={selected === 'shots' ? 'on' : ''} onClick={() => setFP({ selected: 'shots' })}>🎬 Shots <span className="fp-muted">{scene.shots?.length || ''}</span></li>
         <li className={selected === 'sounds' ? 'on' : ''} onClick={() => setFP({ selected: 'sounds' })}>🔊 Sounds <span className="fp-muted">{scene.sounds?.length || ''}</span></li>
         <li className={selected === 'effects' ? 'on' : ''} onClick={() => setFP({ selected: 'effects' })}>✨ Effects <span className="fp-muted">{(scene.effects ?? []).filter((e) => e.enabled).length || ''}</span></li>
         {byDepth.map((i) => (
           <li key={i.id} className={`${selected === i.id ? 'on' : ''}${i.hidden ? ' off' : ''}`} onClick={() => setFP({ selected: i.id })}>
-            {i.name} <span className="fp-muted">depth {i.depth}</span>
+            {i.name} <span className="fp-muted">{depthLabel(scene, i.depth) ?? `depth ${i.depth}`}</span>
           </li>
         ))}
       </ul>
@@ -948,9 +1211,19 @@ function FoxPack() {
       const typing = (e.target as HTMLElement)?.closest?.('input, select, textarea');
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (typing) return;
+      // Keys on the timeline: copy, cut, paste at the playhead, select all.
+      if (e.metaKey || e.ctrlKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'c' && copySelectedKeys()) e.preventDefault();
+        if (k === 'x' && cutSelectedKeys()) e.preventDefault();
+        if (k === 'v' && pasteKeysAtPlayhead()) e.preventDefault();
+        if (k === 'a') { e.preventDefault(); selectAllKeys(); }
+        return;
+      }
       if (e.key === ' ') { e.preventDefault(); setFP({ playing: !getFP().playing }); }
-      if (e.key === 'Delete' || e.key === 'Backspace') removeSelected();
-      if (e.key === 'Escape') setFP({ selected: null });
+      // Selected keys first; with none, the selected instance.
+      if (e.key === 'Delete' || e.key === 'Backspace') { if (!deleteSelectedKeys()) removeSelected(); }
+      if (e.key === 'Escape') { if (getFP().selectedKeys.length) setFP({ selectedKeys: [] }); else setFP({ selected: null }); }
     };
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('focus', onFocus); window.removeEventListener('keydown', onKey); };
@@ -962,7 +1235,7 @@ function FoxPack() {
       <div className="fp-body">
         <Sidebar />
         <main className="fp-center"><Preview /><Playback /><Tracks /></main>
-        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'effects' ? <EffectsPanel /> : selected === 'shots' ? <ShotsPanel /> : selected === 'sounds' ? <SoundsPanel /> : <ScenePanel />}</aside>
+        <aside className="fp-right">{inst ? <InstancePanel inst={inst} /> : selected === 'camera' ? <CameraPanel /> : selected === 'look' ? <LookPanel /> : selected === 'parallax' ? <ParallaxPanel /> : selected === 'effects' ? <EffectsPanel /> : selected === 'shots' ? <ShotsPanel /> : selected === 'sounds' ? <SoundsPanel /> : <ScenePanel />}</aside>
       </div>
     </div>
   );

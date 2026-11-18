@@ -4,8 +4,8 @@
 // sceneDrawList turns a scene at time t into a draw list, the same thing Keyfox draws, so
 // FoxPack's WebGL renderer draws scenes and single assets alike.
 
-import { drawList } from './drawList';
-import type { DrawItem, DrawLayer, DrawList } from './drawList';
+import { drawList, layerMatrix, mulMat } from './drawList';
+import type { DrawItem, DrawLayer, DrawList, Mat2D } from './drawList';
 import { newId } from './ids';
 import { valueAt } from './interpolate';
 import type { Keyframe, Project } from './types';
@@ -30,7 +30,8 @@ export interface Instance {
   loop: boolean;
   /**
    * Distance from the camera: 1 = the main plane (moves with the camera), 2 = twice as far
-   * (moves half as much), 0.5 = closer (moves twice as much). Far ones are drawn first.
+   * (moves half as much); below 1 is in front: 0 moves twice as much, -1 three times (see
+   * `parallax`). Far ones are drawn first.
    */
   depth: number;
   /** Motion in steps: frames per second of its animation (e.g. 8 for a choppy hand-made look); none = smooth. */
@@ -47,6 +48,39 @@ export interface Camera {
   /** The scene point the camera looks at (the centre of the picture at rest is width/2, height/2). */
   base: Record<CameraProp, number>;
   tracks: Partial<Record<CameraProp, Keyframe[]>>;
+  /** Follows an instance: on the followed axes the camera's look point comes from it, not from x / y. */
+  follow?: CameraFollow;
+}
+
+/**
+ * The camera follows an instance. The instance may move freely inside a zone around the middle
+ * of the picture; when it pushes past the zone's edge the camera moves with it, catching up over
+ * `lag` seconds. Axes are the picture's (left–right, up–down). Zoom and turn keep their keys.
+ */
+export interface CameraFollow {
+  /** The instance id. */
+  target: string;
+  /** Follow left–right / up–down. */
+  x: boolean;
+  y: boolean;
+  /** Size of the free zone, % of the picture's width / height (0 = always in the middle). */
+  zoneW: number;
+  zoneH: number;
+  /** Seconds to catch up (0 = at once). */
+  lag: number;
+}
+
+export const FOLLOW_DEFAULTS: Omit<CameraFollow, 'target'> = { x: true, y: true, zoneW: 30, zoneH: 30, lag: 0.3 };
+
+/**
+ * How strongly each depth follows the camera. `strength` scales depth's effect for the whole
+ * scene (0 = flat, 1 = natural (`parallax`), 2 = twice as strong); `depths` sets the amount of one
+ * depth outright (1 = moves fully with the camera, 0 = stays put) and / or names it ("Sky",
+ * "Foreground").
+ */
+export interface Parallax {
+  strength?: number;
+  depths?: DepthSetting[];
 }
 
 /**
@@ -127,6 +161,8 @@ export interface Scene {
   shots?: Shot[];
   /** Sound clips (see core/sound.ts). */
   sounds?: SoundClip[];
+  /** How much each depth follows the camera (none = natural, see `parallax`). */
+  parallax?: Parallax;
 }
 
 export function newScene(name = 'Untitled scene'): Scene {
@@ -217,14 +253,166 @@ export function blurAt(scene: Scene, depth: number, t: number): number {
   return max * Math.min(1, d);
 }
 
-/** How strongly a layer at this depth follows the camera (1 at the main plane). */
-export const parallax = (depth: number) => 1 / Math.max(0.05, depth);
+/**
+ * How strongly a layer at this depth follows the camera (1 at the main plane). Behind it (depth
+ * above 1) as a distance: 1 / depth. In front (below 1, zero and negative too) each step adds one
+ * more camera move: 2 − depth (0 → 2, −1 → 3). Both sides meet smoothly at 1.
+ */
+export const parallax = (depth: number) => (depth >= 1 ? 1 / depth : 2 - depth);
 
-/** The scene at time t as a draw list (assets that are missing are skipped). */
-export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Project>, camera: Camera = scene.camera): DrawList {
-  const cam = (p: CameraProp) => propAt(camera, p, stepped(t, scene.step));
-  const cx = cam('x'), cy = cam('y'), zoom = cam('zoom'), crot = cam('rotation');
+const sameDepth = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/** A depth's own amount, if the scene sets one. */
+/** One depth's own settings: how much it moves, a name. An entry has at least one of them. */
+export interface DepthSetting { depth: number; amount?: number; label?: string }
+
+const depthSetting = (scene: Scene, depth: number) => scene.parallax?.depths?.find((d) => sameDepth(d.depth, depth));
+export const parallaxOverride = (scene: Scene, depth: number): number | undefined => depthSetting(scene, depth)?.amount;
+/** A depth's name, if it has one. */
+export const depthLabel = (scene: Scene, depth: number): string | undefined => depthSetting(scene, depth)?.label;
+/** The named depths, nearest first. */
+export const depthLabels = (scene: Scene): { depth: number; label: string }[] =>
+  (scene.parallax?.depths ?? []).filter((d) => d.label).map((d) => ({ depth: d.depth, label: d.label! })).sort((a, b) => a.depth - b.depth);
+
+/** Changes a depth's settings; an entry left with nothing is removed, and so are empty parallax settings. */
+function updateDepthSetting(scene: Scene, depth: number, fn: (d: DepthSetting) => void): void {
+  const p = (scene.parallax ??= {});
+  const rest = (p.depths ?? []).filter((d) => !sameDepth(d.depth, depth));
+  const e: DepthSetting = { ...depthSetting(scene, depth), depth };
+  fn(e);
+  if (e.amount === undefined) delete e.amount;
+  if (!e.label) delete e.label;
+  p.depths = e.amount !== undefined || e.label ? [...rest, e].sort((a, b) => a.depth - b.depth) : rest;
+  if (!p.depths.length) delete p.depths;
+  if (p.strength === undefined && !p.depths) delete scene.parallax;
+}
+
+/** Names a depth (an empty name removes it). */
+export function setDepthLabel(scene: Scene, depth: number, label: string | undefined): void {
+  updateDepthSetting(scene, depth, (d) => { d.label = label?.trim() || undefined; });
+}
+
+/** Moves a depth: its instances and its settings (they win over settings already at the new depth). */
+export function moveDepth(scene: Scene, from: number, to: number): void {
+  if (sameDepth(from, to)) return;
+  for (const i of scene.instances) if (sameDepth(i.depth, from)) i.depth = to;
+  const s = depthSetting(scene, from);
+  if (!s) return;
+  updateDepthSetting(scene, from, (d) => { delete d.amount; delete d.label; });
+  updateDepthSetting(scene, to, (d) => { if (s.amount !== undefined) d.amount = s.amount; if (s.label) d.label = s.label; });
+}
+
+/** What a depth gets from the scene's strength alone (no amount of its own). */
+export function parallaxNatural(scene: Scene, depth: number): number {
+  const s = scene.parallax?.strength ?? 1;
+  return Math.max(0, 1 + (parallax(depth) - 1) * s);
+}
+
+/** How strongly a layer at this depth follows the camera's move and zoom in this scene (1 = fully). */
+export function parallaxAt(scene: Scene, depth: number): number {
+  return Math.max(0, parallaxOverride(scene, depth) ?? parallaxNatural(scene, depth));
+}
+
+/** Sets (or, with undefined, clears) a depth's own amount. */
+export function setParallaxDepth(scene: Scene, depth: number, amount: number | undefined): void {
+  updateDepthSetting(scene, depth, (d) => { d.amount = amount; });
+}
+
+// ---------- The camera at a moment, following an instance ----------
+
+type V2 = { x: number; y: number };
+const rot = (p: V2, deg: number): V2 => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return { x: c * p.x - s * p.y, y: s * p.x + c * p.y }; };
+
+/** The look point that puts the instance in the middle of the picture (its depth's parallax taken into account). */
+function followPoint(scene: Scene, inst: Instance, t: number): V2 {
+  const k = Math.max(0.05, parallaxAt(scene, inst.depth));
   const C = { x: scene.width / 2, y: scene.height / 2 };
+  const ti = stepped(t, inst.step ?? scene.step);
+  return { x: C.x + (propAt(inst, 'x', ti) - C.x) / k, y: C.y + (propAt(inst, 'y', ti) - C.y) / k };
+}
+
+/** Follow paths, per camera object, kept while what they depend on stays the same. */
+const followCache = new WeakMap<Camera, { sig: string; xs: number[]; ys: number[] }>();
+
+/**
+ * The look point of a following camera at frame n. The path is worked out frame by frame from
+ * the start (the free zone and catching up depend on where the camera was), once per camera
+ * object, so any frame can still be drawn on its own.
+ */
+function followAtFrame(scene: Scene, cam: Camera, f: CameraFollow, inst: Instance, n: number): V2 {
+  const sig = JSON.stringify([f, inst.depth, inst.step, inst.base.x, inst.base.y, inst.tracks.x, inst.tracks.y, cam.base, cam.tracks, scene.fps, scene.step, scene.width, scene.height, scene.parallax]);
+  let c = followCache.get(cam);
+  if (!c || c.sig !== sig) {
+    c = { sig, xs: [], ys: [] };
+    followCache.set(cam, c);
+  }
+  const fps = Math.max(1, scene.fps), dt = 1 / fps;
+  const own = (t: number): V2 => ({ x: propAt(cam, 'x', t), y: propAt(cam, 'y', t) });
+  const k = Math.max(0.05, parallaxAt(scene, inst.depth));
+  for (let i = c.xs.length; i <= n; i++) {
+    const t = i * dt;
+    const turn = propAt(cam, 'rotation', t), zoom = propAt(cam, 'zoom', t);
+    const T = followPoint(scene, inst, t), O = own(t);
+    let P: V2;
+    if (i === 0) P = T;
+    else {
+      P = { x: c.xs[i - 1], y: c.ys[i - 1] };
+      // How far the instance is from the middle, along the picture's axes, in look-point units.
+      const s = Math.max(0.01, 1 + (zoom - 1) * k) * k;
+      const hx = ((f.zoneW / 100) * scene.width) / 2 / s, hy = ((f.zoneH / 100) * scene.height) / 2 / s;
+      const d = rot({ x: T.x - P.x, y: T.y - P.y }, -turn);
+      const ex = d.x > hx ? d.x - hx : d.x < -hx ? d.x + hx : 0;
+      const ey = d.y > hy ? d.y - hy : d.y < -hy ? d.y + hy : 0;
+      const e = rot({ x: ex, y: ey }, turn);
+      const a = f.lag > 0 ? 1 - Math.exp(-dt / f.lag) : 1;
+      P = { x: P.x + e.x * a, y: P.y + e.y * a };
+    }
+    // Axes not followed keep the camera's own keys.
+    const p = rot(P, -turn), o = rot(O, -turn);
+    P = rot({ x: f.x ? p.x : o.x, y: f.y ? p.y : o.y }, turn);
+    c.xs.push(P.x); c.ys.push(P.y);
+  }
+  return { x: c.xs[n], y: c.ys[n] };
+}
+
+/** The camera's values at t: its keys, with the look point from the instance it follows (if any). */
+export function cameraNow(scene: Scene, cam: Camera, t: number): CamValues {
+  const v = cameraAt(cam, t);
+  const f = cam.follow;
+  const inst = f && (f.x || f.y) ? scene.instances.find((i) => i.id === f.target) : undefined;
+  if (!f || !inst) return v;
+  const u = Math.max(0, t) * Math.max(1, scene.fps), n = Math.floor(u), w = u - n;
+  const a = followAtFrame(scene, cam, f, inst, n);
+  const p = w > 1e-6 ? (() => { const b = followAtFrame(scene, cam, f, inst, n + 1); return { x: a.x + (b.x - a.x) * w, y: a.y + (b.y - a.y) * w }; })() : a;
+  return { ...v, x: p.x, y: p.y };
+}
+
+/** The camera layer's matrix for a depth's parallax k: the look point lands in the middle, zoom and turn around it. */
+function cameraLayerAt(C: V2, c: CamValues, k: number): Omit<DrawLayer, 'id' | 'body' | 'kind' | 'opacity'> {
+  const look = { x: C.x + (c.x - C.x) * k, y: C.y + (c.y - C.y) * k };
+  return { x: C.x - look.x, y: C.y - look.y, anchor: look, rotation: -c.rotation, scale: 1 + (c.zoom - 1) * k };
+}
+
+const invMat = (m: Mat2D): Mat2D => {
+  const det = m[0] * m[3] - m[1] * m[2] || 1;
+  const a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det;
+  return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])];
+};
+
+/**
+ * The scene at time t as a draw list (assets that are missing are skipped).
+ * `overview`: pulled back to show more than the camera sees. Every layer is placed as this
+ * camera sees it (its parallax), then the camera's picture is shown at its frame on the main
+ * plane, as seen from the overview's look point and zoom. So inside the frame is exactly what
+ * the camera films, and outside it carries on.
+ */
+export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Project>, camera: Camera = scene.camera, overview?: CamValues): DrawList {
+  const cv = cameraNow(scene, camera, stepped(t, scene.step));
+  const C = { x: scene.width / 2, y: scene.height / 2 };
+  // Picture of the camera → overview picture (identity without an overview).
+  const toView = overview
+    ? mulMat(layerMatrix({ kind: 'layer', id: '', opacity: 1, body: [], ...cameraLayerAt(C, { ...overview, rotation: 0 }, 1) }), invMat(layerMatrix({ kind: 'layer', id: '', opacity: 1, body: [], ...cameraLayerAt(C, cv, 1) })))
+    : null;
   // Far first; equal depths keep their order.
   const order = scene.instances.map((inst, i) => ({ inst, i })).filter(({ inst }) => !inst.hidden).sort((a, b) => b.inst.depth - a.inst.depth || a.i - b.i);
   const items: DrawItem[] = [];
@@ -258,14 +446,12 @@ export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Proje
       };
     }
     // The camera, as this depth sees it: the point it looks at lands in the middle of the picture.
-    const k = parallax(inst.depth);
-    const look = { x: C.x + (cx - C.x) * k, y: C.y + (cy - C.y) * k };
-    const camera: DrawLayer = {
-      kind: 'layer', id: `cam-${inst.id}`,
-      x: C.x - look.x, y: C.y - look.y, anchor: look,
-      rotation: -crot, scale: 1 + (zoom - 1) * k, opacity: 1,
-      body: [placed],
-    };
+    let camera: DrawLayer = { kind: 'layer', id: `cam-${inst.id}`, ...cameraLayerAt(C, cv, parallaxAt(scene, inst.depth)), opacity: 1, body: [placed] };
+    if (toView) {
+      // One turn + scale + move: written back as a layer with its anchor at the origin.
+      const m = mulMat(toView, layerMatrix(camera));
+      camera = { ...camera, x: m[4], y: m[5], anchor: { x: 0, y: 0 }, rotation: (Math.atan2(m[1], m[0]) * 180) / Math.PI, scale: Math.hypot(m[0], m[1]) };
+    }
     // Atmosphere: far layers fade into the fog colour; out of focus ones blur.
     const tl = stepped(t, scene.step);
     const fog = fogAt(scene, inst.depth, tl);
@@ -276,6 +462,17 @@ export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Proje
     items.push(item);
   }
   return { width: scene.width, height: scene.height, background: scene.background, items };
+}
+
+/**
+ * Depth of each instance's camera layer (by its draw-list id, `cam-<instance id>`), and the
+ * nearest and furthest depth of the visible instances: what effects read with depth(uv).
+ */
+export function sceneDepths(scene: Scene): { layers: Map<string, number>; near: number; far: number } {
+  const shown = scene.instances.filter((i) => !i.hidden);
+  const layers = new Map(shown.map((i) => [`cam-${i.id}`, i.depth] as const));
+  const ds = shown.map((i) => i.depth);
+  return { layers, near: ds.length ? Math.min(...ds) : 1, far: ds.length ? Math.max(...ds) : 1 };
 }
 
 /** The camera layers of a scene's draw list (one per instance, through any fog / blur around them), in drawing order. */
@@ -376,6 +573,76 @@ export function moveKeysAt(o: { tracks: Partial<Record<string, Keyframe[]>> }, f
 export function shiftInstance(inst: Instance, dt: number): void {
   inst.start = Math.max(0, Number((inst.start + dt).toFixed(6)));
   for (const ks of Object.values(inst.tracks)) for (const k of ks ?? []) k.time = Number((k.time + dt).toFixed(6));
+}
+
+// ---------- Keys on the timeline: copy, paste, delete, move (a timeline dot = every key of one thing at one time) ----------
+
+/** Something with keyed numbers: an instance, a camera. */
+export interface KeyedThing { base: Record<string, number>; tracks: Partial<Record<string, Keyframe[]>> }
+
+/** A copied key: which thing it came from, its property, and its time after the earliest copied key. */
+export interface CopiedSceneKey { owner: string; prop: string; dt: number; key: Keyframe }
+
+const sameTime = (a: number, b: number) => Math.abs(a - b) < 1e-4;
+const atAny = (t: number, times: number[]) => times.some((x) => sameTime(x, t));
+
+/** Copies the keys at the given times of several things; times become offsets from the earliest one. */
+export function copySceneKeys(from: { owner: string; o: KeyedThing; times: number[] }[]): CopiedSceneKey[] {
+  const out: (CopiedSceneKey & { t: number })[] = [];
+  for (const { owner, o, times } of from) {
+    for (const [prop, ks] of Object.entries(o.tracks)) {
+      for (const k of ks ?? []) if (atAny(k.time, times)) out.push({ owner, prop, dt: 0, t: k.time, key: structuredClone(k) });
+    }
+  }
+  const t0 = Math.min(...out.map((c) => c.t));
+  return out.map(({ t, ...c }) => ({ ...c, dt: Number((t - t0).toFixed(6)) }));
+}
+
+/**
+ * Pastes copied keys onto a thing, the earliest at `at`. Properties the thing doesn't have (a
+ * camera's zoom on an instance) are skipped, so are keys past `duration`; a key already at that
+ * time is replaced. Returns the times that got keys.
+ */
+export function pasteSceneKeys(o: KeyedThing, keys: CopiedSceneKey[], at: number, duration: number): number[] {
+  const times = new Set<number>();
+  for (const c of keys) {
+    if (!(c.prop in o.base)) continue;
+    const t = Number((at + c.dt).toFixed(6));
+    if (t > duration + 1e-4) continue;
+    const ks = (o.tracks[c.prop] ??= []);
+    const clash = ks.findIndex((x) => sameTime(x.time, t));
+    if (clash >= 0) ks.splice(clash, 1);
+    ks.push({ ...structuredClone(c.key), id: newId('k'), time: t });
+    ks.sort((a, b) => a.time - b.time);
+    times.add(t);
+  }
+  return [...times];
+}
+
+/** Deletes a thing's keys at these times. A property left with no keys keeps the value of its earliest deleted key. */
+export function deleteKeysAtTimes(o: KeyedThing, times: number[]): void {
+  for (const [prop, ks] of Object.entries(o.tracks)) {
+    if (!ks) continue;
+    const gone = ks.filter((k) => atAny(k.time, times));
+    if (!gone.length) continue;
+    const rest = ks.filter((k) => !gone.includes(k));
+    if (rest.length) o.tracks[prop] = rest;
+    else { o.base[prop] = gone[0].value as number; delete o.tracks[prop]; }
+  }
+}
+
+/** Moves a thing's keys at these times by dt, starting from `original`'s keys; other keys at a landing time are replaced. */
+export function moveKeyTimesFrom(o: KeyedThing, original: KeyedThing, times: number[], dt: number): void {
+  o.tracks = structuredClone(original.tracks);
+  for (const ks of Object.values(o.tracks)) {
+    if (!ks) continue;
+    const moving = ks.filter((k) => atAny(k.time, times));
+    if (!moving.length) continue;
+    for (const k of moving) k.time = Number((k.time + dt).toFixed(6));
+    const kept = ks.filter((k) => moving.includes(k) || !moving.some((m) => sameTime(m.time, k.time)));
+    kept.sort((a, b) => a.time - b.time);
+    ks.splice(0, ks.length, ...kept);
+  }
 }
 
 // ---------- Overview: the camera's frame seen from further back ----------
