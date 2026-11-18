@@ -1,0 +1,4717 @@
+{
+  "format": "keyfox",
+  "version": 1,
+  "name": "Walking stick figure",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 5,
+  "background": "#f6f1e7",
+  "nodes": [
+    {
+      "id": "g00iowalk",
+      "name": "Walker",
+      "type": "group",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#000000",
+        "stroke": "#1f2430",
+        "strokeWidth": 9,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 300
+      },
+      "geom": {},
+      "tracks": {
+        "x": [
+          {
+            "id": "k00abwalk",
+            "time": 0,
+            "value": -120,
+            "easing": "linear"
+          },
+          {
+            "id": "k00acwalk",
+            "time": 0.0167,
+            "value": -116.63,
+            "easing": "linear"
+          },
+          {
+            "id": "k00adwalk",
+            "time": 0.0333,
+            "value": -112.99,
+            "easing": "linear"
+          },
+          {
+            "id": "k00aewalk",
+            "time": 0.05,
+            "value": -108.84,
+            "easing": "linear"
+          },
+          {
+            "id": "k00afwalk",
+            "time": 0.0667,
+            "value": -103.93,
+            "easing": "linear"
+          },
+          {
+            "id": "k00agwalk",
+            "time": 0.0833,
+            "value": -98.26,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ahwalk",
+            "time": 0.1,
+            "value": -93.22,
+            "easing": "linear"
+          },
+          {
+            "id": "k00aiwalk",
+            "time": 0.1167,
+            "value": -88.89,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ajwalk",
+            "time": 0.1333,
+            "value": -85.02,
+            "easing": "linear"
+          },
+          {
+            "id": "k00akwalk",
+            "time": 0.15,
+            "value": -81.39,
+            "easing": "linear"
+          },
+          {
+            "id": "k00alwalk",
+            "time": 0.1667,
+            "value": -77.79,
+            "easing": "linear"
+          },
+          {
+            "id": "k00amwalk",
+            "time": 0.1833,
+            "value": -74.23,
+            "easing": "linear"
+          },
+          {
+            "id": "k00anwalk",
+            "time": 0.2,
+            "value": -70.78,
+            "easing": "linear"
+          },
+          {
+            "id": "k00aowalk",
+            "time": 0.2167,
+            "value": -67.49,
+            "easing": "linear"
+          },
+          {
+            "id": "k00apwalk",
+            "time": 0.2333,
+            "value": -64.4,
+            "easing": "linear"
+          },
+          {
+            "id": "k00aqwalk",
+            "time": 0.25,
+            "value": -61.57,
+            "easing": "linear"
+          },
+          {
+            "id": "k00arwalk",
+            "time": 0.2667,
+            "value": -59.06,
+            "easing": "linear"
+          },
+          {
+            "id": "k00aswalk",
+            "time": 0.2833,
+            "value": -56.83,
+            "easing": "linear"
+          },
+          {
+            "id": "k00atwalk",
+            "time": 0.3,
+            "value": -54.32,
+            "easing": "linear"
+          },
+          {
+            "id": "k00auwalk",
+            "time": 0.3167,
+            "value": -51.51,
+            "easing": "linear"
+          },
+          {
+            "id": "k00avwalk",
+            "time": 0.3333,
+            "value": -48.44,
+            "easing": "linear"
+          },
+          {
+            "id": "k00awwalk",
+            "time": 0.35,
+            "value": -45.18,
+            "easing": "linear"
+          },
+          {
+            "id": "k00axwalk",
+            "time": 0.3667,
+            "value": -41.78,
+            "easing": "linear"
+          },
+          {
+            "id": "k00aywalk",
+            "time": 0.3833,
+            "value": -38.3,
+            "easing": "linear"
+          },
+          {
+            "id": "k00azwalk",
+            "time": 0.4,
+            "value": -34.79,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b0walk",
+            "time": 0.4167,
+            "value": -31.25,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b1walk",
+            "time": 0.4333,
+            "value": -27.4,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b2walk",
+            "time": 0.45,
+            "value": -22.95,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b3walk",
+            "time": 0.4667,
+            "value": -18.57,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b4walk",
+            "time": 0.4833,
+            "value": -14.89,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b5walk",
+            "time": 0.5,
+            "value": -11.58,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b6walk",
+            "time": 0.5167,
+            "value": -8.21,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b7walk",
+            "time": 0.5333,
+            "value": -4.57,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b8walk",
+            "time": 0.55,
+            "value": -0.42,
+            "easing": "linear"
+          },
+          {
+            "id": "k00b9walk",
+            "time": 0.5667,
+            "value": 4.5,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bawalk",
+            "time": 0.5833,
+            "value": 10.17,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bbwalk",
+            "time": 0.6,
+            "value": 15.2,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bcwalk",
+            "time": 0.6167,
+            "value": 19.53,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bdwalk",
+            "time": 0.6333,
+            "value": 23.4,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bewalk",
+            "time": 0.65,
+            "value": 27.04,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bfwalk",
+            "time": 0.6667,
+            "value": 30.63,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bgwalk",
+            "time": 0.6833,
+            "value": 34.19,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bhwalk",
+            "time": 0.7,
+            "value": 37.64,
+            "easing": "linear"
+          },
+          {
+            "id": "k00biwalk",
+            "time": 0.7167,
+            "value": 40.94,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bjwalk",
+            "time": 0.7333,
+            "value": 44.02,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bkwalk",
+            "time": 0.75,
+            "value": 46.85,
+            "easing": "linear"
+          },
+          {
+            "id": "k00blwalk",
+            "time": 0.7667,
+            "value": 49.36,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bmwalk",
+            "time": 0.7833,
+            "value": 51.6,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bnwalk",
+            "time": 0.8,
+            "value": 54.1,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bowalk",
+            "time": 0.8167,
+            "value": 56.91,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bpwalk",
+            "time": 0.8333,
+            "value": 59.98,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bqwalk",
+            "time": 0.85,
+            "value": 63.24,
+            "easing": "linear"
+          },
+          {
+            "id": "k00brwalk",
+            "time": 0.8667,
+            "value": 66.64,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bswalk",
+            "time": 0.8833,
+            "value": 70.12,
+            "easing": "linear"
+          },
+          {
+            "id": "k00btwalk",
+            "time": 0.9,
+            "value": 73.63,
+            "easing": "linear"
+          },
+          {
+            "id": "k00buwalk",
+            "time": 0.9167,
+            "value": 77.17,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bvwalk",
+            "time": 0.9333,
+            "value": 81.02,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bwwalk",
+            "time": 0.95,
+            "value": 85.47,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bxwalk",
+            "time": 0.9667,
+            "value": 89.85,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bywalk",
+            "time": 0.9833,
+            "value": 93.53,
+            "easing": "linear"
+          },
+          {
+            "id": "k00bzwalk",
+            "time": 1,
+            "value": 96.84,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c0walk",
+            "time": 1.0167,
+            "value": 100.21,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c1walk",
+            "time": 1.0333,
+            "value": 103.85,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c2walk",
+            "time": 1.05,
+            "value": 108,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c3walk",
+            "time": 1.0667,
+            "value": 112.92,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c4walk",
+            "time": 1.0833,
+            "value": 118.59,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c5walk",
+            "time": 1.1,
+            "value": 123.62,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c6walk",
+            "time": 1.1167,
+            "value": 127.95,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c7walk",
+            "time": 1.1333,
+            "value": 131.82,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c8walk",
+            "time": 1.15,
+            "value": 135.46,
+            "easing": "linear"
+          },
+          {
+            "id": "k00c9walk",
+            "time": 1.1667,
+            "value": 139.05,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cawalk",
+            "time": 1.1833,
+            "value": 142.61,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cbwalk",
+            "time": 1.2,
+            "value": 146.06,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ccwalk",
+            "time": 1.2167,
+            "value": 149.36,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cdwalk",
+            "time": 1.2333,
+            "value": 152.45,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cewalk",
+            "time": 1.25,
+            "value": 155.27,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cfwalk",
+            "time": 1.2667,
+            "value": 157.78,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cgwalk",
+            "time": 1.2833,
+            "value": 160.02,
+            "easing": "linear"
+          },
+          {
+            "id": "k00chwalk",
+            "time": 1.3,
+            "value": 162.52,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ciwalk",
+            "time": 1.3167,
+            "value": 165.33,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cjwalk",
+            "time": 1.3333,
+            "value": 168.4,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ckwalk",
+            "time": 1.35,
+            "value": 171.66,
+            "easing": "linear"
+          },
+          {
+            "id": "k00clwalk",
+            "time": 1.3667,
+            "value": 175.06,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cmwalk",
+            "time": 1.3833,
+            "value": 178.54,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cnwalk",
+            "time": 1.4,
+            "value": 182.05,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cowalk",
+            "time": 1.4167,
+            "value": 185.6,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cpwalk",
+            "time": 1.4333,
+            "value": 189.44,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cqwalk",
+            "time": 1.45,
+            "value": 193.89,
+            "easing": "linear"
+          },
+          {
+            "id": "k00crwalk",
+            "time": 1.4667,
+            "value": 198.27,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cswalk",
+            "time": 1.4833,
+            "value": 201.95,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ctwalk",
+            "time": 1.5,
+            "value": 205.26,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cuwalk",
+            "time": 1.5167,
+            "value": 208.63,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cvwalk",
+            "time": 1.5333,
+            "value": 212.27,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cwwalk",
+            "time": 1.55,
+            "value": 216.42,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cxwalk",
+            "time": 1.5667,
+            "value": 221.34,
+            "easing": "linear"
+          },
+          {
+            "id": "k00cywalk",
+            "time": 1.5833,
+            "value": 227.01,
+            "easing": "linear"
+          },
+          {
+            "id": "k00czwalk",
+            "time": 1.6,
+            "value": 232.04,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d0walk",
+            "time": 1.6167,
+            "value": 236.38,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d1walk",
+            "time": 1.6333,
+            "value": 240.24,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d2walk",
+            "time": 1.65,
+            "value": 243.88,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d3walk",
+            "time": 1.6667,
+            "value": 247.48,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d4walk",
+            "time": 1.6833,
+            "value": 251.03,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d5walk",
+            "time": 1.7,
+            "value": 254.48,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d6walk",
+            "time": 1.7167,
+            "value": 257.78,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d7walk",
+            "time": 1.7333,
+            "value": 260.87,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d8walk",
+            "time": 1.75,
+            "value": 263.69,
+            "easing": "linear"
+          },
+          {
+            "id": "k00d9walk",
+            "time": 1.7667,
+            "value": 266.2,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dawalk",
+            "time": 1.7833,
+            "value": 268.44,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dbwalk",
+            "time": 1.8,
+            "value": 270.94,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dcwalk",
+            "time": 1.8167,
+            "value": 273.76,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ddwalk",
+            "time": 1.8333,
+            "value": 276.82,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dewalk",
+            "time": 1.85,
+            "value": 280.08,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dfwalk",
+            "time": 1.8667,
+            "value": 283.48,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dgwalk",
+            "time": 1.8833,
+            "value": 286.96,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dhwalk",
+            "time": 1.9,
+            "value": 290.47,
+            "easing": "linear"
+          },
+          {
+            "id": "k00diwalk",
+            "time": 1.9167,
+            "value": 294.02,
+            "easing": "linear"
+          },
+          {
+            "id": "k00djwalk",
+            "time": 1.9333,
+            "value": 297.86,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dkwalk",
+            "time": 1.95,
+            "value": 302.31,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dlwalk",
+            "time": 1.9667,
+            "value": 306.7,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dmwalk",
+            "time": 1.9833,
+            "value": 310.37,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dnwalk",
+            "time": 2,
+            "value": 313.69,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dowalk",
+            "time": 2.0167,
+            "value": 317.05,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dpwalk",
+            "time": 2.0333,
+            "value": 320.69,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dqwalk",
+            "time": 2.05,
+            "value": 324.84,
+            "easing": "linear"
+          },
+          {
+            "id": "k00drwalk",
+            "time": 2.0667,
+            "value": 329.76,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dswalk",
+            "time": 2.0833,
+            "value": 335.43,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dtwalk",
+            "time": 2.1,
+            "value": 340.46,
+            "easing": "linear"
+          },
+          {
+            "id": "k00duwalk",
+            "time": 2.1167,
+            "value": 344.8,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dvwalk",
+            "time": 2.1333,
+            "value": 348.66,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dwwalk",
+            "time": 2.15,
+            "value": 352.3,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dxwalk",
+            "time": 2.1667,
+            "value": 355.9,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dywalk",
+            "time": 2.1833,
+            "value": 359.45,
+            "easing": "linear"
+          },
+          {
+            "id": "k00dzwalk",
+            "time": 2.2,
+            "value": 362.9,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e0walk",
+            "time": 2.2167,
+            "value": 366.2,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e1walk",
+            "time": 2.2333,
+            "value": 369.29,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e2walk",
+            "time": 2.25,
+            "value": 372.11,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e3walk",
+            "time": 2.2667,
+            "value": 374.62,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e4walk",
+            "time": 2.2833,
+            "value": 376.86,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e5walk",
+            "time": 2.3,
+            "value": 379.36,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e6walk",
+            "time": 2.3167,
+            "value": 382.18,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e7walk",
+            "time": 2.3333,
+            "value": 385.24,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e8walk",
+            "time": 2.35,
+            "value": 388.5,
+            "easing": "linear"
+          },
+          {
+            "id": "k00e9walk",
+            "time": 2.3667,
+            "value": 391.9,
+            "easing": "linear"
+          },
+          {
+            "id": "k00eawalk",
+            "time": 2.3833,
+            "value": 395.39,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ebwalk",
+            "time": 2.4,
+            "value": 398.89,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ecwalk",
+            "time": 2.4167,
+            "value": 402.44,
+            "easing": "linear"
+          },
+          {
+            "id": "k00edwalk",
+            "time": 2.4333,
+            "value": 406.28,
+            "easing": "linear"
+          },
+          {
+            "id": "k00eewalk",
+            "time": 2.45,
+            "value": 410.74,
+            "easing": "linear"
+          },
+          {
+            "id": "k00efwalk",
+            "time": 2.4667,
+            "value": 415.12,
+            "easing": "linear"
+          },
+          {
+            "id": "k00egwalk",
+            "time": 2.4833,
+            "value": 418.79,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ehwalk",
+            "time": 2.5,
+            "value": 422.11,
+            "easing": "linear"
+          },
+          {
+            "id": "k00eiwalk",
+            "time": 2.5167,
+            "value": 425.47,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ejwalk",
+            "time": 2.5333,
+            "value": 429.11,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ekwalk",
+            "time": 2.55,
+            "value": 433.27,
+            "easing": "linear"
+          },
+          {
+            "id": "k00elwalk",
+            "time": 2.5667,
+            "value": 438.18,
+            "easing": "linear"
+          },
+          {
+            "id": "k00emwalk",
+            "time": 2.5833,
+            "value": 443.85,
+            "easing": "linear"
+          },
+          {
+            "id": "k00enwalk",
+            "time": 2.6,
+            "value": 448.88,
+            "easing": "linear"
+          },
+          {
+            "id": "k00eowalk",
+            "time": 2.6167,
+            "value": 453.22,
+            "easing": "linear"
+          },
+          {
+            "id": "k00epwalk",
+            "time": 2.6333,
+            "value": 457.09,
+            "easing": "linear"
+          },
+          {
+            "id": "k00eqwalk",
+            "time": 2.65,
+            "value": 460.72,
+            "easing": "linear"
+          },
+          {
+            "id": "k00erwalk",
+            "time": 2.6667,
+            "value": 464.32,
+            "easing": "linear"
+          },
+          {
+            "id": "k00eswalk",
+            "time": 2.6833,
+            "value": 467.87,
+            "easing": "linear"
+          },
+          {
+            "id": "k00etwalk",
+            "time": 2.7,
+            "value": 471.33,
+            "easing": "linear"
+          },
+          {
+            "id": "k00euwalk",
+            "time": 2.7167,
+            "value": 474.62,
+            "easing": "linear"
+          },
+          {
+            "id": "k00evwalk",
+            "time": 2.7333,
+            "value": 477.71,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ewwalk",
+            "time": 2.75,
+            "value": 480.53,
+            "easing": "linear"
+          },
+          {
+            "id": "k00exwalk",
+            "time": 2.7667,
+            "value": 483.04,
+            "easing": "linear"
+          },
+          {
+            "id": "k00eywalk",
+            "time": 2.7833,
+            "value": 485.28,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ezwalk",
+            "time": 2.8,
+            "value": 487.79,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f0walk",
+            "time": 2.8167,
+            "value": 490.6,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f1walk",
+            "time": 2.8333,
+            "value": 493.66,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f2walk",
+            "time": 2.85,
+            "value": 496.93,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f3walk",
+            "time": 2.8667,
+            "value": 500.33,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f4walk",
+            "time": 2.8833,
+            "value": 503.81,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f5walk",
+            "time": 2.9,
+            "value": 507.32,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f6walk",
+            "time": 2.9167,
+            "value": 510.86,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f7walk",
+            "time": 2.9333,
+            "value": 514.7,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f8walk",
+            "time": 2.95,
+            "value": 519.16,
+            "easing": "linear"
+          },
+          {
+            "id": "k00f9walk",
+            "time": 2.9667,
+            "value": 523.54,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fawalk",
+            "time": 2.9833,
+            "value": 527.22,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fbwalk",
+            "time": 3,
+            "value": 530.53,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fcwalk",
+            "time": 3.0167,
+            "value": 533.9,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fdwalk",
+            "time": 3.0333,
+            "value": 537.53,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fewalk",
+            "time": 3.05,
+            "value": 541.69,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ffwalk",
+            "time": 3.0667,
+            "value": 546.6,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fgwalk",
+            "time": 3.0833,
+            "value": 552.27,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fhwalk",
+            "time": 3.1,
+            "value": 557.31,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fiwalk",
+            "time": 3.1167,
+            "value": 561.64,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fjwalk",
+            "time": 3.1333,
+            "value": 565.51,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fkwalk",
+            "time": 3.15,
+            "value": 569.14,
+            "easing": "linear"
+          },
+          {
+            "id": "k00flwalk",
+            "time": 3.1667,
+            "value": 572.74,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fmwalk",
+            "time": 3.1833,
+            "value": 576.29,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fnwalk",
+            "time": 3.2,
+            "value": 579.75,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fowalk",
+            "time": 3.2167,
+            "value": 583.04,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fpwalk",
+            "time": 3.2333,
+            "value": 586.13,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fqwalk",
+            "time": 3.25,
+            "value": 588.96,
+            "easing": "linear"
+          },
+          {
+            "id": "k00frwalk",
+            "time": 3.2667,
+            "value": 591.46,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fswalk",
+            "time": 3.2833,
+            "value": 593.7,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ftwalk",
+            "time": 3.3,
+            "value": 596.21,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fuwalk",
+            "time": 3.3167,
+            "value": 599.02,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fvwalk",
+            "time": 3.3333,
+            "value": 602.09,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fwwalk",
+            "time": 3.35,
+            "value": 605.35,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fxwalk",
+            "time": 3.3667,
+            "value": 608.75,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fywalk",
+            "time": 3.3833,
+            "value": 612.23,
+            "easing": "linear"
+          },
+          {
+            "id": "k00fzwalk",
+            "time": 3.4,
+            "value": 615.74,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g0walk",
+            "time": 3.4167,
+            "value": 619.28,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g1walk",
+            "time": 3.4333,
+            "value": 623.13,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g2walk",
+            "time": 3.45,
+            "value": 627.58,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g3walk",
+            "time": 3.4667,
+            "value": 631.96,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g4walk",
+            "time": 3.4833,
+            "value": 635.64,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g5walk",
+            "time": 3.5,
+            "value": 638.95,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g6walk",
+            "time": 3.5167,
+            "value": 642.32,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g7walk",
+            "time": 3.5333,
+            "value": 645.96,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g8walk",
+            "time": 3.55,
+            "value": 650.11,
+            "easing": "linear"
+          },
+          {
+            "id": "k00g9walk",
+            "time": 3.5667,
+            "value": 655.02,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gawalk",
+            "time": 3.5833,
+            "value": 660.69,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gbwalk",
+            "time": 3.6,
+            "value": 665.73,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gcwalk",
+            "time": 3.6167,
+            "value": 670.06,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gdwalk",
+            "time": 3.6333,
+            "value": 673.93,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gewalk",
+            "time": 3.65,
+            "value": 677.56,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gfwalk",
+            "time": 3.6667,
+            "value": 681.16,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ggwalk",
+            "time": 3.6833,
+            "value": 684.72,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ghwalk",
+            "time": 3.7,
+            "value": 688.17,
+            "easing": "linear"
+          },
+          {
+            "id": "k00giwalk",
+            "time": 3.7167,
+            "value": 691.47,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gjwalk",
+            "time": 3.7333,
+            "value": 694.55,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gkwalk",
+            "time": 3.75,
+            "value": 697.38,
+            "easing": "linear"
+          },
+          {
+            "id": "k00glwalk",
+            "time": 3.7667,
+            "value": 699.89,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gmwalk",
+            "time": 3.7833,
+            "value": 702.12,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gnwalk",
+            "time": 3.8,
+            "value": 704.63,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gowalk",
+            "time": 3.8167,
+            "value": 707.44,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gpwalk",
+            "time": 3.8333,
+            "value": 710.51,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gqwalk",
+            "time": 3.85,
+            "value": 713.77,
+            "easing": "linear"
+          },
+          {
+            "id": "k00grwalk",
+            "time": 3.8667,
+            "value": 717.17,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gswalk",
+            "time": 3.8833,
+            "value": 720.65,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gtwalk",
+            "time": 3.9,
+            "value": 724.16,
+            "easing": "linear"
+          },
+          {
+            "id": "k00guwalk",
+            "time": 3.9167,
+            "value": 727.7,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gvwalk",
+            "time": 3.9333,
+            "value": 731.55,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gwwalk",
+            "time": 3.95,
+            "value": 736,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gxwalk",
+            "time": 3.9667,
+            "value": 740.38,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gywalk",
+            "time": 3.9833,
+            "value": 744.06,
+            "easing": "linear"
+          },
+          {
+            "id": "k00gzwalk",
+            "time": 4,
+            "value": 747.37,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h0walk",
+            "time": 4.0167,
+            "value": 750.74,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h1walk",
+            "time": 4.0333,
+            "value": 754.38,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h2walk",
+            "time": 4.05,
+            "value": 758.53,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h3walk",
+            "time": 4.0667,
+            "value": 763.45,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h4walk",
+            "time": 4.0833,
+            "value": 769.12,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h5walk",
+            "time": 4.1,
+            "value": 774.15,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h6walk",
+            "time": 4.1167,
+            "value": 778.48,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h7walk",
+            "time": 4.1333,
+            "value": 782.35,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h8walk",
+            "time": 4.15,
+            "value": 785.99,
+            "easing": "linear"
+          },
+          {
+            "id": "k00h9walk",
+            "time": 4.1667,
+            "value": 789.58,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hawalk",
+            "time": 4.1833,
+            "value": 793.14,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hbwalk",
+            "time": 4.2,
+            "value": 796.59,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hcwalk",
+            "time": 4.2167,
+            "value": 799.89,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hdwalk",
+            "time": 4.2333,
+            "value": 802.97,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hewalk",
+            "time": 4.25,
+            "value": 805.8,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hfwalk",
+            "time": 4.2667,
+            "value": 808.31,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hgwalk",
+            "time": 4.2833,
+            "value": 810.55,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hhwalk",
+            "time": 4.3,
+            "value": 813.05,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hiwalk",
+            "time": 4.3167,
+            "value": 815.86,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hjwalk",
+            "time": 4.3333,
+            "value": 818.93,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hkwalk",
+            "time": 4.35,
+            "value": 822.19,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hlwalk",
+            "time": 4.3667,
+            "value": 825.59,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hmwalk",
+            "time": 4.3833,
+            "value": 829.07,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hnwalk",
+            "time": 4.4,
+            "value": 832.58,
+            "easing": "linear"
+          },
+          {
+            "id": "k00howalk",
+            "time": 4.4167,
+            "value": 836.12,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hpwalk",
+            "time": 4.4333,
+            "value": 839.97,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hqwalk",
+            "time": 4.45,
+            "value": 844.42,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hrwalk",
+            "time": 4.4667,
+            "value": 848.8,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hswalk",
+            "time": 4.4833,
+            "value": 852.48,
+            "easing": "linear"
+          },
+          {
+            "id": "k00htwalk",
+            "time": 4.5,
+            "value": 855.79,
+            "easing": "linear"
+          },
+          {
+            "id": "k00huwalk",
+            "time": 4.5167,
+            "value": 859.16,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hvwalk",
+            "time": 4.5333,
+            "value": 862.8,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hwwalk",
+            "time": 4.55,
+            "value": 866.95,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hxwalk",
+            "time": 4.5667,
+            "value": 871.87,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hywalk",
+            "time": 4.5833,
+            "value": 877.54,
+            "easing": "linear"
+          },
+          {
+            "id": "k00hzwalk",
+            "time": 4.6,
+            "value": 882.57,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i0walk",
+            "time": 4.6167,
+            "value": 886.9,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i1walk",
+            "time": 4.6333,
+            "value": 890.77,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i2walk",
+            "time": 4.65,
+            "value": 894.41,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i3walk",
+            "time": 4.6667,
+            "value": 898.01,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i4walk",
+            "time": 4.6833,
+            "value": 901.56,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i5walk",
+            "time": 4.7,
+            "value": 905.01,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i6walk",
+            "time": 4.7167,
+            "value": 908.31,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i7walk",
+            "time": 4.7333,
+            "value": 911.4,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i8walk",
+            "time": 4.75,
+            "value": 914.22,
+            "easing": "linear"
+          },
+          {
+            "id": "k00i9walk",
+            "time": 4.7667,
+            "value": 916.73,
+            "easing": "linear"
+          },
+          {
+            "id": "k00iawalk",
+            "time": 4.7833,
+            "value": 918.97,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ibwalk",
+            "time": 4.8,
+            "value": 921.47,
+            "easing": "linear"
+          },
+          {
+            "id": "k00icwalk",
+            "time": 4.8167,
+            "value": 924.28,
+            "easing": "linear"
+          },
+          {
+            "id": "k00idwalk",
+            "time": 4.8333,
+            "value": 927.35,
+            "easing": "linear"
+          },
+          {
+            "id": "k00iewalk",
+            "time": 4.85,
+            "value": 930.61,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ifwalk",
+            "time": 4.8667,
+            "value": 934.01,
+            "easing": "linear"
+          },
+          {
+            "id": "k00igwalk",
+            "time": 4.8833,
+            "value": 937.49,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ihwalk",
+            "time": 4.9,
+            "value": 941,
+            "easing": "linear"
+          },
+          {
+            "id": "k00iiwalk",
+            "time": 4.9167,
+            "value": 944.55,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ijwalk",
+            "time": 4.9333,
+            "value": 948.39,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ikwalk",
+            "time": 4.95,
+            "value": 952.84,
+            "easing": "linear"
+          },
+          {
+            "id": "k00ilwalk",
+            "time": 4.9667,
+            "value": 957.22,
+            "easing": "linear"
+          },
+          {
+            "id": "k00imwalk",
+            "time": 4.9833,
+            "value": 960.9,
+            "easing": "linear"
+          },
+          {
+            "id": "k00inwalk",
+            "time": 5,
+            "value": 964.21,
+            "easing": "linear"
+          }
+        ]
+      },
+      "children": [
+        {
+          "id": "g00a9walk",
+          "name": "Bob",
+          "type": "group",
+          "base": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "opacity": 1,
+            "fill": "#000000",
+            "stroke": "#1f2430",
+            "strokeWidth": 9,
+            "draw": 1,
+            "fillOpacity": 1,
+            "reveal": 1,
+            "dashOffset": 0
+          },
+          "anchor": {
+            "x": 0,
+            "y": 252
+          },
+          "geom": {},
+          "tracks": {
+            "y": [
+              {
+                "id": "k004owalk",
+                "time": 0,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k004pwalk",
+                "time": 0.025,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k004qwalk",
+                "time": 0.05,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k004rwalk",
+                "time": 0.075,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k004swalk",
+                "time": 0.1,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k004twalk",
+                "time": 0.125,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k004uwalk",
+                "time": 0.15,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k004vwalk",
+                "time": 0.175,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k004wwalk",
+                "time": 0.2,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k004xwalk",
+                "time": 0.225,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k004ywalk",
+                "time": 0.25,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k004zwalk",
+                "time": 0.275,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k0050walk",
+                "time": 0.3,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k0051walk",
+                "time": 0.325,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k0052walk",
+                "time": 0.35,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k0053walk",
+                "time": 0.375,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k0054walk",
+                "time": 0.4,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k0055walk",
+                "time": 0.425,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k0056walk",
+                "time": 0.45,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k0057walk",
+                "time": 0.475,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k0058walk",
+                "time": 0.5,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k0059walk",
+                "time": 0.525,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k005awalk",
+                "time": 0.55,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k005bwalk",
+                "time": 0.575,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k005cwalk",
+                "time": 0.6,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k005dwalk",
+                "time": 0.625,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k005ewalk",
+                "time": 0.65,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k005fwalk",
+                "time": 0.675,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k005gwalk",
+                "time": 0.7,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k005hwalk",
+                "time": 0.725,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k005iwalk",
+                "time": 0.75,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k005jwalk",
+                "time": 0.775,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k005kwalk",
+                "time": 0.8,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k005lwalk",
+                "time": 0.825,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k005mwalk",
+                "time": 0.85,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k005nwalk",
+                "time": 0.875,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k005owalk",
+                "time": 0.9,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k005pwalk",
+                "time": 0.925,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k005qwalk",
+                "time": 0.95,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k005rwalk",
+                "time": 0.975,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k005swalk",
+                "time": 1,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k005twalk",
+                "time": 1.025,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k005uwalk",
+                "time": 1.05,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k005vwalk",
+                "time": 1.075,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k005wwalk",
+                "time": 1.1,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k005xwalk",
+                "time": 1.125,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k005ywalk",
+                "time": 1.15,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k005zwalk",
+                "time": 1.175,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k0060walk",
+                "time": 1.2,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k0061walk",
+                "time": 1.225,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k0062walk",
+                "time": 1.25,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k0063walk",
+                "time": 1.275,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k0064walk",
+                "time": 1.3,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k0065walk",
+                "time": 1.325,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k0066walk",
+                "time": 1.35,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k0067walk",
+                "time": 1.375,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k0068walk",
+                "time": 1.4,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k0069walk",
+                "time": 1.425,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k006awalk",
+                "time": 1.45,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k006bwalk",
+                "time": 1.475,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k006cwalk",
+                "time": 1.5,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k006dwalk",
+                "time": 1.525,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k006ewalk",
+                "time": 1.55,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k006fwalk",
+                "time": 1.575,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k006gwalk",
+                "time": 1.6,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k006hwalk",
+                "time": 1.625,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k006iwalk",
+                "time": 1.65,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k006jwalk",
+                "time": 1.675,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k006kwalk",
+                "time": 1.7,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k006lwalk",
+                "time": 1.725,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k006mwalk",
+                "time": 1.75,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k006nwalk",
+                "time": 1.775,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k006owalk",
+                "time": 1.8,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k006pwalk",
+                "time": 1.825,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k006qwalk",
+                "time": 1.85,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k006rwalk",
+                "time": 1.875,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k006swalk",
+                "time": 1.9,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k006twalk",
+                "time": 1.925,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k006uwalk",
+                "time": 1.95,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k006vwalk",
+                "time": 1.975,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k006wwalk",
+                "time": 2,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k006xwalk",
+                "time": 2.025,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k006ywalk",
+                "time": 2.05,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k006zwalk",
+                "time": 2.075,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k0070walk",
+                "time": 2.1,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k0071walk",
+                "time": 2.125,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k0072walk",
+                "time": 2.15,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k0073walk",
+                "time": 2.175,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k0074walk",
+                "time": 2.2,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k0075walk",
+                "time": 2.225,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k0076walk",
+                "time": 2.25,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k0077walk",
+                "time": 2.275,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k0078walk",
+                "time": 2.3,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k0079walk",
+                "time": 2.325,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k007awalk",
+                "time": 2.35,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k007bwalk",
+                "time": 2.375,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k007cwalk",
+                "time": 2.4,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k007dwalk",
+                "time": 2.425,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k007ewalk",
+                "time": 2.45,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k007fwalk",
+                "time": 2.475,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k007gwalk",
+                "time": 2.5,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k007hwalk",
+                "time": 2.525,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k007iwalk",
+                "time": 2.55,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k007jwalk",
+                "time": 2.575,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k007kwalk",
+                "time": 2.6,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k007lwalk",
+                "time": 2.625,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k007mwalk",
+                "time": 2.65,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k007nwalk",
+                "time": 2.675,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k007owalk",
+                "time": 2.7,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k007pwalk",
+                "time": 2.725,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k007qwalk",
+                "time": 2.75,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k007rwalk",
+                "time": 2.775,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k007swalk",
+                "time": 2.8,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k007twalk",
+                "time": 2.825,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k007uwalk",
+                "time": 2.85,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k007vwalk",
+                "time": 2.875,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k007wwalk",
+                "time": 2.9,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k007xwalk",
+                "time": 2.925,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k007ywalk",
+                "time": 2.95,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k007zwalk",
+                "time": 2.975,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k0080walk",
+                "time": 3,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k0081walk",
+                "time": 3.025,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k0082walk",
+                "time": 3.05,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k0083walk",
+                "time": 3.075,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k0084walk",
+                "time": 3.1,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k0085walk",
+                "time": 3.125,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k0086walk",
+                "time": 3.15,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k0087walk",
+                "time": 3.175,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k0088walk",
+                "time": 3.2,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k0089walk",
+                "time": 3.225,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k008awalk",
+                "time": 3.25,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k008bwalk",
+                "time": 3.275,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k008cwalk",
+                "time": 3.3,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k008dwalk",
+                "time": 3.325,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k008ewalk",
+                "time": 3.35,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k008fwalk",
+                "time": 3.375,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k008gwalk",
+                "time": 3.4,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k008hwalk",
+                "time": 3.425,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k008iwalk",
+                "time": 3.45,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k008jwalk",
+                "time": 3.475,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k008kwalk",
+                "time": 3.5,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k008lwalk",
+                "time": 3.525,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k008mwalk",
+                "time": 3.55,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k008nwalk",
+                "time": 3.575,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k008owalk",
+                "time": 3.6,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k008pwalk",
+                "time": 3.625,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k008qwalk",
+                "time": 3.65,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k008rwalk",
+                "time": 3.675,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k008swalk",
+                "time": 3.7,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k008twalk",
+                "time": 3.725,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k008uwalk",
+                "time": 3.75,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k008vwalk",
+                "time": 3.775,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k008wwalk",
+                "time": 3.8,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k008xwalk",
+                "time": 3.825,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k008ywalk",
+                "time": 3.85,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k008zwalk",
+                "time": 3.875,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k0090walk",
+                "time": 3.9,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k0091walk",
+                "time": 3.925,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k0092walk",
+                "time": 3.95,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k0093walk",
+                "time": 3.975,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k0094walk",
+                "time": 4,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k0095walk",
+                "time": 4.025,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k0096walk",
+                "time": 4.05,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k0097walk",
+                "time": 4.075,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k0098walk",
+                "time": 4.1,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k0099walk",
+                "time": 4.125,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k009awalk",
+                "time": 4.15,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k009bwalk",
+                "time": 4.175,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k009cwalk",
+                "time": 4.2,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k009dwalk",
+                "time": 4.225,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k009ewalk",
+                "time": 4.25,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k009fwalk",
+                "time": 4.275,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k009gwalk",
+                "time": 4.3,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k009hwalk",
+                "time": 4.325,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k009iwalk",
+                "time": 4.35,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k009jwalk",
+                "time": 4.375,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k009kwalk",
+                "time": 4.4,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k009lwalk",
+                "time": 4.425,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k009mwalk",
+                "time": 4.45,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k009nwalk",
+                "time": 4.475,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k009owalk",
+                "time": 4.5,
+                "value": 11.33,
+                "easing": "linear"
+              },
+              {
+                "id": "k009pwalk",
+                "time": 4.525,
+                "value": 9.12,
+                "easing": "linear"
+              },
+              {
+                "id": "k009qwalk",
+                "time": 4.55,
+                "value": 6.9,
+                "easing": "linear"
+              },
+              {
+                "id": "k009rwalk",
+                "time": 4.575,
+                "value": 4.64,
+                "easing": "linear"
+              },
+              {
+                "id": "k009swalk",
+                "time": 4.6,
+                "value": 2.94,
+                "easing": "linear"
+              },
+              {
+                "id": "k009twalk",
+                "time": 4.625,
+                "value": 1.89,
+                "easing": "linear"
+              },
+              {
+                "id": "k009uwalk",
+                "time": 4.65,
+                "value": 1.19,
+                "easing": "linear"
+              },
+              {
+                "id": "k009vwalk",
+                "time": 4.675,
+                "value": 0.72,
+                "easing": "linear"
+              },
+              {
+                "id": "k009wwalk",
+                "time": 4.7,
+                "value": 0.48,
+                "easing": "linear"
+              },
+              {
+                "id": "k009xwalk",
+                "time": 4.725,
+                "value": 0.43,
+                "easing": "linear"
+              },
+              {
+                "id": "k009ywalk",
+                "time": 4.75,
+                "value": 0.49,
+                "easing": "linear"
+              },
+              {
+                "id": "k009zwalk",
+                "time": 4.775,
+                "value": 0.62,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a0walk",
+                "time": 4.8,
+                "value": 0.87,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a1walk",
+                "time": 4.825,
+                "value": 1.39,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a2walk",
+                "time": 4.85,
+                "value": 2.17,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a3walk",
+                "time": 4.875,
+                "value": 3.24,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a4walk",
+                "time": 4.9,
+                "value": 4.57,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a5walk",
+                "time": 4.925,
+                "value": 6.2,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a6walk",
+                "time": 4.95,
+                "value": 8.55,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a7walk",
+                "time": 4.975,
+                "value": 11.25,
+                "easing": "linear"
+              },
+              {
+                "id": "k00a8walk",
+                "time": 5,
+                "value": 11.33,
+                "easing": "linear"
+              }
+            ]
+          },
+          "children": [
+            {
+              "id": "g000swalk",
+              "name": "Near arm",
+              "type": "group",
+              "base": {
+                "x": 0,
+                "y": 0,
+                "rotation": 0,
+                "scale": 1,
+                "opacity": 1,
+                "fill": "#000000",
+                "stroke": "#1f2430",
+                "strokeWidth": 9,
+                "draw": 1,
+                "fillOpacity": 1,
+                "reveal": 1,
+                "dashOffset": 0
+              },
+              "anchor": {
+                "x": 0,
+                "y": 178
+              },
+              "geom": {},
+              "tracks": {
+                "rotation": [
+                  {
+                    "id": "k000hwalk",
+                    "time": 0,
+                    "value": 24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000iwalk",
+                    "time": 0.5,
+                    "value": -24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000jwalk",
+                    "time": 1,
+                    "value": 24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000kwalk",
+                    "time": 1.5,
+                    "value": -24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000lwalk",
+                    "time": 2,
+                    "value": 24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000mwalk",
+                    "time": 2.5,
+                    "value": -24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000nwalk",
+                    "time": 3,
+                    "value": 24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000owalk",
+                    "time": 3.5,
+                    "value": -24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000pwalk",
+                    "time": 4,
+                    "value": 24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000qwalk",
+                    "time": 4.5,
+                    "value": -24,
+                    "easing": "easeInOut"
+                  },
+                  {
+                    "id": "k000rwalk",
+                    "time": 5,
+                    "value": 24,
+                    "easing": "easeInOut"
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "id": "g000fwalk",
+                  "name": "Near forearm",
+                  "type": "group",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "#000000",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 228
+                  },
+                  "geom": {},
+                  "tracks": {
+                    "rotation": [
+                      {
+                        "id": "k0004walk",
+                        "time": 0,
+                        "value": -12,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0005walk",
+                        "time": 0.5,
+                        "value": -48,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0006walk",
+                        "time": 1,
+                        "value": -12,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0007walk",
+                        "time": 1.5,
+                        "value": -48,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0008walk",
+                        "time": 2,
+                        "value": -12,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0009walk",
+                        "time": 2.5,
+                        "value": -48,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k000awalk",
+                        "time": 3,
+                        "value": -12,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k000bwalk",
+                        "time": 3.5,
+                        "value": -48,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k000cwalk",
+                        "time": 4,
+                        "value": -12,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k000dwalk",
+                        "time": 4.5,
+                        "value": -48,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k000ewalk",
+                        "time": 5,
+                        "value": -12,
+                        "easing": "easeInOut"
+                      }
+                    ]
+                  },
+                  "children": [
+                    {
+                      "id": "n0003walk",
+                      "name": "Near forearm line",
+                      "type": "path",
+                      "base": {
+                        "x": 0,
+                        "y": 0,
+                        "rotation": 0,
+                        "scale": 1,
+                        "opacity": 1,
+                        "fill": "none",
+                        "stroke": "#1f2430",
+                        "strokeWidth": 9,
+                        "draw": 1,
+                        "fillOpacity": 1,
+                        "reveal": 1,
+                        "dashOffset": 0
+                      },
+                      "anchor": {
+                        "x": 0,
+                        "y": 228
+                      },
+                      "geom": {
+                        "points": [
+                          {
+                            "x": 0,
+                            "y": 228
+                          },
+                          {
+                            "x": 0,
+                            "y": 275
+                          }
+                        ],
+                        "closed": false
+                      },
+                      "tracks": {},
+                      "strokeStyle": {
+                        "cap": "round",
+                        "join": "round"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "n000gwalk",
+                  "name": "Near upper arm line",
+                  "type": "path",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "none",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 178
+                  },
+                  "geom": {
+                    "points": [
+                      {
+                        "x": 0,
+                        "y": 178
+                      },
+                      {
+                        "x": 0,
+                        "y": 228
+                      }
+                    ],
+                    "closed": false
+                  },
+                  "tracks": {},
+                  "strokeStyle": {
+                    "cap": "round",
+                    "join": "round"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "g0033walk",
+              "name": "Near leg",
+              "type": "group",
+              "base": {
+                "x": 0,
+                "y": 0,
+                "rotation": 0,
+                "scale": 1,
+                "opacity": 1,
+                "fill": "#000000",
+                "stroke": "#1f2430",
+                "strokeWidth": 9,
+                "draw": 1,
+                "fillOpacity": 1,
+                "reveal": 1,
+                "dashOffset": 0
+              },
+              "anchor": {
+                "x": 0,
+                "y": 252
+              },
+              "geom": {},
+              "tracks": {
+                "rotation": [
+                  {
+                    "id": "k002iwalk",
+                    "time": 0,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002jwalk",
+                    "time": 0.5,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k002kwalk",
+                    "time": 0.6,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002lwalk",
+                    "time": 0.9,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k002mwalk",
+                    "time": 1,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002nwalk",
+                    "time": 1.5,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k002owalk",
+                    "time": 1.6,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002pwalk",
+                    "time": 1.9,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k002qwalk",
+                    "time": 2,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002rwalk",
+                    "time": 2.5,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k002swalk",
+                    "time": 2.6,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002twalk",
+                    "time": 2.9,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k002uwalk",
+                    "time": 3,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002vwalk",
+                    "time": 3.5,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k002wwalk",
+                    "time": 3.6,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002xwalk",
+                    "time": 3.9,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k002ywalk",
+                    "time": 4,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k002zwalk",
+                    "time": 4.5,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k0030walk",
+                    "time": 4.6,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k0031walk",
+                    "time": 4.9,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k0032walk",
+                    "time": 5,
+                    "value": -26,
+                    "easing": "linear"
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "id": "g002gwalk",
+                  "name": "Near shin",
+                  "type": "group",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "#000000",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 316
+                  },
+                  "geom": {},
+                  "tracks": {
+                    "rotation": [
+                      {
+                        "id": "k001lwalk",
+                        "time": 0,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001mwalk",
+                        "time": 0.15,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001nwalk",
+                        "time": 0.4,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001owalk",
+                        "time": 0.5,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k001pwalk",
+                        "time": 0.68,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001qwalk",
+                        "time": 0.88,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k001rwalk",
+                        "time": 1,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001swalk",
+                        "time": 1.15,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001twalk",
+                        "time": 1.4,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001uwalk",
+                        "time": 1.5,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k001vwalk",
+                        "time": 1.68,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001wwalk",
+                        "time": 1.88,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k001xwalk",
+                        "time": 2,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001ywalk",
+                        "time": 2.15,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001zwalk",
+                        "time": 2.4,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0020walk",
+                        "time": 2.5,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k0021walk",
+                        "time": 2.68,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0022walk",
+                        "time": 2.88,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k0023walk",
+                        "time": 3,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0024walk",
+                        "time": 3.15,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0025walk",
+                        "time": 3.4,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0026walk",
+                        "time": 3.5,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k0027walk",
+                        "time": 3.68,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0028walk",
+                        "time": 3.88,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k0029walk",
+                        "time": 4,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k002awalk",
+                        "time": 4.15,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k002bwalk",
+                        "time": 4.4,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k002cwalk",
+                        "time": 4.5,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k002dwalk",
+                        "time": 4.68,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k002ewalk",
+                        "time": 4.88,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k002fwalk",
+                        "time": 5,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      }
+                    ]
+                  },
+                  "children": [
+                    {
+                      "id": "n001kwalk",
+                      "name": "Near shin line",
+                      "type": "path",
+                      "base": {
+                        "x": 0,
+                        "y": 0,
+                        "rotation": 0,
+                        "scale": 1,
+                        "opacity": 1,
+                        "fill": "none",
+                        "stroke": "#1f2430",
+                        "strokeWidth": 9,
+                        "draw": 1,
+                        "fillOpacity": 1,
+                        "reveal": 1,
+                        "dashOffset": 0
+                      },
+                      "anchor": {
+                        "x": 0,
+                        "y": 316
+                      },
+                      "geom": {
+                        "points": [
+                          {
+                            "x": 0,
+                            "y": 316
+                          },
+                          {
+                            "x": 0,
+                            "y": 377
+                          },
+                          {
+                            "x": 14,
+                            "y": 377
+                          }
+                        ],
+                        "closed": false
+                      },
+                      "tracks": {},
+                      "strokeStyle": {
+                        "cap": "round",
+                        "join": "round"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "n002hwalk",
+                  "name": "Near thigh line",
+                  "type": "path",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "none",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 252
+                  },
+                  "geom": {
+                    "points": [
+                      {
+                        "x": 0,
+                        "y": 252
+                      },
+                      {
+                        "x": 0,
+                        "y": 316
+                      }
+                    ],
+                    "closed": false
+                  },
+                  "tracks": {},
+                  "strokeStyle": {
+                    "cap": "round",
+                    "join": "round"
+                  }
+                }
+              ]
+            },
+            {
+              "id": "g001jwalk",
+              "name": "Upper body",
+              "type": "group",
+              "base": {
+                "x": 0,
+                "y": 0,
+                "rotation": 5,
+                "scale": 1,
+                "opacity": 1,
+                "fill": "#000000",
+                "stroke": "#1f2430",
+                "strokeWidth": 9,
+                "draw": 1,
+                "fillOpacity": 1,
+                "reveal": 1,
+                "dashOffset": 0
+              },
+              "anchor": {
+                "x": 0,
+                "y": 252
+              },
+              "geom": {},
+              "tracks": {},
+              "children": [
+                {
+                  "id": "n0001walk",
+                  "name": "Head",
+                  "type": "ellipse",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "#f6f1e7",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 140
+                  },
+                  "geom": {
+                    "cx": 2,
+                    "cy": 138,
+                    "rx": 21,
+                    "ry": 21
+                  },
+                  "tracks": {}
+                },
+                {
+                  "id": "n0002walk",
+                  "name": "Torso",
+                  "type": "path",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "none",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 252
+                  },
+                  "geom": {
+                    "points": [
+                      {
+                        "x": 0,
+                        "y": 252
+                      },
+                      {
+                        "x": 0,
+                        "y": 162
+                      }
+                    ],
+                    "closed": false
+                  },
+                  "tracks": {},
+                  "strokeStyle": {
+                    "cap": "round",
+                    "join": "round"
+                  }
+                },
+                {
+                  "id": "g001iwalk",
+                  "name": "Far arm",
+                  "type": "group",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "#000000",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 178
+                  },
+                  "geom": {},
+                  "tracks": {
+                    "rotation": [
+                      {
+                        "id": "k0017walk",
+                        "time": 0,
+                        "value": -24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0018walk",
+                        "time": 0.5,
+                        "value": 24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0019walk",
+                        "time": 1,
+                        "value": -24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001awalk",
+                        "time": 1.5,
+                        "value": 24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001bwalk",
+                        "time": 2,
+                        "value": -24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001cwalk",
+                        "time": 2.5,
+                        "value": 24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001dwalk",
+                        "time": 3,
+                        "value": -24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001ewalk",
+                        "time": 3.5,
+                        "value": 24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001fwalk",
+                        "time": 4,
+                        "value": -24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001gwalk",
+                        "time": 4.5,
+                        "value": 24,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k001hwalk",
+                        "time": 5,
+                        "value": -24,
+                        "easing": "easeInOut"
+                      }
+                    ]
+                  },
+                  "children": [
+                    {
+                      "id": "g0015walk",
+                      "name": "Far forearm",
+                      "type": "group",
+                      "base": {
+                        "x": 0,
+                        "y": 0,
+                        "rotation": 0,
+                        "scale": 1,
+                        "opacity": 1,
+                        "fill": "#000000",
+                        "stroke": "#1f2430",
+                        "strokeWidth": 9,
+                        "draw": 1,
+                        "fillOpacity": 1,
+                        "reveal": 1,
+                        "dashOffset": 0
+                      },
+                      "anchor": {
+                        "x": 0,
+                        "y": 228
+                      },
+                      "geom": {},
+                      "tracks": {
+                        "rotation": [
+                          {
+                            "id": "k000uwalk",
+                            "time": 0,
+                            "value": -48,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k000vwalk",
+                            "time": 0.5,
+                            "value": -12,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k000wwalk",
+                            "time": 1,
+                            "value": -48,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k000xwalk",
+                            "time": 1.5,
+                            "value": -12,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k000ywalk",
+                            "time": 2,
+                            "value": -48,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k000zwalk",
+                            "time": 2.5,
+                            "value": -12,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k0010walk",
+                            "time": 3,
+                            "value": -48,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k0011walk",
+                            "time": 3.5,
+                            "value": -12,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k0012walk",
+                            "time": 4,
+                            "value": -48,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k0013walk",
+                            "time": 4.5,
+                            "value": -12,
+                            "easing": "easeInOut"
+                          },
+                          {
+                            "id": "k0014walk",
+                            "time": 5,
+                            "value": -48,
+                            "easing": "easeInOut"
+                          }
+                        ]
+                      },
+                      "children": [
+                        {
+                          "id": "n000twalk",
+                          "name": "Far forearm line",
+                          "type": "path",
+                          "base": {
+                            "x": 0,
+                            "y": 0,
+                            "rotation": 0,
+                            "scale": 1,
+                            "opacity": 1,
+                            "fill": "none",
+                            "stroke": "#8a93a3",
+                            "strokeWidth": 9,
+                            "draw": 1,
+                            "fillOpacity": 1,
+                            "reveal": 1,
+                            "dashOffset": 0
+                          },
+                          "anchor": {
+                            "x": 0,
+                            "y": 228
+                          },
+                          "geom": {
+                            "points": [
+                              {
+                                "x": 0,
+                                "y": 228
+                              },
+                              {
+                                "x": 0,
+                                "y": 275
+                              }
+                            ],
+                            "closed": false
+                          },
+                          "tracks": {},
+                          "strokeStyle": {
+                            "cap": "round",
+                            "join": "round"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "id": "n0016walk",
+                      "name": "Far upper arm line",
+                      "type": "path",
+                      "base": {
+                        "x": 0,
+                        "y": 0,
+                        "rotation": 0,
+                        "scale": 1,
+                        "opacity": 1,
+                        "fill": "none",
+                        "stroke": "#8a93a3",
+                        "strokeWidth": 9,
+                        "draw": 1,
+                        "fillOpacity": 1,
+                        "reveal": 1,
+                        "dashOffset": 0
+                      },
+                      "anchor": {
+                        "x": 0,
+                        "y": 178
+                      },
+                      "geom": {
+                        "points": [
+                          {
+                            "x": 0,
+                            "y": 178
+                          },
+                          {
+                            "x": 0,
+                            "y": 228
+                          }
+                        ],
+                        "closed": false
+                      },
+                      "tracks": {},
+                      "strokeStyle": {
+                        "cap": "round",
+                        "join": "round"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "g004nwalk",
+              "name": "Far leg",
+              "type": "group",
+              "base": {
+                "x": 0,
+                "y": 0,
+                "rotation": 0,
+                "scale": 1,
+                "opacity": 1,
+                "fill": "#000000",
+                "stroke": "#1f2430",
+                "strokeWidth": 9,
+                "draw": 1,
+                "fillOpacity": 1,
+                "reveal": 1,
+                "dashOffset": 0
+              },
+              "anchor": {
+                "x": 0,
+                "y": 252
+              },
+              "geom": {},
+              "tracks": {
+                "rotation": [
+                  {
+                    "id": "k0042walk",
+                    "time": 0,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k0043walk",
+                    "time": 0.1,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k0044walk",
+                    "time": 0.4,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k0045walk",
+                    "time": 0.5,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k0046walk",
+                    "time": 1,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k0047walk",
+                    "time": 1.1,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k0048walk",
+                    "time": 1.4,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k0049walk",
+                    "time": 1.5,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k004awalk",
+                    "time": 2,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k004bwalk",
+                    "time": 2.1,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k004cwalk",
+                    "time": 2.4,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k004dwalk",
+                    "time": 2.5,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k004ewalk",
+                    "time": 3,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k004fwalk",
+                    "time": 3.1,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k004gwalk",
+                    "time": 3.4,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k004hwalk",
+                    "time": 3.5,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k004iwalk",
+                    "time": 4,
+                    "value": 24,
+                    "easing": "easeIn"
+                  },
+                  {
+                    "id": "k004jwalk",
+                    "time": 4.1,
+                    "value": 15,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k004kwalk",
+                    "time": 4.4,
+                    "value": -21,
+                    "easing": "easeOut"
+                  },
+                  {
+                    "id": "k004lwalk",
+                    "time": 4.5,
+                    "value": -26,
+                    "easing": "linear"
+                  },
+                  {
+                    "id": "k004mwalk",
+                    "time": 5,
+                    "value": 24,
+                    "easing": "easeIn"
+                  }
+                ]
+              },
+              "children": [
+                {
+                  "id": "g0040walk",
+                  "name": "Far shin",
+                  "type": "group",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "#000000",
+                    "stroke": "#1f2430",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 316
+                  },
+                  "geom": {},
+                  "tracks": {
+                    "rotation": [
+                      {
+                        "id": "k0035walk",
+                        "time": 0,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k0036walk",
+                        "time": 0.18,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0037walk",
+                        "time": 0.38,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k0038walk",
+                        "time": 0.5,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k0039walk",
+                        "time": 0.65,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003awalk",
+                        "time": 0.9,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003bwalk",
+                        "time": 1,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k003cwalk",
+                        "time": 1.18,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003dwalk",
+                        "time": 1.38,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k003ewalk",
+                        "time": 1.5,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003fwalk",
+                        "time": 1.65,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003gwalk",
+                        "time": 1.9,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003hwalk",
+                        "time": 2,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k003iwalk",
+                        "time": 2.18,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003jwalk",
+                        "time": 2.38,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k003kwalk",
+                        "time": 2.5,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003lwalk",
+                        "time": 2.65,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003mwalk",
+                        "time": 2.9,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003nwalk",
+                        "time": 3,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k003owalk",
+                        "time": 3.18,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003pwalk",
+                        "time": 3.38,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k003qwalk",
+                        "time": 3.5,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003rwalk",
+                        "time": 3.65,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003swalk",
+                        "time": 3.9,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003twalk",
+                        "time": 4,
+                        "value": 6,
+                        "easing": "easeIn"
+                      },
+                      {
+                        "id": "k003uwalk",
+                        "time": 4.18,
+                        "value": 62,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003vwalk",
+                        "time": 4.38,
+                        "value": 14,
+                        "easing": "easeOut"
+                      },
+                      {
+                        "id": "k003wwalk",
+                        "time": 4.5,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003xwalk",
+                        "time": 4.65,
+                        "value": 10,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003ywalk",
+                        "time": 4.9,
+                        "value": 3,
+                        "easing": "easeInOut"
+                      },
+                      {
+                        "id": "k003zwalk",
+                        "time": 5,
+                        "value": 6,
+                        "easing": "easeIn"
+                      }
+                    ]
+                  },
+                  "children": [
+                    {
+                      "id": "n0034walk",
+                      "name": "Far shin line",
+                      "type": "path",
+                      "base": {
+                        "x": 0,
+                        "y": 0,
+                        "rotation": 0,
+                        "scale": 1,
+                        "opacity": 1,
+                        "fill": "none",
+                        "stroke": "#8a93a3",
+                        "strokeWidth": 9,
+                        "draw": 1,
+                        "fillOpacity": 1,
+                        "reveal": 1,
+                        "dashOffset": 0
+                      },
+                      "anchor": {
+                        "x": 0,
+                        "y": 316
+                      },
+                      "geom": {
+                        "points": [
+                          {
+                            "x": 0,
+                            "y": 316
+                          },
+                          {
+                            "x": 0,
+                            "y": 377
+                          },
+                          {
+                            "x": 14,
+                            "y": 377
+                          }
+                        ],
+                        "closed": false
+                      },
+                      "tracks": {},
+                      "strokeStyle": {
+                        "cap": "round",
+                        "join": "round"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "n0041walk",
+                  "name": "Far thigh line",
+                  "type": "path",
+                  "base": {
+                    "x": 0,
+                    "y": 0,
+                    "rotation": 0,
+                    "scale": 1,
+                    "opacity": 1,
+                    "fill": "none",
+                    "stroke": "#8a93a3",
+                    "strokeWidth": 9,
+                    "draw": 1,
+                    "fillOpacity": 1,
+                    "reveal": 1,
+                    "dashOffset": 0
+                  },
+                  "anchor": {
+                    "x": 0,
+                    "y": 252
+                  },
+                  "geom": {
+                    "points": [
+                      {
+                        "x": 0,
+                        "y": 252
+                      },
+                      {
+                        "x": 0,
+                        "y": 316
+                      }
+                    ],
+                    "closed": false
+                  },
+                  "tracks": {},
+                  "strokeStyle": {
+                    "cap": "round",
+                    "join": "round"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "n00aawalk",
+          "name": "Shadow",
+          "type": "ellipse",
+          "base": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "opacity": 0.12,
+            "fill": "#1f2430",
+            "stroke": "none",
+            "strokeWidth": 0,
+            "draw": 1,
+            "fillOpacity": 1,
+            "reveal": 1,
+            "dashOffset": 0
+          },
+          "anchor": {
+            "x": 0,
+            "y": 384
+          },
+          "geom": {
+            "cx": 0,
+            "cy": 384,
+            "rx": 46,
+            "ry": 6
+          },
+          "tracks": {}
+        }
+      ]
+    },
+    {
+      "id": "n00ipwalk",
+      "name": "Ground",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#3a3f4b",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 384
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 384
+          },
+          {
+            "x": 800,
+            "y": 384
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {},
+      "strokeStyle": {
+        "cap": "round",
+        "join": "round"
+      }
+    }
+  ]
+}
