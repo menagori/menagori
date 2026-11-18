@@ -20,24 +20,36 @@ both), `anchor` ('auto' or a child id), `tension` 0–1, `reach` (null = no limi
 
 1. **Shapes**: `drawList.pouchShapes` collects each child's outlines at time t (through layers
    and masks; closed fills as loops, others as lines; half the stroke width as `grow`).
-2. **Field**: signed distance per shape (`shapeDistance`), blended with an exponential smooth
-   minimum (`smin`); blend width `k = 2 + 75·min(1, t/0.6)`. Above 60 % tension the field morphs
-   into the convex hull's distance (exact shrink-wrap at 100 %).
-3. **Bridges (necks)**: every held shape grows its own neck to the hub, the anchor's shape (the
+2. **Field: a closing, not a blend.** The skin is the *closing* of the shapes plus their necks
+   with a disc of radius `R = 0.4·k`, `k = 2 + 75·min(1, t/0.6)`: everything a disc of radius R
+   cannot reach without touching a shape. Inside corners and gaps narrower than about that get a
+   true round fillet that meets the shapes tangentially; outer edges are left exactly as they
+   are (Padding 0 touches them). `skinValue(d, c, R)` combines the plain distance d with the
+   closing c. Above 60 % tension the field morphs into the convex hull's distance (exact
+   shrink-wrap at 100 %).
+   *Why not a smooth minimum / rounded union?* They also bulge a thin shape when another sits
+   within the blend range behind it (stick-figure limbs), and trimming that bulge with a hard
+   limit leaves notches and bumps wherever the two outlines cross. One operator, no crossings.
+3. **The closing grid** (`closingField`): squares are classified where the disc fits (plain ≥ R)
+   by quadtree (plain is Lipschitz 1); cells within 1.25 cells of that edge are seeds carrying
+   the *true edge point* (stepped along plain's slope by the gap left), cells where the disc fits
+   count as distance 0; a nearest-seed transform (rows, then columns) plus the 3×3 neighbours'
+   seeds gives each node its distance to the edge. Accurate between cells, so a coarse grid
+   (diagonal / 80) is smooth. Skipped when R is under 3 cells (the plain shapes are then close
+   enough).
+4. **Bridges (necks)**: every held shape grows its own neck to the hub, the anchor's shape (the
    nucleus, or with Auto the shape the middle point falls in). With no shape at the middle (a
    ring) shapes chain to their nearest neighbour instead. A neck flares out of each end
    (Gaussian, about the end's size) and settles to its middle width (`1 + 6·tension`), capped by
-   the taper between the two ends; joined with `smin(k = min(10, 1.5r))`. The distance is
-   divided by the slope of its curved side only (round ends and the cap have none), so it stays
-   a true distance away from the neck.
-4. **Reach and letting go**: a shape's hold goes 1 → 0 (smoothstep) over `letGo` before
-   `reach`. While letting go its neck keeps the width it had at the start of the band (measured
-   on the real, clamped skin with the shape put back there) times the hold, so it thins
-   steadily and parts at zero width. Released shapes keep a droplet (skin) or vanish (clip).
-5. **Closing clamp**: the smooth blend also pushes the skin outward on convex edges. The final
-   field is `max(blend, min(plain distance, closing))`, where the closing (radius `R = 0.75k`)
-   is computed on a grid (`closingField`: quadtree classification + exact distance transform,
-   half a cell of bias). So Padding 0 touches outer edges, and tension only fills dips and gaps.
+   the taper between the two ends. The distance is divided by the slope of its curved side only
+   (round ends and the cap have none), so it stays a true distance away from the neck.
+5. **Reach and letting go**: a shape's hold goes 1 → 0 (smoothstep) over `letGo` before
+   `reach`. As it lets go, the closing sees it (and its neck) recede by up to 2R (`distances`:
+   `held` vs `own`), so its fillets fade smoothly, while the shape and its neck themselves stay
+   part of the skin. Its neck keeps the width it had at the start of the band (measured on the
+   real skin with the shape put back there) times the hold, so it thins steadily and parts at
+   zero width. Released shapes keep a droplet (skin) or vanish (clip). Even a hair-thin neck
+   would hold a web of fillets (a disc cannot cross a line), hence the fading.
 6. **Outline**: oriented marching squares, coarse-to-fine (the field is Lipschitz 1); holes
    filled unless kept. Blob: Chaikin + simplify + cubic curves with per-segment handle lengths
    (no hooks at corners). Polygon: Douglas–Peucker with `detail`.
@@ -67,8 +79,9 @@ both), `anchor` ('auto' or a child id), `tension` 0–1, `reach` (null = no limi
   coordinates, built on its second sighting and reused while it only moves (rigid shapes);
   exact distance within 2.5 cells of the outline.
 - Letting-go necks build a local closing grid each; they are the most expensive case.
+- Rough costs on a small project: ~20 ms per new skin; playback with 4 echoes ~23 ms per frame.
 - Animated SVG and the Export dialog pre-compute skins in slices (`pouchWarmSteps` +
   `warmPouches`).
-- Rough costs: ~15–20 ms per new skin for a few shapes; ~100 shapes would need more work.
+- ~100 shapes would need more work.
 
 Example: `examples/14-shape-pouch.keyfox.json`. Lesson: `pouch` (tip shown on the first pouch).

@@ -101,3 +101,16 @@ test('every shape grows its own neck to the anchor (not to its nearest neighbour
   // Between b and c (their nearest-neighbour link): open.
   assert.ok(f.at(120, 30) > 0, 'no neck between b and c');
 });
+
+test('thin shapes close together: the gap fills, but nothing bulges behind them (no bumps)', () => {
+  // Two 9-wide strokes 16 apart (like a stick figure's arm beside its torso).
+  const line = (id: string, x: number) => ({ id, loops: [], lines: [[{ x, y: 0 }, { x, y: 100 }]], grow: 4.5 });
+  for (const t of [0.2, 0.4, 0.6]) {
+    const r = pouchSkin([line('a', 0), line('b', 16)], set({ anchor: 'a', tension: t, padding: 8 }))!;
+    let right = -Infinity, left = Infinity;
+    for (const l of r.loops) for (const p of l) if (p.y > 30 && p.y < 70) { right = Math.max(right, p.x); left = Math.min(left, p.x); }
+    assert.ok(Math.abs(right - (16 + 4.5 + 8)) < 0.6, `tension ${t}: right side at ${right.toFixed(2)} (exactly padding out: 28.5)`);
+    assert.ok(Math.abs(left - (-4.5 - 8)) < 0.6, `tension ${t}: left side at ${left.toFixed(2)} (-12.5)`);
+    assert.equal(r.loops.length, 1, 'one skin round both');
+  }
+});

@@ -146,6 +146,16 @@ export function signedDistance(loops: Pt[][], x: number, y: number): number {
 }
 
 /** Polynomial smooth minimum: blends a and b over k (k → 0: plain minimum). */
+/**
+ * The skin's field from the plain distance d (to the shapes and their necks) and the closing c
+ * (see closingField): inside the closing's reach the closing itself, a true round fillet in every
+ * inside corner and narrow gap that meets the shapes tangentially (no bumps, no creases);
+ * beyond it, the plain distance (so padding wider than the fillet still works).
+ */
+function skinValue(d: number, c: number, R: number): number {
+  return c < R ? Math.min(c, d) : Math.max(d, R);
+}
+
 export function smin(a: number, b: number, k: number): number {
   if (k <= 1e-3) return Math.min(a, b);
   // Exponential: no hard cut-off, so necks thin out gradually instead of snapping.
@@ -180,55 +190,88 @@ export interface PouchField {
  * disc of radius R fits clear of the shapes). Worked out on a grid (exact distance transform) and
  * interpolated; callers clamp it with `plain` so it never reaches inside a shape.
  */
-function closingField(plain: (x: number, y: number) => number, S: Prepared[], R: number, only?: Prepared[]): (x: number, y: number) => number {
+function closingField(plain: (x: number, y: number) => number, S: Prepared[], R: number, only?: Prepared[]): ((x: number, y: number) => number) | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const s of S) { x0 = Math.min(x0, s.x0); y0 = Math.min(y0, s.y0); x1 = Math.max(x1, s.x1); y1 = Math.max(y1, s.y1); }
-  const h = Math.max(1, Math.min(6, Math.hypot(x1 - x0, y1 - y0) / 120));
+  const h = Math.max(1, Math.min(8, Math.hypot(x1 - x0, y1 - y0) / Number((globalThis as { KF_HDIV?: number }).KF_HDIV ?? 80)));
   // Only round these shapes (a neck being measured): the rest of the grid is not needed.
   if (only) { x0 = Infinity; y0 = Infinity; x1 = -Infinity; y1 = -Infinity; for (const s of only) { x0 = Math.min(x0, s.x0); y0 = Math.min(y0, s.y0); x1 = Math.max(x1, s.x1); y1 = Math.max(y1, s.y1); } }
+  // A fillet smaller than a few cells: the plain shapes are close enough (and the grid could not hold it).
+  if (R < 3 * h) return null;
   const pad = R + 3 * h;
   x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
   const nx = Math.ceil((x1 - x0) / h) + 1, ny = Math.ceil((y1 - y0) / h) + 1;
-  // Cells where the disc fits (plain ≥ R), found by splitting squares only where that edge runs
+  // Where the disc fits (plain ≥ R) is found by splitting squares only where its edge runs
   // (plain is a distance, Lipschitz 1, so a square's centre value bounds the whole square).
-  const INF = 1e20, D = new Float64Array(nx * ny);
+  // Cells near that edge are seeds, each carrying the point of the edge itself (stepped along
+  // the slope of plain by the gap left), so distances are measured to the true edge between
+  // cells, not to whole cells: the result is smooth even on a coarse grid (no ripples).
+  const seed = new Uint8Array(nx * ny), inE = new Uint8Array(nx * ny), bx = new Float64Array(nx * ny), by = new Float64Array(nx * ny);
+  const band = 1.25 * h, e = 0.25 * h;
+  const setSeed = (q: number, x: number, y: number) => { seed[q] = 1; bx[q] = x; by[q] = y; };
+  const deep = (q: number, x: number, y: number) => { setSeed(q, x, y); inE[q] = 1; };
+  const cell = (i: number, j: number) => {
+    const x = x0 + i * h, y = y0 + j * h, g = plain(x, y), q = j * nx + i;
+    if (g >= R + band) { deep(q, x, y); return; }
+    if (g <= R - band) return;
+    const gx = plain(x + e, y) - g, gy = plain(x, y + e) - g, gl = Math.hypot(gx, gy);
+    // Already where the disc fits: it is its own nearest point (distance 0), but its edge point
+    // still serves the cells outside.
+    if (g >= R) inE[q] = 1;
+    if (gl < 1e-9) { if (g >= R) setSeed(q, x, y); return; }
+    setSeed(q, x + ((R - g) * gx) / gl, y + ((R - g) * gy) / gl);
+  };
   const fill = (i0: number, j0: number, size: number) => {
     if (i0 >= nx || j0 >= ny) return;
     const i1 = Math.min(nx, i0 + size), j1 = Math.min(ny, j0 + size);
     if (size > 1) {
       const v = plain(x0 + ((i0 + i1 - 1) / 2) * h, y0 + ((j0 + j1 - 1) / 2) * h), rad = (size * h) * 0.71;
-      const all = v - rad >= R ? 0 : v + rad < R - 2 * h ? INF : -1;
-      if (all >= 0) { for (let j = j0; j < j1; j++) D.fill(all, j * nx + i0, j * nx + i1); return; }
+      if (v - rad >= R + band) { for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) deep(j * nx + i, x0 + i * h, y0 + j * h); return; }
+      if (v + rad <= R - band) return;
       const hs = size >> 1;
       fill(i0, j0, hs); fill(i0 + hs, j0, hs); fill(i0, j0 + hs, hs); fill(i0 + hs, j0 + hs, hs);
       return;
     }
-    // Just short of the disc's room: seed with the gap left (in cells), so the distance is
-    // measured to where the edge really is, not to the nearest whole cell.
-    const gap = (R - plain(x0 + i0 * h, y0 + j0 * h)) / h;
-    D[j0 * nx + i0] = gap <= 0 ? 0 : gap < 2 ? gap * gap : INF;
+    cell(i0, j0);
   };
   const B = 16;
   for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) fill(i, j, B);
-  // Exact squared distance transform (Felzenszwalb–Huttenlocher), rows then columns.
-  const n = Math.max(nx, ny), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
-  const pass = (len: number, get: (q: number) => number, put: (q: number, val: number) => void) => {
-    for (let q = 0; q < len; q++) f[q] = get(q);
-    let kk = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
-    for (let q = 1; q < len; q++) {
+  // Nearest seed of every cell (distance transform keeping which seed: rows, then columns).
+  const INF = 1e20, rowSeed = new Int32Array(nx * ny).fill(-1);
+  for (let j = 0; j < ny; j++) {
+    let last = -1;
+    for (let i = 0; i < nx; i++) { if (seed[j * nx + i]) last = i; rowSeed[j * nx + i] = last; }
+    last = -1;
+    for (let i = nx - 1; i >= 0; i--) { if (seed[j * nx + i]) last = i; const cur = rowSeed[j * nx + i]; if (last >= 0 && (cur < 0 || last - i < i - cur)) rowSeed[j * nx + i] = last; }
+  }
+  const near = new Int32Array(nx * ny).fill(-1);
+  const f = new Float64Array(ny), v = new Int32Array(ny), z = new Float64Array(ny + 1);
+  for (let i = 0; i < nx; i++) {
+    for (let q = 0; q < ny; q++) { const s = rowSeed[q * nx + i]; f[q] = s < 0 ? INF : (s - i) * (s - i); }
+    let kk = 0; v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+    for (let q = 1; q < ny; q++) {
       let sx = ((f[q] + q * q) - (f[v[kk]] + v[kk] * v[kk])) / (2 * q - 2 * v[kk]);
       while (sx <= z[kk]) { kk--; sx = ((f[q] + q * q) - (f[v[kk]] + v[kk] * v[kk])) / (2 * q - 2 * v[kk]); }
-      kk++; v[kk] = q; z[kk] = sx; z[kk + 1] = INF;
+      kk++; v[kk] = q; z[kk] = sx; z[kk + 1] = Infinity;
     }
     kk = 0;
-    for (let q = 0; q < len; q++) { while (z[kk + 1] < q) kk++; d[q] = (q - v[kk]) * (q - v[kk]) + f[v[kk]]; }
-    for (let q = 0; q < len; q++) put(q, d[q]);
-  };
-  for (let j = 0; j < ny; j++) pass(nx, (q) => D[j * nx + q], (q, val) => { D[j * nx + q] = val; });
-  for (let i = 0; i < nx; i++) pass(ny, (q) => D[q * nx + i], (q, val) => { D[q * nx + i] = val; });
+    for (let q = 0; q < ny; q++) { while (z[kk + 1] < q) kk++; const r = v[kk], s = rowSeed[r * nx + i]; near[q * nx + i] = s < 0 ? -1 : r * nx + s; }
+  }
+  // Nearest by cell is not quite nearest by edge point: also try the seeds found for the cells
+  // around (cheap, and it removes the last ripples where the nearest seed changes).
   const C = new Float64Array(nx * ny);
-  // Half a cell less filled: the grid then never lets the skin out past a shape's outer edge.
-  for (let q = 0; q < C.length; q++) C[q] = R - Math.sqrt(D[q]) * h + 0.5 * h;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * h, y = y0 + j * h;
+    if (inE[j * nx + i]) { C[j * nx + i] = R; continue; }
+    let best = Infinity;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= nx || jj >= ny) continue;
+      const sq = near[jj * nx + ii];
+      if (sq >= 0) best = Math.min(best, Math.hypot(x - bx[sq], y - by[sq]));
+    }
+    C[j * nx + i] = best === Infinity ? -INF : R - best;
+  }
   return (x: number, y: number) => {
     const gx = (x - x0) / h, gy = (y - y0) / h;
     if (gx < 0 || gy < 0 || gx >= nx - 1 || gy >= ny - 1) return R;
@@ -258,10 +301,8 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
   // Blending widens up to 60 %; above that the skin morphs into the shrink-wrap (convex hull).
   const k = 2 + 75 * Math.min(1, t / 0.6);
   const vanish = o.use !== 'skin';
-  // The closing's disc (see `closing` below): wide enough to leave every gap the blend fills open.
-  const R = k * 0.75;
-  // The nucleus first: everything blends into it.
-  const order = nucleus ? [S.indexOf(nucleus), ...S.map((_, i) => i).filter((i) => S[i] !== nucleus)] : S.map((_, i) => i);
+  // Fillet radius: inside corners and gaps narrower than about this round off (the closing below).
+  const R = k * 0.4;
   // Shrink-wrap: towards the convex hull of the shapes (pulled in by how much each is held).
   const sh = Math.max(0, Math.min(1, (t - 0.6) / 0.4));
   let hull: Pt[] | null = null;
@@ -270,26 +311,25 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
     S.forEach((s, i) => { if (w[i] > 0) for (const l of [...s.loops, ...s.lines]) for (const p of l) pts.push({ x: anchor.x + (p.x - anchor.x) * w[i], y: anchor.y + (p.y - anchor.y) * w[i] }); });
     hull = pts.length >= 3 ? convexHull(pts) : null;
   }
-  /** The blended field (no bridges, no hull), each shape held by `ws`. */
-  // The plain (unblended) minimum seen by the last `natural` call, and a bound for the shapes it skipped.
-  let lastMin = Infinity, lastSkip = Infinity;
-  const natural = (x: number, y: number, ws: number[], swap?: { i: number; s: Prepared }): number => {
-    let F = Infinity;
-    lastMin = Infinity; lastSkip = Infinity;
-    for (const i of order) {
-      const s = swap && swap.i === i ? swap.s : S[i];
-      if (vanish && ws[i] <= 0) continue;
-      const g = vanish ? (1 - ws[i]) * (s.size + o.padding + 14) : 0;
-      // Far from a shape's box, it cannot matter: skip the exact distance.
-      const bx = Math.max(s.x0 - x, 0, x - s.x1), by = Math.max(s.y0 - y, 0, y - s.y1);
-      // Letting go: the blend fades faster than the hold (the bridge below takes over).
-      const ki = k * ws[i] * ws[i];
-      if (F !== Infinity && Math.hypot(bx, by) + g > F + ki) { if (!swap) lastSkip = Math.min(lastSkip, Math.hypot(bx, by) + g); continue; }
-      const d = shapeDistance(s, x, y) + g;
-      if (!swap) lastMin = Math.min(lastMin, d);
-      F = F === Infinity ? d : smin(F, d, ki);
+  // Distances to the shapes, two ways. `own`: each shape as it is (released ones keep their
+  // droplet; with Clip they fade away). `held`: as the closing sees them: a shape letting go
+  // recedes from it (by up to 2R) as its hold drops, so its fillets fade out smoothly and a
+  // released shape is never pulled back in.
+  let lastOwn = Infinity;
+  const distances = (shapes: Prepared[], ws: number[], x: number, y: number): number => {
+    let held = Infinity, own = Infinity;
+    for (let i = 0; i < shapes.length; i++) {
+      const s = shapes[i], wi = ws[i];
+      if (vanish && wi <= 0) continue;
+      const gv = vanish ? (1 - wi) * (s.size + o.padding + 14) : 0, gc = gv + (1 - wi) * 2 * R;
+      const box = Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.y0 - y, 0, y - s.y1));
+      if (box + gv >= own && box + gc >= held) continue;
+      const d = shapeDistance(s, x, y);
+      own = Math.min(own, d + gv);
+      if (wi > 0) held = Math.min(held, d + gc);
     }
-    return F;
+    lastOwn = own;
+    return held;
   };
   // Bridges: every held shape stays joined to the anchor (the nucleus, or the middle point) by its
   // own neck, like legs growing out of a body: thin tendrils at low tension. Reach is the capture
@@ -337,9 +377,9 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
       const full = w.map((v, j) => (j === i ? 1 : v));
       // Held inside the closing like the real skin, so the bridge starts exactly as wide as the neck was.
       const Sm = S.map((q, j) => (j === i ? moved : q));
-      const plainM = (x: number, y: number) => { let m = Infinity; Sm.forEach((q, j) => { if (vanish && full[j] <= 0) return; const g = vanish ? (1 - full[j]) * (q.size + o.padding + 14) : 0; if (Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.y0 - y, 0, y - q.y1)) + g >= m) return; m = Math.min(m, shapeDistance(q, x, y) + g); }); return m; };
+      const plainM = (x: number, y: number) => distances(Sm, full, x, y);
       const closeM = S.length > 1 && R > 1 ? closingField(plainM, Sm, R, [moved, S[pj]]) : null;
-      const F = (x: number, y: number) => { const n = natural(x, y, full, { i, s: moved }); return (closeM ? Math.max(n, Math.min(plainM(x, y), closeM(x, y))) : n) - o.padding; };
+      const F = (x: number, y: number) => { const d = plainM(x, y), own = lastOwn; return Math.min(closeM ? skinValue(d, closeM(x, y), R) : d, own) - o.padding; };
       // Its narrowest point along the line to the anchor, then its width across there.
       const vx = T.x - moved.cx, vy = T.y - moved.cy, vl = Math.hypot(vx, vy) || 1e-9, nx = -vy / vl, ny = vx / vl;
       let sx = moved.cx, sy = moved.cy, top = -Infinity;
@@ -369,10 +409,10 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
     const end = (d: number) => ({ A: d > 0 ? Math.max(r, (0.78 * d + pad) * hold) : r, s0: 0.5 * d, l: Math.max(2, 0.6 * d) });
     // Never wider than the taper from one end to the other (or it bulges past the smaller one).
     const ca = da > 0 ? Math.max(r, (0.9 * da + pad) * hold) : r, cb = db > 0 ? Math.max(r, (0.9 * db + pad) * hold) : r;
-    return { ax: s.cx, ay: s.cy, bx: T.x, by: T.y, r, ea: end(da), eb: end(db), ca, cb };
+    return { ax: s.cx, ay: s.cy, bx: T.x, by: T.y, r, ea: end(da), eb: end(db), ca, cb, hold };
   });
   type End = { A: number; s0: number; l: number };
-  type Bridge = { ax: number; ay: number; bx: number; by: number; r: number; ea: End; eb: End; ca: number; cb: number };
+  type Bridge = { ax: number; ay: number; bx: number; by: number; r: number; ea: End; eb: End; ca: number; cb: number; hold: number };
   /** An end's flare at distance `d` from it: its extra width over the neck, and how fast that changes. */
   const flareAt = (e: End, r: number, d: number) => {
     const x = Math.max(0, d - e.s0) / e.l, g = Math.exp(-x * x), A = e.A - r;
@@ -396,27 +436,17 @@ export function pouchField(shapes: PouchShape[], o: PouchSettings): PouchField |
   // gap narrower than 2R open to the blend, but lays the skin exactly on edges that bulge outward,
   // so Padding 0 touches them. (On a grid, then interpolated; never inside the shapes.)
   const plain = (x: number, y: number): number => {
-    let F = Infinity;
-    S.forEach((s, i) => {
-      if (vanish && w[i] <= 0) return;
-      const g = vanish ? (1 - w[i]) * (s.size + o.padding + 14) : 0;
-      const bx = Math.max(s.x0 - x, 0, x - s.x1), by = Math.max(s.y0 - y, 0, y - s.y1);
-      if (Math.hypot(bx, by) + g >= F) return;
-      F = Math.min(F, shapeDistance(s, x, y) + g);
-    });
-    for (const b of bridges) if (b) F = Math.min(F, capsule(b, x, y));
+    let F = distances(S, w, x, y), own = lastOwn;
+    // A neck is part of the skin as it is; for the closing it fades with its shape's hold (even a
+    // hair-thin neck would otherwise hold a web of fillets until the very moment it parts).
+    for (const b of bridges) if (b) { const cv = capsule(b, x, y); own = Math.min(own, cv); F = Math.min(F, cv + (1 - b.hold) * 2 * R); }
+    lastOwn = own;
     return F;
   };
   const closing = S.length > 1 && R > 1 ? closingField(plain, S, R) : null;
   const at = (x: number, y: number): number => {
-    let F = natural(x, y, w), P = lastMin;
-    const skipped = lastSkip;
-    for (const b of bridges) if (b) { const cv = capsule(b, x, y); P = Math.min(P, cv); F = smin(F, cv, Math.min(10, 1.5 * b.r)); }
-    if (closing) {
-      const c = closing(x, y);
-      // The exact plain minimum only when a skipped shape could undercut what was seen.
-      if (c > F) F = Math.max(F, Math.min(skipped < Math.min(P, c) ? plain(x, y) : P, c));
-    }
+    const d = plain(x, y), own = lastOwn;
+    let F = Math.min(closing ? skinValue(d, closing(x, y), R) : d, own);
     if (hull) F = F + (Math.min(F, signedDistance([hull], x, y)) - F) * sh;
     return F - o.padding;
   };
