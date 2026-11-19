@@ -2,14 +2,19 @@
 // position) values at the playhead: keyed when the property is animated, or always with
 // "Key every joint" on.
 
-import { edit, getState } from './store';
+import { edit, getState, setUi, showToast } from './store';
+import { drawList } from '../core/drawList';
+import { applyMat, contentOutlines, layerMatrices } from '../core/worldPoints';
+import { invert } from '../core/meshGroup';
+import { buildRig, planRig } from '../core/autoRig';
+import type { RigPart } from '../core/autoRig';
 import { setPropValue, upsertKey } from '../core/keyframes';
 import { findNode } from '../core/tree';
 import { bendOf, solveIK } from '../core/ik';
 import type { IKChain } from '../core/ik';
 import { bonesOf, chainFor, rigPose } from '../core/rig';
 import { positionAt } from '../core/interpolate';
-import type { JointSettings, Vec } from '../core/types';
+import type { JointSettings, SceneNode, Vec } from '../core/types';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
@@ -106,4 +111,52 @@ export function setJoint(id: string, patch: Partial<JointSettings> | null, histo
     if (j.min !== undefined && j.max !== undefined && j.min > j.max) [j.min, j.max] = [j.max, j.min];
     if (Object.keys(j).length) n.joint = j; else delete n.joint;
   }, { history });
+}
+
+// ---------- Auto rig ----------
+
+/** The group holding `id` (null: the top level), or undefined when not found. */
+function parentOf(nodes: SceneNode[], id: string, parent: SceneNode | null = null): SceneNode | null | undefined {
+  for (const n of nodes) {
+    if (n.id === id) return parent;
+    if (n.children) { const r = parentOf(n.children, id, n); if (r !== undefined) return r; }
+  }
+  return undefined;
+}
+
+/**
+ * Make rig: the selected parts (side by side in one group, or at the top) become a rig: nested
+ * groups with pivots at the joints, found where the parts overlap or touch. One undo step; the
+ * Pose tool comes up to try it.
+ */
+export function makeRig(ids = getState().selectedIds): void {
+  const s = getState();
+  if (ids.length < 2) { showToast('Select the parts of a figure (two or more: body, head, arms, legs…), then Make rig.'); return; }
+  const parents = ids.map((id) => parentOf(s.project.nodes, id));
+  if (parents.some((p) => p === undefined) || new Set(parents.map((p) => p?.id ?? '')).size > 1) {
+    showToast('The parts must sit side by side in the same group (or all at the top level).');
+    return;
+  }
+  const parent = parents[0] ?? null;
+  const layers = layerMatrices(drawList(s.project, s.time).items);
+  const parts: RigPart[] = ids.flatMap((id) => { const l = layers.get(id); return l ? [{ id, outlines: contentOutlines(l.item.body, l.world) }] : []; });
+  const plan = planRig(parts);
+  if (!plan.links.length) { showToast('These parts don’t touch or overlap, so Keyfox can’t tell where the joints are. Move them so each part overlaps the one it hangs from.'); return; }
+  const P = parent ? layers.get(parent.id)?.world ?? null : null;
+  const Pi = P ? invert(P) : null;
+  const toLocal = (p: Vec) => (Pi ? applyMat(Pi, p) : p);
+  // The root turns round its middle.
+  const pts = parts.find((p) => p.id === plan.root)!.outlines.flatMap((o) => o.points);
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const centre = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  let rootId = '';
+  edit((p) => {
+    const list = parent ? findNode(p.nodes, parent.id)?.children : p.nodes;
+    if (list) rootId = buildRig(list, plan, toLocal, centre);
+  });
+  if (!rootId) return;
+  setUi({ selectedId: rootId, selectedIds: [rootId], tool: 'pose' });
+  const name = (id: string) => findNode(s.project.nodes, id)?.name ?? id;
+  const loose = plan.loose.map(name);
+  showToast(`Rig made: ${plan.links.length + 1} bones, ${name(plan.root)} is the root.${loose.length ? ` Not joined to the rest (they don't touch it): ${loose.join(', ')}.` : ''} Drag a hand or foot to try it; ⌘Z undoes.`);
 }

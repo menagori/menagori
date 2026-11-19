@@ -576,7 +576,7 @@ export const LESSONS: Lesson[] = [
       { text: 'Pick the **Select** tool (**V**). The **⊕** in the middle of the arm is its **pivot**, the point it turns around. Drag it up to the top edge (it snaps there): that is the shoulder. The arm itself does not move.', target: '.pivot-mark, svg.artboard', done: (s, c) => { const n = sel(s), o = byId(c.start, s.selectedId); return !!n && !!o && (Math.abs(n.anchor.x - o.anchor.x) > 1 || Math.abs(n.anchor.y - o.anchor.y) > 1); } },
       { text: 'Type a **Rotation** (R) in Properties, or drag the round knob: the arm swings around the shoulder now.', target: '#f-rotation', done: (s) => !!sel(s) && (sel(s)!.base.rotation !== 0 || !!sel(s)!.tracks.rotation?.length) },
       { text: 'Under **Transform**, **Pivot** has X / Y fields and a little grid: click a square to put the pivot on a corner, an edge or the centre. Press **Next**.', target: '.pivot-row' },
-      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Then pose it with the **Pose** tool (**J**): the next lesson. Press **Next**.', target: 'svg.artboard' },
+      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Quicker: select all the parts of a figure and right-click → **Make rig**: Keyfox builds the groups, with pivots where the parts overlap. Then pose it with the **Pose** tool (**J**): the next lesson. Press **Next**.', target: 'svg.artboard' },
     ],
   },
   {
@@ -585,7 +585,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Drag a hand or foot and the limb follows (IK); limits keep elbows and knees natural.',
     minutes: 3,
     steps: [
-      { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), or use your own from the rigging lesson. Press **Next** when it is there.', target: 'svg.artboard' },
+      { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), use your own from the rigging lesson, or draw a figure from separate parts (body, head, arms, legs, each overlapping the one it hangs from), select them all and right-click → **Make rig**. Press **Next** when it is there.', target: 'svg.artboard' },
       { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}). Every rig shows its skeleton: a bone from each joint to the next, round handles at the hands and feet.`, target: tool('Pose'), done: (s) => s.tool === 'pose' },
       { text: 'Drag a **hand** (the filled round handle at the end of an arm): the arm turns at the shoulder and the elbow to follow it. That is IK.', target: '.pose-tip', done: (s, c) => rotated(s, c.start) },
       { text: 'Click the **elbow** (the joint between the upper arm and the forearm), then in Properties → **Joint** press **Bends one way**. A wedge shows how far it may turn.', target: '[data-sec="joint"]', done: (s) => allNodes(s).some((n) => n.joint?.min !== undefined || n.joint?.max !== undefined) },

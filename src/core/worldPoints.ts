@@ -63,3 +63,35 @@ export function contentPoints(items: DrawItem[], m: Mat2D, o: { stroke?: boolean
 export function layerAt(project: Project, id: string, t: number) {
   return layerMatrices(drawList(project, t).items).get(id) ?? null;
 }
+
+export interface WorldOutline {
+  points: Vec[];
+  /** A closed, filled outline (has an inside). */
+  closed: boolean;
+  /** Half the stroke width on the artboard (lines are this thick each side). */
+  half: number;
+}
+
+/** The outlines of everything inside a draw list layer, on the artboard (flattened). */
+export function contentOutlines(items: DrawItem[], m: Mat2D): WorldOutline[] {
+  const out: WorldOutline[] = [];
+  const collect = (list: DrawItem[], mm: Mat2D) => {
+    for (const it of list) {
+      if (it.kind === 'layer') collect(it.body, mulMat(mm, layerMatrix(it)));
+      else if (it.kind === 'masked') collect(it.body, mm);
+      else if (it.kind === 'shape') {
+        const p = it.props;
+        const filled = p.fill !== 'none' && (p.fillOpacity ?? 1) > 0;
+        const stroked = p.stroke !== 'none' && p.strokeWidth > 0;
+        if (!filled && !stroked) continue;
+        const scale = Math.sqrt(Math.abs(mm[0] * mm[3] - mm[1] * mm[2])) || 1;
+        for (const pl of flatten(shapeOutline(it), 0.75 / scale)) {
+          if (pl.points.length < 2) continue;
+          out.push({ points: pl.points.map((q) => applyMat(mm, q)), closed: pl.closed && filled, half: stroked ? (p.strokeWidth * scale) / 2 : 0 });
+        }
+      }
+    }
+  };
+  collect(items, m);
+  return out;
+}

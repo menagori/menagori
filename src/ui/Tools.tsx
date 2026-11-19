@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { chainNow, flipBend } from '../state/pose';
+import { chainNow, flipBend, makeRig } from '../state/pose';
 import { hasRig } from './PoseOverlay';
 import { alignSelection, distributeSelection } from './measure';
 import type { AlignMode, AlignTarget } from './measure';
@@ -245,8 +245,9 @@ export function ToolOptionsBar() {
             if (r === 'limit') showToast('This joint only bends one way (its limits are under Properties → Joint).');
             else if (r === 'straight') showToast('The limb is straight: bend it a little first, then flip.');
           }}>Flip bend</button>
+          <button type="button" className="btn-chip" title="The selected parts of a figure (body, head, arms, legs… side by side) become a rig: groups with pivots where the parts overlap. Make sure each part overlaps the one it hangs from." onClick={() => makeRig()}>Make rig</button>
           <button type="button" className={`btn-chip${o.poseKeyAll ? ' on' : ''}`} aria-pressed={!!o.poseKeyAll} title="Key every joint you turn, even ones that aren't animated yet (so poses at different moments don't change each other)" onClick={() => setToolOptions({ poseKeyAll: !o.poseKeyAll })}>Key every joint</button>
-          <span className="opt-hint">{hasRig() ? 'Drag a hand or foot: the limb follows · drag a bone to turn it · Shift: only that bone · drag the root to move the figure · click a joint for its limits' : 'Nothing to pose yet: put each part in a group with its pivot at the joint (an arm group holding the forearm group…)'}</span>
+          <span className="opt-hint">{hasRig() ? 'Drag a hand or foot: the limb follows · drag a bone to turn it · Shift: only that bone · drag the root to move the figure · click a joint for its limits' : 'Nothing to pose yet: select the parts of a figure and press Make rig (or group them by hand, pivots at the joints)'}</span>
         </>
       );
       break;

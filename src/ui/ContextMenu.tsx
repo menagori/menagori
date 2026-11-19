@@ -1,5 +1,6 @@
 // Right-click menu for the selected layers (canvas and Layers panel).
 
+import { makeRig } from '../state/pose';
 import { bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
 import { useEffect } from 'react';
 import { findNode, walk } from '../core/tree';
@@ -52,6 +53,7 @@ export function ContextMenu() {
     { label: 'Group', keys: '⌘G', run: groupSelection, off: none },
     { label: 'Ungroup', keys: '⇧⌘G', run: ungroupSelection, off: !hasGroup },
     { label: 'Wrap in a pouch', run: makePouch, off: none },
+    { label: 'Make rig', run: () => makeRig(selectedIds), off: nodes.length < 2 },
     ...(physical
       ? [{ label: 'Remove physics', run: () => removePhysical(selectedIds) }]
       : [{ label: 'Make physical', run: () => void makePhysical(selectedIds), off: none }]),

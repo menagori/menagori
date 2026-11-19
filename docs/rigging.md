@@ -56,15 +56,44 @@ target, { bend })` → new Rotation values (each the nearest turn to its old val
 For groups in a rig: **Bends one way** (straight at 0, up to 150° the way it bends now), **Free**,
 From / To (`#joint-min` / `#joint-max`), Stiffness, *IK stops here*, and the Rotation now.
 
+## Auto rig (`core/autoRig.ts`, `state/pose.ts` → `makeRig`)
+
+Select the parts of a figure (layers side by side in one group, or at the top level), then
+right-click → **Make rig** or the Pose tool bar's **Make rig**.
+
+1. **Joints** (`findJoint`): where two parts overlap, the middle of the overlap: points of each
+   inside the other or lying on its outline (same-width parts stacked end to end overlap only
+   like that), plus where the outlines cross. Otherwise where they touch or nearly touch (up to
+   8 px past their strokes): the middle of the gap.
+2. **Scores**: an overlap scores 2 + how joint-like it is for either part (`jointness`: how near
+   an end of the part's length axis, from `partShape`'s principal axis, × how much of its width
+   it covers; thin parts count as covered). So a forearm tucked into its upper arm beats the
+   torso it lies across and a hip corner it grazes. A gap scores below 1.
+3. **Tree**: the best links first without loops (Kruskal), then hung from the root: the part
+   joined to the most others (a torso), the largest on a tie. Parts joined to nothing stay
+   out (named in the toast).
+4. **Build** (`buildRig`): each part goes into a group named after it, its pivot at the joint
+   with its parent (the root at its middle), nested by the tree. The groups have no move, turn
+   or scale, so the picture and every key are exactly as before. Inside each group, parts and
+   limbs keep their stacking order (each where its front-most layer was); the rig takes the
+   front-most part's place among the rest. One undo step; then the Pose tool and the rig are
+   selected.
+
+Known limit: parts glued along each other's whole length (an arm drawn against the body) have
+no visible joint; draw them overlapping only where they join.
+
 ## Lessons and tests
 
 Lesson `pose` (after `rigging`, which now points to it), tip on first using the tool.
 `src/core/ik.test.ts`: reach within 0.1 px, bend side kept and flipped, out of reach, FABRIK
 chains without spins, limits never broken, stiffness, rig detection and chains on
-`examples/09`, and posing that rig puts the hand on the target.
+`examples/09`, and posing that rig puts the hand on the target. `src/core/autoRig.test.ts`: a
+block figure (torso root, chains, pivots at the joints, nothing moves), a stick figure of lines,
+a loose part, stacking order and keys, and joint scores (a joint beats lying-over and a graze).
 
 ## Not yet
 
 *Stretch to reach* (limbs stretching when the target is out of reach) is left out: Stretch on a
 group stretches its children too, which shears a bent child; it needs stretch along each bone's
-own axis. Auto rig, pins, look at, hold, springy parts and smooth bends are the plan's phases 3–6.
+own axis. Choosing the root by hand and a preview before building (undo and rebuild instead); guessing
+elbow and knee limits. Pins, look at, hold, springy parts and smooth bends are the plan's phases 4–6.
