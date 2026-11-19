@@ -37,6 +37,10 @@ export interface Instance {
   /** Motion in steps: frames per second of its animation (e.g. 8 for a choppy hand-made look); none = smooth. */
   step?: number;
   hidden?: boolean;
+  /** Can't be picked or dragged in the preview (still editable in its panel). */
+  locked?: boolean;
+  /** The group it belongs to (a folder in the scene list). */
+  group?: string;
   /** Emits copies of the asset instead of showing one (snow, sparks …); the placement is the emitter's. */
   particles?: Particles;
   /** Placement: where the asset's centre goes, its size, turn and opacity (keyframes override). */
@@ -161,9 +165,16 @@ export interface Scene {
   shots?: Shot[];
   /** Sound clips (see core/sound.ts). */
   sounds?: SoundClip[];
+  /**
+   * Groups of instances: folders in the scene list that hide, lock and move together. Drawing
+   * order still follows depth (a group can hold instances at several depths).
+   */
+  groups?: InstanceGroup[];
   /** How much each depth follows the camera (none = natural, see `parallax`). */
   parallax?: Parallax;
 }
+
+export interface InstanceGroup { id: string; name: string; hidden?: boolean; locked?: boolean; /** Folded in the scene list. */ closed?: boolean }
 
 export function newScene(name = 'Untitled scene'): Scene {
   return {
@@ -414,7 +425,7 @@ export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Proje
     ? mulMat(layerMatrix({ kind: 'layer', id: '', opacity: 1, body: [], ...cameraLayerAt(C, { ...overview, rotation: 0 }, 1) }), invMat(layerMatrix({ kind: 'layer', id: '', opacity: 1, body: [], ...cameraLayerAt(C, cv, 1) })))
     : null;
   // Far first; equal depths keep their order.
-  const order = scene.instances.map((inst, i) => ({ inst, i })).filter(({ inst }) => !inst.hidden).sort((a, b) => b.inst.depth - a.inst.depth || a.i - b.i);
+  const order = scene.instances.map((inst, i) => ({ inst, i })).filter(({ inst }) => instanceShown(scene, inst)).sort((a, b) => b.inst.depth - a.inst.depth || a.i - b.i);
   const items: DrawItem[] = [];
   for (const { inst } of order) {
     const asset = assets.get(inst.asset);
@@ -469,7 +480,7 @@ export function sceneDrawList(scene: Scene, t: number, assets: Map<string, Proje
  * nearest and furthest depth of the visible instances: what effects read with depth(uv).
  */
 export function sceneDepths(scene: Scene): { layers: Map<string, number>; near: number; far: number } {
-  const shown = scene.instances.filter((i) => !i.hidden);
+  const shown = scene.instances.filter((i) => instanceShown(scene, i));
   const layers = new Map(shown.map((i) => [`cam-${i.id}`, i.depth] as const));
   const ds = shown.map((i) => i.depth);
   return { layers, near: ds.length ? Math.min(...ds) : 1, far: ds.length ? Math.max(...ds) : 1 };
@@ -586,12 +597,19 @@ export interface CopiedSceneKey { owner: string; prop: string; dt: number; key: 
 const sameTime = (a: number, b: number) => Math.abs(a - b) < 1e-4;
 const atAny = (t: number, times: number[]) => times.some((x) => sameTime(x, t));
 
-/** Copies the keys at the given times of several things; times become offsets from the earliest one. */
-export function copySceneKeys(from: { owner: string; o: KeyedThing; times: number[] }[]): CopiedSceneKey[] {
+/**
+ * Which keys: every property's key at these times, or a test of property and time (a timeline
+ * row's dot is all of a thing's keys at a time; a value's own row picks one property's).
+ */
+export type KeyPick = number[] | ((prop: string, time: number) => boolean);
+const picks = (p: KeyPick, prop: string, time: number) => (Array.isArray(p) ? atAny(time, p) : p(prop, time));
+
+/** Copies the picked keys of several things; times become offsets from the earliest one. */
+export function copySceneKeys(from: { owner: string; o: KeyedThing; times: KeyPick }[]): CopiedSceneKey[] {
   const out: (CopiedSceneKey & { t: number })[] = [];
   for (const { owner, o, times } of from) {
     for (const [prop, ks] of Object.entries(o.tracks)) {
-      for (const k of ks ?? []) if (atAny(k.time, times)) out.push({ owner, prop, dt: 0, t: k.time, key: structuredClone(k) });
+      for (const k of ks ?? []) if (picks(times, prop, k.time)) out.push({ owner, prop, dt: 0, t: k.time, key: structuredClone(k) });
     }
   }
   const t0 = Math.min(...out.map((c) => c.t));
@@ -606,7 +624,7 @@ export function copySceneKeys(from: { owner: string; o: KeyedThing; times: numbe
 export function pasteSceneKeys(o: KeyedThing, keys: CopiedSceneKey[], at: number, duration: number): number[] {
   const times = new Set<number>();
   for (const c of keys) {
-    if (!(c.prop in o.base)) continue;
+    if (!(c.prop in o.base) && !(c.prop in o.tracks)) continue;
     const t = Number((at + c.dt).toFixed(6));
     if (t > duration + 1e-4) continue;
     const ks = (o.tracks[c.prop] ??= []);
@@ -619,11 +637,11 @@ export function pasteSceneKeys(o: KeyedThing, keys: CopiedSceneKey[], at: number
   return [...times];
 }
 
-/** Deletes a thing's keys at these times. A property left with no keys keeps the value of its earliest deleted key. */
-export function deleteKeysAtTimes(o: KeyedThing, times: number[]): void {
+/** Deletes a thing's picked keys. A property left with no keys keeps the value of its earliest deleted key. */
+export function deleteKeysAtTimes(o: KeyedThing, times: KeyPick): void {
   for (const [prop, ks] of Object.entries(o.tracks)) {
     if (!ks) continue;
-    const gone = ks.filter((k) => atAny(k.time, times));
+    const gone = ks.filter((k) => picks(times, prop, k.time));
     if (!gone.length) continue;
     const rest = ks.filter((k) => !gone.includes(k));
     if (rest.length) o.tracks[prop] = rest;
@@ -631,12 +649,12 @@ export function deleteKeysAtTimes(o: KeyedThing, times: number[]): void {
   }
 }
 
-/** Moves a thing's keys at these times by dt, starting from `original`'s keys; other keys at a landing time are replaced. */
-export function moveKeyTimesFrom(o: KeyedThing, original: KeyedThing, times: number[], dt: number): void {
+/** Moves a thing's picked keys (times as in `original`) by dt, starting from `original`'s keys; other keys at a landing time are replaced. */
+export function moveKeyTimesFrom(o: KeyedThing, original: KeyedThing, times: KeyPick, dt: number): void {
   o.tracks = structuredClone(original.tracks);
-  for (const ks of Object.values(o.tracks)) {
+  for (const [prop, ks] of Object.entries(o.tracks)) {
     if (!ks) continue;
-    const moving = ks.filter((k) => atAny(k.time, times));
+    const moving = ks.filter((k) => picks(times, prop, k.time));
     if (!moving.length) continue;
     for (const k of moving) k.time = Number((k.time + dt).toFixed(6));
     const kept = ks.filter((k) => moving.includes(k) || !moving.some((m) => sameTime(m.time, k.time)));
@@ -670,4 +688,93 @@ export function overviewCamera(scene: Scene, c: CamValues): Camera {
 /** Where a point of the main plane lands in the picture of a camera at rest-turn 0 (the overview). */
 export function onPicture(scene: Scene, view: CamValues, p: { x: number; y: number }): { x: number; y: number } {
   return { x: scene.width / 2 + (p.x - view.x) * view.zoom, y: scene.height / 2 + (p.y - view.y) * view.zoom };
+}
+
+// ---------- The scene list: order, groups, hiding and locking ----------
+
+export const groupOf = (scene: Scene, inst: Instance): InstanceGroup | undefined => (inst.group ? scene.groups?.find((g) => g.id === inst.group) : undefined);
+/** Drawn: neither it nor its group is hidden. */
+export const instanceShown = (scene: Scene, inst: Instance): boolean => !inst.hidden && !groupOf(scene, inst)?.hidden;
+/** Can't be picked in the preview: it or its group is locked. */
+export const instanceLocked = (scene: Scene, inst: Instance): boolean => !!inst.locked || !!groupOf(scene, inst)?.locked;
+
+/** Instances front first: nearer depths first, and at one depth the later drawn (in front) first. */
+export function listOrder(scene: Scene, insts = scene.instances): Instance[] {
+  const at = new Map(scene.instances.map((x, n) => [x.id, n]));
+  return [...insts].sort((a, b) => a.depth - b.depth || at.get(b.id)! - at.get(a.id)!);
+}
+
+export type ListItem = { kind: 'instance'; inst: Instance } | { kind: 'group'; group: InstanceGroup; members: Instance[] };
+
+/** The scene list, front first: instances outside groups, and groups where their frontmost member is. */
+export function sceneList(scene: Scene): ListItem[] {
+  const out: ListItem[] = [];
+  const seen = new Set<string>();
+  for (const inst of listOrder(scene)) {
+    const g = groupOf(scene, inst);
+    if (!g) out.push({ kind: 'instance', inst });
+    else if (!seen.has(g.id)) { seen.add(g.id); out.push({ kind: 'group', group: g, members: listOrder(scene, scene.instances.filter((i) => i.group === g.id)) }); }
+  }
+  return out;
+}
+
+/** Drops groups with no instances (and the list of groups when none are left). */
+export function pruneGroups(scene: Scene): void {
+  if (!scene.groups) return;
+  scene.groups = scene.groups.filter((g) => scene.instances.some((i) => i.group === g.id));
+  for (const i of scene.instances) if (i.group && !scene.groups.some((g) => g.id === i.group)) delete i.group;
+  if (!scene.groups.length) delete scene.groups;
+}
+
+/** Puts instances (and the members of groups among the ids) into a new group. Returns its id. */
+export function groupInstances(scene: Scene, ids: string[], name = 'Group'): string {
+  const g: InstanceGroup = { id: newId('grp'), name };
+  const members = new Set(ids.flatMap((id) => (scene.groups?.some((x) => x.id === id) ? scene.instances.filter((i) => i.group === id).map((i) => i.id) : [id])));
+  (scene.groups ??= []).push(g);
+  for (const i of scene.instances) if (members.has(i.id)) i.group = g.id;
+  pruneGroups(scene);
+  return g.id;
+}
+
+/** Takes a group's instances out of it and removes it. */
+export function ungroup(scene: Scene, groupId: string): void {
+  for (const i of scene.instances) if (i.group === groupId) delete i.group;
+  pruneGroups(scene);
+}
+
+/**
+ * Moves an instance or a group in the scene list, above (in front of) or below (behind) another
+ * row, or into a group. Drawing order follows depth, so a moved instance takes the depth of the
+ * instance it lands next to (and its group); a moved group shifts all its depths by the same
+ * amount, keeping their spread. Dropping into a group keeps the depth.
+ */
+export function moveInList(scene: Scene, dragged: string, target: string, where: 'above' | 'below' | 'into'): void {
+  const isGroup = (id: string) => !!scene.groups?.some((g) => g.id === id);
+  const members = (gid: string) => listOrder(scene, scene.instances.filter((i) => i.group === gid));
+  if (dragged === target) return;
+  if (!isGroup(dragged) && where === 'into' && isGroup(target)) {
+    const inst = scene.instances.find((i) => i.id === dragged);
+    if (inst) inst.group = target;
+    pruneGroups(scene);
+    return;
+  }
+  // The instance it lands next to: for a group row, its frontmost member (above) or backmost (below).
+  const ref = isGroup(target) ? (where === 'below' ? members(target).at(-1) : members(target)[0]) : scene.instances.find((i) => i.id === target);
+  if (!ref) return;
+  const moving = isGroup(dragged) ? members(dragged) : scene.instances.filter((i) => i.id === dragged);
+  if (!moving.length || moving.includes(ref)) return;
+  if (isGroup(dragged)) {
+    const delta = ref.depth - moving[0].depth;
+    for (const m of moving) m.depth = Number((m.depth + delta).toFixed(6));
+  } else {
+    moving[0].depth = ref.depth;
+    const g = isGroup(target) ? undefined : ref.group;
+    if (g) moving[0].group = g; else delete moving[0].group;
+  }
+  // In the array, later = in front: above → just after ref, below → just before it (drawing order, back first).
+  const rest = scene.instances.filter((i) => !moving.includes(i));
+  const at = rest.indexOf(ref) + (where === 'below' ? 0 : 1);
+  rest.splice(at, 0, ...[...moving].reverse());
+  scene.instances = rest;
+  pruneGroups(scene);
 }

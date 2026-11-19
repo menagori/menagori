@@ -15,6 +15,7 @@
 
 import type { DrawItem, DrawLayer, DrawList, DrawShape, DrawText, Mat2D } from '../../core/drawList';
 import { layerMatrix, mulMat } from '../../core/drawList';
+import { maxAxisScale } from '../../core/stretch';
 import { paintColor, shapeOutline, shapePaint } from '../../core/drawGeometry';
 import { dashPolylines, fillFans, flatten, strokeTriangles, trimPolylines } from '../../core/flatten';
 import type { Polyline } from '../../core/flatten';
@@ -400,7 +401,7 @@ export class GLRenderer {
     const e = this.entry(it);
     const p = e.paint;
     if (!p.fill && !p.stroke) return;
-    const s = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
+    const s = maxAxisScale(m);
     const g = this.geometry(it, e, 0.2 / s);
     if (p.fill && p.fillOpacity > 0 && g.fill.length >= 6) {
       let fill = p.fill;

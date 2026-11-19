@@ -9,6 +9,7 @@
 // Trail and lines are worked out in the layer's own coordinates but from its motion on the
 // artboard, so motion of the groups around it counts too.
 
+import { layerAffine } from './stretch';
 import { resolveProps } from './interpolate';
 import { parseTransformList } from './importAnim';
 import { parsePathData, pointsToD, rectPoints, segmentCubic } from './pathPoints';
@@ -61,9 +62,7 @@ function attrMatrix(s: string | undefined): Mat {
 /** The layer's own transform at time t (as the renderers draw it). */
 function nodeMatrix(n: SceneNode, t: number): Mat {
   const p = resolveProps(n, t);
-  const r = (p.rotation * Math.PI) / 180, c = Math.cos(r) * p.scale, si = Math.sin(r) * p.scale;
-  const a = n.anchor;
-  const m: Mat = [c, si, -si, c, p.x + a.x - (c * a.x - si * a.y), p.y + a.y - (si * a.x + c * a.y)];
+  const m: Mat = layerAffine(p.x, p.y, n.anchor, p.rotation, p.scale, p.stretch, p.stretchAngle);
   return n.geom.transform ? mul(m, attrMatrix(n.geom.transform)) : m;
 }
 

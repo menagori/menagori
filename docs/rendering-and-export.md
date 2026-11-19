@@ -17,6 +17,16 @@ items; new item kinds or paint need support in `foxpack/gl/renderer.ts` and
 `core/drawGeometry.ts`). Draw items: `layer` (transform + opacity around contents), `shape`
 (a node with resolved props), `text`, `fade` (echo copies), `masked`.
 
+**Layer transforms** are built in one place, `core/stretch.ts`: `layerAffine` (matrix: draw
+list `layerMatrix`, smears, `meshGroup.ownMatrix`, FoxPack), `layerTransformSvg` (SceneSvg and
+`staticSvg`; without a stretch the string is exactly as before), `stretchSvg` / `stretchCss`.
+Order: `translate(x y) translate(a) [stretch] rotate(r) scale(k) translate(−a)`; the stretch
+(`rotate(θ) scale(1+s, 1/(1+s)) rotate(−θ)`) sits outside the rotation. The animated SVG writes an
+animated stretch as stops sampled at the frames where a straight CSS blend would be off
+(`stretchStops`: 0.002 in scale, 0.1°), so holds cost two stops. Curve detail under a transform
+uses `maxAxisScale` (largest axis), not `sqrt(|det|)`, which a stretch leaves unchanged.
+Stretched layers are never merged into one path (`mergeShapes`).
+
 Feature hooks inside the draw list: width profiles become filled outlines
 (`widthStroke.ts`), inside/outside strokes a masked pair (`strokes.ts`), smear echoes and trails
 (`smear.ts`), masks (`masks.ts`), pouch skins (`pouchItems`, see [shape-pouch.md](shape-pouch.md)).
@@ -40,7 +50,8 @@ Feature hooks inside the draw list: width profiles become filled outlines
 - `core/optimize.ts`: safe changes only (exact or within 0.02 px), one undo step: redundant keys,
   constant tracks, invisible layers, empty groups, points that add nothing.
 - `core/suggest.ts`: "Where the bytes go" and changes that need the user's say (light draw-on,
-  rectangle morph → Width/Height, simplify, line up keys), each measurable before applying.
+  rectangle morph → Width/Height, simplify, line up keys, fewer keyframes via
+  `core/keyReduce.ts`), each measurable before applying.
 - Visual check (`core/visualCheck.ts` + `ui/visualCheck.ts`): renders before/after at chosen
   moments and compares pixels, ignoring anti-aliased edge noise. Optimize and suggestion
   previews run it; "checked, not trusted" is the principle.

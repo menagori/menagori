@@ -351,3 +351,63 @@ test('moving keys from a snapshot replaces keys where they land', () => {
   assert.deepEqual(o.tracks.x!.map((k) => [k.time, k.value]), [[1, 0], [2, 20]]);
   assert.deepEqual(o.tracks.y!.map((k) => k.time), [1]);
 });
+
+test('one value\'s keys: copy, delete and move only that property', () => {
+  const onlyY = (prop: string, time: number) => prop === 'y' && Math.abs(time - 1) < 1e-4;
+  const c = copySceneKeys([{ owner: 'a', o: thing(), times: onlyY }]);
+  assert.deepEqual(c.map((k) => k.prop), ['y']);
+  const d = thing();
+  deleteKeysAtTimes(d, (prop, time) => prop === 'x' && time === 1);
+  assert.deepEqual(d.tracks.x!.map((k) => k.time), [0, 2]);
+  assert.equal(d.tracks.y!.length, 1, 'y at the same time is kept');
+  const m = thing(), m0 = thing();
+  moveKeyTimesFrom(m, m0, onlyY, 0.5);
+  assert.deepEqual(m.tracks.y!.map((k) => k.time), [1.5]);
+  assert.deepEqual(m.tracks.x!.map((k) => k.time), [0, 1, 2], 'x stays');
+  // A look has no base for a value it only keys: pasting onto it still works.
+  const look: KeyedThing = { base: {}, tracks: { fog: [kf(0, 0.2)] } };
+  assert.deepEqual(pasteSceneKeys(look, [{ owner: 'look', prop: 'fog', dt: 0, key: kf(0, 0.8) }], 2, 5), [2]);
+});
+
+test('scene list: front first, moving takes the neighbour\'s depth, groups hide and move together', async () => {
+  const { sceneList, moveInList, groupInstances, ungroup, instanceShown, instanceLocked, listOrder } = await import('./scene');
+  const s = newScene();
+  const ast = asset();
+  const mk = (name: string, depth: number) => { const i = newInstance(s, ast, 'a'); i.name = name; i.depth = depth; s.instances.push(i); return i; };
+  const sky = mk('sky', 5), hill = mk('hill', 2), fox = mk('fox', 1), tree = mk('tree', 1), grass = mk('grass', -1);
+  const names = () => listOrder(s).map((i) => i.name);
+  assert.deepEqual(names(), ['grass', 'tree', 'fox', 'hill', 'sky'], 'nearest first; at one depth the later one is in front');
+  // Fox above tree: same depth, now drawn after it.
+  moveInList(s, fox.id, tree.id, 'above');
+  assert.deepEqual(names(), ['grass', 'fox', 'tree', 'hill', 'sky']);
+  // Tree below hill: takes depth 2, behind the hill.
+  moveInList(s, tree.id, hill.id, 'below');
+  assert.equal(tree.depth, 2);
+  assert.deepEqual(names(), ['grass', 'fox', 'hill', 'tree', 'sky']);
+  const drawn = (sceneDrawList(s, 0, new Map([['a', ast]])).items as DrawLayer[]).map((l) => (l.body[0] as DrawLayer).id);
+  assert.deepEqual(drawn, [sky.id, tree.id, hill.id, fox.id, grass.id], 'drawn back first, as listed');
+  // Group the hill and tree; hiding or locking the group covers both.
+  const g = groupInstances(s, [hill.id, tree.id], 'Back');
+  assert.deepEqual(sceneList(s).map((x) => (x.kind === 'group' ? `[${x.members.map((m) => m.name).join(',')}]` : x.inst.name)), ['grass', 'fox', '[hill,tree]', 'sky']);
+  s.groups![0].hidden = true;
+  assert.equal(instanceShown(s, tree), false);
+  assert.equal(sceneDrawList(s, 0, new Map([['a', ast]])).items.length, 3);
+  s.groups![0].hidden = false; s.groups![0].locked = true;
+  assert.equal(instanceLocked(s, hill), true);
+  // Moving the group above the fox shifts both by the same depth (2 → 1), keeping their order.
+  moveInList(s, g, fox.id, 'above');
+  assert.deepEqual([hill.depth, tree.depth], [1, 1]);
+  assert.deepEqual(names(), ['grass', 'hill', 'tree', 'fox', 'sky']);
+  // Into the group keeps the depth; next to a member joins the group too.
+  moveInList(s, sky.id, g, 'into');
+  assert.equal(sky.group, g);
+  assert.equal(sky.depth, 5);
+  moveInList(s, grass.id, tree.id, 'below');
+  assert.equal(grass.group, g);
+  // Dragged out next to an instance outside: leaves the group.
+  moveInList(s, grass.id, fox.id, 'below');
+  assert.equal(grass.group, undefined);
+  ungroup(s, g);
+  assert.equal(s.groups, undefined);
+  assert.ok(s.instances.every((i) => !i.group));
+});

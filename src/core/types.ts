@@ -16,6 +16,8 @@ export type PropName =
   | 'dashOffset'
   | 'width'
   | 'height'
+  | 'stretch'
+  | 'stretchAngle'
   | 'shape'
   | 'pathData';
 
@@ -85,6 +87,13 @@ export interface BaseProps {
   /** Rectangles and ellipses: size at this moment (from the outline unless animated). */
   width?: number;
   height?: number;
+  /**
+   * Squash (below 0) or stretch (above 0) along `stretchAngle`, keeping the area: × (1 + s)
+   * along, × 1 / (1 + s) across (see core/stretch.ts). Missing = 0.
+   */
+  stretch?: number;
+  /** Direction of the stretch, degrees, in the parent's coordinates (outside the rotation). Missing = 0. */
+  stretchAngle?: number;
   /** Morphing outline at this moment (only when the shape is animated). */
   shape?: ShapeValue;
   /** Imported path data at this moment (only when it is animated). */
@@ -196,6 +205,40 @@ export interface SceneNode {
   pouch?: PouchSettings;
   /** Inside a pouch: drawn (and clipped) but does not shape the skin. */
   pouchContent?: boolean;
+  /**
+   * Properties whose keys a generator writes (core/generators.ts). `tracks[prop]` holds the
+   * result, which is what every renderer reads; `input` holds the keys the user made, which is
+   * what editing changes and what the generator starts from.
+   */
+  driven?: Partial<Record<PropName, DrivenProp>>;
+}
+
+/** A property written by generators: who writes it and the user's own keys under it. */
+export interface DrivenProp {
+  /** Generator ids, in the order they run. */
+  by: string[];
+  /** The user's keys (empty: none; the base value applies). */
+  input: Keyframe[];
+}
+
+export type GeneratorKind = 'physics' | 'pin' | 'lookAt' | 'hold' | 'spring' | 'skin';
+
+/**
+ * A stored recipe that writes keys (physics, pins, look at, hold, springs, skins). Its settings
+ * are the source; the keys it writes are re-made whenever they or what it reads change.
+ */
+export interface Generator {
+  id: string;
+  kind: GeneratorKind;
+  /** Shown on its timeline bar ("Physics", "Foot stays on the spot"). */
+  label: string;
+  /** Seconds: the time range it writes. */
+  from: number;
+  to: number;
+  /** Per kind (typed in that kind's module). */
+  settings: Record<string, unknown>;
+  /** Kept but not applied: the layers show their own keys. */
+  off?: boolean;
 }
 
 /** A point of a width profile: where along the line (0 = start, 1 = end) and how wide (× stroke width). */
@@ -281,6 +324,8 @@ export interface Project {
   clips?: AnimClip[];
   /** Hide the hairlines between shapes that touch (a thin outline in each shape's fill colour). */
   seams?: boolean;
+  /** Physics, constraints, springs, skins: settings that write keys (core/generators.ts). */
+  generators?: Generator[];
 }
 
 /** A named stretch of the timeline that plays as an animation of its own. */
@@ -309,6 +354,12 @@ export interface Guide {
   id: string;
   axis: 'x' | 'y';
   pos: number;
+  /** Physics: a floor (horizontal) or wall (vertical) that physical layers hit. */
+  solid?: boolean;
+  /** Physics, solid guides: 0 = dead, 1 = bounces back fully (default 0: the layers' own bounciness decides; the larger of the two counts). */
+  bounciness?: number;
+  /** Physics, solid guides: 0 = ice, 1 = rubber (default 0.6). */
+  friction?: number;
 }
 
 export interface RefImage {
@@ -329,7 +380,9 @@ export interface RefImage {
   locked: boolean;
 }
 
-export const NUMERIC_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal', 'dashOffset', 'width', 'height'];
+export const NUMERIC_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal', 'dashOffset', 'width', 'height', 'stretch', 'stretchAngle'];
+/** Squash and stretch (core/stretch.ts). */
+export const STRETCH_PROPS: PropName[] = ['stretch', 'stretchAngle'];
 /** Size properties: rectangles and ellipses only. They grow and shrink around the pivot. */
 export const SIZE_PROPS: PropName[] = ['width', 'height'];
 export const COLOR_PROPS: PropName[] = ['fill', 'stroke'];
@@ -353,6 +406,8 @@ export const PROP_LABELS: Record<PropName, string> = {
   dashOffset: 'Dash offset',
   width: 'Width',
   height: 'Height',
+  stretch: 'Stretch',
+  stretchAngle: 'Stretch direction',
   pathData: 'Outline',
   shape: 'Shape',
 };

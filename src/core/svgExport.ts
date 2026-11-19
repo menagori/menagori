@@ -1,6 +1,7 @@
 // Turning a project into SVG text: one still frame, or a self-contained animated SVG (pure CSS).
 // The still frame mirrors ui/SceneSvg.tsx exactly; PNG, GIF and video exports draw these frames.
 
+import { layerTransformSvg, stretchCss, stretchScales, stretchSvg } from './stretch';
 import { EASING_BEZIERS } from './easing';
 import { bakeMotion, resolveProps } from './interpolate';
 import { bezierPoint, curvedSegments } from './motion';
@@ -106,7 +107,7 @@ function drawItemSvg(it: DrawItem): string {
     }
     case 'layer': {
       const a = it.anchor;
-      const transform = `translate(${n(it.x)} ${n(it.y)}) translate(${n(a.x)} ${n(a.y)}) rotate(${n(it.rotation)}) scale(${n(it.scale)}) translate(${n(-a.x)} ${n(-a.y)})`;
+      const transform = layerTransformSvg(it.x, it.y, a, it.rotation, it.scale, it.stretch, it.stretchAngle, n);
       const inner = drawItemsSvg(it.body);
       const wrapped = it.geomTransform ? `<g transform="${esc(it.geomTransform)}">${inner}</g>` : inner;
       return `<g transform="${transform}"${it.opacity < 0.9999 ? attr('opacity', n(it.opacity)) : ''}>${wrapped}</g>`;
@@ -257,14 +258,53 @@ function trackAnimations(ctx: Ctx, tracks: { prop: PropName; keys: Keyframe[] }[
   return groups.map((g) => keyframesName(ctx, keyframesBody(g[0].keys, (i) => g.map((t) => decl(t.prop, t.keys[i].value)).filter(Boolean).join(';'), ctx.duration)));
 }
 
+/**
+ * Animated stretch as CSS stops. CSS blends rotate(θ) scale(sx, sy) rotate(−θ) function by
+ * function, in straight lines, while 1 / (1 + s) is curved: so the stretch is sampled at the
+ * frames, keeping only the stops where a straight blend from the last kept one would be off by
+ * more than 0.002 in either scale (0.2 px on 100 px) or 0.1°. Holds and straight stretches keep
+ * just their ends. Both tracks come back with the same times and linear easing.
+ */
+function stretchStops(node: SceneNode, fps: number, duration: number): { prop: PropName; keys: Keyframe[] }[] {
+  const frames = Math.max(1, Math.round(duration * fps));
+  const ts: number[] = [], sx: number[] = [], sy: number[] = [], an: number[] = [];
+  for (let f = 0; f <= frames; f++) {
+    const t = Math.min(duration, f / fps);
+    const p = resolveProps(node, t);
+    const [a, b] = stretchScales(p.stretch);
+    ts.push(t); sx.push(a); sy.push(b); an.push(p.stretchAngle ?? 0);
+  }
+  const fits = (i: number, j: number) => {
+    for (let m = i + 1; m < j; m++) {
+      const u = (ts[m] - ts[i]) / (ts[j] - ts[i] || 1);
+      if (Math.abs(sx[i] + (sx[j] - sx[i]) * u - sx[m]) > 0.002 || Math.abs(sy[i] + (sy[j] - sy[i]) * u - sy[m]) > 0.002 || Math.abs(an[i] + (an[j] - an[i]) * u - an[m]) > 0.1) return false;
+    }
+    return true;
+  };
+  const kept = [0];
+  for (let i = 0; i < frames;) {
+    let j = i + 1;
+    while (j < frames && fits(i, j + 1)) j++;
+    kept.push(j);
+    i = j;
+  }
+  const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+  const key = (i: number, value: number, id: string): Keyframe => ({ id, time: r4(ts[i]), value: r4(value), easing: 'linear' });
+  return [
+    { prop: 'stretch', keys: kept.map((i) => key(i, sx[i] - 1, `bs${i}`)) },
+    { prop: 'stretchAngle', keys: kept.map((i) => key(i, an[i], `bsa${i}`)) },
+  ];
+}
+
 /** CSS transform functions for one moment of a combined transform. */
 function transformAt(parts: { prop: PropName; keys: Keyframe[] }[], i: number): string {
   const v = (p: PropName) => parts.find((x) => x.prop === p)?.keys[i].value as number | undefined;
-  const x = v('x'), y = v('y'), r = v('rotation'), sc = v('scale');
+  const x = v('x'), y = v('y'), r = v('rotation'), sc = v('scale'), st = v('stretch');
   const out: string[] = [];
   if (x != null && y != null) out.push(`translate(${n(x)}px,${n(y)}px)`);
   else if (x != null) out.push(`translateX(${n(x)}px)`);
   else if (y != null) out.push(`translateY(${n(y)}px)`);
+  if (st != null) out.push(stretchCss(st, v('stretchAngle') ?? 0, n));
   if (r != null) out.push(`rotate(${n(r)}deg)`);
   if (sc != null) out.push(`scale(${n(sc)})`);
   return `transform:${out.join(' ')}`;
@@ -399,15 +439,22 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
   // transform attributes; default values are left out.
   type Part = { kind: 'anim'; parts: { prop: PropName; keys: Keyframe[] }[] } | { kind: 'static'; transform: string };
   const items: Part[] = [];
-  const order: PropName[] = ['x', 'y', 'rotation', 'scale'];
+  const order: PropName[] = ['x', 'y', 'stretch', 'rotation', 'scale'];
+  // Stretch (with its direction) is one part, sampled when either is animated.
+  const stretchParts = has('stretch') || has('stretchAngle') ? stretchStops(node, ctx.fps, ctx.duration) : null;
   const staticOf = (p: PropName): string | null => {
     if (p === 'x') return b.x !== 0 ? `translate(${n(b.x)} 0)` : null;
     if (p === 'y') return b.y !== 0 ? `translate(0 ${n(b.y)})` : null;
+    if (p === 'stretch') { const st = stretchSvg(b.stretch, b.stretchAngle, n); return st ? `translate(${n(a.x)} ${n(a.y)}) ${st} translate(${n(-a.x)} ${n(-a.y)})` : null; }
     if (p === 'rotation') return b.rotation !== 0 ? `rotate(${n(b.rotation)} ${n(a.x)} ${n(a.y)})` : null;
     return b.scale !== 1 ? `translate(${n(a.x)} ${n(a.y)}) scale(${n(b.scale)}) translate(${n(-a.x)} ${n(-a.y)})` : null;
   };
   for (const p of order) {
-    if (has(p)) {
+    if (p === 'stretch' && stretchParts) {
+      const last = items[items.length - 1];
+      if (last?.kind === 'anim' && sameTiming(last.parts[0].keys, stretchParts[0].keys)) last.parts.push(...stretchParts);
+      else items.push({ kind: 'anim', parts: [...stretchParts] });
+    } else if (p !== 'stretch' && has(p)) {
       const last = items[items.length - 1];
       if (last?.kind === 'anim' && sameTiming(last.parts[0].keys, track(p))) last.parts.push({ prop: p, keys: track(p) });
       else items.push({ kind: 'anim', parts: [{ prop: p, keys: track(p) }] });
@@ -428,7 +475,7 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
     if (it.kind === 'static') {
       out = `<g transform="${it.transform}"${extraAnims.length ? attr('class', animClass(ctx, extraAnims)) : ''}${op}>${out}</g>`;
     } else {
-      const turns = it.parts.some((q) => q.prop === 'rotation' || q.prop === 'scale');
+      const turns = it.parts.some((q) => q.prop === 'rotation' || q.prop === 'scale' || q.prop === 'stretch');
       const origin = turns ? `;transform-box:view-box;transform-origin:${n(a.x)}px ${n(a.y)}px` : '';
       const name = keyframesName(ctx, keyframesBody(it.parts[0].keys, (i) => transformAt(it.parts, i), ctx.duration));
       out = `<g class="${animClass(ctx, [name, ...extraAnims], origin)}"${op}>${out}</g>`;

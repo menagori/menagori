@@ -16,6 +16,7 @@ import { pouchField, pouchSkin } from './pouch';
 import type { PouchShape } from './pouch';
 import { shapeOutline } from './drawGeometry';
 import { flatten } from './flatten';
+import { layerAffine, maxAxisScale } from './stretch';
 
 /** A layer: its own transform and opacity around what it draws. */
 export interface DrawLayer {
@@ -25,6 +26,9 @@ export interface DrawLayer {
   y: number;
   rotation: number;
   scale: number;
+  /** Squash and stretch (core/stretch.ts); missing = none. */
+  stretch?: number;
+  stretchAngle?: number;
   anchor: Vec;
   /** Static transform kept from an imported SVG, applied inside the animated one. */
   geomTransform?: string;
@@ -102,6 +106,7 @@ function layerItem(original: SceneNode, t: number, fps: number): DrawLayer | nul
   else body = [{ kind: 'shape', node, props: p, t }];
   return {
     kind: 'layer', id: node.id, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, anchor: node.anchor,
+    ...(p.stretch ? { stretch: p.stretch, stretchAngle: p.stretchAngle ?? 0 } : {}),
     ...(node.geom.transform ? { geomTransform: node.geom.transform } : {}),
     opacity: p.opacity, body,
   };
@@ -133,8 +138,7 @@ export function transformAttrMatrix(s: string): Mat2D {
 
 /** A layer's transform as a matrix (its contents' coordinates → its parent's). */
 export function layerMatrix(l: DrawLayer): Mat2D {
-  const r = (l.rotation * Math.PI) / 180, c = Math.cos(r) * l.scale, s = Math.sin(r) * l.scale, a = l.anchor;
-  const m: Mat2D = [c, s, -s, c, l.x + a.x - (c * a.x - s * a.y), l.y + a.y - (s * a.x + c * a.y)];
+  const m: Mat2D = layerAffine(l.x, l.y, l.anchor, l.rotation, l.scale, l.stretch, l.stretchAngle);
   return l.geomTransform ? mulMat(m, transformAttrMatrix(l.geomTransform)) : m;
 }
 
@@ -160,7 +164,7 @@ export function pouchShapes(group: SceneNode, t: number, fps: number): PouchShap
           const filled = p.fill !== 'none' && (p.fillOpacity ?? 1) > 0;
           const stroked = p.stroke !== 'none' && p.strokeWidth > 0;
           if (!filled && !stroked) continue;
-          for (const pl of flatten(shapeOutline(it), 0.5 / scale)) {
+          for (const pl of flatten(shapeOutline(it), 0.5 / maxAxisScale(m))) {
             const pts = pl.points.map((q) => ({ x: m[0] * q.x + m[2] * q.y + m[4], y: m[1] * q.x + m[3] * q.y + m[5] }));
             if (filled && pl.closed && pts.length >= 3) shape.loops.push(pts); else shape.lines!.push(pts);
           }

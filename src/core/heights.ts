@@ -41,7 +41,7 @@ export function fbm(x: number, y: number, seed = 1): number {
 function pathLayers(nodes: SceneNode[], t: number, m: Mat2D = IDENTITY, out: { node: SceneNode; m: Mat2D }[] = []): { node: SceneNode; m: Mat2D }[] {
   for (const n of nodes) {
     const p = resolveProps(n, t);
-    const own = mulMat(m, layerMatrix({ kind: 'layer', id: n.id, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, anchor: n.anchor, geomTransform: n.geom.transform, opacity: 1, body: [] }));
+    const own = mulMat(m, layerMatrix({ kind: 'layer', id: n.id, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, stretch: p.stretch, stretchAngle: p.stretchAngle, anchor: n.anchor, geomTransform: n.geom.transform, opacity: 1, body: [] }));
     if (n.children) pathLayers(n.children, t, own, out);
     else if (n.type === 'path' && (n.geom.points || n.tracks.shape?.length)) out.push({ node: n, m: own });
   }

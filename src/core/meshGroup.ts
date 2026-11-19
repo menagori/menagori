@@ -17,7 +17,7 @@ import { newId } from './ids';
 
 export const ownMatrix = (n: SceneNode, t: number): Mat2D => {
   const p = resolveProps(n, t);
-  return layerMatrix({ kind: 'layer', id: n.id, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, anchor: n.anchor, geomTransform: n.geom.transform, opacity: 1, body: [] });
+  return layerMatrix({ kind: 'layer', id: n.id, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, stretch: p.stretch, stretchAngle: p.stretchAngle, anchor: n.anchor, geomTransform: n.geom.transform, opacity: 1, body: [] });
 };
 export const apply = (m: Mat2D, p: MVec): MVec => ({ ...p, x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] });
 export function invert(m: Mat2D): Mat2D {

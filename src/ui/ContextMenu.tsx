@@ -1,5 +1,6 @@
 // Right-click menu for the selected layers (canvas and Layers panel).
 
+import { bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
 import { useEffect } from 'react';
 import { findNode, walk } from '../core/tree';
 import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch } from '../state/actions';
@@ -31,6 +32,9 @@ export function ContextMenu() {
   const sib = nodes.length === 2 ? siblingsOf(project.nodes, nodes[0]!.id) : null;
   const canMask = !!sib && sib.some((n) => n.id === nodes[1]!.id);
   const one = nodes.length === 1 ? nodes[0]! : null;
+  // Physical layers: all selected ones are (then the menu takes them out).
+  const world = physicsOf(project);
+  const physical = !none && !!world && selectedIds.every((id) => !!bodyOf(world, id));
   let isMask = false;
   if (one) walk(project.nodes, (n) => { if (n.mask?.id === one.id) isMask = true; });
   const maskItems: Item[] = [
@@ -48,6 +52,9 @@ export function ContextMenu() {
     { label: 'Group', keys: '⌘G', run: groupSelection, off: none },
     { label: 'Ungroup', keys: '⇧⌘G', run: ungroupSelection, off: !hasGroup },
     { label: 'Wrap in a pouch', run: makePouch, off: none },
+    ...(physical
+      ? [{ label: 'Remove physics', run: () => removePhysical(selectedIds) }]
+      : [{ label: 'Make physical', run: () => void makePhysical(selectedIds), off: none }]),
     'sep',
     { label: 'Bring to front', keys: '⇧⌘]', run: () => arrangeSelection('front'), off: none },
     { label: 'Bring forward', keys: '⌘]', run: () => arrangeSelection('forward'), off: none },

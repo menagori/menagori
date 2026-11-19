@@ -7,6 +7,7 @@ import { MotionPathOverlay } from './MotionPathOverlay';
 import { WidthToolOverlay } from './WidthToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
+import { PhysicsOverlay } from './PhysicsOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
@@ -1626,6 +1627,7 @@ export function Canvas() {
       <WidthToolOverlay canvasEl={() => wrapRef.current} />
       <LowPolyOverlay canvasEl={() => wrapRef.current} />
       <PouchOverlay />
+      <PhysicsOverlay />
       <svg className="overlay" aria-hidden="true">
         {pivot && !draft && (() => {
           const r = pivotBig ? 11 : 6;

@@ -316,7 +316,7 @@ const setEase = (k: Keyframe, e: Ease) => { k.easing = e.easing; if (e.bezier) k
  * Puts a keyframe on every track of the node at time t (where t falls between two keys), so the
  * animation plays exactly as before: easings are split, and so are motion path curves.
  */
-function splitNodeAt(n: SceneNode, t: number): void {
+export function splitNodeAt(n: SceneNode, t: number): void {
   // Ease in-out is two cubics (in, then out): split it at its middle first, so every part is exact.
   for (const [prop, keys] of Object.entries(n.tracks) as [PropName, Keyframe[] | undefined][]) {
     if (!keys || keys.length < 2 || prop === 'y') continue;

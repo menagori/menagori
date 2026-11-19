@@ -2,6 +2,7 @@
 // layers with fresh ids (duplicate, copy / paste).
 
 import { newId } from './ids';
+import { layerLinear } from './stretch';
 import { ensureEditablePoints } from './shapes';
 import type { EffectClip, Keyframe, PathPoint, SceneNode, ShapeValue, Vec } from './types';
 
@@ -102,15 +103,14 @@ function scaleSizeKeys(node: SceneNode, m: Mat): void {
  * `m` is in the layer's own coordinates.
  */
 export function followAnchor(node: SceneNode, m: Mat): void {
-  if (node.geom.transform || node.tracks.rotation?.length || node.tracks.scale?.length) return;
+  if (node.geom.transform || node.tracks.rotation?.length || node.tracks.scale?.length || node.tracks.stretch?.length || node.tracks.stretchAngle?.length) return;
   const a = node.anchor;
   const a2 = apply(m, a);
-  const r = (node.base.rotation * Math.PI) / 180, s = node.base.scale;
-  const cos = Math.cos(r) * s, sin = Math.sin(r) * s;
-  // On screen: x + (I − RS)·a + RS·q. Changing a to a2 needs x to change by −(I − RS)(a2 − a).
+  const [la, lb, lc, ld] = layerLinear(node.base.rotation, node.base.scale, node.base.stretch, node.base.stretchAngle);
+  // On screen: x + (I − L)·a + L·q (L = stretch · turn · scale). Changing a to a2 needs x to change by −(I − L)(a2 − a).
   const dx = a2.x - a.x, dy = a2.y - a.y;
-  const ox = dx - (cos * dx - sin * dy);
-  const oy = dy - (sin * dx + cos * dy);
+  const ox = dx - (la * dx + lc * dy);
+  const oy = dy - (lb * dx + ld * dy);
   node.anchor = { x: r3(a2.x), y: r3(a2.y) };
   shiftPosition(node, -ox, -oy);
 }
@@ -131,6 +131,9 @@ export function cloneWithNewIds(node: SceneNode): SceneNode {
   const copy = structuredClone(node);
   const fix = (n: SceneNode) => {
     n.id = newId();
+    // Generators aren't copied: the copy keeps the keys it has (the result when copied from the
+    // canvas; the layer's own keys when duplicated inside an edit).
+    delete n.driven;
     const keyIds = new Map<string, string>();
     for (const prop of Object.keys(n.tracks) as (keyof SceneNode['tracks'])[]) {
       n.tracks[prop] = n.tracks[prop]!.map((k: Keyframe) => {
@@ -215,11 +218,12 @@ export function pivotInParent(node: SceneNode, x: number, y: number): Vec {
  * A point in the parent's coordinates, in the layer's own coordinates, for the layer as it is
  * with position (x, y), rotation (degrees) and scale.
  */
-export function parentToLocal(node: SceneNode, p: Vec, x: number, y: number, rotation: number, scale: number): Vec {
+export function parentToLocal(node: SceneNode, p: Vec, x: number, y: number, rotation: number, scale: number, stretch?: number, stretchAngle?: number): Vec {
   const a = node.anchor;
-  const r = (-rotation * Math.PI) / 180, s = scale || 1;
+  const [la, lb, lc, ld] = layerLinear(rotation, scale || 1, stretch, stretchAngle);
+  const det = la * ld - lb * lc || 1e-12;
   const dx = p.x - x - a.x, dy = p.y - y - a.y;
-  return { x: a.x + (Math.cos(r) * dx - Math.sin(r) * dy) / s, y: a.y + (Math.sin(r) * dx + Math.cos(r) * dy) / s };
+  return { x: a.x + (ld * dx - lc * dy) / det, y: a.y + (-lb * dx + la * dy) / det };
 }
 
 /**
@@ -228,14 +232,13 @@ export function parentToLocal(node: SceneNode, p: Vec, x: number, y: number, rot
  * keyframe, shifts by the same amount; at moments with other rotation or scale the layer now
  * turns around the new pivot, which is the point.
  */
-export function movePivot(node: SceneNode, a2: Vec, rotation: number, scale: number): void {
+export function movePivot(node: SceneNode, a2: Vec, rotation: number, scale: number, stretch?: number, stretchAngle?: number): void {
   const a = node.anchor;
-  const r = (rotation * Math.PI) / 180, s = scale;
-  const cos = Math.cos(r) * s, sin = Math.sin(r) * s;
-  // On screen: x + (I − RS)·a + RS·q. Changing a to a2 needs x to change by −(I − RS)(a2 − a).
+  const [la, lb, lc, ld] = layerLinear(rotation, scale, stretch, stretchAngle);
+  // On screen: x + (I − L)·a + L·q. Changing a to a2 needs x to change by −(I − L)(a2 − a).
   const dx = a2.x - a.x, dy = a2.y - a.y;
-  const ox = -(dx - (cos * dx - sin * dy));
-  const oy = -(dy - (sin * dx + cos * dy));
+  const ox = -(dx - (la * dx + lc * dy));
+  const oy = -(dy - (lb * dx + ld * dy));
   node.anchor = { x: r3(a2.x), y: r3(a2.y) };
   node.base.x = r3(node.base.x + ox);
   node.base.y = r3(node.base.y + oy);

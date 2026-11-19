@@ -1,6 +1,7 @@
 // A small store: one state object, immutable project snapshots, undo/redo.
 // Projects are small, so every edit clones the project and mutates the clone.
 
+import { fromInputView, inputView, toInputView } from '../core/generators';
 import { getImage, putImage } from './imageStore';
 import { saveToLibrary } from './library';
 import { staticSvg } from '../core/svgExport';
@@ -301,7 +302,10 @@ export interface EditOptions {
 /** Changes the project. The callback receives a fresh copy it may mutate. */
 export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void {
   const draft = structuredClone(state.project);
+  // Generators: the edit works on the user's own keys; their results are written again after it.
+  toInputView(draft);
   fn(draft);
+  fromInputView(draft);
   if (opts.history !== false && !holding) {
     past.push(state.project);
     if (past.length > HISTORY_LIMIT) past.shift();
@@ -327,7 +331,7 @@ export function undo(): void {
   const prev = past.pop();
   if (!prev) return;
   future.push(state.project);
-  state = { ...state, project: prev, selectedKeys: liveRefs(prev.nodes, state.selectedKeys) };
+  state = { ...state, project: prev, selectedKeys: liveRefs(inputView(prev).nodes, state.selectedKeys) };
   scheduleAutosave();
   emit();
 }
@@ -336,7 +340,7 @@ export function redo(): void {
   const next = future.pop();
   if (!next) return;
   past.push(state.project);
-  state = { ...state, project: next, selectedKeys: liveRefs(next.nodes, state.selectedKeys) };
+  state = { ...state, project: next, selectedKeys: liveRefs(inputView(next).nodes, state.selectedKeys) };
   scheduleAutosave();
   emit();
 }

@@ -1,0 +1,81 @@
+// Stretch: squash and stretch along a direction, keeping the area.
+//
+// Along `stretchAngle` (degrees, in the parent's coordinates) a layer is scaled by 1 + stretch,
+// across it by 1 / (1 + stretch). It is applied round the pivot, outside the layer's own
+// rotation and scale, so a spinning ball still squashes flat against the floor:
+//
+//   translate(x y) translate(a) [rotate(θ) scale(1+s, 1/(1+s)) rotate(−θ)] rotate(r) scale(k) translate(−a)
+//
+// Every renderer builds the layer transform through this file (matrices for the draw list,
+// smears and FoxPack; strings for the editor canvas and the SVG exports).
+
+export const STRETCH_MIN = -0.8;
+export const STRETCH_MAX = 3;
+
+export const clampStretch = (s: number | undefined): number => Math.max(STRETCH_MIN, Math.min(STRETCH_MAX, s || 0));
+
+/** Scale along the direction and across it. */
+export function stretchScales(s: number | undefined): [number, number] {
+  const k = 1 + clampStretch(s);
+  return [k, 1 / k];
+}
+
+/** True when a stretch value changes nothing. */
+export const noStretch = (s: number | undefined) => Math.abs(clampStretch(s)) < 1e-9;
+
+/** 2 × 2 linear part [a, b, c, d] (as in SVG matrix(a b c d e f)) of the stretch alone. */
+export function stretchLinear(s: number | undefined, angle: number | undefined): [number, number, number, number] {
+  if (noStretch(s)) return [1, 0, 0, 1];
+  const [sx, sy] = stretchScales(s);
+  const r = ((angle || 0) * Math.PI) / 180, c = Math.cos(r), si = Math.sin(r);
+  const m11 = sx * c * c + sy * si * si, m22 = sx * si * si + sy * c * c, m12 = (sx - sy) * c * si;
+  return [m11, m12, m12, m22];
+}
+
+/** Linear part of a layer's transform: stretch · rotate(rotation) · scale(scale). */
+export function layerLinear(rotation: number, scale: number, s?: number, angle?: number): [number, number, number, number] {
+  const r = (rotation * Math.PI) / 180, c = Math.cos(r) * scale, si = Math.sin(r) * scale;
+  if (noStretch(s)) return [c, si, -si, c];
+  const [a, b, cc, d] = stretchLinear(s, angle);
+  return [a * c + cc * si, b * c + d * si, -a * si + cc * c, -b * si + d * c];
+}
+
+/** The full layer matrix [a, b, c, d, e, f]: pivot `anchor`, position (x, y). */
+export function layerAffine(x: number, y: number, anchor: { x: number; y: number }, rotation: number, scale: number, s?: number, angle?: number): [number, number, number, number, number, number] {
+  const [a, b, c, d] = layerLinear(rotation, scale, s, angle);
+  return [a, b, c, d, x + anchor.x - (a * anchor.x + c * anchor.y), y + anchor.y - (b * anchor.x + d * anchor.y)];
+}
+
+/**
+ * SVG transform functions for a stretch, to put between the move to the pivot and the rotation
+ * ('' when there is none). `fmt` formats numbers (exports round them).
+ */
+export function stretchSvg(s: number | undefined, angle: number | undefined, fmt: (v: number) => string = String): string {
+  if (noStretch(s)) return '';
+  const [sx, sy] = stretchScales(s);
+  const a = angle || 0;
+  return a ? `rotate(${fmt(a)}) scale(${fmt(sx)} ${fmt(sy)}) rotate(${fmt(-a)})` : `scale(${fmt(sx)} ${fmt(sy)})`;
+}
+
+/** The same as CSS transform functions (degrees, commas). */
+export function stretchCss(s: number | undefined, angle: number | undefined, fmt: (v: number) => string = String): string {
+  const [sx, sy] = stretchScales(s);
+  const a = angle || 0;
+  return `rotate(${fmt(a)}deg) scale(${fmt(sx)},${fmt(sy)}) rotate(${fmt(-a)}deg)`;
+}
+
+/** A layer's whole transform attribute, as the editor canvas and the still SVG write it. */
+export function layerTransformSvg(x: number, y: number, anchor: { x: number; y: number }, rotation: number, scale: number, s?: number, angle?: number, fmt: (v: number) => string = String): string {
+  const st = stretchSvg(s, angle, fmt);
+  return `translate(${fmt(x)} ${fmt(y)}) translate(${fmt(anchor.x)} ${fmt(anchor.y)})${st ? ` ${st}` : ''} rotate(${fmt(rotation)}) scale(${fmt(scale)}) translate(${fmt(-anchor.x)} ${fmt(-anchor.y)})`;
+}
+
+/**
+ * The most a 2D matrix stretches any direction (its largest singular value). Curve detail must
+ * follow this, not sqrt(|det|): a stretch keeps the area, so sqrt(|det|) misses it.
+ */
+export function maxAxisScale(m: readonly number[]): number {
+  const t = m[0] * m[0] + m[1] * m[1] + m[2] * m[2] + m[3] * m[3];
+  const d = m[0] * m[3] - m[1] * m[2];
+  return Math.sqrt((t + Math.sqrt(Math.max(0, t * t - 4 * d * d))) / 2) || 1;
+}

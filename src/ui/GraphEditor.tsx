@@ -2,6 +2,7 @@
 // time). Drag keyframes in time and value, drag the round handles to shape the easing between
 // two keyframes (it becomes a custom curve), click the background to move the playhead.
 
+import { inputView } from '../core/generators';
 import { useRef, useState } from 'react';
 import { EASING_BEZIERS } from '../core/easing';
 import { ownProps } from '../core/interpolate';
@@ -51,7 +52,8 @@ interface Props {
 type Range = { min: number; max: number };
 
 export function GraphRow({ laneW, height, xOf, pps, nameW }: Props) {
-  const { project, selectedId, selectedKeys } = useEditor();
+  const { project: shownProject, selectedId, selectedKeys } = useEditor();
+  const project = inputView(shownProject); // driven tracks: the user's own keys
   const [hidden, setHidden] = useState<Set<PropName>>(new Set());
   const [normalize, setNormalize] = useState(true);
   const frozen = useRef<Record<string, Range> | null>(null);

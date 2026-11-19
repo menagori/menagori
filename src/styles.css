@@ -192,6 +192,7 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .key-section { background: var(--accent-tint); }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .stack { display: flex; flex-direction: column; gap: 8px; }
+.stretch-rows { margin-top: 8px; }
 .field-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .field { flex: 1; min-width: 0; height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 .field:focus-within { border-color: var(--accent-line); }
@@ -507,6 +508,8 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 .ruler-guide { stroke: #0ea5e9; stroke-width: 1; }
 .ruler-guide.dragging { stroke-dasharray: 5 3; }
 .ruler-guide.remove { stroke: #a8a29e; }
+/* A solid guide: a floor or wall for physics. */
+.ruler-guide.solid { stroke: #57534e; stroke-width: 3; stroke-dasharray: 10 3; }
 .guide-hit { stroke: transparent; stroke-width: 7; pointer-events: stroke; }
 .guide-hit.x { cursor: col-resize; }
 .guide-hit.y { cursor: row-resize; }
@@ -682,6 +685,13 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pouch-handle { pointer-events: all; cursor: ew-resize; }
 .pouch-handle circle { fill: #fff; stroke: #0f6e56; stroke-width: 1.5; }
 .pouch-handle text { fill: #0f6e56; font-size: 11px; pointer-events: none; }
+.physics-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.physics-dot { fill: #c2410c; opacity: .55; }
+.physics-start { fill: none; stroke: #c2410c; stroke-width: 1.5; }
+.physics-throw { pointer-events: all; cursor: grab; }
+.physics-arrow { fill: none; stroke: #c2410c; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.physics-tip { fill: #fff; stroke: #c2410c; stroke-width: 1.5; }
+.physics-throw text { fill: #c2410c; font-size: 11px; pointer-events: none; }
 
 /* Pouch panel: one setting per row, label column on the left. */
 .pouch-form { display: flex; flex-direction: column; gap: 6px; }
@@ -697,5 +707,16 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pouch-nums .key-btn { display: none; }
 .pouch-nums .field { padding: 0 7px; gap: 4px; }
 .pouch-nums .field input { width: 100%; text-align: right; }
+.pouch-nums.one { grid-template-columns: 1fr; }
+.ph-sub { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+.ph-guide { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--border); }
+.ph-guide-name { font-size: 12px; color: var(--text); }
+.ph-guide .btn-chip { align-self: flex-start; margin: 0; }
+.ph-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ph-actions .btn { margin: 0; }
 .pouch-row > select { height: 32px; padding: 0 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); font: inherit; font-size: 13px; color: var(--text); }
 .pouch-row > select:focus { outline: none; border-color: var(--accent-line); }
+
+/* Timeline: a generator's bar (physics…): made from settings, so it can't be dragged. */
+.span-bar.gen { background: repeating-linear-gradient(135deg, #fff7ed 0 6px, #ffedd5 6px 12px); border-color: #fdba74; cursor: pointer; }
+.span-bar.gen .gen-dot { position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #c2410c; opacity: .45; pointer-events: none; }

@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { addFloor, addWalls, bodyOf, makeBodyEditable, makePhysical, physicsOf, removePhysical, setBody, setGuidePhysics, setWorld } from '../state/physics';
+import { physicsSettings } from '../core/physics/settings';
+import { MATERIALS, WORLDS, materialOf, worldOf } from '../core/physics/presets';
+import type { BodySettings } from '../core/physics/settings';
+import { inputView } from '../core/generators';
 import { EASINGS } from '../core/easing';
 import { ownProps, resolveProps } from '../core/interpolate';
 import { findNode, walk } from '../core/tree';
@@ -10,7 +15,7 @@ import { usedColors } from '../core/palette';
 import { LINE_DEFAULTS, trailBlock } from '../core/smear';
 import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
-import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
@@ -32,13 +37,18 @@ import { clearHeightsForSelection, generateHeightsForSelection, isMeshPart, setP
 import { bendAngleAt } from '../core/bend';
 
 type Kind = 'num' | 'pct' | 'deg' | 'color';
-interface FieldDef { prop: PropName; short: string; kind: Kind; min?: number; max?: number }
+interface FieldDef { prop: PropName; short: string; kind: Kind; min?: number; max?: number; /** Tooltip on the label (else "Drag to change"). */ tip?: string }
 
 const TRANSFORM: FieldDef[] = [
   { prop: 'x', short: 'X', kind: 'num' },
   { prop: 'y', short: 'Y', kind: 'num' },
   { prop: 'rotation', short: 'R', kind: 'deg' },
   { prop: 'scale', short: 'S', kind: 'pct', min: 0 },
+];
+/** Squash and stretch (core/stretch.ts). */
+const STRETCH: FieldDef[] = [
+  { prop: 'stretch', short: 'Stretch', kind: 'pct', min: -80, max: 300, tip: 'Squash (below 0) or stretch (above 0) along the direction. The shape keeps its area: squashed flat, it gets wider. Drag to change' },
+  { prop: 'stretchAngle', short: 'Direction', kind: 'deg', tip: 'Which way it stretches: 0° = sideways, 90° = up and down. It stays put when the layer turns. Drag to change' },
 ];
 const SIZE: FieldDef[] = [
   { prop: 'width', short: 'W', kind: 'num', min: 0 },
@@ -84,8 +94,8 @@ function clamp(def: FieldDef, display: number): number {
 }
 
 function KeyButton({ node, prop, time, ids }: { node: SceneNode; prop: PropName; time: number; ids?: string[] }) {
-  const { project } = useEditor();
-  const many = ids && ids.length > 1 ? ids.map((id) => findNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [node];
+  const project = inputView(useEditor().project); // driven tracks: the user's own keys
+  const many = ids && ids.length > 1 ? ids.map((id) => findNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [findNode(project.nodes, node.id) ?? node];
   const on = many.every((n) => !!keyAt(n.tracks[prop], time));
   const state = on ? 'on' : many.some((n) => n.tracks[prop]?.length) ? 'track' : 'off';
   const label = on ? `Remove ${PROP_LABELS[prop]} keyframe` : `Add ${PROP_LABELS[prop]} keyframe`;
@@ -110,7 +120,7 @@ function NumberField({ node, def, value, time, wide, ids: idsIn, mixed }: { node
   const [focused, setFocused] = useState(false);
   useEffect(() => { if (!focused) setDraft(shown); }, [shown, focused]);
   const { project } = useEditor();
-  const animated = ids.some((id) => (findNode(project.nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
+  const animated = ids.some((id) => (findNode(inputView(project).nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
   const valueRef = useRef(value);
   valueRef.current = value;
 
@@ -157,7 +167,7 @@ function NumberField({ node, def, value, time, wide, ids: idsIn, mixed }: { node
   return (
     <div className={`field-row${wide ? ' wide' : ''}`}>
       <label htmlFor={id} className={`field${animated ? ' animated' : ''}`}>
-        <span className="field-label scrub" onPointerDown={onLabelDown} title="Drag to change">{def.short}</span>
+        <span className="field-label scrub" onPointerDown={onLabelDown} title={def.tip ?? 'Drag to change'}>{def.short}</span>
         <input
           id={id}
           inputMode="decimal"
@@ -203,7 +213,7 @@ function ColorField({ node, def, value, time, ids: idsIn, mixed }: { node: Scene
   const { recentColors, project } = useEditor();
   const canPick = typeof window !== 'undefined' && 'EyeDropper' in window;
   const apply = (c: string) => { setProp(ids, def.prop, c.toLowerCase()); rememberColor(c); };
-  const animated = ids.some((id) => (findNode(project.nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
+  const animated = ids.some((id) => (findNode(inputView(project).nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
   const hex6 = /^#[0-9a-f]{6}/i.test(value) ? value.slice(0, 7) : /^#[0-9a-f]{3}$/i.test(value) ? '#' + value.slice(1).split('').map((c) => c + c).join('') : '#000000';
   const id = `f-${def.prop}`;
   return (
@@ -322,9 +332,12 @@ export function PropertiesPanel() {
 
       {node.type === 'text' && <TextSection key={node.id} node={node} />}
 
-      <Sec id="transform" title="Transform" summary={`${num1(p.x)}, ${num1(p.y)}${p.rotation ? ` · ${num1(p.rotation)}°` : ''}${p.scale !== 1 ? ` · ${Math.round(p.scale * 100)}%` : ''}`}>
+      <Sec id="transform" title="Transform" summary={`${num1(p.x)}, ${num1(p.y)}${p.rotation ? ` · ${num1(p.rotation)}°` : ''}${p.scale !== 1 ? ` · ${Math.round(p.scale * 100)}%` : ''}${p.stretch ? ` · stretch ${Math.round(p.stretch * 100)}%` : ''}`}>
         <div className="grid-2">
           {TRANSFORM.map((def) => <NumberField key={def.prop} node={node} def={def} value={p[def.prop] as number} time={time} />)}
+        </div>
+        <div className="stack stretch-rows">
+          {STRETCH.map((def) => <NumberField key={def.prop} node={node} def={def} value={(p[def.prop] as number | undefined) ?? 0} time={time} wide />)}
         </div>
         <PivotRow node={node} x={p.x} y={p.y} />
       </Sec>
@@ -359,6 +372,7 @@ export function PropertiesPanel() {
       <MaskSection node={node} />
       <MorphSection />
       <SmearSection node={node} />
+      <PhysicsSection node={node} />
       {(node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
       {isMeshPart(node) && <BendSection node={node} />}
       {isGroup && <PouchSection node={node} />}
@@ -556,6 +570,7 @@ function TimingSection({ ids }: { ids: string[] }) {
   const span = range ? range[1] - range[0] : 0;
   const shown = span > 0 ? String(Number(span.toFixed(3))) : '';
   const [v, setV] = useState(shown);
+  const [within, setWithin] = useState('0.2');
   useEffect(() => setV(shown), [shown]);
   if (!range) return null;
   return (
@@ -574,6 +589,14 @@ function TimingSection({ ids }: { ids: string[] }) {
         <button type="button" className="btn-chip small" title="Each moving property gets a keyframe at the end of the animation with the value it starts with" onClick={() => loopSeamless(ids)}>Make seamless</button>
         {span > 0 && <button type="button" className="btn-chip small" title="Repeats this animation back to back, from its first to its last keyframe, until the end" onClick={() => loopFill(ids)}>Repeat to the end</button>}
       </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, alignItems: 'center' }}>
+        <button type="button" className="btn-chip small" title="Keeps only the keyframes the motion needs, with curves between them, so it is easier to edit" onClick={() => { const w = parseFloat(within); if (w >= 0) fewerKeys(ids, w); else setWithin('0.2'); }}>Fewer keyframes</button>
+        <label className="field" htmlFor="fewer-within" title="How far the motion may change, in pixels (turns, size and fades change alike). 0.2 looks the same; bigger numbers keep fewer keyframes and smooth the motion out more">
+          <span className="field-label">within</span>
+          <input id="fewer-within" inputMode="decimal" value={within} onChange={(e) => setWithin(e.target.value)} style={{ width: 44 }} />
+          <span className="unit">px</span>
+        </label>
+      </div>
     </Sec>
   );
 }
@@ -583,7 +606,7 @@ function KeySection() {
   const { project, selectedKeys, selectedEffect } = useEditor();
   if (!selectedKeys.length) return null;
   const keys = selectedKeys
-    .map((r) => ({ r, k: findNode(project.nodes, r.nodeId)?.tracks[r.prop]?.find((x) => x.id === r.keyId) }))
+    .map((r) => ({ r, k: findNode(inputView(project).nodes, r.nodeId)?.tracks[r.prop]?.find((x) => x.id === r.keyId) }))
     .filter((x) => x.k);
   if (!keys.length) return null;
   const easings = new Set(keys.map((x) => x.k!.easing));
@@ -1475,5 +1498,103 @@ function PouchMemberRow({ node }: { node: SceneNode }) {
         <input type="checkbox" checked={!node.pouchContent} onChange={(e) => setPouchContent(node.id, !e.target.checked)} /> Shapes the pouch “{p.name}”
       </label>
     </section>
+  );
+}
+
+/** Physics: make a layer physical, its throw and material, the world, floors and walls. */
+function PhysicsSection({ node }: { node: SceneNode }) {
+  const { project, time } = useEditor();
+  const world = physicsOf(project);
+  const b = bodyOf(world, node.id);
+  const info = 'Physical layers fall, bounce, slide and roll, and hit each other and solid guides (floors and walls). Nothing else collides. The motion is ordinary keyframes, made again whenever you change a setting; your own keys stay underneath.';
+  if (!b) {
+    return (
+      <Sec id="physics" title="Physics" summary="off" info={info}>
+        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => { const sel = getState().selectedIds; void makePhysical(sel.includes(node.id) ? sel : [node.id]); }}
+          title="It starts at the playhead: from there physics moves it">Make physical</button>
+      </Sec>
+    );
+  }
+  const set = (patch: Partial<BodySettings>) => setBody(node.id, patch);
+  const s = physicsSettings(world!);
+  const material = materialOf(b);
+  const worldPreset = worldOf(s);
+  const solid = (project.guides ?? []).filter((g) => g.solid);
+  return (
+    <Sec id="physics" title="Physics" summary={b.start === 'hit' ? 'when hit' : b.start === 'never' ? 'obstacle' : `from ${num1(b.at)} s`} info={info}>
+      <div className="pouch-form">
+        <div className="pouch-row">
+          <span className="field-label">Starts</span>
+          <div className="seg" role="group" aria-label="When physics starts">
+            <button type="button" className={b.start === 'time' ? 'on' : ''} aria-pressed={b.start === 'time'} title="From a moment on, physics moves it. Before that it follows its own keys and pushes physical layers it touches." onClick={() => set({ start: 'time' })}>At a moment</button>
+            <button type="button" className={b.start === 'hit' ? 'on' : ''} aria-pressed={b.start === 'hit'} title="It waits where it is at the start until a physical layer hits it (dominoes, bowling pins)." onClick={() => set({ start: 'hit' })}>When hit</button>
+            <button type="button" className={b.start === 'never' ? 'on' : ''} aria-pressed={b.start === 'never'} title="A solid obstacle (a ramp, a paddle, a moving platform): it keeps its own animation and pushes physical layers it meets; nothing pushes it." onClick={() => set({ start: 'never' })}>Never</button>
+          </div>
+        </div>
+        <label className="pouch-row" title={material ? `${material.label}: ${material.hint}` : 'Pick what it is made of: bounciness, friction, weight, air drag and squash all at once. Changing any of them makes it Custom.'}>
+          <span className="field-label">Material</span>
+          <select id="ph-material" value={material?.id ?? ''} onChange={(e) => { const m = MATERIALS.find((x) => x.id === e.target.value); if (m) set({ ...m.set }); }}>
+            {!material && <option value="">Custom</option>}
+            {MATERIALS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="pouch-nums" style={{ marginTop: 8 }}>
+        {b.start === 'time' && <PlainNumber id="ph-at" label="At" unit="s" value={b.at} min={0} max={project.duration} step={0.1} onChange={(v) => set({ at: v })} title="When physics takes over (the throw starts here)" />}
+        {b.start === 'time' && <button type="button" className="btn-chip small" title="Start at the playhead" onClick={() => set({ at: time })}>Playhead</button>}
+        {b.start === 'time' && <PlainNumber id="ph-force" label="Force" unit="px/s" value={b.force} min={0} max={20000} step={50} onChange={(v) => set({ force: v })} title="How hard it's thrown, along the arrow on the canvas (drag its tip). 0 = it just drops." />}
+        {b.start === 'time' && <PlainNumber id="ph-dir" label="Direction" unit="°" value={b.direction} min={-360} max={360} step={5} onChange={(v) => set({ direction: v })} title="Where it's thrown: 0 = right, −90 = up, 90 = down" />}
+        {b.start === 'time' && <PlainNumber id="ph-spin" label="Spin" unit="turns/s" value={b.spin} min={-50} max={50} step={0.25} onChange={(v) => set({ spin: v })} title="Turns per second at the start; negative turns the other way" />}
+        <PlainNumber id="ph-bounce" label="Bounciness" unit="%" value={Math.round(b.bounciness * 100)} min={0} max={100} step={5} onChange={(v) => set({ bounciness: v / 100 })} title="0 = lands dead · 100 = bounces back as high as it fell" />
+        <PlainNumber id="ph-friction" label="Friction" unit="%" value={Math.round(b.friction * 100)} min={0} max={100} step={5} onChange={(v) => set({ friction: v / 100 })} title="How much it grips when sliding: 0 = ice · 100 = rubber. Grip is what makes things roll." />
+        {b.start !== 'never' && <PlainNumber id="ph-weight" label="Weight" value={b.weight} min={0.01} max={100} step={0.5} onChange={(v) => set({ weight: v })} title="Heavier layers push lighter ones further when they collide" />}
+        {b.start !== 'never' && <PlainNumber id="ph-drag" label="Air drag" value={b.airDrag} min={0} max={20} step={0.1} onChange={(v) => set({ airDrag: v })} title="Slows it in the air: 0 = none · high = a feather" />}
+      </div>
+      {b.start === 'never' && <p className="note">An obstacle: it keeps its own animation (a ramp, a paddle, a moving platform) and pushes physical layers it meets.</p>}
+      <div className="pouch-nums one" style={{ marginTop: 6 }}>
+        {b.start !== 'never' && <PlainNumber id="ph-rest" label="Comes to rest" unit="px/s" value={b.rest} min={0} max={500} step={1} onChange={(v) => set({ rest: v })} title="It stops once it's slower than this, so it doesn't jitter for ever" />}
+        {b.start !== 'never' && <PlainNumber id="ph-squash" label="Squash on hits" unit="%" value={Math.round(b.squash * 100)} min={0} max={100} step={5} onChange={(v) => set({ squash: v / 100 })} title="How much it flattens when it lands: 0 = rigid · 100 = jelly (uses Stretch)" />}
+        {b.start !== 'never' && <PlainNumber id="ph-sstretch" label="Stretch with speed" unit="%" value={Math.round(b.speedStretch * 100)} min={0} max={200} step={5} onChange={(v) => set({ speedStretch: v / 100 })} title="It stretches along its path when it moves fast (0 = off)" />}
+      </div>
+      <label className="check pouch-check" title="Off: it only hits floors and walls, and passes through other physical layers"><input type="checkbox" checked={b.hitsOthers} onChange={(e) => set({ hitsOthers: e.target.checked })} /> Hits other layers</label>
+      {b.start === 'time' && <label className="check pouch-check" title="It keeps the speed and spin its own animation has when physics takes over (a hand-made throw hands over), plus the Force"><input type="checkbox" checked={b.fromMotion} onChange={(e) => set({ fromMotion: e.target.checked })} /> Start from its motion</label>}
+
+      <div className="ph-sub">Whole project</div>
+      <div className="pouch-form" style={{ marginBottom: 6 }}>
+        <label className="pouch-row" title={worldPreset ? `${worldPreset.label}: ${worldPreset.hint}` : 'Pick a world: how strongly and which way things fall. Changing Gravity or Pulls makes it Custom.'}>
+          <span className="field-label">World</span>
+          <select id="ph-world" value={worldPreset?.id ?? ''} onChange={(e) => { const w = WORLDS.find((x) => x.id === e.target.value); if (w) setWorld({ ...w.set }); }}>
+            {!worldPreset && <option value="">Custom</option>}
+            {WORLDS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="pouch-nums">
+        <PlainNumber id="ph-g" label="Gravity" unit="px/s²" value={s.gravity} min={0} max={20000} step={50} onChange={(v) => setWorld({ gravity: v })} title="How strongly things fall (980 ≈ Earth at 100 px per metre; 0 = space)" />
+        <PlainNumber id="ph-ga" label="Pulls" unit="°" value={s.gravityAngle} min={-360} max={360} step={5} onChange={(v) => setWorld({ gravityAngle: v })} title="Which way gravity pulls: 90 = down, 0 = right (wind), −90 = up" />
+        <PlainNumber id="ph-end" label="Ends at" unit="s" value={world!.to} min={0} max={project.duration} step={0.1} onChange={(v) => setWorld({ to: v })} title="Physics writes keys up to here; afterwards everything holds still" />
+      </div>
+
+      <div className="ph-sub">Floors and walls</div>
+      {!solid.length && <p className="note">Nothing to land on: physical layers fall off the artboard. Add a floor, or right-click a ruler guide and make it solid.</p>}
+      {solid.map((g) => (
+        <div key={g.id} className="ph-guide">
+          <span className="ph-guide-name">{g.axis === 'y' ? 'Floor' : 'Wall'} at {g.axis === 'y' ? 'y' : 'x'} {num1(g.pos)}</span>
+          <div className="pouch-nums">
+            <PlainNumber id={`ph-gb-${g.id}`} label="Bounce" unit="%" value={Math.round((g.bounciness ?? 0) * 100)} min={0} max={100} step={5} onChange={(v) => setGuidePhysics(g.id, { bounciness: v / 100 })} title="0: the layers' own bounciness decides · higher: a trampoline (the larger of the two counts)" />
+            <PlainNumber id={`ph-gf-${g.id}`} label="Grip" unit="%" value={Math.round((g.friction ?? 0.6) * 100)} min={0} max={100} step={5} onChange={(v) => setGuidePhysics(g.id, { friction: v / 100 })} title="0 = ice · 100 = rubber (mixed with the layer's friction)" />
+          </div>
+          <button type="button" className="btn-chip small" title="Make it a plain guide again" onClick={() => setGuidePhysics(g.id, { solid: false })}>Not solid</button>
+        </div>
+      ))}
+      <div className="ph-actions">
+        {!solid.some((g) => g.axis === 'y') && <button type="button" className="btn small" onClick={addFloor}>Add a floor</button>}
+        {!solid.some((g) => g.axis === 'x') && <button type="button" className="btn small" onClick={addWalls}>Add walls</button>}
+      </div>
+      <div className="ph-actions">
+        <button type="button" className="btn small" title="Its motion becomes ordinary keyframes to change by hand; it leaves physics" onClick={() => makeBodyEditable(node.id)}>Make editable</button>
+        <button type="button" className="btn small" title="It leaves physics and gets its own keys back" onClick={() => removePhysical([node.id])}>Remove physics</button>
+      </div>
+    </Sec>
   );
 }

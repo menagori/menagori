@@ -1,4 +1,5 @@
 import { ECHO_FADE, echoCount, echoTime, linesSource, trailNodesAt, trailSource } from '../core/smear';
+import { layerTransformSvg } from '../core/stretch';
 import { drawnGeom } from '../core/size';
 import { closeSeams } from '../core/joints';
 import { Fragment } from 'react';
@@ -120,7 +121,7 @@ function MaskOutlines({ nodes, time, ids }: { nodes: SceneNode[]; time: number; 
 function ParentFrame({ node, time, children }: { node: SceneNode; time: number; children: ReactNode }) {
   const p = resolveProps(node, time);
   const a = node.anchor;
-  return <g transform={`translate(${p.x} ${p.y}) translate(${a.x} ${a.y}) rotate(${p.rotation}) scale(${p.scale}) translate(${-a.x} ${-a.y})`}>{node.geom.transform ? <g transform={node.geom.transform}>{children}</g> : children}</g>;
+  return <g transform={layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle)}>{node.geom.transform ? <g transform={node.geom.transform}>{children}</g> : children}</g>;
 }
 
 export function NodeView({ node: original, time, ghost, outline, prefix = '', fps = 30 }: { node: SceneNode; time: number; ghost?: boolean; outline?: boolean; prefix?: string; fps?: number }) {
@@ -130,7 +131,7 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
   const expanded = node !== original;
   const p = resolveProps(node, time);
   const a = node.anchor;
-  const transform = `translate(${p.x} ${p.y}) translate(${a.x} ${a.y}) rotate(${p.rotation}) scale(${p.scale}) translate(${-a.x} ${-a.y})`;
+  const transform = layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle);
   const g = drawnGeom(node, p);
 
   const paint = outline

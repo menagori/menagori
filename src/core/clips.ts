@@ -1,6 +1,7 @@
 // Named animation clips: stretches of the one timeline (idle 0–1 s, jump 1–1.6 s…), each played
 // and exported as an animation of its own, or all together in one SVG that switches between them.
 
+import { remapGenerators } from './generators';
 import { newId } from './ids';
 import { trimTo } from './retime';
 import type { AnimClip, Project } from './types';
@@ -33,6 +34,7 @@ export const clipFileName = (s: string) => s.trim().replace(/[^\w.-]+/g, '-').re
 
 /** Moves clip edges with the timeline when time is changed: `map` turns an old time into the new one. */
 export function remapClips(p: Project, map: (t: number) => number): void {
+  remapGenerators(p, map);
   if (!p.clips?.length) return;
   p.clips = p.clips
     .map((c) => ({ ...c, from: Number(map(c.from).toFixed(6)), to: Number(map(c.to).toFixed(6)) }))

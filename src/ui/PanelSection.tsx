@@ -7,9 +7,9 @@ import { Icon, ICONS } from './Icon';
 
 const KEY = 'keyfox.ui.panel.v1';
 /** The order sections come in until you change it (most used first). */
-export const DEFAULT_ORDER = ['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'timing', 'motion', 'mask', 'morph', 'smear', 'effects', 'colors', 'p-animation', 'p-clips', 'p-artboard', 'p-shortcuts'];
+export const DEFAULT_ORDER = ['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'effects', 'colors', 'p-animation', 'p-clips', 'p-artboard', 'p-shortcuts'];
 /** Sections that start folded. */
-const DEFAULT_FOLDED = new Set(['timing', 'motion', 'mask', 'morph', 'smear', 'effects', 'p-shortcuts']);
+const DEFAULT_FOLDED = new Set(['timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'effects', 'p-shortcuts']);
 
 interface Prefs { folded: Record<string, boolean>; order: string[] }
 let prefs: Prefs = { folded: {}, order: [] };

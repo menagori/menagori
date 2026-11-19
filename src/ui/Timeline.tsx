@@ -1,4 +1,6 @@
 import { dragThreshold } from './dragGuard';
+import { generatorsOn, inputView } from '../core/generators';
+import { findNode } from '../core/tree';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { animatedProps } from '../core/interpolate';
 import { assignLanes, clipRange, clipRefs, liveEffects, looseKeyRange } from '../core/effects';
@@ -26,7 +28,9 @@ function pickStep(pxPerSec: number, fps: number, unit: 'seconds' | 'frames'): nu
 }
 
 export function Timeline() {
-  const { project, time, playing, loop, unit, expanded, collapsed, selectedId, selectedKeys, selectedEffect, timelineSnap, timelineZoom, timelineCollapsed, canvasPrefs, timelineMode, playRange, playSpeed } = useEditor();
+  const { project: shownProject, time, playing, loop, unit, expanded, collapsed, selectedId, selectedKeys, selectedEffect, timelineSnap, timelineZoom, timelineCollapsed, canvasPrefs, timelineMode, playRange, playSpeed } = useEditor();
+  // Driven tracks show the user's own keys (what dragging and editing change).
+  const project = inputView(shownProject);
   const [snapLine, setSnapLine] = useState<number | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
@@ -146,7 +150,7 @@ export function Timeline() {
     if (e.button !== 0 || !refs.length) return;
     e.stopPropagation();
     setUi({ playing: false });
-    const snapshot = structuredClone(getState().project.nodes);
+    const snapshot = structuredClone(inputView(getState().project).nodes);
     const times = timesOf(snapshot, refs);
     if (!times.length) return;
     const range: [number, number] = [Math.min(...times), Math.max(...times)];
@@ -178,14 +182,52 @@ export function Timeline() {
     el.addEventListener('pointercancel', up);
   };
 
-  /** Keyframes: click selects (Shift adds/removes), drag moves every selected keyframe together. */
+  /** The keyframe a Shift-click selects a range from (the last one clicked without Shift). */
+  const anchorKey = useRef<KeyRef | null>(null);
+
+  /**
+   * Every keyframe shown between two keyframes: from the earlier to the later time, on every
+   * visible row from the upper to the lower one (both included). Read from the rendered keys,
+   * like the selection box, so it covers open property rows and closed layer rows alike.
+   */
+  const keysBetween = (a: KeyRef, b: KeyRef): KeyRef[] | null => {
+    const content = contentRef.current;
+    if (!content) return null;
+    const find = (r: KeyRef) => content.querySelector<HTMLElement>(`[data-node="${CSS.escape(r.nodeId)}"][data-prop="${CSS.escape(r.prop)}"][data-key="${CSS.escape(r.keyId)}"]`);
+    const ea = find(a), eb = find(b);
+    if (!ea || !eb) return null;
+    const ra = ea.getBoundingClientRect(), rb = eb.getBoundingClientRect();
+    const cx = (r: DOMRect) => (r.left + r.right) / 2, cy = (r: DOMRect) => (r.top + r.bottom) / 2;
+    const slack = 1; // keys exactly on the same time or row count as inside
+    const x1 = Math.min(cx(ra), cx(rb)) - slack, x2 = Math.max(cx(ra), cx(rb)) + slack;
+    const y1 = Math.min(cy(ra), cy(rb)) - slack, y2 = Math.max(cy(ra), cy(rb)) + slack;
+    const out: KeyRef[] = [];
+    content.querySelectorAll<HTMLElement>('[data-key]').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (cx(r) >= x1 && cx(r) <= x2 && cy(r) >= y1 && cy(r) <= y2) {
+        out.push({ nodeId: el.dataset.node!, prop: el.dataset.prop as PropName, keyId: el.dataset.key! });
+      }
+    });
+    return out;
+  };
+
+  /** Keyframes: click selects (Shift-click: everything between, ⌘-click adds/removes one), drag moves every selected keyframe together. */
   const startKeyDrag = (e: React.PointerEvent<HTMLButtonElement>, node: SceneNode, prop: PropName, keyId: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
     const ref: KeyRef = { nodeId: node.id, prop, keyId };
     const current = getState().selectedKeys;
     const already = current.some((r) => sameKey(r, ref));
-    if (e.shiftKey || e.metaKey) {
+    if (e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      const range = anchorKey.current ? keysBetween(anchorKey.current, ref) : null;
+      if (range) { setUi({ selectedId: node.id, selectedKeys: range, playing: false }); return; }
+      // No anchor on screen (none clicked yet, or its row is closed): start one here.
+      anchorKey.current = ref;
+      setUi({ selectedId: node.id, selectedKeys: already ? current : [...current, ref], playing: false });
+      return;
+    }
+    anchorKey.current = ref;
+    if (e.metaKey || e.ctrlKey) {
       setUi({ selectedKeys: already ? current.filter((r) => !sameKey(r, ref)) : [...current, ref], playing: false });
       return;
     }
@@ -257,7 +299,7 @@ export function Timeline() {
     if (e.button !== 0 || !refs.length) return;
     e.stopPropagation();
     setUi({ selectedId: nodeId, selectedKeys: refs, playing: false });
-    const snapshot = structuredClone(getState().project.nodes);
+    const snapshot = structuredClone(inputView(getState().project).nodes);
     const times = timesOf(snapshot, refs);
     if (!times.length) return;
     const lo = Math.min(...times), hi = Math.max(...times);
@@ -428,8 +470,16 @@ export function Timeline() {
             const sel = node.id === selectedId;
 
             // Bars on this row: one per effect, one for loose keyframes; groups get one bar for everything inside.
-            type Bar = { kind: 'effect' | 'loose' | 'group'; range: [number, number]; clip?: EffectClip };
+            type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[] };
             const bars: Bar[] = [];
+            // Generators (physics…): one bar over what they write, read from the result.
+            const shownNode = findNode(shownProject.nodes, node.id);
+            for (const { g, props: gp } of generatorsOn(shownProject, node.id)) {
+              const ks = gp.flatMap((pp) => (shownNode?.tracks[pp] ?? []).filter((k) => k.id.startsWith(`gen-${g.id}`)));
+              if (!ks.length) continue;
+              const times = ks.map((k) => k.time);
+              bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks });
+            }
             if (isGroup) {
               const r = keyRange(node, true);
               if (r) bars.push({ kind: 'group', range: r });
@@ -462,6 +512,16 @@ export function Timeline() {
                         const left = xOf(b.range[0]) - 6;
                         const width = Math.max(12, xOf(b.range[1] - b.range[0]) + 12);
                         const top = 4 + lanes[i] * 22;
+                        if (b.kind === 'gen') {
+                          return (
+                            <div key={`gen-${i}`} className={`span-bar gen${sel ? ' selected' : ''}`} style={{ left, width, top }}
+                              title={`${b.label} · ${fmtTime(b.range[0])}–${fmtTime(b.range[1])} · made from its settings: change them in Properties → ${b.label}`}
+                              onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); selectNode(node.id, false); }}>
+                              <span className="span-label">{b.label}</span>
+                              {b.genKeys!.map((k) => <span key={k.id} className="gen-dot" style={{ left: xOf(k.time) - left - 2 }} />)}
+                            </div>
+                          );
+                        }
                         if (b.kind === 'effect' && b.clip) {
                           const clip = b.clip;
                           const fxSel = selectedEffect?.effectId === clip.id;
@@ -539,7 +599,7 @@ export function Timeline() {
                               data-key={k.id}
                               style={{ left: xOf(k.time) }}
                               aria-label={`${PROP_LABELS[prop]} keyframe at ${fmtTime(k.time)}`}
-                              title={`${PROP_LABELS[prop]} · ${fmtTime(k.time)} · drag to move`}
+                              title={`${PROP_LABELS[prop]} · ${fmtTime(k.time)} · drag to move, Shift-click another key to select everything between, ⌘-click to add or remove one`}
                               onPointerDown={(e) => startKeyDrag(e, node, prop, k.id)}
                             />
                           );

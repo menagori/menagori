@@ -83,7 +83,8 @@ export function toggleKeyAt(node: SceneNode, prop: PropName, t: number): void {
     if (cur) upsertKey(node, prop, t, structuredClone(cur), 'easeInOut');
     return;
   }
-  const current = resolveProps(node, t)[prop] as PropValue;
+  // Stretch is missing on layers that never had one: it is 0 then.
+  const current = (resolveProps(node, t)[prop] ?? (prop === 'stretch' || prop === 'stretchAngle' ? 0 : undefined)) as PropValue;
   upsertKey(node, prop, t, current);
 }
 

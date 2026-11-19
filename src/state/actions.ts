@@ -1,4 +1,6 @@
 import { optimizeProject, reportEmpty } from '../core/optimize';
+import { joinCopies } from './physics';
+import { inputView } from '../core/generators';
 import { rememberColor } from './store';
 import { replaceColor } from '../core/palette';
 import type { Suggestion } from '../core/suggest';
@@ -19,6 +21,7 @@ import { POUCH_DEFAULTS } from '../core/pouch';
 import type { PouchSettings } from '../core/pouch';
 import type { HeightNoise } from '../core/heights';
 import type { SmearPart } from '../core/smearExtract';
+import { DEFAULT_CLOSENESS, reduceKeys, reducePlan } from '../core/keyReduce';
 import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
 import { allKeyRefs, deleteKeys, timesOf, moveKeysFrom, scaleKeysFrom, setKeysEasing } from '../core/multiKey';
 import { clipRefs, removeEffect, stretchKeys } from '../core/effects';
@@ -37,6 +40,7 @@ import { newId } from '../core/ids';
 import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
 import { outlineStroke } from '../core/outlineStroke';
 import { movePivot, parentToLocal } from '../core/transformGeom';
+import { clampStretch } from '../core/stretch';
 import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
 import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
@@ -93,6 +97,15 @@ function setPropOn(n: SceneNode, prop: PropName, value: PropValue, t: number): v
     const pos = positionAt(n, t);
     upsertKey(n, prop, t, value);
     upsertKey(n, other, t, Math.round(pos[other] * 100) / 100);
+    return;
+  }
+  if (prop === 'stretch' && typeof value === 'number') value = clampStretch(value);
+  // Stretch and its direction animate together (like X and Y), so the direction never drifts between keys.
+  if ((prop === 'stretch' || prop === 'stretchAngle') && (n.tracks.stretch?.length || n.tracks.stretchAngle?.length)) {
+    const other = prop === 'stretch' ? 'stretchAngle' : 'stretch';
+    const now = resolveProps(n, t);
+    upsertKey(n, prop, t, value);
+    upsertKey(n, other, t, Math.round((now[other] ?? 0) * 1000) / 1000);
     return;
   }
   setPropValue(n, prop, t, value);
@@ -274,7 +287,7 @@ export function scaleSelectedKeys(original: SceneNode[], refs: KeyRef[], anchor:
 
 export function selectAllKeys(): void {
   const s = getState();
-  setUi({ selectedKeys: allKeyRefs(s.project.nodes) });
+  setUi({ selectedKeys: allKeyRefs(inputView(s.project).nodes) });
 }
 
 export function deleteSelectedNode(): void {
@@ -454,6 +467,23 @@ export function loopRepeat(times: number): void {
   if (before * times > 600) { showToast('That would be longer than 10 minutes.', 'error'); return; }
   edit((p) => repeatAll(p, times));
   showToast(`Repeated ${times}×: now ${getState().project.duration.toFixed(2)} s.`);
+}
+
+/**
+ * Keyframes of these layers (and what's inside them) become fewer, with curves between them,
+ * staying within `within` px of the original (turns, scale and opacity alike). Any motion can be
+ * simplified; at the default it looks the same.
+ */
+export function fewerKeys(ids: string[] | null, within = DEFAULT_CLOSENESS): void {
+  const opts = { within, any: true };
+  if (!reducePlan(getState().project, ids, opts).length) {
+    showToast(within > DEFAULT_CLOSENESS ? 'Nothing to simplify: every keyframe here is needed even at this closeness. Try a bigger number.' : 'Nothing to simplify: every keyframe here is needed to move the same. Try a bigger number to allow some change.');
+    return;
+  }
+  let before = 0, after = 0;
+  edit((p) => { const r = reduceKeys(p, ids, opts); before = r.before; after = r.after; });
+  setUi({ selectedKeys: [] });
+  showToast(`${before} keyframes → ${after}, with curves between them: ${within <= DEFAULT_CLOSENESS + 1e-9 ? 'it moves the same' : `within ${Number(within.toFixed(2))} px of how it moved`}. ⌘Z brings them back.`);
 }
 
 /** Repeats these layers' animation back to back until the end. */
@@ -670,13 +700,17 @@ export function duplicateSelection(): void {
   if (!originals.length) { showToast('Select a layer to duplicate.'); return; }
   const made: string[] = [];
   edit((p) => {
+    const pairs: { from: string; to: string }[] = [];
     for (const o of originals) {
       const c = cloneWithNewIds(o);
       c.name = copyName(o.name);
       shiftPosition(c, PASTE_OFFSET, PASTE_OFFSET);
       insertAfter(p.nodes, o.id, [c]);
       made.push(c.id);
+      pairs.push({ from: o.id, to: c.id });
     }
+    // A physical layer's copy is physical too.
+    joinCopies(p, pairs);
   });
   setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedKeys: [] });
 }
@@ -1328,7 +1362,7 @@ export function setPivotLocal(id: string, local: { x: number; y: number }, histo
     const n = findNode(p.nodes, id);
     if (!n) return;
     const props = resolveProps(n, t);
-    movePivot(n, local, props.rotation, props.scale);
+    movePivot(n, local, props.rotation, props.scale, props.stretch, props.stretchAngle);
   }, { history });
 }
 
@@ -1338,7 +1372,7 @@ export function setPivotInParent(id: string, at: { x: number; y: number }): void
   const n = findNode(s.project.nodes, id);
   if (!n) return;
   const props = resolveProps(n, s.time);
-  setPivotLocal(id, parentToLocal(n, at, props.x, props.y, props.rotation, props.scale));
+  setPivotLocal(id, parentToLocal(n, at, props.x, props.y, props.rotation, props.scale, props.stretch, props.stretchAngle));
 }
 
 /**

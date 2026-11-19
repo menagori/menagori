@@ -36,6 +36,11 @@ export function parseProject(text: string): Project {
       ? { references: p.references.filter((r) => r && typeof r.src === 'string' && [r.x, r.y, r.width, r.height].every(Number.isFinite)) }
       : {}),
     ...(p.seams === true ? { seams: true } : {}),
+    // Generators (physics…): kept even when this build doesn't know their kind (their results are in the tracks).
+    ...(Array.isArray(p.generators) ? (() => {
+      const generators = p.generators.filter((g) => g && typeof g.id === 'string' && typeof g.kind === 'string' && Number.isFinite(g.from) && Number.isFinite(g.to) && !!g.settings && typeof g.settings === 'object');
+      return generators.length ? { generators } : {};
+    })() : {}),
     ...(Array.isArray(p.clips) ? (() => {
       const clips = p.clips.filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string' && Number.isFinite(c.from) && Number.isFinite(c.to) && c.to > c.from);
       return clips.length ? { clips } : {};

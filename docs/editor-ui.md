@@ -29,15 +29,17 @@ when switched to Curves).
 
 ## Canvas overlays (drawn over the artboard, never exported)
 
-`CanvasAids.tsx` (rulers, guides, grid, View menu, reference images) · `MotionPathOverlay.tsx`
+`CanvasAids.tsx` (rulers, guides, grid, View menu, reference images; solid guides show even with
+rulers off, right-click toggles solid) · `PhysicsOverlay.tsx` (throw arrow, path dots) · `MotionPathOverlay.tsx`
 · `OnionSkins.tsx` · `WidthToolOverlay.tsx` · `LowPolyOverlay.tsx` · `PouchOverlay.tsx` (Reach
 circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
 
 ## Properties panel (`ui/PropertiesPanel.tsx`)
 
+Transform has X / Y / R / S, then Stretch and Direction (one per row), then the pivot.
 Sections (`<Sec id=…>`, foldable with a one-line summary, reorderable, layout remembered:
 `PanelSection.tsx`). For layers: Transform, Shape, Morph, Motion path, Appearance / Fill /
-Stroke / Opacity, Text, Mask, Smear, Timing, Applied effects, Bend, Heights, Pouch. With nothing
+Stroke / Opacity, Text, Mask, Smear, Physics, Timing, Applied effects, Bend, Heights, Pouch. With nothing
 selected: Artboard, Animation, Clips, Shortcuts, Colours, Reference images.
 
 Field components: `NumberField` (label drag to scrub, keyframe ◇, tablet slider registration
@@ -49,7 +51,15 @@ via `sliderRef`), `PlainNumber` (static numbers; commits on blur/Enter, only whe
 
 Layer rows with keyframes, effect bars (`core/effects.ts`), group bars, clip bars, play range,
 speed, onion toggle, snap; Curves view for values; easing curve editor for selected keys.
+Key selection: click (sets the range anchor), Shift-click (`keysBetween`: every rendered key
+inside the time × row rectangle from the anchor, read from the DOM like the selection box, so
+closed layer rows' dots count too), ⌘/Ctrl-click toggles one. A drag on empty lane space draws
+a box; bars cover the space between keys, so a box has to start outside them.
 Time moves: `core/shift.ts`, `core/retime.ts`, `core/multiKey.ts`, `core/clipboard.ts`.
+Generators get a bar on their layer rows (`.span-bar.gen`, read from the result, with faint dots
+for their keys; click selects the layer, it can't be dragged).
+The timeline and graph editor show `inputView(project)`: on a track a generator writes, the
+diamonds are the user's own keys (what dragging and editing change).
 
 ## Tablet mode
 

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import type { Guide, RefImage } from '../core/types';
 import { addGuide, clearGuides, editReference, moveGuide, removeGuide, setToolOptions } from '../state/actions';
-import { beginGesture, getState, setCanvasPrefs, useEditor } from '../state/store';
+import { setGuidePhysics } from '../state/physics';
+import { beginGesture, getState, setCanvasPrefs, showToast, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 
 export const RULER = 20;
@@ -58,8 +59,17 @@ type DragGuide = { id: string | null; axis: 'x' | 'y'; pos: number; remove: bool
 export function RulersAndGuides({ ox, oy, scale, width, height, interactive, canvasEl }: AidsProps) {
   const { project, canvasPrefs } = useEditor();
   const [drag, setDrag] = useState<DragGuide>(null);
-  if (!canvasPrefs.rulers) return null;
-  const guides = project.guides ?? [];
+  // Solid guides are floors and walls for physics: shown even with the rulers off.
+  const rulers = canvasPrefs.rulers;
+  const guides = (project.guides ?? []).filter((g) => rulers || g.solid);
+  if (!guides.length && !rulers) return null;
+  /** Right-click: a floor / wall for physics, or a plain guide again. */
+  const toggleSolid = (e: React.MouseEvent, g: Guide) => {
+    e.preventDefault(); e.stopPropagation();
+    setGuidePhysics(g.id, { solid: !g.solid });
+    showToast(g.solid ? 'A plain guide again.' : `Solid: physical layers ${g.axis === 'y' ? 'land on this floor' : 'bounce off this wall'}. Right-click again to undo.`);
+  };
+  const tip = (g: Guide) => `${g.solid ? (g.axis === 'y' ? 'Floor' : 'Wall') + ' for physics · ' : ''}Drag to move · double-click to remove · right-click: ${g.solid ? 'plain guide' : 'solid for physics'}`;
 
   const startDrag = (e: React.PointerEvent<Element>, axis: 'x' | 'y', guide: Guide | null) => {
     if (e.button !== 0) return;
@@ -101,11 +111,11 @@ export function RulersAndGuides({ ox, oy, scale, width, height, interactive, can
         {shown.map((g) => (
           <g key={g.id}>
             {g.axis === 'x'
-              ? <line className="ruler-guide" x1={at(g)} x2={at(g)} y1={0} y2="100%" />
-              : <line className="ruler-guide" y1={at(g)} y2={at(g)} x1={0} x2="100%" />}
+              ? <line className={`ruler-guide${g.solid ? ' solid' : ''}`} x1={at(g)} x2={at(g)} y1={0} y2="100%" />
+              : <line className={`ruler-guide${g.solid ? ' solid' : ''}`} y1={at(g)} y2={at(g)} x1={0} x2="100%" />}
             {interactive && (g.axis === 'x'
-              ? <line className="guide-hit x" data-guide={g.id} x1={at(g)} x2={at(g)} y1={RULER} y2="100%" onPointerDown={(e) => startDrag(e, 'x', g)} onDoubleClick={() => removeGuide(g.id)} />
-              : <line className="guide-hit y" data-guide={g.id} y1={at(g)} y2={at(g)} x1={RULER} x2="100%" onPointerDown={(e) => startDrag(e, 'y', g)} onDoubleClick={() => removeGuide(g.id)} />)}
+              ? <line className="guide-hit x" data-guide={g.id} x1={at(g)} x2={at(g)} y1={rulers ? RULER : 0} y2="100%" onPointerDown={(e) => startDrag(e, 'x', g)} onDoubleClick={() => removeGuide(g.id)} onContextMenu={(e) => toggleSolid(e, g)}><title>{tip(g)}</title></line>
+              : <line className="guide-hit y" data-guide={g.id} y1={at(g)} y2={at(g)} x1={rulers ? RULER : 0} x2="100%" onPointerDown={(e) => startDrag(e, 'y', g)} onDoubleClick={() => removeGuide(g.id)} onContextMenu={(e) => toggleSolid(e, g)}><title>{tip(g)}</title></line>)}
           </g>
         ))}
         {drag && (drag.axis === 'x'
@@ -117,6 +127,7 @@ export function RulersAndGuides({ ox, oy, scale, width, height, interactive, can
           {drag.axis === 'x' ? 'x' : 'y'} {drag.pos}
         </span>
       )}
+      {rulers && <>
       <div className="ruler top" title="Drag down to make a guide" onPointerDown={(e) => startDrag(e, 'y', null)}>
         <svg width="100%" height={RULER}><RulerTicks axis="x" length={width} origin={ox} scale={scale} /></svg>
       </div>
@@ -124,6 +135,7 @@ export function RulersAndGuides({ ox, oy, scale, width, height, interactive, can
         <svg width={RULER} height="100%"><RulerTicks axis="y" length={height} origin={oy} scale={scale} /></svg>
       </div>
       <div className="ruler corner" aria-hidden="true" />
+      </>}
     </>
   );
 }

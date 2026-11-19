@@ -2,6 +2,7 @@
 // change the look a little, or change how the layer is built). Each suggestion can be applied
 // to a copy of the project, so its saving can be measured before you decide.
 
+import { nodeReduction } from './keyReduce';
 import { simplifyToLinesAndArcs } from './lineArcFit';
 import { rectPoints } from './pathPoints';
 import { resolveProps } from './interpolate';
@@ -11,7 +12,7 @@ import { findNode, onlyLayers, walk } from './tree';
 import type { Keyframe, Project, SceneNode, ShapeValue } from './types';
 import { canMaskDraw, hasWidthProfile, outlineAnimates } from './widthStroke';
 
-export type SuggestionKind = 'maskDraw' | 'rectMorph' | 'simplify' | 'alignSize' | 'motionFrames';
+export type SuggestionKind = 'maskDraw' | 'rectMorph' | 'simplify' | 'alignSize' | 'fewerKeys' | 'motionFrames';
 
 export interface Suggestion {
   /** Stable for a layer and kind (used to remember "ignore"). */
@@ -215,6 +216,17 @@ export function listSuggestions(project: Project): Suggestion[] {
         detail: 'So its outline is written frame by frame. Keying both at the same moments (with the same easing) writes it as one small animation; the timing changes slightly.',
         fixLabel: 'Line up keyframes',
         fix: (p) => { const m = at(n.id)(p); if (m) alignSizeKeys(m); },
+      });
+    }
+    const fewer = nodeReduction(n, project.fps);
+    if (fewer.length) {
+      const before = fewer.reduce((s, t) => s + n.tracks[t.prop]!.length, 0), after = fewer.reduce((s, t) => s + t.keys.length, 0);
+      out.push({
+        id: `${n.id}:fewerKeys`, kind: 'fewerKeys', nodeId: n.id, layer: n.name,
+        title: `${before} keyframes, almost one per frame`,
+        detail: `${after} keyframes with curves between them move the same (within a fifth of a pixel), and are much easier to edit.`,
+        fixLabel: 'Use fewer keyframes',
+        fix: (p) => { const m = at(n.id)(p); if (m) for (const t of fewer) m.tracks[t.prop] = structuredClone(t.keys); },
       });
     }
     if (curvedSegments(n).length || (n.autoOrient && (n.tracks.x?.length || n.tracks.y?.length))) {

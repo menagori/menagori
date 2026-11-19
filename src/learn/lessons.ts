@@ -5,6 +5,9 @@
 import type { EditorState } from '../state/store';
 import type { SceneNode, ShapeValue } from '../core/types';
 import { walk } from '../core/tree';
+import { nodeReduction } from '../core/keyReduce';
+import { inputView } from '../core/generators';
+import { physicsSettings } from '../core/physics/settings';
 
 export interface StepCtx {
   /** Editor state when this step started. */
@@ -75,6 +78,8 @@ const meshFaces = (s: EditorState) => allNodes(s).filter((n) => n.type === 'path
 const parts = (s: EditorState) => allNodes(s).filter((n) => n.type === 'group' && /^Part \d+$/.test(n.name)).length;
 
 const pouches = (s: EditorState) => allNodes(s).filter((n) => !!n.pouch);
+/** Physical layers' settings. */
+const bodies = (s: EditorState) => { const g = s.project.generators?.find((x) => x.kind === 'physics'); return g ? physicsSettings(g).bodies : []; };
 
 const nothingSelected: Step = {
   text: (s) => `Click an empty spot next to the artboard${s.tabletMode ? '' : ' (or press Esc)'} so nothing is selected: Properties now shows the **Project**.`,
@@ -110,7 +115,7 @@ export const LESSONS: Lesson[] = [
   {
     id: 'transform',
     title: 'Resize, rotate and duplicate',
-    summary: 'Handles on the canvas, and copies of layers with their animation.',
+    summary: 'Handles on the canvas, squash and stretch, and copies of layers with their animation.',
     minutes: 2,
     next: 'tweens',
     steps: [
@@ -122,6 +127,7 @@ export const LESSONS: Lesson[] = [
       },
       { text: (s) => (s.tabletMode ? 'Hold **Shift** while dragging a corner to keep the proportions, or skip this if your keyboard is away.' : 'Now hold **Shift** while dragging a corner: the proportions stay the same. **Alt** resizes from the centre.'), target: '.sel-handle.live[data-handle="1,1"]', optional: true, done: (s, c) => !!sel(s) && !same(sel(s)!.geom, byId(c.start, s.selectedId)?.geom) },
       { text: 'Drag the **round knob** to rotate. Shift snaps to 15° steps.', target: '.rot-knob', done: (s, c) => !!sel(s) && (sel(s)!.base.rotation !== byId(c.start, s.selectedId)?.base.rotation || (sel(s)!.tracks.rotation?.length ?? 0) !== (byId(c.start, s.selectedId)?.tracks.rotation?.length ?? 0)) },
+      { text: 'Squash it: in **Properties → Transform**, set **Stretch** to **-30**. It flattens and gets wider, keeping its area. **Direction** says which way (90 = up and down), and it stays that way when the layer turns.', target: '#f-stretch', optional: true, done: (s, c) => !!sel(s) && ((sel(s)!.base.stretch ?? 0) !== (byId(c.start, s.selectedId)?.base.stretch ?? 0) || (sel(s)!.tracks.stretch?.length ?? 0) !== (byId(c.start, s.selectedId)?.tracks.stretch?.length ?? 0)) },
       { text: (s) => `Duplicate the layer with ${kp(s, '**⌘D**', '**Duplicate** in the pen bar')}. The copy keeps its animation and effects.`, target: (s) => (s.tabletMode ? '.pen-bar button[aria-label="Duplicate"]' : '.layer-list'), done: (s, c) => allNodes(s).length > allNodes(c.start).length },
       { text: (s) => (s.tabletMode ? 'Copy and Paste in the pen bar work the same way. Press **Next**.' : '**⌘C** and **⌘V** copy and paste layers, even into another project or browser tab. Try it, then press **Next**.') },
     ],
@@ -203,7 +209,7 @@ export const LESSONS: Lesson[] = [
         target: (s) => (sel(s) ? `button[aria-label="Expand ${sel(s)!.name}"]` : undefined),
         done: (s) => !!s.selectedId && !!s.expanded[s.selectedId],
       },
-      { text: (s) => `Select two or more keyframes: ${kp(s, 'Shift-click them, or drag a box around them', 'drag a box around them on an empty part of the timeline')}.`, target: '.timeline .tl-scroll', done: (s) => s.selectedKeys.length >= 2 },
+      { text: (s) => `Select two or more keyframes: ${kp(s, 'click one, then Shift-click another to select everything between them', 'drag a box around them on an empty part of the timeline')}.`, target: '.timeline .tl-scroll', done: (s) => s.selectedKeys.length >= 2 },
       {
         text: 'Drag one of the selected keyframes sideways: they all move together.',
         target: '.timeline .tl-scroll',
@@ -459,6 +465,7 @@ export const LESSONS: Lesson[] = [
         target: '[data-sec="timing"]',
         done: (s, c) => { const a = sel(s), b = byId(c.start, s.selectedId); return !!a && !!b && !same(a.tracks, b.tracks); },
       },
+      { text: 'A layer with a keyframe on almost every frame (baked or imported animation)? **Fewer keyframes** in **Timing** keeps only the keyframes it needs, with curves between them: at 0.2 px it moves the same. A bigger **within** keeps even fewer and smooths the motion out.', target: '[data-sec="timing"]', done: (s, c) => totalKeys(s) < totalKeys(c.start), optional: true },
       nothingSelected,
       { text: 'Under **Animation**, tick **Keys stretch with it** and change **Length**: now the whole animation plays faster or slower.', target: '[data-sec="p-animation"]', done: (s, c) => Math.abs(s.project.duration - c.start.project.duration) > 1e-6, optional: true },
       { text: 'Press **Make seamless**: every moving property gets a keyframe at the end with the value it starts with, so the loop has no jump.', target: '[data-sec="p-animation"]', done: (s, c) => totalKeys(s) > totalKeys(c.start), optional: true },
@@ -529,7 +536,7 @@ export const LESSONS: Lesson[] = [
     title: 'Shape Pouch',
     summary: 'One organic skin round a group of shapes: it bridges, stretches and pinches off as they move.',
     minutes: 3,
-    next: 'rigging',
+    next: 'physics',
     steps: [
       { text: 'You need a few shapes near each other: draw three or four with the **Shapes** tool, or open **examples/14-shape-pouch** and skip ahead. Press **Next** when they are there.', target: 'svg.artboard' },
       { text: 'Select them all (drag a box round them with **Select**), right-click one and choose **Wrap in a pouch**. One skin now wraps them.', target: 'svg.artboard', done: (s) => allNodes(s).some((n) => !!n.pouch) },
@@ -538,6 +545,22 @@ export const LESSONS: Lesson[] = [
       { text: 'Move a shape slowly out across the circle (or animate it): its bridge thins and parts at zero width, never with a pop. **Let go** sets how gradually. Press **Next**.', target: 'svg.artboard' },
       { text: 'Switch **Skin behind** to **Clip the shapes**: the shapes now show only inside the pouch, so one leaving the reach is masked out.', target: '[data-sec="pouch"]', done: (s) => pouches(s).some((p) => p.pouch!.use !== 'skin'), optional: true },
       { text: 'Try **Polygon** for straight sides, **Padding** to grow the skin and **Keep holes** for rings. The pouch never moves your shapes: animate them and it follows, in every export. Press **Finish**.', target: '[data-sec="pouch"]' },
+    ],
+  },
+  {
+    id: 'physics',
+    title: 'Physics: drop, throw, bounce',
+    summary: 'Layers that fall, bounce, roll and hit each other, as ordinary keyframes made from a few settings.',
+    minutes: 3,
+    next: 'rigging',
+    steps: [
+      { text: 'Draw a ball near the top of the artboard with the **Shapes** tool (Ellipse), then select it with **Select**.', target: tool('Shapes'), done: (s) => !!sel(s) && sel(s)!.type !== 'group' },
+      { text: 'In Properties, open **Physics** and press **Make physical**. A floor appears at the bottom (a solid guide) and the ball falls from the playhead. Press **Play** to watch.', target: '[data-sec="physics"]', done: (s) => bodies(s).length > 0 },
+      { text: 'Throw it: on the canvas, drag the tip of the little **arrow** at the ball. Longer is harder; the dotted line shows where it will go.', target: '.physics-throw', done: (s, c) => bodies(s).some((b) => b.force !== bodies(c.start).find((x) => x.id === b.id)?.force) },
+      { text: 'Pick a **Material** (try *Rubber ball* or *Jelly*), or set **Bounciness** to 80 yourself: it bounces higher. **Friction** is grip: it makes things roll.', target: '#ph-material', done: (s, c) => bodies(s).some((b) => { const o = bodies(c.start).find((x) => x.id === b.id); return !!o && (['bounciness', 'friction', 'weight', 'airDrag', 'squash', 'speedStretch'] as const).some((k) => b[k] !== o[k]); }) },
+      { text: 'Press **Add walls** so it stays on the artboard. Any ruler guide can be a floor or wall: right-click it.', target: '[data-sec="physics"]', optional: true, done: (s) => (s.project.guides ?? []).some((g) => g.solid && g.axis === 'x') },
+      { text: (s) => `Duplicate the ball (${kp(s, '**⌘D**', '**Duplicate** in the pen bar')}): the copy is physical too, and the two hit each other. Only physical layers collide; everything else is scenery.`, optional: true, done: (s) => bodies(s).length >= 2 },
+      { text: 'The motion is ordinary keyframes, made again whenever you change a setting (the **Physics** bar in the timeline). **Make editable** turns them into keys to change by hand. For a ramp, shelf or paddle, make a layer physical and set **Starts** to **Never**: it keeps its own animation and things bounce off it. Press **Finish**.', target: '[data-sec="physics"]' },
     ],
   },
   {
@@ -572,6 +595,7 @@ export const TIPS: Tip[] = [
   { id: 'joints', lesson: 'joints', text: 'Two shapes share a point now: it moves both. Want the tour of joined points?', when: (s, p) => s.projectId === p.projectId && s.tool === 'direct' && sharedPoint(s) && !sharedPoint(p) },
   { id: 'smear', lesson: 'smears', text: 'Your first smear. Want a quick tour of echoes, trails and motion lines?', when: (s, p) => s.projectId === p.projectId && allNodes(s).some((n) => !!n.smear) && !allNodes(p).some((n) => !!n.smear) },
   { id: 'timing', lesson: 'timing', text: 'Changing the timing? There are loop and cut tools too: want the tour?', when: (s, p) => s.projectId === p.projectId && s.project.duration !== p.project.duration && totalKeys(s) > 0 },
+  { id: 'denseKeys', lesson: 'timing', text: 'This layer has a keyframe on almost every frame. Timing → Fewer keyframes keeps only the ones it needs, and it moves the same. Want the timing tour?', when: (s, p) => s.selectedId !== p.selectedId && denseKeys(s) },
   { id: 'clips', lesson: 'clips', text: 'You made a clip. Want to see how to play and export clips?', when: (s, p) => s.projectId === p.projectId && (s.project.clips?.length ?? 0) > 0 && !(p.project.clips?.length) },
   { id: 'assistant', lesson: 'assistants', text: 'Rulers and circles that Pencil strokes snap to. Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
@@ -582,10 +606,14 @@ export const TIPS: Tip[] = [
   { id: 'mask', lesson: 'masks', text: 'You made a mask. Want the tour: inverted masks, animated reveals, onion skin?', when: (s, p) => allNodes(s).some((n) => !!n.mask) && !allNodes(p).some((n) => !!n.mask) },
   { id: 'lowpoly', lesson: 'lowpoly', text: 'First time with the Low-poly tool? A four-minute tour: tracing a picture, adding detail, parts that turn.', when: (s, p) => s.tool === 'lowpoly' && p.tool !== 'lowpoly' },
   { id: 'pouch', lesson: 'pouch', text: 'Your first Shape Pouch: want a three-minute tour of tension, reach and clipping?', when: (s, p) => allNodes(s).some((n) => !!n.pouch) && !allNodes(p).some((n) => !!n.pouch) },
+  { id: 'physics', lesson: 'physics', text: 'Your first physical layer. Want a three-minute tour: throwing, bouncing, floors and walls?', when: (s, p) => bodies(s).length > 0 && !bodies(p).length },
   { id: 'tablet', lesson: 'tablet', text: 'Tablet mode is on. A two-minute tour of the pen buttons?', when: (s, p) => s.tabletMode && !p.tabletMode },
 ];
 
-const totalKeys = (s: EditorState) => allNodes(s).reduce((t, n) => t + keyCount(n), 0);
+/** The selected layer has a long track that Fewer keyframes would thin out. */
+const denseKeys = (s: EditorState) => { const n = sel(s); return !!n && Object.values(n.tracks).some((k) => (k?.length ?? 0) >= 40) && nodeReduction(n, s.project.fps).length > 0; };
+/** Keys the user made (generated ones, like physics, don't count: the input view). */
+const totalKeys = (s: EditorState) => { let t = 0; walk(inputView(s.project).nodes, (n) => { t += keyCount(n); }); return t; };
 const effectCount = (s: EditorState) => allNodes(s).reduce((t, n) => t + (n.effects?.length ?? 0), 0);
 const anyNewEffect = (s: EditorState, p: EditorState) => effectCount(s) > effectCount(p);
 

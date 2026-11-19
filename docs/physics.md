@@ -1,0 +1,137 @@
+# Physics
+
+Layers that fall, bounce, slide, roll, tip over and stack, written as ordinary keyframes. Update
+this file when the physics settings, engine, simulation, baking or its UI change.
+(Index: [CLAUDE.md](../CLAUDE.md). Plan and decisions: [plans/physics-and-ik.md](plans/physics-and-ik.md).)
+
+**Target:** a non-animator gets believable throws, bounces and collisions from a few plain
+settings. The result stays keyframes, so every export and FoxPack draw it, and it is made again
+whenever a setting or the motion before it changes.
+
+## Model
+
+- **One physics world per project**: a generator (`core/generators.ts`, see
+  [architecture](architecture.md#generators-coregeneratorsts)) of kind `'physics'`. Its
+  `settings` are `PhysicsSettings` (`core/physics/settings.ts`): `gravity` (px/s²),
+  `gravityAngle` (90 = down), `bodies: BodySettings[]`. `from` = the earliest start, `to` =
+  *Ends at*. `physicsOf(project)`, `bodyOf(g, id)`, `physicsSettings(g)` (fills defaults).
+- **Physical layers** are the ones in `bodies`. Only they collide: with each other (unless
+  *Hits other layers* is off) and with **solid guides** (`Guide.solid`, with `bounciness`
+  default 0 and `friction` default 0.6). No other layer is in the world.
+- `BodySettings`: `start` ('time' at `at`, 'hit', or 'never': an obstacle), `force` (px/s) and `direction` (degrees,
+  −90 = up), `spin` (turns/s), `bounciness`, `friction`, `weight` (density), `airDrag`,
+  `rest` (px/s), `squash`, `speedStretch`, `hitsOthers`, `fromMotion`.
+- Output per body: `x`, `y`, `rotation` (+ `stretch`, `stretchAngle` when squash or speed
+  stretch is on) are driven props. The user's keys before the start are kept, split exactly at
+  the start (`retime.splitNodeAt`); from the start on the keys are the simulation's.
+
+## Engine (`core/physics/`)
+
+| File | What |
+|---|---|
+| `backend.ts` | `PhysicsBackend` / `PhysicsWorld`: what the simulation needs from an engine, in artboard units |
+| `planckBackend.ts` | The one file that imports planck.js (Box2D 2.3 port, MIT, pinned 1.5.1). `PX_PER_M` = 50 px per metre. Friction mixes sqrt(a·b), bounciness max(a, b) (Box2D's rules: that is why guides default to 0). Polygons are inset by Box2D's skin (`polygonRadius`) so stacks touch on the artboard. Categories: guides / layers |
+| `bodyShape.ts` | A layer's collision shape at a moment, from the draw list (what is seen): a lone round circle stays a circle; anything else is the convex hull (strokes included, text by its estimated box), simplified to 12 corners (`simplifyHull`) |
+| `simulate.ts` | The run: 240 steps per second from 0 s to *Ends at*; records each body's pivot pose every step from when physics takes it over, its events and impacts |
+| `generator.ts` | Registers the generator: `writes`, a `cacheKey` (settings, solid guides, the bodies' subtrees and their parents' motion), `run` → keys (`bodyKeys`), squash (`squashAt`) |
+
+Bodies in the simulation:
+
+- **start 'time'**: kinematic before `at`, moved along its own keys (velocity set each step to
+  reach the next keyed pose): it pushes others, nothing pushes it. At `at` it turns dynamic
+  with its keys' speed and spin (*Start from its motion*) plus the throw.
+- **start 'never'**: an obstacle (ramp, shelf, paddle, moving platform): kinematic the whole
+  time, moved by its own keys. It is not driven: `writes` skips it, so its keys stay plain and
+  editable. A layer that should only be scenery is simply not physical.
+- **start 'hit'**: a dynamic body put to sleep where it is at 0 s. The world first finds the
+  contacts there already are (`settle()`, a zero step), because Box2D wakes both bodies when a
+  contact is made; after that only a real hit wakes it, and that moment is its start.
+- **Coming to rest** is Box2D's island sleeping: a touching pile sleeps as a whole once all of it
+  has been slower than the world's sleep speed for 0.5 s (so neighbours don't keep waking each
+  other; forcing single bodies to sleep did exactly that, a jolt and keys every 0.25 s). The sleep
+  speed is the slowest *Comes to rest* of the moving bodies (Box2D's setting is global per world,
+  set before each step); turning: the larger of 2°/s and rest / 60 px. Falling asleep and waking
+  are events.
+- Body origin = the layer's pivot on the artboard, angle = its world angle, so the pose maps
+  straight back through `rigSpace.toParentProps` (exact inside moving, scaled, stretched groups).
+
+## Baking
+
+Samples at every frame from the start, plus every event (start, waking, rest, and hits that
+change the speed by at least `SHARP_HIT` = 40 px/s) and the end. Smaller knocks are not cut at:
+the fitting still keeps every frame within the closeness, and cutting at each contact of a
+settling pile tripled the keys. Samples are interpolated between steps; `bake.samplesToKeys`
+cuts at events and fits each piece
+(`keyReduce`): a free flight is one cubic, so about one key per bounce per axis. Rotation is
+unwrapped. Key ids: `gen-<generator>-<layer>-<prop>-<n>`.
+
+**Squash** (visual only; collisions don't see it; below `MIN_SQUASH` = 0.02 nothing is
+written): each impact (`dv` = impulse / mass) squashes
+along the contact normal by `squash × min(1, dv / 800)` (at most 0.8), springing back
+critically damped (`(1 + 25τ)·e^(−25τ)`, ~0.2 s); the pivot moves towards the surface by as
+much as the squash lifts the touching side (`support`), so it keeps touching. *Stretch with
+speed* stretches along the velocity by `speedStretch × speed / 1000` (≤ 1.5) when that is
+bigger. The axis is written in the parent's coordinates and unwrapped by half turns.
+
+## Presets (`core/physics/presets.ts`)
+
+`MATERIALS` (set bounciness, friction, weight, air drag, squash, stretch with speed; `plain` is
+exactly `defaultBody`, so a new layer shows a preset, not *Custom*) and `WORLDS` (gravity and its
+direction). A preset only writes ordinary settings: `materialOf` / `worldOf` recognise one from
+the values (no stored preset id), so any hand change shows *Custom* and undo brings the name
+back. Without gravity, every direction is *Space*. UI: the **Material** menu under Starts
+(`#ph-material`) and **World** under Whole project (`#ph-world`); the lesson's material step
+targets `#ph-material`.
+
+## Editor (`state/physics.ts`, UI)
+
+- **Lazy engine**: `preloadPhysics()` (from `main.tsx`) imports `core/physics/generator` when
+  the browser is idle; `ensurePhysics()` awaits it before the first *Make physical*. Until it is
+  loaded the generator's kind is unknown, so its layers are *frozen* (shown as saved). The
+  build puts planck in its own chunk (`generator-*.js`, ~51 KB gzipped).
+- Actions: `makePhysical(ids)` (at the playhead; outermost layers only; adds a floor when no
+  guide is solid, with a toast), `removePhysical`, `setBody`, `setWorld` (gravity, *Ends at*),
+  `makeBodyEditable` (the shown result becomes its keys), `joinCopies` (duplicate: the copy
+  joins with the original's settings and own keys), `addFloor`, `addWalls`, `setGuidePhysics`.
+- UI: Properties → **Physics** (`PhysicsSection` in `PropertiesPanel.tsx`; ids `ph-*`),
+  canvas `PhysicsOverlay.tsx` (dots per frame, start ring, throw arrow: tip drag sets Force and
+  Direction, `ARROW` = 0.2 px per px/s, one undo step), solid guides in `CanvasAids.tsx`
+  (thick dashed, visible with rulers off, right-click toggles), right-click menu
+  (*Make physical* / *Remove physics*), the timeline's **Physics** bar on each body row.
+- Lesson `physics` (after `pouch`), tip on the first physical layer.
+
+## Examples (`src/showcases/makePhysicsShowcases.ts`, `npm run showcases:physics`)
+
+Generated with the real generator (layers + settings, baked as the editor would), all on the
+FoxPack parity page. Animated SVG sizes as of writing:
+
+| Example | Shows | SVG |
+|---|---|---|
+| 16 crates | thrown heavy ball, a pile waiting for the hit, squash, a later drop | 32 KB |
+| 17 bouncing balls | bounciness side by side, squash, jelly + stretch with speed | 15 KB |
+| 18 dominoes | a ramp and its post as obstacles (*Never*), a chain of *when hit* | 30 KB |
+| 19 pool break | no gravity, four cushion guides with their own bounce, air drag as cloth | 27 KB |
+| 20 throw from the hand | a rigged arm swings; the ball lets go mid-swing (*Start from its motion*) | 29 KB |
+| 21 falling shapes | 18 outlines, a fixed shelf and a spinning paddle (an animated obstacle), stars as hulls | 93 KB |
+
+Choreography is found by looking: render a contact sheet of frames (paused `staticSvg` at
+12 moments) after changing a scene; small changes in throw or positions change everything.
+
+## Performance
+
+Measured (planck, 10 s at 240 Hz, everything piling up): 1 body 3 ms, 20 bodies 45 ms, 50
+bodies 176 ms, 200 bodies 0.7 s. The run happens inside `edit()` (one undo step with the
+change); results are cached by `cacheKey`, so edits that don't touch physics cost nothing.
+Arrow drags re-run it on every move; fine for typical scenes (≤ 20 bodies). Not done yet: a
+worker for big piles (the plan's §7), as previews during drags.
+
+## Things to keep true
+
+- Only physical layers and solid guides collide; nothing else is ever put in the world.
+- The same inputs give the same keys (fixed step, fixed body order, no randomness).
+- Keys before a body's start are the user's own, exactly; turning physics off or removing it
+  gives them back (generators).
+- Tests: `src/core/physics/physics.test.ts` (obstacles keep their keys and push, bounce height ≈ bounciness² · drop, rest on the
+  floor, ≤ ~4 keys per bounce, same keys every run, a box toppling flat, a stack of five
+  standing, *when hit*, *hits other layers* off, hand-over from a hand-made throw, squash
+  touching the floor and springing back, a body inside a moving group).

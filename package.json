@@ -10,10 +10,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/core/*.test.ts src/foxpack/*.test.ts",
-    "showcases": "tsx src/showcases/makeShowcases.ts examples"
+    "test": "tsx --test src/core/*.test.ts src/core/physics/*.test.ts src/foxpack/*.test.ts",
+    "showcases": "tsx src/showcases/makeShowcases.ts examples",
+    "showcases:physics": "tsx src/showcases/makePhysicsShowcases.ts examples"
   },
   "dependencies": {
+    "planck": "1.5.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

@@ -8,6 +8,7 @@
 //   in a different order); fill-only or stroke-only overlaps are fine (the union looks the same);
 // - every member's outline goes the same way round, so overlaps don't become holes.
 
+import { layerAffine } from './stretch';
 import { pointsToD, rectPoints, reversePoints, segmentCubic } from './pathPoints';
 import type { Keyframe, PathPoint, SceneNode, Vec } from './types';
 
@@ -16,10 +17,7 @@ const apply = (m: Mat, p: Vec): Vec => ({ x: m[0] * p.x + m[2] * p.y + m[4], y: 
 
 /** The static transform of a layer (as the editor draws it): translate(p) translate(a) R S translate(−a). */
 function staticMatrix(n: SceneNode): Mat {
-  const r = (n.base.rotation * Math.PI) / 180, s = n.base.scale;
-  const c = Math.cos(r) * s, si = Math.sin(r) * s;
-  const a = n.anchor;
-  return [c, si, -si, c, n.base.x + a.x - (c * a.x - si * a.y), n.base.y + a.y - (si * a.x + c * a.y)];
+  return layerAffine(n.base.x, n.base.y, n.anchor, n.base.rotation, n.base.scale, n.base.stretch, n.base.stretchAngle);
 }
 
 const opaqueColor = (c: string) => c === 'none' || (!/^rgba|^hsla|transparent/i.test(c) && !/^#([0-9a-f]{4}|[0-9a-f]{8})$/i.test(c));
@@ -33,6 +31,8 @@ const animated = (n: SceneNode) => Object.values(n.tracks).some((k) => k?.length
 function eligible(n: SceneNode, masks: Set<string>): boolean {
   if (n.hidden || n.mask || masks.has(n.id) || n.children || n.type === 'text' || n.type === 'group') return false;
   if (n.widthProfile?.length || n.autoOrient || n.geom.transform || n.geom.dFrames || n.smear) return false;
+  // A stretched stroke is thicker one way than the other: it can't be baked into the outline.
+  if (n.base.stretch || n.tracks.stretch?.length) return false;
   if ((n.strokeStyle?.align ?? 'center') !== 'center') return false;
   const t = n.tracks;
   if (t.shape?.length || t.draw?.length || t.width?.length || t.height?.length || t.reveal?.length) return false;
