@@ -15,7 +15,7 @@ import type { KeyRef } from '../core/multiKey';
 import type { Project } from '../core/types';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly';
+export type ToolId = 'select' | 'direct' | 'pen' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly' | 'pose';
 
 export interface ToolOptions extends ShapeOptions {
   shape: ShapeKind;
@@ -43,6 +43,8 @@ export interface ToolOptions extends ShapeOptions {
   lpSnap?: boolean;
   /** Point select: points of other shapes on the same spot (joints) move along. */
   joinPoints?: boolean;
+  /** Pose tool: key every joint it turns (not only the animated ones). */
+  poseKeyAll?: boolean;
 }
 
 export type { KeyRef } from '../core/multiKey';
@@ -59,6 +61,8 @@ export interface CanvasPrefs {
   showRefs: boolean;
   /** Drawing assistants (rulers and circles from the Assistant tool). */
   showAssistants: boolean;
+  /** Rigs' bones drawn over the canvas with any tool (the Pose tool always shows them). */
+  skeleton?: boolean;
   /** Onion skin: faint copies of earlier (orange) and later (blue) moments. */
   onion: boolean;
   onionBefore: number;

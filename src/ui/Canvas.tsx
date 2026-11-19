@@ -8,6 +8,7 @@ import { WidthToolOverlay } from './WidthToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
 import { PhysicsOverlay } from './PhysicsOverlay';
+import { PoseOverlay } from './PoseOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
@@ -700,6 +701,8 @@ export function Canvas() {
 
     // The Low-poly tool takes the pointer in its own layer (LowPolyOverlay).
     if (tool === 'lowpoly') return;
+    // So does the Pose tool (PoseOverlay).
+    if (tool === 'pose') return;
 
     if (tool === 'shape') {
       const a = snapArt(e.clientX, e.clientY, e);
@@ -1628,6 +1631,7 @@ export function Canvas() {
       <LowPolyOverlay canvasEl={() => wrapRef.current} />
       <PouchOverlay />
       <PhysicsOverlay />
+      <PoseOverlay />
       <svg className="overlay" aria-hidden="true">
         {pivot && !draft && (() => {
           const r = pivotBig ? 11 : 6;

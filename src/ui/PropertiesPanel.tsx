@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { setJoint } from '../state/pose';
+import { bonesOf, ownRotation } from '../core/rig';
 import { addFloor, addWalls, bodyOf, makeBodyEditable, makePhysical, physicsOf, removePhysical, setBody, setGuidePhysics, setWorld } from '../state/physics';
 import { physicsSettings } from '../core/physics/settings';
 import { MATERIALS, WORLDS, materialOf, worldOf } from '../core/physics/presets';
@@ -304,6 +306,7 @@ export function PropertiesPanel() {
             <li><kbd>⌘D</kbd> duplicate layer · <kbd>⌘C</kbd> <kbd>⌘V</kbd> copy, paste layers</li>
             <li><kbd>\</kbd> collapse or expand the timeline</li>
             <li><kbd>F</kbd> full screen</li>
+            <li><kbd>J</kbd> Pose tool: drag hands and feet, the limbs follow</li>
             <li><kbd>⇧R</kbd> rulers and guides · <kbd>⌘'</kbd> grid · <kbd>O</kbd> onion skin · <kbd>G</kbd> curves</li>
           </ul>
         </Sec>
@@ -375,6 +378,7 @@ export function PropertiesPanel() {
       <PhysicsSection node={node} />
       {(node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
       {isMeshPart(node) && <BendSection node={node} />}
+      {isGroup && <JointSection node={node} />}
       {isGroup && <PouchSection node={node} />}
       <PouchMemberRow node={node} />
       <EffectsList node={node} />
@@ -1595,6 +1599,37 @@ function PhysicsSection({ node }: { node: SceneNode }) {
         <button type="button" className="btn small" title="Its motion becomes ordinary keyframes to change by hand; it leaves physics" onClick={() => makeBodyEditable(node.id)}>Make editable</button>
         <button type="button" className="btn small" title="It leaves physics and gets its own keys back" onClick={() => removePhysical([node.id])}>Remove physics</button>
       </div>
+    </Sec>
+  );
+}
+
+/** A rig's bone (a group in a rig): how far its joint may turn, how stiff it is for IK, where IK stops. */
+function JointSection({ node }: { node: SceneNode }) {
+  const { project, time } = useEditor();
+  if (!bonesOf(project.nodes).has(node.id)) return null;
+  const j = node.joint ?? {};
+  const r = Math.round(ownRotation(node, time));
+  const limited = j.min !== undefined || j.max !== undefined;
+  const info = 'This group is a bone of a rig: it turns round its pivot, and the Pose tool (J) turns it when you drag a hand or foot. Limits keep a joint natural (an elbow or knee bends one way).';
+  return (
+    <Sec id="joint" title="Joint" summary={limited ? `${j.min ?? '…'}° … ${j.max ?? '…'}°` : 'free'} info={info}>
+      <div className="ph-actions" style={{ marginTop: 0 }}>
+        <button type="button" className={`btn-chip${limited ? ' on' : ''}`} aria-pressed={limited}
+          title="Straight at Rotation 0, bending only one way up to 150° (the way it bends now): an elbow or knee"
+          onClick={() => setJoint(node.id, r >= 0 ? { min: 0, max: 150 } : { min: -150, max: 0 })}>Bends one way</button>
+        <button type="button" className={`btn-chip${!limited ? ' on' : ''}`} aria-pressed={!limited} title="It may turn any amount" onClick={() => setJoint(node.id, { min: undefined, max: undefined })}>Free</button>
+      </div>
+      {limited && (
+        <div className="pouch-nums" style={{ marginTop: 8 }}>
+          <PlainNumber id="joint-min" label="From" unit="°" value={j.min ?? -180} min={-720} max={720} step={5} onChange={(v) => setJoint(node.id, { min: v })} title="The smallest Rotation it turns to (drag the wedge's end in the Pose tool)" />
+          <PlainNumber id="joint-max" label="To" unit="°" value={j.max ?? 180} min={-720} max={720} step={5} onChange={(v) => setJoint(node.id, { max: v })} title="The largest Rotation it turns to" />
+        </div>
+      )}
+      <div className="pouch-nums one" style={{ marginTop: 8 }}>
+        <PlainNumber id="joint-stiff" label="Stiffness" unit="%" value={Math.round((j.stiffness ?? 0) * 100)} min={0} max={95} step={5} onChange={(v) => setJoint(node.id, { stiffness: v / 100 })} title="When you drag a hand or foot, a stiff joint turns less and the others more: 0 = turns easily" />
+      </div>
+      <label className="check pouch-check" title="Dragging a hand or foot turns the limb up to this bone and no further (stops IK from bending the body)"><input type="checkbox" checked={!!j.chainStart} onChange={(e) => setJoint(node.id, { chainStart: e.target.checked })} /> IK stops here</label>
+      <p className="note">Rotation now: {r}°</p>
     </Sec>
   );
 }

@@ -18,7 +18,7 @@ file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
 
 Current lessons, in order: basics, transform, tweens, motion, effects, timeline, graph, pen,
 pencil, assistants, strokes, width, morph, masks, builder, align, layout, export, tablet,
-smears, timing, clips, joints, lowpoly, pouch, physics, rigging.
+smears, timing, clips, joints, lowpoly, pouch, physics, rigging, pose.
 
 ## When to update (required)
 

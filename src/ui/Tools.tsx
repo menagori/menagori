@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { chainNow, flipBend } from '../state/pose';
+import { hasRig } from './PoseOverlay';
 import { alignSelection, distributeSelection } from './measure';
 import type { AlignMode, AlignTarget } from './measure';
 import type { PathPoint, SceneNode } from '../core/types';
@@ -11,7 +13,7 @@ import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
-import { setCanvasPrefs, useEditor } from '../state/store';
+import { setCanvasPrefs, showToast, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 
 export const SHAPE_ICONS: Record<ShapeKind, string> = {
@@ -42,6 +44,7 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] =
   { id: 'text', label: 'Text', key: 'T', icon: ICONS.text },
   { id: 'builder', label: 'Shape builder', key: 'M', icon: ICONS.toolBuilder },
   { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly },
+  { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
 ];
 
@@ -232,6 +235,22 @@ export function ToolOptionsBar() {
         </>
       );
       break;
+    case 'pose': {
+      const flipId = selectedId && chainNow(selectedId)?.ids.length && (chainNow(selectedId)!.ids.length >= 2) ? selectedId : null;
+      body = (
+        <>
+          <button type="button" className="btn-chip" disabled={!flipId} title="The selected limb bends its middle joint the other way (an elbow or knee), its hand or foot staying put" onClick={() => {
+            if (!flipId) return;
+            const r = flipBend(flipId);
+            if (r === 'limit') showToast('This joint only bends one way (its limits are under Properties → Joint).');
+            else if (r === 'straight') showToast('The limb is straight: bend it a little first, then flip.');
+          }}>Flip bend</button>
+          <button type="button" className={`btn-chip${o.poseKeyAll ? ' on' : ''}`} aria-pressed={!!o.poseKeyAll} title="Key every joint you turn, even ones that aren't animated yet (so poses at different moments don't change each other)" onClick={() => setToolOptions({ poseKeyAll: !o.poseKeyAll })}>Key every joint</button>
+          <span className="opt-hint">{hasRig() ? 'Drag a hand or foot: the limb follows · drag a bone to turn it · Shift: only that bone · drag the root to move the figure · click a joint for its limits' : 'Nothing to pose yet: put each part in a group with its pivot at the joint (an arm group holding the forearm group…)'}</span>
+        </>
+      );
+      break;
+    }
     case 'lowpoly':
       body = (
         <>

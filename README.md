@@ -114,6 +114,8 @@ If rotation or scale is already animated, moving the pivot keeps the layer exact
 
 **Rigging a figure:** put each lower part in a group with the part it hangs from, and give every group its pivot at the joint: the lower arm and hand in a group pivoting at the elbow, that inside the upper-arm group pivoting at the shoulder. Turning the shoulder carries the elbow and hand along; turning the elbow bends the arm. `examples/09-rigged-figure` is a whole waving figure built this way, and the *Pivots and rigging a figure* lesson walks through it.
 
+**Posing with the Pose tool (J):** every rig (groups inside groups) shows its skeleton: a bone from each joint to the next, filled handles at the hands and feet. **Drag a hand or foot** and the limb turns at its joints to follow (IK; Shift turns only that bone). Drag a bone to turn just it (Shift: 15° steps), drag a joint to pull the bone above it, drag the root to move the whole figure. Click a joint to select its bone: **Properties → Joint** sets how far it may turn (**Bends one way** for elbows and knees, or From / To; a wedge on the canvas shows it and its ends can be dragged), its **Stiffness** (stiff joints turn less when the limb is pulled) and **IK stops here**. **Flip bend** in the tool bar bends an elbow or knee the other way, the hand staying put; **Key every joint** keys all the joints you turn. Poses are ordinary Rotation keys at the playhead, so you animate by posing at different moments. View → **Skeleton** shows the bones with other tools too.
+
 ## More everyday tools
 
 - **Colours:** each colour field has an eyedropper (Chrome and Edge) that picks a colour from anywhere on the screen, a *none* swatch, and your eight most recent colours.
@@ -129,7 +131,7 @@ If rotation or scale is already animated, moving the pivot keeps the layer exact
 
 | Key | Action |
 | --- | --- |
-| V / A / P / N / W / R / T / M / K | Select, Point select, Pen, Pencil, Width, Shapes, Text, Shape builder, Assistant |
+| V / A / P / N / W / R / T / M / K / L / J | Select, Point select, Pen, Pencil, Width, Shapes, Text, Shape builder, Assistant, Low-poly, Pose |
 | Space | Play / pause (tap) · pan (hold and drag) |
 | ⌘+ / ⌘− / ⌘0 / ⌘1 | Zoom in / out / fit / 100% |
 | ← → ↑ ↓ | With layers selected: move them 1 px (Shift: 10 px). With nothing selected: ← / → step one frame |
@@ -160,7 +162,7 @@ If rotation or scale is already animated, moving the pivot keeps the layer exact
 
 ## Learn (built-in lessons)
 
-Press **Learn** in the top bar for twenty-seven short, hands-on lessons (basics, resize/rotate/duplicate, keyframes, motion paths, effects, timeline, graph editor, pen and points, pencil and grid, drawing assistants, stroke styles, width tool, morph and pins, masks and onion skin, shape builder, align, rulers/guides/grid/references, export, pen tablet, smears and motion lines, timing/loops/cuts, named clips, joined points, low-poly tool, shape pouch, physics, pivots and rigging). Each step asks you to do something in the real editor, highlights where, and moves on by itself once you have done it. Keyfox also suggests the matching lesson the first time you try something new (the Pencil, two shapes selected, your first keyframe, smear, clip, physical layer, or two shapes sharing a point…); turn that off in the Learn window. Lessons work on your current project, so undo takes anything back.
+Press **Learn** in the top bar for twenty-eight short, hands-on lessons (basics, resize/rotate/duplicate, keyframes, motion paths, effects, timeline, graph editor, pen and points, pencil and grid, drawing assistants, stroke styles, width tool, morph and pins, masks and onion skin, shape builder, align, rulers/guides/grid/references, export, pen tablet, smears and motion lines, timing/loops/cuts, named clips, joined points, low-poly tool, shape pouch, physics, pivots and rigging, posing). Each step asks you to do something in the real editor, highlights where, and moves on by itself once you have done it. Keyfox also suggests the matching lesson the first time you try something new (the Pencil, two shapes selected, your first keyframe, smear, clip, physical layer, or two shapes sharing a point…); turn that off in the Learn window. Lessons work on your current project, so undo takes anything back.
 
 ## Tablet mode (pen tablets such as Wacom One)
 

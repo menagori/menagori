@@ -211,6 +211,19 @@ export interface SceneNode {
    * what editing changes and what the generator starts from.
    */
   driven?: Partial<Record<PropName, DrivenProp>>;
+  /** A rig's bone (a group): how its joint may turn and how IK treats it (core/rig.ts, core/ik.ts). */
+  joint?: JointSettings;
+}
+
+/** A bone's joint. Angles are the group's own Rotation values (as in Properties). */
+export interface JointSettings {
+  /** It turns no further than these (degrees of its Rotation). Missing: free that way. */
+  min?: number;
+  max?: number;
+  /** 0 = turns easily … 1 = barely turns when IK pulls the chain (default 0). */
+  stiffness?: number;
+  /** IK pulls stop here: dragging a hand turns the arm up to this bone, not past it. */
+  chainStart?: boolean;
 }
 
 /** A property written by generators: who writes it and the user's own keys under it. */

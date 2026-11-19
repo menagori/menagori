@@ -5,7 +5,8 @@ Status: **Phases 0 and 1 built** (2026-11-19). Phase 0: Stretch, generators + in
 building Phase 1: solid guides default to bounciness 0 (Box2D takes the larger of the two, so the
 layer's own setting must decide); *When hit* bodies wait where they are at 0 s; the worker is
 not built yet (synchronous runs are fast enough for typical scenes, see physics.md →
-Performance). Added after Phase 1: *Starts → Never* (an obstacle moved by its own keys) delivers
+Performance). **Phase 2 built** (skeleton, Pose tool, IK with limits and stiffness, flip bend;
+[rigging.md](../rigging.md)); *Stretch to reach* deferred (see rigging.md → Not yet). Added after Phase 1: *Starts → Never* (an obstacle moved by its own keys) delivers
 the "Layers marked Solid" of §3.6 inside the physical-layers model; six physics examples (16–21). Written 2026-11-19 before implementation. When a phase ships,
 move what it built into the area docs (`animation-features.md`, a new `physics.md` and
 `rigging.md`, `editor-ui.md`, `rendering-and-export.md`) and mark the phase done here.
@@ -518,7 +519,7 @@ Each phase ships with its tests, docs, README, lesson and example (CLAUDE.md "Ke
 |---|---|---|
 | **0 Foundation** ✅ | Stretch prop in all renderers + FoxPack; generators + `driven` + runner; editing through the input view; `rigSpace.ts`; `bake.ts` | Hand-keyed squash matches on the parity page; a dummy generator survives undo, retime, copy/paste, Make editable and turning off |
 | **1 Physics** ✅ (worker still to do) | planck.js backend + worker (benchmark first, §3.4); timeline bars for generators and the faint result curve on driven rows (from Phase 0); a duplicated physical layer joins the world; Physics section; throw arrows and preview; solid guides; multi-body; squash; Start from its motion | Tests: bounce height ≈ e²·h, rest within 1 s for e = 0.5, a box on its corner topples, a stack of 5 boxes stays standing, same keys on every re-run, ≤ 4 keys per bounce per axis. Example 16 *Physics* |
-| **2 Pose + IK** | Skeleton overlay; Pose tool; 2-bone and FABRIK; angle limits; Stretch to reach | Tests: reach error < 0.1 px, limits never broken, flip bend. Lesson *Posing with the Pose tool* |
+| **2 Pose + IK** ✅ (stretch to reach deferred) | Skeleton overlay; Pose tool; 2-bone and FABRIK; angle limits; Stretch to reach | Tests: reach error < 0.1 px, limits never broken, flip bend. Lesson *Posing with the Pose tool* |
 | **3 Auto rig** | Joint finding, preview, build, key conversion | Rigging `examples/15`'s parts from flat shapes gives the same tree; animation unchanged after Make rig |
 | **4 Constraints** | Pin, Look at, Hold, Then throw | Example 17 *Walk with planted feet* (walk cycle where only the hips are keyed); ball caught and thrown |
 | **5 Springy parts** | Spring generator, Seamless loops | Tail on example 17's figure; seamless loop test |

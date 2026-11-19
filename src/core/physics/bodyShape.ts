@@ -3,10 +3,7 @@
 // A lone round circle stays a circle. Concave shapes collide as their hull (bumps and hollows
 // count as filled in).
 
-import { drawList, layerMatrix, mulMat, IDENTITY } from '../drawList';
-import type { DrawItem, Mat2D } from '../drawList';
-import { shapeOutline } from '../drawGeometry';
-import { flatten } from '../flatten';
+import { applyMat, contentPoints, layerAt } from '../worldPoints';
 import type { Project, Vec } from '../types';
 
 export type BodyShape =
@@ -16,28 +13,11 @@ export type BodyShape =
 /** Most corners a polygon may have (planck's limit). */
 export const MAX_CORNERS = 12;
 
-const ap = (m: Mat2D, p: Vec): Vec => ({ x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] });
-
-/** The layer item for `id` in a draw list, with the matrix of what is around it. */
-function findLayer(items: DrawItem[], id: string, m: Mat2D): { item: Extract<DrawItem, { kind: 'layer' }>; around: Mat2D } | null {
-  for (const it of items) {
-    if (it.kind === 'layer') {
-      if (it.id === id) return { item: it, around: m };
-      const r = findLayer(it.body, id, mulMat(m, layerMatrix(it)));
-      if (r) return r;
-    } else if (it.kind === 'masked') {
-      const r = findLayer(it.body, id, m);
-      if (r) return r;
-    }
-  }
-  return null;
-}
-
 /** The layer's shape on the artboard at time t, or null when it draws nothing. */
 export function bodyShapeAt(project: Project, id: string, t: number): BodyShape | null {
-  const found = findLayer(drawList(project, t).items, id, IDENTITY);
+  const found = layerAt(project, id, t);
   if (!found) return null;
-  const own = mulMat(found.around, layerMatrix(found.item));
+  const own = found.world;
   // A lone circle (not squashed by any transform) stays a circle.
   const only = found.item.body.length === 1 ? found.item.body[0] : null;
   if (only?.kind === 'shape' && only.node.type === 'ellipse') {
@@ -47,38 +27,10 @@ export function bodyShapeAt(project: Project, id: string, t: number): BodyShape 
     const similar = Math.abs(sx - sy) < 1e-6 * Math.max(1, sx) && Math.abs(own[0] * own[2] + own[1] * own[3]) < 1e-6 * sx * sx;
     if (rx > 0 && Math.abs(rx - ry) < 1e-6 * rx && similar) {
       const stroke = p.stroke !== 'none' && p.strokeWidth > 0 ? p.strokeWidth / 2 : 0;
-      return { kind: 'circle', centre: ap(own, { x: g.cx ?? 0, y: g.cy ?? 0 }), radius: (rx + stroke) * sx };
+      return { kind: 'circle', centre: applyMat(own, { x: g.cx ?? 0, y: g.cy ?? 0 }), radius: (rx + stroke) * sx };
     }
   }
-  const pts: Vec[] = [];
-  const collect = (items: DrawItem[], m: Mat2D) => {
-    for (const it of items) {
-      if (it.kind === 'layer') collect(it.body, mulMat(m, layerMatrix(it)));
-      else if (it.kind === 'masked') collect(it.body, m);
-      else if (it.kind === 'shape') {
-        const p = it.props;
-        const filled = p.fill !== 'none' && (p.fillOpacity ?? 1) > 0;
-        const stroked = p.stroke !== 'none' && p.strokeWidth > 0;
-        if (!filled && !stroked) continue;
-        const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
-        const r = stroked ? (p.strokeWidth * scale) / 2 : 0;
-        for (const pl of flatten(shapeOutline(it), 0.5 / scale)) {
-          for (const q of pl.points) {
-            const w = ap(m, q);
-            if (r > 0) for (let k = 0; k < 8; k++) pts.push({ x: w.x + r * Math.cos((k * Math.PI) / 4), y: w.y + r * Math.sin((k * Math.PI) / 4) });
-            else pts.push(w);
-          }
-        }
-      } else if (it.kind === 'text') {
-        // Text: its box, roughly (the browser measures letters; core can't).
-        const g = it.node.geom, fs = g.fontSize ?? 16, len = Array.from(g.text ?? '').length;
-        const w = fs * 0.56 * len, x0 = g.textAnchor === 'middle' ? (g.x ?? 0) - w / 2 : g.textAnchor === 'end' ? (g.x ?? 0) - w : g.x ?? 0;
-        const y0 = (g.y ?? 0) - fs * 0.8;
-        for (const q of [{ x: x0, y: y0 }, { x: x0 + w, y: y0 }, { x: x0 + w, y: y0 + fs }, { x: x0, y: y0 + fs }]) pts.push(ap(m, q));
-      }
-    }
-  };
-  collect(found.item.body, own);
+  const pts = contentPoints(found.item.body, own, { stroke: true });
   if (pts.length < 3) return null;
   const hull = simplifyHull(convexHull(pts), MAX_CORNERS);
   return hull.length >= 3 && Math.abs(area(hull)) > 1 ? { kind: 'polygon', points: hull } : thinBox(pts);

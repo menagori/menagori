@@ -238,6 +238,7 @@ export function ViewMenu() {
           <div className="vm-sep" />
           {check(`Reference images${refs ? ` (${refs})` : ''}`, p.showRefs, (v) => setCanvasPrefs({ showRefs: v }))}
           {check(`Drawing assistants${assists ? ` (${assists})` : ''}`, p.showAssistants !== false, (v) => setCanvasPrefs({ showAssistants: v }))}
+          {check('Skeleton', !!p.skeleton, (v) => setCanvasPrefs({ skeleton: v }))}
           <div className="vm-sep" />
           {check('Onion skin', p.onion, (v) => setCanvasPrefs({ onion: v }), 'O')}
           <div className={`vm-row sub onion-nums${p.onion ? '' : ' disabled'}`}>

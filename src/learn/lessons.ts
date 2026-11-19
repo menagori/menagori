@@ -78,6 +78,8 @@ const meshFaces = (s: EditorState) => allNodes(s).filter((n) => n.type === 'path
 const parts = (s: EditorState) => allNodes(s).filter((n) => n.type === 'group' && /^Part \d+$/.test(n.name)).length;
 
 const pouches = (s: EditorState) => allNodes(s).filter((n) => !!n.pouch);
+/** Any group's own Rotation changed since `from` (a pose). */
+const rotated = (s: EditorState, from: EditorState) => allNodes(s).some((n) => { const o = byId(from, n.id); return n.type === 'group' && !!o && (n.base.rotation !== o.base.rotation || JSON.stringify(n.tracks.rotation) !== JSON.stringify(o.tracks.rotation)); });
 /** Physical layers' settings. */
 const bodies = (s: EditorState) => { const g = s.project.generators?.find((x) => x.kind === 'physics'); return g ? physicsSettings(g).bodies : []; };
 
@@ -568,12 +570,27 @@ export const LESSONS: Lesson[] = [
     title: 'Pivots and rigging a figure',
     summary: 'Move the point a layer turns around, and nest groups so arms bend at shoulders and elbows.',
     minutes: 3,
+    next: 'pose',
     steps: [
       { text: (s) => `Pick the **Shapes** tool${quick(s)} (key **R**) and draw a tall, thin rectangle: an arm.`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
       { text: 'Pick the **Select** tool (**V**). The **⊕** in the middle of the arm is its **pivot**, the point it turns around. Drag it up to the top edge (it snaps there): that is the shoulder. The arm itself does not move.', target: '.pivot-mark, svg.artboard', done: (s, c) => { const n = sel(s), o = byId(c.start, s.selectedId); return !!n && !!o && (Math.abs(n.anchor.x - o.anchor.x) > 1 || Math.abs(n.anchor.y - o.anchor.y) > 1); } },
       { text: 'Type a **Rotation** (R) in Properties, or drag the round knob: the arm swings around the shoulder now.', target: '#f-rotation', done: (s) => !!sel(s) && (sel(s)!.base.rotation !== 0 || !!sel(s)!.tracks.rotation?.length) },
       { text: 'Under **Transform**, **Pivot** has X / Y fields and a little grid: click a square to put the pivot on a corner, an edge or the centre. Press **Next**.', target: '.pivot-row' },
-      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Press **Next**.', target: 'svg.artboard' },
+      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Then pose it with the **Pose** tool (**J**): the next lesson. Press **Next**.', target: 'svg.artboard' },
+    ],
+  },
+  {
+    id: 'pose',
+    title: 'Posing with the Pose tool',
+    summary: 'Drag a hand or foot and the limb follows (IK); limits keep elbows and knees natural.',
+    minutes: 3,
+    steps: [
+      { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), or use your own from the rigging lesson. Press **Next** when it is there.', target: 'svg.artboard' },
+      { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}). Every rig shows its skeleton: a bone from each joint to the next, round handles at the hands and feet.`, target: tool('Pose'), done: (s) => s.tool === 'pose' },
+      { text: 'Drag a **hand** (the filled round handle at the end of an arm): the arm turns at the shoulder and the elbow to follow it. That is IK.', target: '.pose-tip', done: (s, c) => rotated(s, c.start) },
+      { text: 'Click the **elbow** (the joint between the upper arm and the forearm), then in Properties → **Joint** press **Bends one way**. A wedge shows how far it may turn.', target: '[data-sec="joint"]', done: (s) => allNodes(s).some((n) => n.joint?.min !== undefined || n.joint?.max !== undefined) },
+      { text: 'Drag the hand again: the elbow never bends backwards now. Drag the wedge\'s round ends to change the limits. Press **Next**.', target: '.pose-wedge' },
+      { text: 'More: drag a bone itself to turn just it (Shift: 15° steps); **Flip bend** in the bar bends an elbow or knee the other way; drag the root (at the feet) to move the whole figure. Poses are ordinary Rotation keys, so animate by posing at different moments. Press **Finish**.', target: '.tool-options' },
     ],
   },
 ];
@@ -607,6 +624,7 @@ export const TIPS: Tip[] = [
   { id: 'lowpoly', lesson: 'lowpoly', text: 'First time with the Low-poly tool? A four-minute tour: tracing a picture, adding detail, parts that turn.', when: (s, p) => s.tool === 'lowpoly' && p.tool !== 'lowpoly' },
   { id: 'pouch', lesson: 'pouch', text: 'Your first Shape Pouch: want a three-minute tour of tension, reach and clipping?', when: (s, p) => allNodes(s).some((n) => !!n.pouch) && !allNodes(p).some((n) => !!n.pouch) },
   { id: 'physics', lesson: 'physics', text: 'Your first physical layer. Want a three-minute tour: throwing, bouncing, floors and walls?', when: (s, p) => bodies(s).length > 0 && !bodies(p).length },
+  { id: 'pose', lesson: 'pose', text: 'First time with the Pose tool? A three-minute tour: dragging hands and feet, joint limits, flip bend.', when: (s, p) => s.tool === 'pose' && p.tool !== 'pose' },
   { id: 'tablet', lesson: 'tablet', text: 'Tablet mode is on. A two-minute tour of the pen buttons?', when: (s, p) => s.tabletMode && !p.tabletMode },
 ];
 

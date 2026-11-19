@@ -658,6 +658,19 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 /* Low-poly tool */
 .lowpoly-layer { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
 .lowpoly-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* Pose tool / skeleton (PoseOverlay). */
+.pose-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.pose-layer.active { pointer-events: auto; cursor: default; }
+.pose-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.pose-bone { fill: rgba(124, 58, 237, .22); stroke: #7c3aed; stroke-width: 1.2; stroke-linejoin: round; }
+.pose-joint { fill: #fff; stroke: #7c3aed; stroke-width: 1.5; }
+.pose-joint.hub, .pose-joint.root { fill: #ede9fe; }
+.pose-tip { fill: #7c3aed; stroke: #fff; stroke-width: 1.5; }
+.pose-bone.selected { fill: rgba(124, 58, 237, .45); }
+.pose-joint.selected { fill: #7c3aed; }
+.pose-wedge { fill: rgba(234, 179, 8, .25); stroke: #ca8a04; stroke-width: 1; }
+.pose-limit-end { fill: #fff; stroke: #ca8a04; stroke-width: 1.5; }
+.pose-layer.active .pose-bone, .pose-layer.active .pose-joint, .pose-layer.active .pose-tip, .pose-layer.active .pose-limit-end { pointer-events: all; cursor: grab; }
 .lp-edge { stroke: rgba(255, 255, 255, 0.75); stroke-width: 1; mix-blend-mode: difference; }
 .lp-edge.outer { stroke-width: 1.6; }
 .lp-vert { fill: #fff; stroke: #2563eb; stroke-width: 1.2; }

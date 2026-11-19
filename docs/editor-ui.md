@@ -25,12 +25,13 @@ when switched to Curves).
 | T | Text | `Canvas.tsx`, Text section |
 | M | Shape builder | `ui/builder.ts`, `core/arrangement.ts` |
 | L | Low-poly | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
+| J | Pose (skeleton, IK, joint limits) | `PoseOverlay.tsx`, `state/pose.ts`, see [rigging.md](rigging.md) |
 | K | Drawing assistants (rulers, circles) | `AssistantsLayer.tsx`, `core/assistants.ts` |
 
 ## Canvas overlays (drawn over the artboard, never exported)
 
 `CanvasAids.tsx` (rulers, guides, grid, View menu, reference images; solid guides show even with
-rulers off, right-click toggles solid) · `PhysicsOverlay.tsx` (throw arrow, path dots) · `MotionPathOverlay.tsx`
+rulers off, right-click toggles solid) · `PhysicsOverlay.tsx` (throw arrow, path dots) · `PoseOverlay.tsx` (skeleton, Pose tool) · `MotionPathOverlay.tsx`
 · `OnionSkins.tsx` · `WidthToolOverlay.tsx` · `LowPolyOverlay.tsx` · `PouchOverlay.tsx` (Reach
 circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
 
@@ -39,7 +40,7 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
 Transform has X / Y / R / S, then Stretch and Direction (one per row), then the pivot.
 Sections (`<Sec id=…>`, foldable with a one-line summary, reorderable, layout remembered:
 `PanelSection.tsx`). For layers: Transform, Shape, Morph, Motion path, Appearance / Fill /
-Stroke / Opacity, Text, Mask, Smear, Physics, Timing, Applied effects, Bend, Heights, Pouch. With nothing
+Stroke / Opacity, Text, Mask, Smear, Physics, Joint (groups in a rig), Timing, Applied effects, Bend, Heights, Pouch. With nothing
 selected: Artboard, Animation, Clips, Shortcuts, Colours, Reference images.
 
 Field components: `NumberField` (label drag to scrub, keyframe ◇, tablet slider registration
