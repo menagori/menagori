@@ -1,6 +1,8 @@
-// Builds examples/22-sketch-to-polish: a still pencil sketch of a little house with the mistakes
+// Builds the still examples: 22-sketch-to-polish and 23-still-illustration.
+// 22: a still pencil sketch of a little house with the mistakes
 // the Polish tool (Q) fixes: corners that don't meet, a T that stops short, a line drawn twice,
 // a wobbly line, a speck, two halves of a line that only touch, and curves that should be straight.
+// 23: a clean flat illustration (a still picture: no timeline, exports as SVG or PNG).
 // Run: npm run showcases:polish
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -55,9 +57,41 @@ export function polishShowcase(): Project {
   return { format: 'keyfox', version: 1, name: 'sketch-to-polish', mode: 'still', width: 800, height: 450, fps: 30, duration: 3, background: '#fbf8f3', nodes };
 }
 
+const fill = (name: string, points: PathPoint[], color: string, closed = true): SceneNode =>
+  pathNode(name, points, closed, { fill: color, stroke: 'none', strokeWidth: 1 });
+/** An ellipse as four Bézier points. */
+const ellipse = (name: string, cx: number, cy: number, rx: number, ry: number, color: string): SceneNode => {
+  const kx = rx * 0.5523, ky = ry * 0.5523;
+  return fill(name, [
+    P(cx, cy - ry, { in: P(cx - kx, cy - ry), out: P(cx + kx, cy - ry) }),
+    P(cx + rx, cy, { in: P(cx + rx, cy - ky), out: P(cx + rx, cy + ky) }),
+    P(cx, cy + ry, { in: P(cx + kx, cy + ry), out: P(cx - kx, cy + ry) }),
+    P(cx - rx, cy, { in: P(cx - rx, cy + ky), out: P(cx - rx, cy - ky) }),
+  ], color);
+};
+const circle = (name: string, cx: number, cy: number, r: number, color: string) => ellipse(name, cx, cy, r, r, color);
+
+export function stillShowcase(): Project {
+  const nodes: SceneNode[] = [
+    circle('sun', 610, 120, 54, '#fbbf24'),
+    fill('far hills', [P(0, 300), P(160, 210, { radius: 60 }), P(330, 280), P(520, 190, { radius: 80 }), P(800, 290), P(800, 450), P(0, 450)], '#a7c4a0'),
+    fill('mountain', [P(170, 330), P(360, 120, { radius: 10 }), P(560, 330)], '#6b8f71'),
+    fill('snow', [P(318.4, 166), P(360, 120, { radius: 10 }), P(403.8, 166), P(382, 158), P(361, 172), P(340, 158)], '#f8fafc'),
+    fill('meadow', [P(0, 340), P(200, 318, { radius: 120 }), P(500, 336, { radius: 160 }), P(800, 318), P(800, 450), P(0, 450)], '#7fb069'),
+    ellipse('lake', 535, 388, 125, 24, '#7cc4e4'),
+    fill('trunk', [P(146, 340), P(154, 340), P(154, 392), P(146, 392)], '#7c5a3a'),
+    fill('tree', [P(150, 248), P(190, 350, { radius: 6 }), P(110, 350, { radius: 6 })], '#2f6b4f'),
+    fill('trunk 2', [P(226, 356), P(232, 356), P(232, 396), P(226, 396)], '#7c5a3a'),
+    fill('tree 2', [P(229, 290), P(258, 364, { radius: 5 }), P(200, 364, { radius: 5 })], '#3d7d5c'),
+    pathNode('bird', [P(470, 150), P(482, 142, { radius: 3 }), P(494, 150), P(506, 142, { radius: 3 }), P(518, 150)], false, { fill: 'none', stroke: '#44403c', strokeWidth: 2.5 }),
+  ];
+  return { format: 'keyfox', version: 1, name: 'still-illustration', mode: 'still', width: 800, height: 450, fps: 30, duration: 3, background: '#e0f2fe', nodes };
+}
+
 if (process.argv[1]?.includes('makePolishShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
   writeFileSync(`${out}/22-sketch-to-polish.keyfox.json`, serializeProject(polishShowcase()));
-  console.log(`${out}/22-sketch-to-polish.keyfox.json`);
+  writeFileSync(`${out}/23-still-illustration.keyfox.json`, serializeProject(stillShowcase()));
+  console.log(`${out}/22-sketch-to-polish.keyfox.json, ${out}/23-still-illustration.keyfox.json`);
 }

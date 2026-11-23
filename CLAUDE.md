@@ -24,7 +24,7 @@ npm test            # unit tests: tsx --test src/core/*.test.ts src/foxpack/*.te
 npm run typecheck   # tsc --noEmit: must pass before every commit
 npm run build       # typecheck + production build (Keyfox, FoxPack, FoxPack parity page)
 npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
-                    # (also showcases:physics → 16–21, showcases:polish → 22)
+                    # (also showcases:physics → 16–21, showcases:polish → 22–23)
 ```
 
 ## Map of the code

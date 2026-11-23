@@ -1,6 +1,6 @@
 # Plan: Draw / Animate, still projects, view settings, polish lasso, groups
 
-Status: **Phase 1 built** (2026-11-23): still / animated projects, Add animation, Make still
+Status: **All phases built** (2026-11-23). Phase 1: still / animated projects, Add animation, Make still
 (`flattenAt`), still exports, the Projects / FoxPack labels, lessons with `animated: true`
 ([architecture.md](../architecture.md) → Still or animated). Decided while building: Make still on
 a shape key keeps that key's own points (the morph resamples them by up to ¼ px); *Use in
@@ -26,7 +26,12 @@ tool (Q) with all 11 scripts, the Ask menu with previews, Run again, example 22 
 `src/core/*.test.ts`); only editable paths are polished (rectangles, ellipses and imported path
 data are skipped, the toast says so); pieces cut by Remove duplicates are clones of their source
 with a still outline; Join ends and Close corners join each path once per run; Smooth and Lines
-& arcs redraw one run per closed path per run. Phase 6 (the final sweep) not started. All four parts are wanted for the first
+& arcs redraw one run per closed path per run. **Phase 6 done** (2026-11-23): every lesson's
+first step checked on a still and an animated project (Playwright); Draw and Animate lesson got a
+Make still step, a tip on first entering Draw; example `23-still-illustration`; examples 22–23 on
+the FoxPack parity page (0.09 % / 0.04 % differ; `07-title-card`'s 1.3–1.4 % text difference was
+there before this plan); `spreadEdit` under 2 ms on every example; FoxPack lists stills. **All
+phases built.** All four parts are wanted for the first
 public release. When a phase ships, move what it built into the area docs
 (`architecture.md`, `editor-ui.md`, `rendering-and-export.md`, a new `polish.md`) and mark the
 phase done here.

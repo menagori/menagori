@@ -1,0 +1,604 @@
+{
+  "format": "keyfox",
+  "version": 1,
+  "name": "still-illustration",
+  "mode": "still",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 3,
+  "background": "#e0f2fe",
+  "nodes": [
+    {
+      "id": "nmwt5ozdtgxhtr",
+      "name": "sun",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#fbbf24",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 610,
+        "y": 120
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 610,
+            "y": 66,
+            "in": {
+              "x": 580.1758,
+              "y": 66
+            },
+            "out": {
+              "x": 639.8242,
+              "y": 66
+            }
+          },
+          {
+            "x": 664,
+            "y": 120,
+            "in": {
+              "x": 664,
+              "y": 90.1758
+            },
+            "out": {
+              "x": 664,
+              "y": 149.8242
+            }
+          },
+          {
+            "x": 610,
+            "y": 174,
+            "in": {
+              "x": 639.8242,
+              "y": 174
+            },
+            "out": {
+              "x": 580.1758,
+              "y": 174
+            }
+          },
+          {
+            "x": 556,
+            "y": 120,
+            "in": {
+              "x": 556,
+              "y": 149.8242
+            },
+            "out": {
+              "x": 556,
+              "y": 90.1758
+            }
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdthxpxb",
+      "name": "far hills",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#a7c4a0",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 320
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 300
+          },
+          {
+            "x": 160,
+            "y": 210,
+            "radius": 60
+          },
+          {
+            "x": 330,
+            "y": 280
+          },
+          {
+            "x": 520,
+            "y": 190,
+            "radius": 80
+          },
+          {
+            "x": 800,
+            "y": 290
+          },
+          {
+            "x": 800,
+            "y": 450
+          },
+          {
+            "x": 0,
+            "y": 450
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtiq5l3",
+      "name": "mountain",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#6b8f71",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 365,
+        "y": 225
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 170,
+            "y": 330
+          },
+          {
+            "x": 360,
+            "y": 120,
+            "radius": 10
+          },
+          {
+            "x": 560,
+            "y": 330
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtjb83u",
+      "name": "snow",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f8fafc",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 361.1,
+        "y": 146
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 318.4,
+            "y": 166
+          },
+          {
+            "x": 360,
+            "y": 120,
+            "radius": 10
+          },
+          {
+            "x": 403.8,
+            "y": 166
+          },
+          {
+            "x": 382,
+            "y": 158
+          },
+          {
+            "x": 361,
+            "y": 172
+          },
+          {
+            "x": 340,
+            "y": 158
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtkxonf",
+      "name": "meadow",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#7fb069",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 384
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 340
+          },
+          {
+            "x": 200,
+            "y": 318,
+            "radius": 120
+          },
+          {
+            "x": 500,
+            "y": 336,
+            "radius": 160
+          },
+          {
+            "x": 800,
+            "y": 318
+          },
+          {
+            "x": 800,
+            "y": 450
+          },
+          {
+            "x": 0,
+            "y": 450
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtlec57",
+      "name": "lake",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#7cc4e4",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 535,
+        "y": 388
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 535,
+            "y": 364,
+            "in": {
+              "x": 465.9625,
+              "y": 364
+            },
+            "out": {
+              "x": 604.0375,
+              "y": 364
+            }
+          },
+          {
+            "x": 660,
+            "y": 388,
+            "in": {
+              "x": 660,
+              "y": 374.7448
+            },
+            "out": {
+              "x": 660,
+              "y": 401.2552
+            }
+          },
+          {
+            "x": 535,
+            "y": 412,
+            "in": {
+              "x": 604.0375,
+              "y": 412
+            },
+            "out": {
+              "x": 465.9625,
+              "y": 412
+            }
+          },
+          {
+            "x": 410,
+            "y": 388,
+            "in": {
+              "x": 410,
+              "y": 401.2552
+            },
+            "out": {
+              "x": 410,
+              "y": 374.7448
+            }
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtml79w",
+      "name": "trunk",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#7c5a3a",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 150,
+        "y": 366
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 146,
+            "y": 340
+          },
+          {
+            "x": 154,
+            "y": 340
+          },
+          {
+            "x": 154,
+            "y": 392
+          },
+          {
+            "x": 146,
+            "y": 392
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtn5ndv",
+      "name": "tree",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#2f6b4f",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 150,
+        "y": 299
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 150,
+            "y": 248
+          },
+          {
+            "x": 190,
+            "y": 350,
+            "radius": 6
+          },
+          {
+            "x": 110,
+            "y": 350,
+            "radius": 6
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdto4kqs",
+      "name": "trunk 2",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#7c5a3a",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 229,
+        "y": 376
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 226,
+            "y": 356
+          },
+          {
+            "x": 232,
+            "y": 356
+          },
+          {
+            "x": 232,
+            "y": 396
+          },
+          {
+            "x": 226,
+            "y": 396
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtp2k1b",
+      "name": "tree 2",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#3d7d5c",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 229,
+        "y": 327
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 229,
+            "y": 290
+          },
+          {
+            "x": 258,
+            "y": 364,
+            "radius": 5
+          },
+          {
+            "x": 200,
+            "y": 364,
+            "radius": 5
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt5ozdtqju2g",
+      "name": "bird",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#44403c",
+        "strokeWidth": 2.5,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 494,
+        "y": 146
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 470,
+            "y": 150
+          },
+          {
+            "x": 482,
+            "y": 142,
+            "radius": 3
+          },
+          {
+            "x": 494,
+            "y": 150
+          },
+          {
+            "x": 506,
+            "y": 142,
+            "radius": 3
+          },
+          {
+            "x": 518,
+            "y": 150
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    }
+  ]
+}
