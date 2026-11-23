@@ -91,10 +91,10 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .layer-row.drop-above { box-shadow: inset 0 2px 0 var(--accent); }
 .layer-row.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
 .layer-row.drop-into { box-shadow: inset 0 0 0 2px var(--accent); }
-.layer-order { display: inline-flex; gap: 2px; align-items: center; }
-.lo-sep { width: 1px; height: 14px; background: var(--border); margin: 0 3px; }
+.layer-order { display: inline-flex; gap: 1px; align-items: center; }
+.lo-sep { width: 1px; height: 14px; background: var(--border); margin: 0 2px; }
 .overlay .marquee { fill: var(--accent); fill-opacity: 0.08; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; }
-.layer-order .mini-btn { width: 24px; height: 24px; color: var(--text-2); }
+.layer-order .mini-btn { width: 22px; height: 24px; color: var(--text-2); }
 .layer-order .mini-btn:hover:not(:disabled) { background: var(--muted-fill); }
 .layer-order .mini-btn:disabled { opacity: 0.35; }
 .layer-row.selected { background: var(--accent-tint); color: var(--accent-strong); font-weight: 600; }
@@ -510,6 +510,11 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 
 /* ---------- Rulers, guides, view menu, references ---------- */
 .canvas.with-rulers .canvas-meta { top: 28px; left: 32px; }
+.group-crumbs { display: flex; align-items: center; gap: 4px; pointer-events: auto; z-index: 3; }
+.group-crumbs button { border: 0; background: transparent; padding: 2px 6px; border-radius: 5px; color: var(--text-2); font: inherit; cursor: pointer; }
+.group-crumbs button:hover { background: var(--muted-fill); color: var(--text); }
+.group-crumbs button.on { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; cursor: default; }
+.group-crumbs .crumb-hint { margin-left: 8px; color: var(--text-3, #a8a29e); }
 .ruler { position: absolute; z-index: 3; background: #fafaf9; color: var(--text-3); }
 .ruler svg { display: block; overflow: hidden; }
 .ruler line { stroke: #a8a29e; stroke-width: 1; }
@@ -772,3 +777,9 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .settings-row:not(.head):hover { background: var(--muted-fill); }
 .settings-group { padding: 12px 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
 .settings-tag { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--muted-fill); color: var(--text-2); font-size: 10.5px; }
+
+/* Enter group: the entered group's row, and rows outside it */
+.layer-row.entered { box-shadow: inset 3px 0 0 var(--accent); }
+.layer-row.outside { opacity: 0.45; }
+.layer-row .mini-btn.enter { opacity: 0; }
+.layer-row:hover .mini-btn.enter, .layer-row .mini-btn.enter.is-on, .layer-row .mini-btn.enter:focus-visible { opacity: 1; }

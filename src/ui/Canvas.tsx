@@ -14,7 +14,8 @@ import { PoseOverlay } from './PoseOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { chainTo } from '../core/groups';
 import { gridPath, isPoint, pencilToPath, pointsToD, snapToGrid, strokeSegments } from '../core/pathPoints';
 import type { StrokeEvent } from '../core/pathPoints';
 import { ensureEditablePoints, LINE_STROKE, LOGO_SIZE, makeShape, makeText, pathNode, SHAPE_LABELS } from '../core/shapes';
@@ -28,11 +29,11 @@ import type { AssistedPoint } from '../core/assistants';
 import { AssistantsLayer } from './AssistantsLayer';
 import type { PressurePoint } from '../core/widthStroke';
 import { dragThreshold } from './dragGuard';
-import { setPivotLocal, addAssistant, addNode, addReferenceImage, removeAssistant, updateAssistant, editNode, editShape, importSvgFile, nextLayerNumber, selectNode, setTool, togglePlay } from '../state/actions';
+import { enterGroup, leaveGroup, setPivotLocal, addAssistant, addNode, addReferenceImage, removeAssistant, updateAssistant, editNode, editShape, importSvgFile, nextLayerNumber, selectNode, setTool, togglePlay } from '../state/actions';
 import { shapeAt, withShapeAt } from '../core/keyframes';
 import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
 import { joinProfiles, shapeLength } from '../core/widthStroke';
-import { activeAssistantOf, pencilCloseDist, pencilOnGrid, beginGesture, edit, getState, setUi, showToast, useEditor } from '../state/store';
+import { activeAssistantOf, insideGroupOf, pencilCloseDist, pencilOnGrid, beginGesture, edit, getState, setUi, showToast, useEditor } from '../state/store';
 import { moveByScreen, nodeEl, screenBox, union } from './measure';
 import type { Box } from './measure';
 import { NodeView, SceneContent } from './SceneSvg';
@@ -65,6 +66,19 @@ export function Canvas() {
   const editor = useEditor();
   const { project, time, selectedId, selectedIds, selectedPoints, tool, toolOptions, view, viewRotation, canvasPrefs, selectedAssistant, selectedRef, pivotBig } = editor;
   const activeAs = activeAssistantOf(editor);
+  // Enter group: the group, the groups around it, and a style that fades everything else.
+  const insideId = insideGroupOf(editor);
+  const insideChain = insideId ? chainTo(project.nodes, insideId) : [];
+  const fadeCss = (() => {
+    if (!insideId) return '';
+    const out: string[] = [];
+    let list = project.nodes;
+    for (const gid of insideChain) {
+      for (const n of list) if (n.id !== gid) out.push(n.id);
+      list = findNode(project.nodes, gid)?.children ?? [];
+    }
+    return out.length ? `${out.map((id) => `svg.artboard [data-node-id="${CSS.escape(id)}"]`).join(',')}{opacity:0.22;pointer-events:none}` : '';
+  })();
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 800, h: 500 });
@@ -409,6 +423,9 @@ export function Canvas() {
   const resolveClick = (leafId: string, selected = getState().selectedIds): string => {
     const chain = chainOf(leafId);
     let depth = 0;
+    // Inside an entered group, clicks pick its own layers (or its groups, whole).
+    const inside = insideGroupOf();
+    if (inside) { const i = chain.indexOf(inside); if (i >= 0) depth = i + 1; }
     for (const sid of selected) {
       const parents = chainOf(sid).slice(0, -1);
       if (parents.length < chain.length && parents.every((p, i) => chain[i] === p)) depth = Math.max(depth, parents.length);
@@ -1147,8 +1164,10 @@ export function Canvas() {
         const masks = new Set<string>();
         walk(getState().project.nodes, (n) => { if (n.mask) masks.add(n.mask.id); });
         const before = getState().selectedIds;
+        const insideNow = insideGroupOf();
         walk(getState().project.nodes, (n) => {
           if (n.type === 'group' || n.hidden || masks.has(n.id)) return; // mask layers are not drawn, so a box does not pick them
+          if (insideNow && !chainOf(n.id).includes(insideNow)) return; // outside the entered group
           const el = nodeEl(n.id);
           if (!el || el.closest('[data-locked]')) return; // locked layers (or layers in a locked group) are left alone
           const b = screenBox(el);
@@ -1619,10 +1638,10 @@ export function Canvas() {
         const id = under?.getAttribute('data-node-id');
         if (!id) return;
         if (tool === 'select') {
-          // Double-click a group: go one level inside it, to the layer under the pointer.
+          // Double-click a group: enter it (the rest fades, new layers go in) and pick the layer under the pointer.
           const chain = chainOf(id);
           const at = chain.findIndex((x) => getState().selectedIds.includes(x));
-          if (at >= 0 && at < chain.length - 1) { selectNode(chain[at + 1]); return; }
+          if (at >= 0 && at < chain.length - 1) { enterGroup(chain[at]); selectNode(chain[at + 1]); return; }
         }
         const n = findNode(getState().project.nodes, id);
         if (n?.type === 'text') window.dispatchEvent(new CustomEvent('keyfox:edit-text'));
@@ -1636,9 +1655,23 @@ export function Canvas() {
         setUi({ contextMenu: { x: e.clientX, y: e.clientY } });
       }}
     >
-      <div className="canvas-meta">
-        {project.width} × {project.height}{isStill(project) ? '' : ` · ${project.fps} fps · ${project.duration}s`}
-      </div>
+      {insideId ? (
+        <nav className="canvas-meta group-crumbs" aria-label="You are inside">
+          <button type="button" onClick={() => leaveGroup(true)} title="Leave all groups (Esc leaves one at a time)">Artboard</button>
+          {insideChain.map((gid) => (
+            <Fragment key={gid}>
+              <span aria-hidden="true">›</span>
+              <button type="button" className={gid === insideId ? 'on' : ''} onClick={() => gid !== insideId && enterGroup(gid)}>{findNode(project.nodes, gid)?.name ?? 'Group'}</button>
+            </Fragment>
+          ))}
+          <span className="crumb-hint">New layers go into this group · Esc leaves</span>
+        </nav>
+      ) : (
+        <div className="canvas-meta">
+          {project.width} × {project.height}{isStill(project) ? '' : ` · ${project.fps} fps · ${project.duration}s`}
+        </div>
+      )}
+      {fadeCss && <style>{fadeCss}</style>}
       <ToolOptionsBar />
       <PenBar scale={scale} />
       {rot !== 0 && (

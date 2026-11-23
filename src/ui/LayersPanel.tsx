@@ -2,15 +2,21 @@ import { useShown } from './viewItems';
 import { useState } from 'react';
 import { animatedProps } from '../core/interpolate';
 import { walk, flattenForPanel } from '../core/tree';
-import { toggleLocked, arrangeSelection, groupSelection, ungroupSelection, moveLayers, renameNode, selectNode, toggleHidden } from '../state/actions';
+import { enterGroup, leaveGroup, newGroup, toggleLocked, arrangeSelection, groupSelection, ungroupSelection, moveLayers, renameNode, selectNode, toggleHidden } from '../state/actions';
 import { EffectsPanel } from './EffectsPanel';
-import { setUi, useEditor } from '../state/store';
+import { insideGroupOf, setUi, useEditor } from '../state/store';
+import { chainTo } from '../core/groups';
 import { Icon, ICONS } from './Icon';
 
 const TYPE_ICON = { group: ICONS.group, path: ICONS.path, ellipse: ICONS.ellipse, text: ICONS.text, rect: ICONS.rect };
 
 export function LayersPanel() {
-  const { project, selectedIds, collapsed } = useEditor();
+  const editor = useEditor();
+  const { project, selectedIds, collapsed } = editor;
+  const insideId = insideGroupOf(editor);
+  const insideChain = insideId ? chainTo(project.nodes, insideId) : [];
+  /** Rows outside the entered group (and not one of the groups around it) are dimmed. */
+  const outside = (id: string) => !!insideId && !insideChain.includes(id) && !chainTo(project.nodes, id).includes(insideId);
   const effectsShown = useShown('effectsPanel');
   const rows = flattenForPanel(project, collapsed);
   const maskIds = new Set<string>();
@@ -35,6 +41,7 @@ export function LayersPanel() {
       <div className="panel-head">
         <h2>Layers</h2>
         <div className="layer-order" role="group" aria-label="Layer order">
+          <button type="button" className="mini-btn" title="New empty group, to draw into (⌘G with nothing selected)" aria-label="New group" onClick={newGroup}><Icon d="M3 7h6l2 2h10v10H3zM12 12v5M9.5 14.5h5" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!hasSel} title="Group the selected layers (⌘G)" aria-label="Group" onClick={groupSelection}><Icon d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h8v8H8z" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!selectedIds.some((id) => rows.find((r) => r.node.id === id)?.node.type === 'group')} title="Ungroup (⇧⌘G)" aria-label="Ungroup" onClick={ungroupSelection}><Icon d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9l6 6M15 9l-6 6" size={15} /></button>
           <span className="lo-sep" aria-hidden="true" />
@@ -57,7 +64,7 @@ export function LayersPanel() {
                 key={node.id}
                 role="treeitem"
                 aria-selected={sel}
-                className={`layer-row${sel ? ' selected' : ''}${node.hidden ? ' is-hidden' : ''}${dropAt?.id === node.id ? ` drop-${dropAt.where}` : ''}${dragIds?.includes(node.id) ? ' dragging' : ''}`}
+                className={`layer-row${sel ? ' selected' : ''}${node.id === insideId ? ' entered' : ''}${outside(node.id) ? ' outside' : ''}${node.hidden ? ' is-hidden' : ''}${dropAt?.id === node.id ? ` drop-${dropAt.where}` : ''}${dragIds?.includes(node.id) ? ' dragging' : ''}`}
                 draggable={renaming !== node.id}
                 onDragStart={(e) => {
                   // Dragging a selected row takes the whole selection; another row goes alone.
@@ -118,6 +125,18 @@ export function LayersPanel() {
                   />
                 ) : (
                   <span className="layer-name">{node.name}</span>
+                )}
+                {isGroup && !node.children?.length && <span className="layer-tag" title="Nothing in it yet: go inside (⤵) and draw">empty</span>}
+                {isGroup && (
+                  <button
+                    type="button"
+                    className={`mini-btn enter${node.id === insideId ? ' is-on' : ''}`}
+                    aria-label={node.id === insideId ? `Leave ${node.name}` : `Go inside ${node.name}`}
+                    title={node.id === insideId ? 'Leave this group (Esc)' : 'Go inside: the rest fades, and new layers go into this group (or double-click the group on the canvas)'}
+                    onClick={(e) => { e.stopPropagation(); if (node.id === insideId) leaveGroup(); else enterGroup(node.id); }}
+                  >
+                    <Icon d={node.id === insideId ? 'M9 15l-5-5 5-5M4 10h10a6 6 0 0 1 0 12h-2' : 'M15 9l5 5-5 5M20 14H10a6 6 0 0 1 0-12h2'} size={13} />
+                  </button>
                 )}
                 {isMaskSource(node.id) && <span className="layer-tag" title="Used as a mask (not drawn itself)">mask</span>}
                 {node.mask && <span className="layer-tag masked" title={`Masked by ${nameOf(node.mask.id)}${node.mask.invert ? ' (inverted)' : ''}`} aria-label="Masked"><Icon d={ICONS.maskIcon} size={12} /></span>}

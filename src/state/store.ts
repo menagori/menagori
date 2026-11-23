@@ -1,6 +1,7 @@
 // A small store: one state object, immutable project snapshots, undo/redo.
 // Projects are small, so every edit clones the project and mutates the clone.
 
+import { findNode } from '../core/tree';
 import { isStill } from '../core/projectMode';
 import { spreadEdit } from '../core/spreadEdit';
 import { fromInputView, inputView, toInputView } from '../core/generators';
@@ -102,6 +103,11 @@ export interface EditorState {
   projectsOpen: boolean;
   /** Settings window (what each view shows). */
   settingsOpen: boolean;
+  /**
+   * The group you are inside (Enter group): everything else fades, clicks stay inside it and new
+   * layers go into it. Not part of undo; read it with insideGroupOf() (an undo may remove it).
+   */
+  insideGroup: string | null;
   /** The primary selected layer (shown in Properties). */
   selectedId: string | null;
   /** Every selected layer, including the primary one. */
@@ -209,6 +215,7 @@ let state: EditorState = {
   projectId: loadCurrentId(),
   projectsOpen: false,
   settingsOpen: false,
+  insideGroup: null,
   selectedId: null,
   selectedIds: [],
   selectedPoints: [],
@@ -386,6 +393,12 @@ let holding = false;
 /** While on, edits make no undo steps (a drag that applies values through code that would). */
 export function holdHistory(on: boolean): void { holding = on; }
 
+/** The group you are inside (Enter group), if it is still there. */
+export function insideGroupOf(s: Pick<EditorState, 'project' | 'insideGroup'> = state): string | null {
+  if (!s.insideGroup) return null;
+  return findNode(s.project.nodes, s.insideGroup)?.type === 'group' ? s.insideGroup : null;
+}
+
 /** The view the open project is in: a still is always in Draw. */
 export const phaseOf = (s: Pick<EditorState, 'project' | 'phase'> = state): 'draw' | 'animate' => (isStill(s.project) ? 'draw' : s.phase);
 
@@ -519,7 +532,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   rememberCurrentId(projectId);
   pending = null;
   lastScoped = null;
-  state = { ...state, project, projectId, phase: loadPhase(projectId), selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }

@@ -1,6 +1,7 @@
 // Shape builder: reads the selected shapes from the canvas, cuts them into regions,
 // and turns the regions you drag across into one new shape (or removes them with Alt).
 
+import { addInto } from '../core/groups';
 import type { InputShape, Region } from '../core/arrangement';
 import { buildRegions, mergeRegions } from '../core/arrangement';
 import { animatedProps } from '../core/interpolate';
@@ -11,7 +12,7 @@ import { findNode, removeNode, walk } from '../core/tree';
 import type { PathPoint, SceneNode, Vec } from '../core/types';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
-import { edit, getState, setUi, showToast } from '../state/store';
+import { edit, getState, insideGroupOf, setUi, showToast } from '../state/store';
 import { artboardEl, nodeEl } from './measure';
 
 export interface BuilderState {
@@ -130,7 +131,10 @@ export function applyBuilder(state: BuilderState, picked: number[], remove: bool
       }
     }
     for (const o of originals) removeNode(p.nodes, o.id);
-    p.nodes.splice(Math.min(insertAt, p.nodes.length), 0, ...created);
+    // Inside an entered group the new shapes stay in it (on top); else where the originals were.
+    const inside = insideGroupOf();
+    if (inside) addInto(p, inside, created, s.time);
+    else p.nodes.splice(Math.min(insertAt, p.nodes.length), 0, ...created);
     newIds.push(...created.map((c) => c.id));
   });
   setUi({ selectedIds: newIds, selectedId: newIds[newIds.length - 1] ?? null, selectedPoints: [], selectedKeys: [] });

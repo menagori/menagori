@@ -1,3 +1,4 @@
+import { addInto, chainTo, emptyGroup } from '../core/groups';
 import { flattenAt, isStill } from '../core/projectMode';
 import { optimizeProject, reportEmpty } from '../core/optimize';
 import { extractPouch } from '../core/pouchExtract';
@@ -46,13 +47,16 @@ import { clampStretch } from '../core/stretch';
 import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
 import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
-import { activeAssistantOf, edit, getState, setPhase, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
+import { activeAssistantOf, edit, getState, insideGroupOf, setPhase, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import type { ToolId, ToolOptions } from './store';
 
 /** Selects a layer. additive (Shift/⌘) adds or removes it from the current selection. */
 export function selectNode(id: string | null, additive = false): void {
   const s = getState();
+  // Picking a layer outside the group you are inside leaves it.
+  const inside = insideGroupOf(s);
+  if (id && inside && id !== inside && !chainTo(s.project.nodes, id).includes(inside)) setUi({ insideGroup: null });
   if (additive && id) {
     const has = s.selectedIds.includes(id);
     const ids = has ? s.selectedIds.filter((x) => x !== id) : [...s.selectedIds, id];
@@ -71,9 +75,45 @@ export function setToolOptions(patch: Partial<ToolOptions>): void {
 }
 
 /** Adds a new top-level layer (in front) and selects it. */
+/**
+ * Adds a new layer, made in artboard coordinates: on top inside the group you are in (Enter
+ * group), placed so it shows where it was made, else on top of the artboard.
+ */
 export function addNode(node: SceneNode): void {
-  edit((p) => { p.nodes.push(node); });
+  const inside = insideGroupOf();
+  edit((p) => { addInto(p, inside, [node], getState().time); });
   setUi({ selectedId: node.id, selectedKeys: [] });
+}
+
+// ---------- Groups: new, enter, leave ----------
+
+/** A new, empty group on top of where you are (the artboard, or the group you are inside). */
+export function newGroup(): void {
+  const s = getState();
+  const inside = insideGroupOf();
+  let n = 0;
+  walk(s.project.nodes, (x) => { if (x.type === 'group') n++; });
+  const g = emptyGroup(`Group ${n + 1}`, { x: s.project.width / 2, y: s.project.height / 2 });
+  edit((p) => { addInto(p, inside, [g], s.time); });
+  setUi({ selectedId: g.id, selectedIds: [g.id], selectedKeys: [] });
+  showToast('New empty group. Double-click it in Layers (or use its ⤵) to go inside and draw into it.');
+}
+
+/** Goes inside a group: everything else fades, and new layers go into it. */
+export function enterGroup(id: string): void {
+  const g = findNode(getState().project.nodes, id);
+  if (!g || g.type !== 'group') return;
+  setUi({ insideGroup: id, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [] });
+}
+
+/** Leaves the group you are in (to its parent group, or all the way out with `all`); the group is selected. */
+export function leaveGroup(all = false): void {
+  const s = getState();
+  const id = insideGroupOf(s);
+  if (!id) { if (s.insideGroup) setUi({ insideGroup: null }); return; }
+  const chain = chainTo(s.project.nodes, id);
+  const parent = all ? null : chain.length > 1 ? chain[chain.length - 2] : null;
+  setUi({ insideGroup: parent, selectedId: id, selectedIds: [id], selectedPoints: [], selectedKeys: [] });
 }
 
 /** Changes one layer through a callback. history: false while dragging (after beginGesture). */
@@ -640,8 +680,9 @@ export async function importSvgFile(file: File): Promise<void> {
     const { node, skipped, duration, notes } = importSvg(await file.text(), width, height, projectDuration);
     node.name = file.name.replace(/\.svg$/i, '') || 'imported';
     const longer = duration > projectDuration + 1e-6;
+    const inside = insideGroupOf();
     edit((p) => {
-      p.nodes.push(node);
+      addInto(p, inside, [node], getState().time);
       // The animation needs the time it takes.
       if (longer) p.duration = Math.round(duration * 1000) / 1000;
     });
@@ -775,7 +816,9 @@ export function pasteLayers(text?: string): boolean {
       made.push(c.id);
       return c;
     });
-    insertAfter(p.nodes, after, added);
+    // Next to the selection; with nothing selected, into the group you are in (or on top).
+    if (after) insertAfter(p.nodes, after, added);
+    else addInto(p, insideGroupOf(), added, s.time);
   });
   setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedKeys: [] });
   return true;
@@ -1628,11 +1671,12 @@ export function lowPolyOutline(art: Vec[], tolArt: number): void {
   walk(s.project.nodes, (n) => { if (n.type === 'group' && /^Mesh \d+$/.test(n.name)) meshes++; });
   const g = newMeshGroup(`Mesh ${meshes + 1}`);
   const seamsOn = !s.project.seams;
+  const inside = insideGroupOf();
   edit((p) => {
-    p.nodes.push(g);
-    // A new group at the top: its inside is the artboard.
+    // Made as a group on the artboard (its inside is the artboard), then put where you are.
     const m = meshFromOutline(art, fill, !!o.lpKeep);
     writeMesh(g, recolor ? recolor(m, (q) => q) : m, s.time);
+    addInto(p, inside, [g], s.time);
     p.seams = true;
   });
   setUi({ selectedId: g.id, selectedIds: [g.id], selectedKeys: [] });

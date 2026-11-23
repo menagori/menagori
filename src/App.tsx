@@ -7,8 +7,8 @@ const pickTool = (id: ToolId) => { if (toolShown(id)) setTool(id); };
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
 import { useEffect } from 'react';
-import { pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
-import { getState, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
+import { leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
+import { getState, insideGroupOf, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
 import { Canvas } from './ui/Canvas';
 import { LayersPanel } from './ui/LayersPanel';
 import { PropertiesPanel } from './ui/PropertiesPanel';
@@ -78,7 +78,7 @@ export function App() {
       }
       if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
       // ⌘G groups the selected layers, ⇧⌘G ungroups.
-      if (mod && e.key.toLowerCase() === 'g' && !isTyping(e.target)) { e.preventDefault(); if (e.shiftKey) ungroupSelection(); else groupSelection(); return; }
+      if (mod && e.key.toLowerCase() === 'g' && !isTyping(e.target)) { e.preventDefault(); if (e.shiftKey) ungroupSelection(); else if (getState().selectedIds.length) groupSelection(); else newGroup(); return; }
       // ⌘J joins two open paths.
       if (mod && e.key.toLowerCase() === 'j' && !isTyping(e.target)) { e.preventDefault(); joinSelectedPaths(); return; }
       // ⌘L locks / unlocks the selected layers.
@@ -164,7 +164,9 @@ export function App() {
         case 'o': case 'O': setCanvasPrefs({ onion: !getState().canvasPrefs.onion }); break;
         case 'g': case 'G': setUi({ timelineMode: getState().timelineMode === 'curves' ? 'bars' : 'curves' }); break;
         case 'Escape':
-          setUi({ selectedId: null, selectedKeys: [] });
+          // Inside a group: the first Esc deselects, the next one leaves the group.
+          if (insideGroupOf() && !getState().selectedIds.length) leaveGroup();
+          else setUi({ selectedId: null, selectedKeys: [] });
           break;
       }
     };

@@ -4,7 +4,7 @@
 
 import type { EditorState } from '../state/store';
 import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
-import { activeAssistantOf, pencilOnGrid, phaseOf } from '../state/store';
+import { activeAssistantOf, insideGroupOf, pencilOnGrid, phaseOf } from '../state/store';
 import { isStill } from '../core/projectMode';
 import { walk } from '../core/tree';
 import { nodeReduction } from '../core/keyReduce';
@@ -445,11 +445,36 @@ const LESSON_LIST: Lesson[] = [
     title: 'Align and distribute',
     summary: 'Line layers up with each other, the artboard or a key object.',
     minutes: 1,
-    next: 'layout',
+    next: 'groups',
     steps: [
       { text: 'Select two or more layers.', target: '.layer-list', done: (s) => s.selectedIds.length >= 2 },
       { text: 'Click an **Align** button on the right.', target: '.align-row', done: (s, c) => s.selectedIds.some((id) => !same(byId(s, id)?.base, byId(c.start, id)?.base)) },
       { text: '**Align to** chooses what they line up with: the selection, the artboard, or the first selected layer. With three or more layers, the last two buttons spread them evenly. Press **Next**.', target: '#align-target' },
+    ],
+  },
+  {
+    id: 'groups',
+    title: 'Groups to draw into',
+    summary: 'Make an empty group, go inside it, and everything you draw goes in.',
+    minutes: 2,
+    next: 'layout',
+    steps: [
+      {
+        text: (s) => `Make an empty group: the **New group** button above Layers${s.tabletMode ? '' : ' (or ⌘G with nothing selected)'}.`,
+        target: '.layer-order button[aria-label="New group"]',
+        done: (s, c) => addedSince(s, c.start).some((n) => n.type === 'group' && !n.children?.length),
+      },
+      {
+        text: 'Go inside it with **⤵** on its row in Layers (on the canvas, double-click a group to go inside). Everything else fades, and the bar above the canvas shows where you are.',
+        target: '.layer-row.selected .mini-btn.enter',
+        done: (s) => !!insideGroupOf(s),
+      },
+      {
+        text: 'Draw something with any tool (Pencil, Pen, Shapes…): it goes into this group.',
+        target: 'svg.artboard',
+        done: (s, c) => { const id = insideGroupOf(s); return !!id && (byId(s, id)?.children?.length ?? 0) > (byId(c.start, id)?.children?.length ?? 0); },
+      },
+      { text: (s) => `Leave the group: ${s.tabletMode ? 'click **Artboard** in the bar above the canvas' : 'press **Esc** (once to deselect, again to leave), or click **Artboard** in the bar above the canvas'}.`, target: '.group-crumbs', done: (s) => !insideGroupOf(s) },
     ],
   },
   {

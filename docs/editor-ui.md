@@ -49,6 +49,29 @@ when switched to Curves).
   properties are skipped. Dragging a key that sits on the playhead in the graph editor while
   in Draw counts as an edit at the playhead.
 
+## Groups to draw into (Enter group)
+
+- **Empty groups**: `newGroup()` (Layers header button, ⌘G with nothing selected) makes
+  `core/groups.emptyGroup` on top of where you are, pivot at the artboard centre. It draws
+  nothing anywhere; Layers tags it *empty*. Tested in `core/groups.test.ts` (static and animated
+  SVG).
+- **Enter group**: `EditorState.insideGroup` (UI only; read with `insideGroupOf()`, which is null
+  when an undo removed the group). `enterGroup(id)` from double-click on the canvas (Select
+  tool: the selected group is entered and the layer under the pointer selected) or the ⤵ button
+  on a group row. `leaveGroup(all?)`: Esc when nothing is selected (one level up; the group gets
+  selected), the canvas breadcrumb (`.group-crumbs`, replaces the size line), ⤴ on the entered
+  row. Selecting a layer outside the group (Layers panel) leaves it. Opening a project leaves it.
+- While inside: `Canvas.tsx` fades every sibling of the group and of each group around it with
+  generated CSS on `[data-node-id]` (opacity 0.22, no pointer events), so the renderers are
+  unchanged; `resolveClick` and box select stay inside it; Layers dims rows outside
+  (`.outside`) and marks the entered one (`.entered`).
+- **New layers go in**: `addNode` → `core/groups.addInto(project, insideGroupOf(), nodes, t)`,
+  which puts them on top inside the group with `placeInside` (the layer's own position, turn and
+  scale changed by the inverse of the group's matrix at the playhead, so it shows where it was
+  drawn; exact for groups that move, turn and scale evenly). Used by every creator through
+  `addNode` (Pen, Pencil, Shapes, Text), SVG import, new low-poly meshes, shape builder results
+  and paste with nothing selected (paste next to a selection keeps going next to it).
+
 ## View settings (`ui/viewItems.ts`, `ui/SettingsDialog.tsx`)
 
 - Keyfox menu → **Settings…** (`EditorState.settingsOpen`): per device (`localStorage`

@@ -14,7 +14,12 @@ Y is animated) becomes a change of its fixed value, so Whole animation never add
 toast shows after every edit that changed an animated value. **Phase 3 built** (2026-11-23):
 Settings window with presets ([editor-ui.md](../editor-ui.md) → View settings). Decided while
 building: while a lesson runs everything is shown (simpler and safer than showing one step's
-target); Select can't be hidden; the Effects panel is a Settings item too. Phases 4–6 not started. All four parts are wanted for the first
+target); Select can't be hidden; the Effects panel is a Settings item too. **Phase 4 built**
+(2026-11-23): empty groups, Enter group, new layers go in ([editor-ui.md](../editor-ui.md) →
+Groups to draw into). Decided while building: Esc deselects first and leaves on the next press;
+selecting a layer outside the group (Layers) leaves it; outside layers are faded with CSS on the
+canvas (no renderer changes); paste goes into the group only when nothing is selected; shape
+builder results inside a group stay in it (on top). Phases 5–6 not started. All four parts are wanted for the first
 public release. When a phase ships, move what it built into the area docs
 (`architecture.md`, `editor-ui.md`, `rendering-and-export.md`, a new `polish.md`) and mark the
 phase done here.
