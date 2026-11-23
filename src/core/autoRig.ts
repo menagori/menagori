@@ -209,7 +209,7 @@ export function planRig(parts: RigPart[], root?: string, tol = 8): RigPlan {
 /**
  * Builds the rig inside a list of sibling layers (mutated): each part of the plan is wrapped in
  * a group pivoting at its joint (`toLocal` turns artboard points into the list's coordinates),
- * nested by the tree; the root group takes the place of the front-most part. Returns the root
+ * nested by the tree; the root group takes the place of the first (back-most) part. Returns the root
  * group's id.
  */
 export function buildRig(list: SceneNode[], plan: RigPlan, toLocal: (p: Vec) => Vec, rootPivot: Vec): string {
@@ -220,7 +220,8 @@ export function buildRig(list: SceneNode[], plan: RigPlan, toLocal: (p: Vec) => 
   const make = (id: string, pivot: Vec): { g: SceneNode; first: number } => {
     const parts: { n: SceneNode; first: number }[] = [{ n: node.get(id)!, first: order.get(id)! }];
     for (const l of kids.get(id) ?? []) { const c = make(l.child, toLocal(l.joint)); parts.push({ n: c.g, first: c.first }); }
-    // Keep the stacking: each part (or limb) where its front-most layer was.
+    // Keep the stacking: each part (or limb) where its first layer was (lists draw in order:
+    // first is furthest back).
     parts.sort((a, b) => a.first - b.first);
     const n = node.get(id)!;
     const g: SceneNode = {
@@ -232,7 +233,7 @@ export function buildRig(list: SceneNode[], plan: RigPlan, toLocal: (p: Vec) => 
   const { g, first } = make(plan.root, toLocal(rootPivot));
   const used = new Set([plan.root, ...plan.links.map((l) => l.child)]);
   const rest = list.filter((n) => !used.has(n.id));
-  // Insert the rig where its front-most part was (among what's left).
+  // Insert the rig where its first part was (among what's left).
   const at = rest.filter((n) => order.get(n.id)! < first).length;
   list.splice(0, list.length, ...rest.slice(0, at), g, ...rest.slice(at));
   return g.id;

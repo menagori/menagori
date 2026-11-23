@@ -93,13 +93,13 @@ test('a part that touches nothing stays out; stacking order and keys are kept', 
   const arm = rect('arm', 290, 220, 380, 240);
   const hat = rect('hat', 500, 20, 540, 60);
   upsertKey(arm, 'x', 0, 0, 'linear'); upsertKey(arm, 'x', 1, 30, 'linear');
-  // Order: arm in front of the body, hat behind everything.
+  // Order (lists draw in order: first is furthest back): arm, then body, then hat.
   const p = proj([arm, body, hat]);
   const before1 = drawing(p, ['arm', 'body'], 1);
   const plan = rig(p);
   assert.deepEqual(plan.loose, [hat.id]);
-  assert.deepEqual(p.nodes.map((n) => n.name), ['body', 'hat'], 'the rig takes the front-most part\'s place; the hat stays');
-  // Inside the rig the arm (a limb group) is still in front of the body.
+  assert.deepEqual(p.nodes.map((n) => n.name), ['body', 'hat'], 'the rig takes its first part\'s place; the hat stays');
+  // Inside the rig the arm (a limb group) keeps its place before the body.
   assert.deepEqual(p.nodes[0].children!.map((n) => n.name), ['arm', 'body']);
   assert.deepEqual(drawing(p, ['arm', 'body'], 1), before1, 'its own keys still move it the same');
   assert.equal(p.nodes[0].children![0].children![0].tracks.x?.length, 2);

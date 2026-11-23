@@ -75,8 +75,8 @@ right-click → **Make rig** or the Pose tool bar's **Make rig**.
 4. **Build** (`buildRig`): each part goes into a group named after it, its pivot at the joint
    with its parent (the root at its middle), nested by the tree. The groups have no move, turn
    or scale, so the picture and every key are exactly as before. Inside each group, parts and
-   limbs keep their stacking order (each where its front-most layer was); the rig takes the
-   front-most part's place among the rest. One undo step; then the Pose tool and the rig are
+   limbs keep their stacking order (each where its first, back-most layer was; a list draws in
+   order); the rig takes the back-most part's place among the rest. One undo step; then the Pose tool and the rig are
    selected.
 
 Known limit: parts glued along each other's whole length (an arm drawn against the body) have
