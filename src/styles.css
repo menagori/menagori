@@ -183,7 +183,16 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .pin-badge rect { fill: var(--accent); }
 .pin-badge text { fill: #fff; font: 600 10px/1 system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .pin-badge { pointer-events: none; }
-.opt-hint { color: var(--text-3); }
+.opt-info { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; color: var(--text-3); font-size: 14px; cursor: help; flex-shrink: 0; }
+.opt-info:hover, .opt-info:focus-visible { color: var(--text); background: var(--muted-fill); outline: none; }
+.opt-info-pop { position: fixed; transform: translateX(-50%); display: block; max-width: min(420px, calc(100vw - 32px)); padding: 8px 10px; border-radius: 8px; background: var(--text); color: #fff; font-size: 12px; line-height: 1.45; white-space: normal; box-shadow: 0 8px 24px rgba(28, 25, 23, 0.2); z-index: 10000; pointer-events: none; }
+/* Asked when switching to Draw: how drawing on animated layers applies */
+.scope-ask { position: fixed; z-index: 96; width: 300px; padding: 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(28, 25, 23, 0.18); font-size: 12.5px; color: var(--text-2); }
+.scope-ask p { margin: 0 0 10px; color: var(--text); font-weight: 600; }
+.scope-ask button.choice { display: block; width: 100%; text-align: left; margin-top: 6px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; font: inherit; color: var(--text-2); cursor: pointer; }
+.scope-ask button.choice b { display: block; color: var(--text); font-size: 13px; }
+.scope-ask button.choice:hover { background: var(--muted-fill); }
+.scope-ask button.choice.on { border-color: var(--accent); background: var(--accent-tint); }
 .shape-pick { display: flex; gap: 2px; }
 .canvas-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-3); pointer-events: none; font-size: 14px; }
 .canvas-zoom { position: absolute; bottom: 14px; right: 16px; font-size: 12px; color: var(--text-2); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
@@ -238,6 +247,9 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 .time-readout { margin: 0 6px 0 8px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 120px; }
 .seg { display: flex; padding: 2px; background: var(--muted-fill); border-radius: 8px; }
 .seg button { height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 500; }
+.seg button.icon-seg { width: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.icon-helper { color: var(--icon-helper, var(--accent)); }
+.seg button:not(.on) .icon-helper { opacity: 0.7; }
 .seg button.on { background: #fff; color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(28, 25, 23, 0.12); }
 .spacer { flex: 1; }
 .zoom { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }

@@ -14,6 +14,13 @@ Add animation (stills), Import SVG, Use in FoxPack (Animate; in Draw when Settin
 Properties (`PropertiesPanel.tsx`, right) · Timeline (`Timeline.tsx`, bottom; `GraphEditor.tsx`
 when switched to Curves).
 
+## Tool bar hints
+
+The tool options bar (`ToolOptionsBar` in `Tools.tsx`) shows controls only. How-to text goes in
+`<Hint>`: an ⓘ whose bubble (`.opt-info-pop`, fixed to the window because the bar scrolls
+sideways) shows on hover or focus. Short status that matters (points selected, the assistant
+limit) stays visible as `.opt-editing` text.
+
 ## Draw and Animate (`EditorState.phase`)
 
 - An animated project has two views; a still is always in Draw. Read the view with
@@ -21,8 +28,12 @@ when switched to Curves).
   still). Remembered per project id in `localStorage` (`keyfox.ui.phase.v1`); default Animate;
   Add animation opens Animate.
 - **Animate** works as Keyfox always has: edits key the playhead.
-- **Draw** (animated project): the tool bar starts with **Whole animation | This key**
-  (`toolOptions.drawScope`, default whole; `editScope()` returns it, or null outside Draw).
+- **Draw** (animated project): switching to it from Animate opens a question under the switch
+  (`ScopeQuestion` in `TopBar.tsx`, `EditorState.scopeAsk`, set by `setPhase('draw')`; clicking
+  Draw again reopens it): **The whole animation** or **Only this moment**
+  (`toolOptions.drawScope`, default whole; `editScope()` returns it, or null outside Draw). It
+  is not in the tool bar (it was, and got in the way); the toast after each edit still offers
+  the other way.
   *Use in FoxPack* is hidden unless Settings turn it on for Draw. The Select tool's own
   *Whole animation* chip is hidden there (the scope replaces it).
 - **How edits are scoped** (`state/store.ts`): tools are unchanged and edit at the playhead.
@@ -161,6 +172,11 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
   smoothing (1–4 passes, more at higher smoothing) removes hand jitter. Nearly straight pieces lose
   their handles. A loop without corners is one fit with a shared tangent across the seam; a loop
   with corners starts at one.
+- The three outputs are icon buttons in the bar (`ICONS.pencilCurves`, `pencilRadius`,
+  `pencilLinesArcs`); their names and what they do are in the tooltips (`aria-label` too, for
+  lessons and screen readers). They are two-tone: `Icon`'s `helper` prop draws the helper shapes
+  (`PENCIL_HELPERS`: Bezier handles, the sharp corners behind the rounded ones, the arc's circle and
+  centre) thinner and in the accent colour (`--icon-helper`), under the main line. The Pencil tool's icon is a pencil; the Pen's is a nib (`ICONS.toolPen`).
 - **Points with radius** thins the stroke (Douglas–Peucker, tolerance in screen px) and rounds the points.
 - Corners from the fit (and Space-placed points) keep a handle on each side that do not line up.
   Point select keeps them that way: dragging a handle turns the opposite one only if the two were

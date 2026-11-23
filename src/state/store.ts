@@ -174,6 +174,8 @@ export interface EditorState {
    * with phaseOf(). Remembered per project on this device.
    */
   phase: 'draw' | 'animate';
+  /** The question "drawing changes the whole animation or this key?" is open (asked when switching to Draw). */
+  scopeAsk: boolean;
 }
 
 const AUTOSAVE_KEY = 'keyfox.autosave.v1';
@@ -250,6 +252,7 @@ let state: EditorState = {
   selectedRef: null,
   toast: null,
   phase: loadPhase(loadCurrentId()),
+  scopeAsk: false,
 };
 state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
 
@@ -408,7 +411,8 @@ export function setPhase(phase: 'draw' | 'animate'): void {
   finishScopedEdit();
   savePhase(state.projectId, phase);
   dropScopeToast();
-  setUi({ phase });
+  // Switching to Draw asks once how drawing on animated layers should apply.
+  setUi({ phase, scopeAsk: phase === 'draw' });
 }
 
 /** How edits to animated layers apply now: in the Draw view of an animated project, else null (they key the playhead). */
@@ -532,7 +536,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   rememberCurrentId(projectId);
   pending = null;
   lastScoped = null;
-  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }

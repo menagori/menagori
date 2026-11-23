@@ -40,12 +40,18 @@ export const ICONS = {
   zoomView: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M16 16l5 5',
   toolSelect: 'M5 3l14 8-6 2-2 6z',
   toolDirect: 'M6 3l12 7-5 2-2 5zM16 16h4v4h-4z',
-  toolPen: 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  // A pen nib, like vector apps' Pen tool: tip at the bottom left, slit, breather hole, cap.
+  toolPen: 'M3 21l3-10.5 8-3.5 3 3-3.5 8zM3 21l6.4-6.4M11.9 12.6a1.5 1.5 0 1 0-2.1 2.1a1.5 1.5 0 1 0 2.1-2.1M14 7l2.5-2.5 3 3L17 10',
   /** A line running up to a wall, with an arrow: extend / shorten. */
   toolExtend: 'M3 12h11M11 8l4 4-4 4M20 4v16',
   pressure: 'M3 18c5 0 7-11 12-11c3 0 5 2 6 3c-2-0.5-4-0.5-6 0.5c-4 2-6 7.5-12 7.5z',
   gridSnap: 'M4 4h16v16H4zM4 12h5M15 12h5M12 4v5M12 15v5M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5',
-  toolPencil: 'M4 20c2-1 3-4 5-4s2 3 4 3 3-6 7-9',
+  toolPencil: 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  // Pencil outputs: an arch, a zigzag with rounded corners, a straight line into a half circle.
+  // Their helper shapes (handles, corner points, the arc's circle) are in PENCIL_HELPERS.
+  pencilCurves: 'M3 20C3 13 7 9 12 9s9 4 9 11',
+  pencilRadius: 'M2 19L5 12Q8 5 12 12T19 12L22 5',
+  pencilLinesArcs: 'M2 14h7a6.5 6.5 0 0 1 13 0',
   shapeRect: 'M5 5h14v14H5z',
   shapeEllipse: 'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14',
   shapePolygon: 'M12 3l8 6-3 10H7L4 9z',
@@ -63,9 +69,31 @@ export const ICONS = {
   distributeV: 'M3 4h18M3 20h18M8 10h8v4H8z',
 } as const;
 
-export function Icon({ d, size = 16, stroke = 'currentColor', fill = 'none', width = 1.8 }: { d: string; size?: number; stroke?: string; fill?: string; width?: number }) {
+/**
+ * The second tone of a two-tone icon: construction lines and points drawn thinner, under the main
+ * shape, in the helper colour (`--icon-helper`, the accent by default).
+ */
+export type IconHelper = { d?: string; dashed?: boolean; dots?: readonly (readonly [number, number])[] };
+
+/** Helper shapes for the Pencil output icons: what each output builds the line from. */
+export const PENCIL_HELPERS = {
+  // A Bezier handle on the top of the arch.
+  curves: { d: 'M3.5 9h17', dots: [[3.5, 9], [20.5, 9]] },
+  // The sharp points the rounded corners come from.
+  radius: { d: 'M5 12L8 5L16 19L19 12', dots: [[8, 5], [16, 19]] },
+  // The rest of the arc's circle and its centre.
+  linesArcs: { d: 'M9 14a6.5 6.5 0 0 0 13 0', dashed: true, dots: [[15.5, 14]] },
+} as const satisfies Record<string, IconHelper>;
+
+export function Icon({ d, size = 16, stroke = 'currentColor', fill = 'none', width = 1.8, helper }: { d: string; size?: number; stroke?: string; fill?: string; width?: number; helper?: IconHelper }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={stroke} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+      {helper && (
+        <g className="icon-helper" stroke="currentColor" strokeWidth={1.2}>
+          {helper.d && <path d={helper.d} fill="none" strokeDasharray={helper.dashed ? '1.6 2.4' : undefined} />}
+          {helper.dots?.map(([x, y]) => <circle key={`${x},${y}`} cx={x} cy={y} r={1.3} fill="currentColor" stroke="none" />)}
+        </g>
+      )}
       <path d={d} />
     </svg>
   );

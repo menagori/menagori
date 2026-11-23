@@ -179,12 +179,13 @@ const LESSON_LIST: Lesson[] = [
     animated: true,
     steps: [
       { text: 'An animation has two views at the top: **Animate** keys every change at the playhead. Press **Draw** (or ⇧Tab).', target: '.phase-switch [data-phase="draw"]', done: (s) => phaseOf(s) === 'draw' },
+      { text: 'Switching to Draw asks how changes to animated layers apply. Pick **The whole animation**: every keyframe changes alike and none is added.', target: '.scope-ask', done: (s) => !s.scopeAsk && phaseOf(s) === 'draw' },
       {
-        text: 'In **Draw**, a change to an animated layer changes the **whole animation**: every keyframe changes alike and none is added. Move or recolour an animated layer and play it.',
-        target: '.draw-scope',
+        text: 'Move or recolour an animated layer, then play it: the whole animation changed.',
+        target: 'svg.artboard',
         done: (s, c) => changedLayers(s, c.start) > 0 || allNodes(s).some((n) => { const o = byId(c.start, n.id); return !!o && !same(n.base, o.base); }),
       },
-      { text: 'The message after the change offers the other way (**Only this key instead**). **This key** in the bar makes that the normal way while drawing. Press **Next**.', target: '.draw-scope' },
+      { text: 'The message after the change offers the other way (**Only this key instead**). To change your choice for good, click **Draw** again. Press **Next**.', target: '.phase-switch [data-phase="draw"]' },
       { text: 'Back to **Animate** to key moments again.', target: '.phase-switch [data-phase="animate"]', done: (s) => phaseOf(s) === 'animate' },
       { text: 'Want fewer buttons while drawing? **Settings…** in the Keyfox menu picks which tools and sections each view shows (presets: Everything, Simple drawing, Animator). Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
     ],
@@ -302,8 +303,8 @@ const LESSON_LIST: Lesson[] = [
     steps: [
       { text: (s) => `Pick the **Pencil**${quick(s)}.`, target: tool('Pencil'), done: (s) => s.tool === 'pencil' },
       { text: 'Draw a stroke on the artboard. Keyfox turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
-      { text: 'Switch the output to **Points with radius** above the canvas and draw again: fewer points, rounded corners.', target: '.tool-options', done: (s, c) => s.toolOptions.pencilMode === 'radius' && addedSince(s, c.start).length > 0 },
-      { text: 'Pick **Lines & arcs** and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
+      { text: 'Switch the output to **Points with radius** (the middle icon of the three above the canvas; hover them to see their names) and draw again: fewer points, rounded corners.', target: '.tool-options', done: (s, c) => s.toolOptions.pencilMode === 'radius' && addedSince(s, c.start).length > 0 },
+      { text: 'Pick **Lines & arcs** (the third icon) and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
       { text: 'Draw a loop that ends near where it started: it closes by itself. **Close within** sets how near is near enough (0: never). Press **Alt** while drawing to do the opposite when you let go. Press **Next**.', target: '.tool-options' },
       { text: 'Your drawing stays open for fixing until you press **Done**: start a stroke on it to **redraw that part** (end back on it), or at one of its ends to carry on. **Close path** joins its ends. Press **Next**.', target: '.tool-options' },
       { text: 'Turn on **Snap to grid** (the grid icon) and draw a shape: the project grid shows, points snap to it and lines go only straight or at 45°. Its size is in the View menu.', target: '#pencil-grid', done: (s, c) => pencilOnGrid(s) && addedSince(s, c.start).length > 0 },

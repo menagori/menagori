@@ -1,7 +1,8 @@
 import { isStill } from '../core/projectMode';
 import { itemShown, toolKey, useViewPrefs } from './viewItems';
 import { useLearn } from '../learn/learnStore';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { chainNow, flipBend, makeRig } from '../state/pose';
 import { hasRig } from './PoseOverlay';
 import { alignSelection, distributeSelection } from './measure';
@@ -18,7 +19,7 @@ import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
 import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, showToast, useEditor } from '../state/store';
 import type { AssistantKind } from '../core/types';
-import { Icon, ICONS } from './Icon';
+import { Icon, ICONS, PENCIL_HELPERS } from './Icon';
 
 export const SHAPE_ICONS: Record<ShapeKind, string> = {
   rect: ICONS.shapeRect,
@@ -110,6 +111,23 @@ function AssistPicker({ always = false }: { always?: boolean }) {
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * How to use the tool: an ⓘ that shows the text while hovered or focused (the bar stays short).
+ * The bubble goes on the page itself: the bar scrolls sideways and is transformed, which would clip it.
+ */
+function Hint({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const show = () => { const r = ref.current?.getBoundingClientRect(); if (r) setAt({ x: Math.min(window.innerWidth - 16, r.left + r.width / 2), y: r.bottom + 8 }); };
+  const hide = () => setAt(null);
+  return (
+    <span ref={ref} className="opt-info" tabIndex={0} role="button" aria-label="How to use this tool" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+      ⓘ
+      {at && createPortal(<span className="opt-info-pop" role="tooltip" style={{ left: at.x, top: at.y }}>{children}</span>, document.body)}
+    </span>
   );
 }
 
@@ -206,7 +224,7 @@ export function ToolOptionsBar() {
   /** Pencil: the selected drawing, which new strokes continue or redraw until it is finished. */
   const editingShape = tool === 'pencil' && node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
 
-  // Draw view of an animated project: how edits to animated layers apply.
+  // Draw view of an animated project: its scope replaces the Select tool's own Whole animation chip.
   const scope = editScope();
   let body: React.ReactNode = null;
   switch (tool) {
@@ -219,7 +237,7 @@ export function ToolOptionsBar() {
       );
       body = selectedId
         ? <>{whole}<AlignOptions /></>
-        : <span className="opt-hint">Drag to move{isStill(project) ? '' : ' (an animated layer: that moment; Alt-drag: its whole animation)'} · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</span>;
+        : <Hint>Drag to move{isStill(project) ? '' : ' (an animated layer: that moment; Alt-drag: its whole animation)'} · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</Hint>;
       break;
     }
     case 'direct': {
@@ -261,7 +279,8 @@ export function ToolOptionsBar() {
             Tidiness
             <input type="range" min={0} max={100} value={o.smoothing} onChange={(e) => setToolOptions({ smoothing: parseInt(e.target.value, 10) })} />
           </label>
-          <span className="opt-hint">{sel.length ? `${sel.length} point${sel.length > 1 ? 's' : ''} · Alt-drag a point for Bézier handles · double-click to make it a corner` : 'Click a shape, then click or Shift-click its points · Double-click a line to add a point · ⌫ deletes points'}</span>
+          {sel.length > 0 && <span className="opt-editing">{sel.length} point{sel.length > 1 ? 's' : ''}</span>}
+          <Hint>{sel.length ? 'Alt-drag a point for Bézier handles · double-click to make it a corner' : 'Click a shape, then click or Shift-click its points · Double-click a line to add a point · ⌫ deletes points'}</Hint>
         </>
       );
       break;
@@ -271,7 +290,7 @@ export function ToolOptionsBar() {
         <>
           <NumberOption label="Corner radius" value={o.penRadius} min={0} max={999} onChange={(v) => setToolOptions({ penRadius: v })} />
           <AssistPicker />
-          <span className="opt-hint">Click: rounded corner · Drag: Bézier handles · Click the first point to close · Enter to finish · On the selected path: click an end to continue it, a line to add a point, a point to remove it</span>
+          <Hint>Click: rounded corner · Drag: Bézier handles · Click the first point to close · Enter to finish · On the selected path: click an end to continue it, a line to add a point, a point to remove it</Hint>
         </>
       );
       break;
@@ -283,10 +302,10 @@ export function ToolOptionsBar() {
             <button type="button" className={mode === 'extend' ? 'on' : ''} aria-pressed={mode === 'extend'} title="Click a line's end: it grows straight on to the next thing it meets" onClick={() => setToolOptions({ extendMode: 'extend' })}>Extend</button>
             <button type="button" className={mode === 'shorten' ? 'on' : ''} aria-pressed={mode === 'shorten'} title="Click a line's end: it is cut back to the nearest place something crosses it" onClick={() => setToolOptions({ extendMode: 'shorten' })}>Shorten</button>
           </div>
-          <span className="opt-hint">
+          <Hint>
             {mode === 'extend' ? 'Click near the end of a line to grow it to the next line, shape, ruler or the artboard edge' : 'Click near the end of a line to cut it back to the nearest crossing'}
             {' · Hold Alt to switch'}{getState().tabletMode ? ' · Upper pen button switches' : ''}
-          </span>
+          </Hint>
         </>
       );
       break;
@@ -297,9 +316,9 @@ export function ToolOptionsBar() {
         <>
           <span>Output</span>
           <div className="seg" role="group" aria-label="Pencil output">
-            <button type="button" className={o.pencilMode === 'curves' && !o.pencilShapes ? 'on' : ''} aria-pressed={o.pencilMode === 'curves' && !o.pencilShapes} title="Smooth curves fitted to your stroke: few points, sharp turns stay corners" onClick={() => setToolOptions({ pencilMode: 'curves', pencilShapes: false })}>Smooth curves</button>
-            <button type="button" className={o.pencilMode === 'radius' && !o.pencilShapes ? 'on' : ''} aria-pressed={o.pencilMode === 'radius' && !o.pencilShapes} onClick={() => setToolOptions({ pencilMode: 'radius', pencilShapes: false })}>Points with radius</button>
-            <button type="button" className={o.pencilShapes ? 'on' : ''} aria-pressed={!!o.pencilShapes} title="Straight lines and circular arcs only, at any angle; sharp turns become corners" onClick={() => setToolOptions({ pencilShapes: true, pencilGrid: false })}>Lines &amp; arcs</button>
+            <button type="button" className={`icon-seg${o.pencilMode === 'curves' && !o.pencilShapes ? ' on' : ''}`} aria-pressed={o.pencilMode === 'curves' && !o.pencilShapes} aria-label="Smooth curves" title="Smooth curves: fitted to your stroke, few points, sharp turns stay corners" onClick={() => setToolOptions({ pencilMode: 'curves', pencilShapes: false })}><Icon d={ICONS.pencilCurves} helper={PENCIL_HELPERS.curves} size={16} /></button>
+            <button type="button" className={`icon-seg${o.pencilMode === 'radius' && !o.pencilShapes ? ' on' : ''}`} aria-pressed={o.pencilMode === 'radius' && !o.pencilShapes} aria-label="Points with radius" title="Points with radius: the stroke's main points, with rounded corners" onClick={() => setToolOptions({ pencilMode: 'radius', pencilShapes: false })}><Icon d={ICONS.pencilRadius} helper={PENCIL_HELPERS.radius} size={16} /></button>
+            <button type="button" className={`icon-seg${o.pencilShapes ? ' on' : ''}`} aria-pressed={!!o.pencilShapes} aria-label="Lines and arcs" title="Lines & arcs: straight lines and circular arcs only, at any angle; sharp turns become corners" onClick={() => setToolOptions({ pencilShapes: true, pencilGrid: false })}><Icon d={ICONS.pencilLinesArcs} helper={PENCIL_HELPERS.linesArcs} size={16} /></button>
           </div>
           <label className="opt" title={o.pencilShapes ? 'How far the lines and arcs may stray from what you drew: more is tidier' : onGrid ? undefined : o.pencilMode === 'curves' ? 'How far the curve may stray from what you drew: low follows every wobble, high gives long, even curves with few points' : 'How much the corners are rounded and how many points are kept'}>
             {o.pencilShapes ? 'Tidiness' : onGrid && o.pencilMode === 'radius' ? 'Rounding' : 'Smoothing'}
@@ -343,7 +362,7 @@ export function ToolOptionsBar() {
               <button type="button" className="btn-chip" title="Finish this drawing; the next stroke starts a new one (Enter)" onClick={() => selectNode(null)}>Done</button>
             </>
           ) : (
-            <span className="opt-hint">While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it (Alt: the opposite)</span>
+            <Hint>While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it (Alt: the opposite)</Hint>
           )}
         </>
       );
@@ -361,7 +380,7 @@ export function ToolOptionsBar() {
           }}>Flip bend</button>
           <button type="button" className="btn-chip" title="The selected parts of a figure (body, head, arms, legs… side by side) become a rig: groups with pivots where the parts overlap. Make sure each part overlaps the one it hangs from." onClick={() => makeRig()}>Make rig</button>
           <button type="button" className={`btn-chip${o.poseKeyAll ? ' on' : ''}`} aria-pressed={!!o.poseKeyAll} title="Key every joint you turn, even ones that aren't animated yet (so poses at different moments don't change each other)" onClick={() => setToolOptions({ poseKeyAll: !o.poseKeyAll })}>Key every joint</button>
-          <span className="opt-hint">{hasRig() ? 'Drag a hand or foot: the limb follows · drag a bone to turn it · Shift: only that bone · drag the root to move the figure · click a joint for its limits' : 'Nothing to pose yet: select the parts of a figure and press Make rig (or group them by hand, pivots at the joints)'}</span>
+          <Hint>{hasRig() ? 'Drag a hand or foot: the limb follows · drag a bone to turn it · Shift: only that bone · drag the root to move the figure · click a joint for its limits' : 'Nothing to pose yet: select the parts of a figure and press Make rig (or group them by hand, pivots at the joints)'}</Hint>
         </>
       );
       break;
@@ -405,7 +424,7 @@ export function ToolOptionsBar() {
               </button>
             ))}
           </div>
-          <span className="opt-hint">{target ? 'Drag out from the line to make it wider or thinner there · drag a ◆ along the line · double-click a ◆ to remove it' : 'Select a line or shape with a stroke'}</span>
+          <Hint>{target ? 'Drag out from the line to make it wider or thinner there · drag a ◆ along the line · double-click a ◆ to remove it' : 'Select a line or shape with a stroke'}</Hint>
         </>
       );
       break;
@@ -426,16 +445,17 @@ export function ToolOptionsBar() {
           <span className="opt-divider" aria-hidden="true" />
           <button type="button" className="btn-chip" disabled={!selectedAssistant} onClick={() => selectedAssistant && removeAssistant(selectedAssistant)}>Delete</button>
           <button type="button" className="btn-chip" disabled={!count} onClick={clearAssistants}>Clear all{count ? ` (${count})` : ''}</button>
-          <span className="opt-hint">{count >= MAX_ASSISTANTS ? `${MAX_ASSISTANTS} is the most; delete one to add another` : ASSIST_KINDS.find((k) => k.id === kind)!.hint} · Keys 1–9 pick the one to draw with, 0 none</span>
+          {count >= MAX_ASSISTANTS && <span className="opt-editing">{MAX_ASSISTANTS} is the most; delete one to add another</span>}
+          <Hint>{ASSIST_KINDS.find((k) => k.id === kind)!.hint} · Keys 1–9 pick the one to draw with, 0 none</Hint>
         </>
       );
       break;
     }
     case 'builder':
-      body = <span className="opt-hint">Drag across regions to join them into one shape · Alt-drag to remove regions · Click a region to split it off</span>;
+      body = <Hint>Drag across regions to join them into one shape · Alt-drag to remove regions · Click a region to split it off</Hint>;
       break;
     case 'text':
-      body = <span className="opt-hint">Click on the canvas to add text, then type it in Properties · Double-click a text to edit it</span>;
+      body = <Hint>Click on the canvas to add text, then type it in Properties · Double-click a text to edit it</Hint>;
       break;
     case 'shape':
       body = (
@@ -457,7 +477,7 @@ export function ToolOptionsBar() {
               <NumberOption label="Inner" value={Math.round(o.innerRatio * 100)} min={10} max={95} suffix="%" onChange={(v) => setToolOptions({ innerRatio: v / 100 })} />
             </>
           )}
-          <span className="opt-hint">{o.shape === 'logo' ? 'Drag to draw the Keyfox logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</span>
+          <Hint>{o.shape === 'logo' ? 'Drag to draw the Keyfox logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</Hint>
         </>
       );
       break;
@@ -468,15 +488,6 @@ export function ToolOptionsBar() {
     <div className="tool-options" role="toolbar" aria-label="Tool options">
       <span className="opt-title">{title}</span>
       <span className="opt-divider" aria-hidden="true" />
-      {scope && (
-        <>
-          <div className="seg draw-scope" role="group" aria-label="Changes to animated layers apply to">
-            <button type="button" className={scope === 'whole' ? 'on' : ''} aria-pressed={scope === 'whole'} title="Drawing changes the whole animation: every keyframe changes alike, and no keyframes are added" onClick={() => setToolOptions({ drawScope: 'whole' })}>Whole animation</button>
-            <button type="button" className={scope === 'key' ? 'on' : ''} aria-pressed={scope === 'key'} title="Drawing changes only the moment at the playhead (it gets a keyframe), as in Animate" onClick={() => setToolOptions({ drawScope: 'key' })}>This key</button>
-          </div>
-          <span className="opt-divider" aria-hidden="true" />
-        </>
-      )}
       {body}
     </div>
   );

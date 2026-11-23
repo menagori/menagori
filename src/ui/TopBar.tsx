@@ -1,6 +1,6 @@
 import { useShown, useStill } from './viewItems';
-import { useRef, useState, useEffect } from 'react';
-import { addAnimation, makeStill, sendToFoxPack, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
+import { useRef, useState, useEffect, useLayoutEffect } from 'react';
+import { addAnimation, makeStill, sendToFoxPack, setToolOptions, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
 import { canRedo, canUndo, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { Toolbar } from './Tools';
@@ -39,13 +39,14 @@ export function TopBar() {
         />
         {!still && (
           <div className="seg phase-switch" role="group" aria-label="View">
-            <button type="button" data-phase="draw" className={phase === 'draw' ? 'on' : ''} aria-pressed={phase === 'draw'} title="Draw: change the drawing. Edits to animated layers change the whole animation (or only this key, in the bar) (⇧Tab)" onClick={() => setPhase('draw')}>Draw</button>
+            <button type="button" data-phase="draw" className={phase === 'draw' ? 'on' : ''} aria-pressed={phase === 'draw'} title="Draw: change the drawing; changes to animated layers apply to the whole animation or only this key, as you choose when switching here (click again to change it) (⇧Tab)" onClick={() => (phase === 'draw' ? setUi({ scopeAsk: true }) : setPhase('draw'))}>Draw</button>
             <button type="button" data-phase="animate" className={phase === 'animate' ? 'on' : ''} aria-pressed={phase === 'animate'} title="Animate: changes are keyed at the playhead (⇧Tab)" onClick={() => setPhase('animate')}>Animate</button>
           </div>
         )}
       </div>
 
       <Toolbar />
+      <ScopeQuestion />
 
       <div className="topbar-actions">
         <button type="button" className="icon-btn" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo()} onClick={undo}><Icon d={ICONS.undo} size={18} /></button>
@@ -93,6 +94,41 @@ export function TopBar() {
  * The Keyfox logo opens the app menu: lessons, projects, new, open and save. The ⋯ next to the
  * logo hints that it is a button. The lesson count shows on the logo while lessons are left.
  */
+/**
+ * Asked when switching to Draw (and when Draw is clicked again): do changes to animated layers
+ * change the whole animation or only the key at the playhead? Esc or a click elsewhere keeps the
+ * current answer.
+ */
+function ScopeQuestion() {
+  const { scopeAsk, toolOptions } = useEditor();
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!scopeAsk) { setAt(null); return; }
+    const r = document.querySelector('.phase-switch')?.getBoundingClientRect();
+    setAt(r ? { x: r.left, y: r.bottom + 8 } : { x: 16, y: 64 });
+    const close = () => setUi({ scopeAsk: false });
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    const down = (e: PointerEvent) => { if (!(e.target as Element).closest?.('.scope-ask, .phase-switch')) close(); };
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('pointerdown', down, true);
+    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); };
+  }, [scopeAsk]);
+  if (!scopeAsk || !at) return null;
+  const now = toolOptions.drawScope ?? 'whole';
+  const pick = (drawScope: 'whole' | 'key') => { setToolOptions({ drawScope }); setUi({ scopeAsk: false }); };
+  return (
+    <div className="scope-ask" role="dialog" aria-label="How drawing changes animated layers" style={{ left: at.x, top: at.y }}>
+      <p>When you change an animated layer while drawing, change…</p>
+      <button type="button" className={`choice${now === 'whole' ? ' on' : ''}`} autoFocus={now === 'whole'} onClick={() => pick('whole')}>
+        <b>The whole animation</b>Every keyframe changes alike; no keyframes are added.
+      </button>
+      <button type="button" className={`choice${now === 'key' ? ' on' : ''}`} autoFocus={now === 'key'} onClick={() => pick('key')}>
+        <b>Only this moment</b>The key at the playhead changes (or is added), as in Animate.
+      </button>
+    </div>
+  );
+}
+
 /** Make still asks first: it removes every key, effect and clip (undo brings them back). */
 function confirmMakeStill() {
   const ok = confirm('Make this a still picture?\n\nThe picture at the playhead stays. Keyframes, effects, clips, physics and motion paths are removed. Undo (⌘Z) brings them back.');
