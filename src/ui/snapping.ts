@@ -2,9 +2,9 @@
 // layers' edges, centres and points. Everything is measured on screen at the start of a gesture.
 
 import { shapeAt } from '../core/keyframes';
-import { projectOnto } from '../core/assistants';
+import { guideFor, isFixed, projectOnto } from '../core/assistants';
 import { findNode, walk } from '../core/tree';
-import { getState } from '../state/store';
+import { activeAssistantOf, getState } from '../state/store';
 import { artboardEl, nodeEl, screenBox } from './measure';
 
 export const SNAP_PX = 6;
@@ -25,8 +25,11 @@ export interface BoxSnap {
 }
 
 export interface Snapper {
-  /** Snaps one screen point (drawing, point editing, resize handles). */
-  point(x: number, y: number): PointSnap;
+  /**
+   * Snaps one screen point (drawing, point editing, resize handles). `anchor` (artboard units):
+   * the previous point of a pen path, so a parallel or concentric assistant can guide the next one.
+   */
+  point(x: number, y: number, anchor?: { x: number; y: number }): PointSnap;
   /** Shifts so that one of the given screen x's / y's (box edges and centre) lands on a line. */
   box(xs: number[], ys: number[]): BoxSnap;
 }
@@ -91,9 +94,11 @@ export function buildSnapper(exclude: string[], points = true): Snapper {
       });
     }
   }
-  // Drawing assistants: points (pen, shapes, point editing) land on rulers and circles nearby.
-  const assists = points && s.tool !== 'assistant' && s.toolOptions.assistSnap !== false && prefs.showAssistants !== false ? s.project.assistants ?? [] : [];
-  const inv = assists.length ? ctm.inverse() : null;
+  // The active drawing assistant: points (pen, shapes, point editing) land on a ruler or circle
+  // nearby; with a parallel or concentric one, pen points land on the line or circle through the
+  // previous point.
+  const active = points && s.tool !== 'assistant' ? activeAssistantOf(s) : null;
+  const inv = active ? ctm.inverse() : null;
   const grid = prefs.grid && prefs.snapGrid ? s.toolOptions.gridSize : 0;
   const gridX = (v: number) => ctm.e + Math.round((v - ctm.e) / (grid * ctm.a)) * grid * ctm.a;
   const gridY = (v: number) => ctm.f + Math.round((v - ctm.f) / (grid * ctm.d)) * grid * ctm.d;
@@ -107,22 +112,21 @@ export function buildSnapper(exclude: string[], points = true): Snapper {
   };
 
   return {
-    point(x, y) {
+    point(x, y, anchor) {
       let bestP: { x: number; y: number } | null = null;
       let bestD = SNAP_PX * 1.5;
       for (const p of pts) { const d = Math.hypot(p.x - x, p.y - y); if (d < bestD) { bestD = d; bestP = p; } }
       if (bestP) return { x: bestP.x, y: bestP.y, lineX: bestP.x, lineY: bestP.y };
-      if (inv) {
-        const q = new DOMPoint(x, y).matrixTransform(inv);
-        let bestA: DOMPoint | null = null;
-        let bestAD = SNAP_PX * 1.5;
-        for (const as of assists) {
-          const pr = projectOnto(as, q);
+      if (inv && active) {
+        const guide = isFixed(active) ? guideFor(active, active.a) : anchor ? guideFor(active, anchor) : null;
+        if (guide) {
+          const q = new DOMPoint(x, y).matrixTransform(inv);
+          const pr = projectOnto(guide, q);
           const sp = new DOMPoint(pr.x, pr.y).matrixTransform(ctm);
-          const d = Math.hypot(sp.x - x, sp.y - y);
-          if (d < bestAD) { bestAD = d; bestA = sp; }
+          // A parallel or concentric guide pulls from further away: it is aimed at on purpose.
+          const reach = isFixed(active) ? SNAP_PX * 1.5 : SNAP_PX * 4;
+          if (Math.hypot(sp.x - x, sp.y - y) < reach) return { x: sp.x, y: sp.y };
         }
-        if (bestA) return { x: bestA.x, y: bestA.y };
       }
       const lx = nearest(x, xs, grid ? gridX : null);
       const ly = nearest(y, ys, grid ? gridY : null);

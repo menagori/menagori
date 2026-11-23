@@ -355,10 +355,15 @@ export interface AnimClip {
 /**
  * A drawing assistant, in artboard units.
  * line: an infinite ruler through a and b. circle: centre a, b is a point on the circle.
+ * parallel: a→b is a direction; strokes run parallel to it. concentric: centre a, b is a point on
+ * a reference circle; strokes run on circles round a. vanishing: a is the vanishing point, b a
+ * point on its horizon (the line through a and b); strokes run on lines through a.
  */
+export type AssistantKind = 'line' | 'circle' | 'parallel' | 'concentric' | 'vanishing';
+
 export interface Assistant {
   id: string;
-  kind: 'line' | 'circle';
+  kind: AssistantKind;
   a: Vec;
   b: Vec;
 }

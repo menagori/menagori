@@ -8,12 +8,13 @@ import type { ShapeKind } from '../core/shapes';
 import { SHAPE_LABELS } from '../core/shapes';
 import { findNode } from '../core/tree';
 import { mergeFlat } from '../core/mesh';
-import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
+import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, pickAssistant, toggleAssistSnap, MAX_ASSISTANTS, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
-import { setCanvasPrefs, showToast, useEditor } from '../state/store';
+import { activeAssistantOf, pencilCloseDist, pencilOnGrid, setCanvasPrefs, showToast, useEditor } from '../state/store';
+import type { AssistantKind } from '../core/types';
 import { Icon, ICONS } from './Icon';
 
 export const SHAPE_ICONS: Record<ShapeKind, string> = {
@@ -47,6 +48,66 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] =
   { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
 ];
+
+const ASSIST_KINDS: { id: AssistantKind; label: string; tip: string; hint: string }[] = [
+  { id: 'line', label: 'Ruler', tip: 'An endless straight line: strokes that start near it follow it', hint: 'Drag from one point to another' },
+  { id: 'parallel', label: 'Parallel', tip: 'A direction: every stroke runs parallel to it, wherever it starts', hint: 'Drag out a direction; every stroke runs parallel to it' },
+  { id: 'circle', label: 'Circle', tip: 'A circle: strokes that start near it follow it', hint: 'Drag from the centre outwards' },
+  { id: 'concentric', label: 'Concentric', tip: 'A centre: every stroke goes round it in a circle, wherever it starts', hint: 'Drag from the centre outwards; every stroke circles round it' },
+  { id: 'vanishing', label: 'Vanishing point', tip: 'A point far away: every stroke heads straight towards it (or away), wherever it starts. Two on one horizon give two-point perspective', hint: 'Drag from the vanishing point along its horizon; every stroke runs towards the point' },
+];
+
+/**
+ * Which assistant strokes snap to. In the Assistant tool: Snap on/off (same as key 0) and one
+ * button per assistant (keys 1–9). For the Pencil and Pen (when there are assistants): one chip
+ * naming the active one; clicking it turns snapping off and on.
+ */
+function AssistPicker({ always = false }: { always?: boolean }) {
+  const s = useEditor();
+  const list = s.project.assistants ?? [];
+  if (!list.length && !always) return null;
+  const active = activeAssistantOf(s);
+  const names: Record<AssistantKind, string> = { line: 'ruler', circle: 'circle', parallel: 'parallel', concentric: 'concentric', vanishing: 'vanishing point' };
+  const n = active ? list.indexOf(active) + 1 : 0;
+  if (!always) {
+    return (
+      <button
+        type="button"
+        className={`btn-chip icon-chip${active ? ' on' : ''}`}
+        aria-pressed={!!active}
+        aria-label={active ? `Assistant ${n}` : 'Assistant off'}
+        title={`${active ? `Strokes snap to assistant ${n} (${names[active.kind]}). ` : 'Assistant off: strokes are drawn freely. '}Keys 1–9 pick an assistant, 0 none; ⌘/Ctrl draws freely while held`}
+        onClick={toggleAssistSnap}
+      ><Icon d={ICONS.toolAssistant} size={16} />{active ? <span className="chip-num">{n}</span> : null}</button>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className={`btn-chip${active ? ' on' : ''}`}
+        aria-pressed={!!active}
+        disabled={!list.length}
+        title="Snap strokes to the chosen assistant (0: draw freely; ⌘/Ctrl: free while held)"
+        onClick={toggleAssistSnap}
+      >Snap</button>
+      {list.length > 0 && (
+        <div className="seg assist-pick" role="group" aria-label="Assistant to draw with">
+          {list.slice(0, 9).map((a, i) => (
+            <button
+              key={a.id}
+              type="button"
+              className={active?.id === a.id ? 'on' : ''}
+              aria-pressed={active?.id === a.id}
+              title={`Assistant ${i + 1}: ${names[a.kind]} (key ${i + 1})`}
+              onClick={() => pickAssistant(i + 1)}
+            >{i + 1}</button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 /** Tool buttons in the top bar. */
 export function Toolbar() {
@@ -110,9 +171,9 @@ function PinOption({ node, pts, sel, time }: { node: SceneNode | null | undefine
   );
 }
 
-function NumberOption({ label, value, min, max, step = 1, onChange, suffix }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; suffix?: string }) {
+function NumberOption({ label, value, min, max, step = 1, onChange, suffix, title }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; suffix?: string; title?: string }) {
   return (
-    <label className="opt">
+    <label className="opt" title={title}>
       {label}
       <input
         type="number"
@@ -200,37 +261,55 @@ export function ToolOptionsBar() {
       body = (
         <>
           <NumberOption label="Corner radius" value={o.penRadius} min={0} max={999} onChange={(v) => setToolOptions({ penRadius: v })} />
+          <AssistPicker />
           <span className="opt-hint">Click: rounded corner · Drag: Bézier handles · Click the first point to close · Enter to finish · On the selected path: click an end to continue it, a line to add a point, a point to remove it</span>
         </>
       );
       break;
-    case 'pencil':
+    case 'pencil': {
+      const onGrid = pencilOnGrid({ toolOptions: o, canvasPrefs });
       body = (
         <>
           <span>Output</span>
           <div className="seg" role="group" aria-label="Pencil output">
-            <button type="button" className={o.pencilMode === 'curves' && !o.pencilShapes ? 'on' : ''} aria-pressed={o.pencilMode === 'curves' && !o.pencilShapes} onClick={() => setToolOptions({ pencilMode: 'curves', pencilShapes: false })}>Smooth curves</button>
+            <button type="button" className={o.pencilMode === 'curves' && !o.pencilShapes ? 'on' : ''} aria-pressed={o.pencilMode === 'curves' && !o.pencilShapes} title="Smooth curves fitted to your stroke: few points, sharp turns stay corners" onClick={() => setToolOptions({ pencilMode: 'curves', pencilShapes: false })}>Smooth curves</button>
             <button type="button" className={o.pencilMode === 'radius' && !o.pencilShapes ? 'on' : ''} aria-pressed={o.pencilMode === 'radius' && !o.pencilShapes} onClick={() => setToolOptions({ pencilMode: 'radius', pencilShapes: false })}>Points with radius</button>
             <button type="button" className={o.pencilShapes ? 'on' : ''} aria-pressed={!!o.pencilShapes} title="Straight lines and circular arcs only, at any angle; sharp turns become corners" onClick={() => setToolOptions({ pencilShapes: true, pencilGrid: false })}>Lines &amp; arcs</button>
           </div>
-          <label className="opt" title={o.pencilShapes ? 'How far the lines and arcs may stray from what you drew: more is tidier' : undefined}>
-            {o.pencilShapes ? 'Tidiness' : o.pencilGrid && o.pencilMode === 'radius' ? 'Rounding' : 'Smoothing'}
-            <input type="range" min={0} max={100} value={o.smoothing} disabled={o.pencilGrid && o.pencilMode === 'curves'} onChange={(e) => setToolOptions({ smoothing: parseInt(e.target.value, 10) })} />
+          <label className="opt" title={o.pencilShapes ? 'How far the lines and arcs may stray from what you drew: more is tidier' : onGrid ? undefined : o.pencilMode === 'curves' ? 'How far the curve may stray from what you drew: low follows every wobble, high gives long, even curves with few points' : 'How much the corners are rounded and how many points are kept'}>
+            {o.pencilShapes ? 'Tidiness' : onGrid && o.pencilMode === 'radius' ? 'Rounding' : 'Smoothing'}
+            <input type="range" min={0} max={100} value={o.smoothing} disabled={onGrid && o.pencilMode === 'curves'} onChange={(e) => setToolOptions({ smoothing: parseInt(e.target.value, 10) })} />
           </label>
           <NumberOption label="Width" value={o.pencilWidth ?? 3} min={0.5} max={200} onChange={(v) => setToolOptions({ pencilWidth: v })} suffix="px" />
-          <button type="button" className={`btn-chip${o.pencilPressure !== false ? ' on' : ''}`} aria-pressed={o.pencilPressure !== false} title="With a pen tablet, pressing harder draws a wider line (makes a width profile)" onClick={() => setToolOptions({ pencilPressure: o.pencilPressure === false })}>
-            Pressure
-          </button>
-          {!!project.assistants?.length && (
-            <button type="button" className={`btn-chip${o.assistSnap !== false ? ' on' : ''}`} aria-pressed={o.assistSnap !== false} title="Strokes follow rulers and circles they start or run along; move away to draw freely (⌘/Ctrl: free while held)" onClick={() => setToolOptions({ assistSnap: o.assistSnap === false })}>
-              Assistants
-            </button>
-          )}
+          <NumberOption
+            label="Close within"
+            title="A new drawing that ends this near its start (on screen) is closed. 0: never closes by itself. Press Alt while drawing to do the opposite when you let go"
+            value={pencilCloseDist(o)}
+            min={0}
+            max={60}
+            onChange={(v) => setToolOptions({ pencilClose: Math.round(v) })}
+            suffix="px"
+          />
           <span className="opt-divider" aria-hidden="true" />
-          <button type="button" className={`btn-chip${o.pencilGrid ? ' on' : ''}`} aria-pressed={o.pencilGrid} title="Snap to a grid; lines go only horizontal, vertical or at 45°" onClick={() => setToolOptions({ pencilGrid: !o.pencilGrid, ...(!o.pencilGrid ? { pencilShapes: false } : {}) })}>
-            <Icon d={ICONS.grid} size={15} /> Grid
+          <button type="button" className={`btn-chip icon-chip${o.pencilPressure !== false ? ' on' : ''}`} aria-pressed={o.pencilPressure !== false} aria-label="Pressure" title={`Pressure ${o.pencilPressure !== false ? 'on' : 'off'}: with a pen tablet, pressing harder draws a wider line (makes a width profile)`} onClick={() => setToolOptions({ pencilPressure: o.pencilPressure === false })}>
+            <Icon d={ICONS.pressure} size={16} />
           </button>
-          {o.pencilGrid && <NumberOption label="Size" value={o.gridSize} min={4} max={200} onChange={(v) => setToolOptions({ gridSize: Math.round(v) })} suffix="px" />}
+          <button
+            id="pencil-grid"
+            type="button"
+            className={`btn-chip icon-chip${onGrid ? ' on' : ''}`}
+            aria-pressed={onGrid}
+            aria-label="Snap to grid"
+            title={`Snap to grid ${onGrid ? 'on' : 'off'}: points snap to the project grid (shows it; its size is in the View menu) and lines go only horizontal, vertical or at 45°`}
+            onClick={() => {
+              const on = !onGrid;
+              setToolOptions(on ? { pencilGrid: true, pencilShapes: false } : { pencilGrid: false });
+              if (on && !canvasPrefs.grid) setCanvasPrefs({ grid: true });
+            }}
+          >
+            <Icon d={ICONS.gridSnap} size={16} />
+          </button>
+          <AssistPicker />
           {editingShape && node ? (
             <>
               <span className="opt-divider" aria-hidden="true" />
@@ -239,11 +318,12 @@ export function ToolOptionsBar() {
               <button type="button" className="btn-chip" title="Finish this drawing; the next stroke starts a new one (Enter)" onClick={() => selectNode(null)}>Done</button>
             </>
           ) : (
-            <span className="opt-hint">While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it</span>
+            <span className="opt-hint">While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it (Alt: the opposite)</span>
           )}
         </>
       );
       break;
+    }
     case 'pose': {
       const flipId = selectedId && chainNow(selectedId)?.ids.length && (chainNow(selectedId)!.ids.length >= 2) ? selectedId : null;
       body = (
@@ -307,19 +387,21 @@ export function ToolOptionsBar() {
     }
     case 'assistant': {
       const count = project.assistants?.length ?? 0;
+      const kind = o.assistKind ?? 'line';
       body = (
         <>
           <span>Add</span>
           <div className="seg" role="group" aria-label="Assistant kind">
-            <button type="button" className={o.assistKind !== 'circle' ? 'on' : ''} aria-pressed={o.assistKind !== 'circle'} onClick={() => setToolOptions({ assistKind: 'line' })}>Infinite ruler</button>
-            <button type="button" className={o.assistKind === 'circle' ? 'on' : ''} aria-pressed={o.assistKind === 'circle'} onClick={() => setToolOptions({ assistKind: 'circle' })}>Circle</button>
+            {ASSIST_KINDS.map((k) => (
+              <button key={k.id} type="button" className={kind === k.id ? 'on' : ''} aria-pressed={kind === k.id} title={k.tip} onClick={() => setToolOptions({ assistKind: k.id })}>{k.label}</button>
+            ))}
           </div>
-          <button type="button" className={`btn-chip${o.assistSnap !== false ? ' on' : ''}`} aria-pressed={o.assistSnap !== false} title="Pencil strokes that start near an assistant follow it; pen points snap to it" onClick={() => setToolOptions({ assistSnap: o.assistSnap === false })}>Snap drawing</button>
-          <button type="button" className={`btn-chip${canvasPrefs.showAssistants !== false ? ' on' : ''}`} aria-pressed={canvasPrefs.showAssistants !== false} title="Show assistants when using other tools" onClick={() => setCanvasPrefs({ showAssistants: canvasPrefs.showAssistants === false })}>Show</button>
+          <AssistPicker always />
+          <button type="button" className={`btn-chip${canvasPrefs.showAssistants !== false ? ' on' : ''}`} aria-pressed={canvasPrefs.showAssistants !== false} title="Show assistants when using other tools (hidden ones don't snap)" onClick={() => setCanvasPrefs({ showAssistants: canvasPrefs.showAssistants === false })}>Show</button>
           <span className="opt-divider" aria-hidden="true" />
           <button type="button" className="btn-chip" disabled={!selectedAssistant} onClick={() => selectedAssistant && removeAssistant(selectedAssistant)}>Delete</button>
           <button type="button" className="btn-chip" disabled={!count} onClick={clearAssistants}>Clear all{count ? ` (${count})` : ''}</button>
-          <span className="opt-hint">{o.assistKind === 'circle' ? 'Drag from the centre outwards' : 'Drag from one point to another'} · Drag the dots to adjust · Then draw with the Pencil near it</span>
+          <span className="opt-hint">{count >= MAX_ASSISTANTS ? `${MAX_ASSISTANTS} is the most; delete one to add another` : ASSIST_KINDS.find((k) => k.id === kind)!.hint} · Keys 1–9 pick the one to draw with, 0 none</span>
         </>
       );
       break;

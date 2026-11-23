@@ -49,6 +49,7 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .app-menu-btn:hover .app-menu-dots, .app-menu-btn.on .app-menu-dots { color: var(--text); }
 .app-menu-count { position: absolute; top: -3px; left: 20px; }
 .ctx-menu.app-menu-list { position: absolute; top: calc(100% + 6px); left: 0; min-width: 190px; }
+.assist-pick button { min-width: 26px; font-variant-numeric: tabular-nums; }
 .ctx-menu.app-menu-list hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
 .name-input { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 4px 6px; color: var(--text-2); width: 240px; }
 .name-input:hover { border-color: var(--border); }
@@ -319,6 +320,8 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 .snap-line { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: #db2777; pointer-events: none; z-index: 6; }
 .btn-chip { height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; margin-right: 8px; }
 .btn-chip.on { background: var(--accent-tint); color: var(--accent-text); }
+.btn-chip.icon-chip { padding: 0 7px; gap: 3px; }
+.btn-chip.icon-chip .chip-num { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .curve-editor { margin-top: 10px; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 4px 4px 6px; }
 .curve-editor svg { display: block; touch-action: none; }
 .ce-area { fill: var(--bg); }

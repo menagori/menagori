@@ -45,7 +45,7 @@ import { clampStretch } from '../core/stretch';
 import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
 import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
-import { edit, getState, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
+import { activeAssistantOf, edit, getState, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import type { ToolId, ToolOptions } from './store';
 
@@ -786,10 +786,25 @@ export function clearGuides(): void {
 
 const rv = (v: { x: number; y: number }) => ({ x: Math.round(v.x * 100) / 100, y: Math.round(v.y * 100) / 100 });
 
-export function addAssistant(kind: Assistant['kind'], a: { x: number; y: number }, b: { x: number; y: number }): string {
+/** Keys 1–9 pick an assistant, so there can be up to nine. */
+export const MAX_ASSISTANTS = 9;
+
+const ASSIST_NAMES: Record<Assistant['kind'], string> = { line: 'ruler', circle: 'circle', parallel: 'parallel', concentric: 'concentric', vanishing: 'vanishing point' };
+/** A short name for an assistant: "2 · circle". */
+export const assistantLabel = (list: Assistant[], as: Assistant): string => `${list.indexOf(as) + 1} · ${ASSIST_NAMES[as.kind]}`;
+
+/** The assistant that was active before snapping was turned off (to turn it back on). */
+let lastActiveAssistant: string | null = null;
+
+export function addAssistant(kind: Assistant['kind'], a: { x: number; y: number }, b: { x: number; y: number }): string | null {
+  if ((getState().project.assistants?.length ?? 0) >= MAX_ASSISTANTS) {
+    showToast(`${MAX_ASSISTANTS} assistants is the most; delete one to add another`, 'error');
+    return null;
+  }
   const id = newId('as');
   edit((p) => { p.assistants = [...(p.assistants ?? []), { id, kind, a: rv(a), b: rv(b) }]; });
-  setUi({ selectedAssistant: id });
+  // A new assistant is the one strokes snap to.
+  setUi({ selectedAssistant: id, activeAssistant: id });
   return id;
 }
 /** Moves an assistant's points. history false while dragging (after beginGesture). */
@@ -800,12 +815,51 @@ export function updateAssistant(id: string, patch: Partial<Pick<Assistant, 'a' |
 }
 export function removeAssistant(id: string): void {
   edit((p) => { p.assistants = (p.assistants ?? []).filter((x) => x.id !== id); });
-  if (getState().selectedAssistant === id) setUi({ selectedAssistant: null });
+  const s = getState();
+  setUi({
+    ...(s.selectedAssistant === id ? { selectedAssistant: null } : {}),
+    ...(s.activeAssistant === id ? { activeAssistant: null } : {}),
+  });
 }
 export function clearAssistants(): void {
   if (!getState().project.assistants?.length) return;
   edit((p) => { p.assistants = []; });
-  setUi({ selectedAssistant: null });
+  setUi({ selectedAssistant: null, activeAssistant: null });
+}
+
+/**
+ * Keys 1–9: strokes snap to assistant n (in the order they were added); 0: to none (drawing
+ * freely). Pressing the number of the active one again keeps it. Returns false when there is no
+ * assistant n.
+ */
+export function pickAssistant(n: number): boolean {
+  const s = getState();
+  const list = s.project.assistants ?? [];
+  if (n === 0) {
+    const cur = activeAssistantOf(s);
+    if (cur) lastActiveAssistant = cur.id;
+    setUi({ activeAssistant: null });
+    if (list.length) showToast('No assistant: drawing freely');
+    return true;
+  }
+  const as = list[n - 1];
+  if (!as) {
+    if (list.length) showToast(`There is no assistant ${n} (there ${list.length === 1 ? 'is 1' : `are ${list.length}`})`);
+    return false;
+  }
+  setUi({ activeAssistant: as.id, ...(s.tool === 'assistant' ? { selectedAssistant: as.id } : {}) });
+  if (s.canvasPrefs.showAssistants === false) setCanvasPrefs({ showAssistants: true });
+  showToast(`Assistant ${assistantLabel(list, as)}`);
+  return true;
+}
+
+/** The "Snap" switch: off is the same as key 0; on brings back the last assistant used (or the first). */
+export function toggleAssistSnap(): void {
+  const s = getState();
+  if (activeAssistantOf(s)) { pickAssistant(0); return; }
+  const list = s.project.assistants ?? [];
+  const back = list.findIndex((a) => a.id === lastActiveAssistant);
+  if (list.length) pickAssistant(back >= 0 ? back + 1 : 1);
 }
 
 // ---------- Reference images ----------

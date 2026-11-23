@@ -3,7 +3,8 @@
 // `done` show a "Next" button (things Keyfox cannot see, like a file download).
 
 import type { EditorState } from '../state/store';
-import type { SceneNode, ShapeValue } from '../core/types';
+import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
+import { activeAssistantOf, pencilOnGrid } from '../state/store';
 import { walk } from '../core/tree';
 import { nodeReduction } from '../core/keyReduce';
 import { inputView } from '../core/generators';
@@ -272,8 +273,9 @@ export const LESSONS: Lesson[] = [
       { text: 'Draw a stroke on the artboard. Keyfox turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
       { text: 'Switch the output to **Points with radius** above the canvas and draw again: fewer points, rounded corners.', target: '.tool-options', done: (s, c) => s.toolOptions.pencilMode === 'radius' && addedSince(s, c.start).length > 0 },
       { text: 'Pick **Lines & arcs** and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
+      { text: 'Draw a loop that ends near where it started: it closes by itself. **Close within** sets how near is near enough (0: never). Press **Alt** while drawing to do the opposite when you let go. Press **Next**.', target: '.tool-options' },
       { text: 'Your drawing stays open for fixing until you press **Done**: start a stroke on it to **redraw that part** (end back on it), or at one of its ends to carry on. **Close path** joins its ends. Press **Next**.', target: '.tool-options' },
-      { text: 'Turn on **Grid** and draw a shape: points snap to the grid and lines go only straight or at 45°.', target: '.tool-options .btn-chip', done: (s, c) => s.toolOptions.pencilGrid && addedSince(s, c.start).length > 0 },
+      { text: 'Turn on **Snap to grid** (the grid icon) and draw a shape: the project grid shows, points snap to it and lines go only straight or at 45°. Its size is in the View menu.', target: '#pencil-grid', done: (s, c) => pencilOnGrid(s) && addedSince(s, c.start).length > 0 },
       {
         text: (s) => `While the pen is still down: ${kp(s, '**Space** drops a corner where you are, **Backspace** removes the last one', 'the **lower button** drops a corner where you are, the **upper button** removes the last one')}. Try it in one stroke, then press **Next**.`,
         target: 'svg.artboard',
@@ -283,16 +285,24 @@ export const LESSONS: Lesson[] = [
   {
     id: 'assistants',
     title: 'Drawing assistants',
-    summary: 'Infinite rulers and circles that make Pencil strokes perfectly straight or round.',
-    minutes: 2,
     next: 'strokes',
+    summary: 'Rulers, circles, parallel lines, concentric circles and vanishing points that make Pencil strokes perfectly straight or round.',
+    minutes: 3,
     steps: [
       { text: (s) => `Pick the **Assistant** tool${quick(s)} (key **K**).`, target: tool('Assistant'), done: (s) => s.tool === 'assistant' },
       { text: 'Drag on the canvas from one point to another: that makes an **infinite ruler** through both points.', target: 'svg.artboard', done: (s, c) => countAssist(s, 'line') > countAssist(c.start, 'line') },
       { text: 'Pick **Circle** above the canvas, then drag from a centre outwards.', target: '.tool-options', done: (s, c) => countAssist(s, 'circle') > countAssist(c.start, 'circle') },
+      {
+        text: (s) => `Each assistant has a **number**; strokes snap to one at a time, the pink one. The new circle is pink now: press the ruler's number (${kp(s, '**1**–**9**', 'or click it above the canvas')}) to draw with the ruler instead.`,
+        target: '.tool-options .assist-pick',
+        done: (s) => activeAssistantOf(s)?.kind === 'line',
+      },
       { text: 'Pick the **Pencil** and draw along the ruler, starting near it. However shaky your hand, the line comes out straight.', target: 'svg.artboard', done: (s, c) => s.tool === 'pencil' && addedSince(s, c.start).length > 0 },
-      { text: 'Now draw around the circle: you get an exact arc, or a whole circle if you go all the way round. In one stroke you can also switch: move away from an assistant to draw freely, or run along another one to follow it. Press **Next**.', target: 'svg.artboard' },
-      { text: 'Back in the Assistant tool, drag the dots to adjust, drag the line to move it, and press **Backspace** to delete the selected one. **Show** above the canvas (or the View menu) hides them. They are never exported. Press **Next**.', target: '.tool-options' },
+      { text: "Press the circle's number and draw around it: you get an exact arc, or a whole circle if you go all the way round. Move away from it to draw freely, run along it again to pick it back up. **0** draws freely, without any assistant. Pressing a number while drawing switches right there, with a sharp corner. Press **Next**.", target: 'svg.artboard' },
+      { text: 'Back in the Assistant tool, pick **Parallel** and drag out a direction.', target: '.tool-options', done: (s, c) => countAssist(s, 'parallel') > countAssist(c.start, 'parallel') },
+      { text: 'Now draw with the **Pencil** anywhere: every stroke runs parallel to that direction, wherever it starts. **Concentric** works the same way with circles round one centre. Press **Next**.', target: 'svg.artboard' },
+      { text: 'Pick **Vanishing point** and drag from the point along its horizon. Now every Pencil stroke heads straight for that point, wherever it starts: draw a road or the sides of a box in perspective. Put a second one on the same horizon for two-point perspective. Press **Next**.', target: '.tool-options' },
+      { text: 'In the Assistant tool, drag the dots to adjust, drag the line to move it, and press **Backspace** to delete the selected one. **Show** above the canvas (or the View menu) hides them. They are never exported. Press **Next**.', target: '.tool-options' },
     ],
   },
   {
@@ -614,7 +624,7 @@ export const TIPS: Tip[] = [
   { id: 'timing', lesson: 'timing', text: 'Changing the timing? There are loop and cut tools too: want the tour?', when: (s, p) => s.projectId === p.projectId && s.project.duration !== p.project.duration && totalKeys(s) > 0 },
   { id: 'denseKeys', lesson: 'timing', text: 'This layer has a keyframe on almost every frame. Timing → Fewer keyframes keeps only the ones it needs, and it moves the same. Want the timing tour?', when: (s, p) => s.selectedId !== p.selectedId && denseKeys(s) },
   { id: 'clips', lesson: 'clips', text: 'You made a clip. Want to see how to play and export clips?', when: (s, p) => s.projectId === p.projectId && (s.project.clips?.length ?? 0) > 0 && !(p.project.clips?.length) },
-  { id: 'assistant', lesson: 'assistants', text: 'Rulers and circles that Pencil strokes snap to. Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
+  { id: 'assistant', lesson: 'assistants', text: 'Rulers, circles, parallel lines, concentric circles and vanishing points that Pencil strokes snap to (keys 1–9 pick one). Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
   { id: 'two', lesson: 'morph', text: 'Two shapes selected: you can morph one into the other.', when: (s, p) => s.selectedIds.length === 2 && p.selectedIds.length !== 2 },
   { id: 'key', lesson: 'tweens', text: 'You keyed a property. Want the full keyframe walkthrough?', when: (s, p) => totalKeys(s) > totalKeys(p) && s.selectedEffect == null && !anyNewEffect(s, p) },
@@ -635,6 +645,6 @@ const totalKeys = (s: EditorState) => { let t = 0; walk(inputView(s.project).nod
 const effectCount = (s: EditorState) => allNodes(s).reduce((t, n) => t + (n.effects?.length ?? 0), 0);
 const anyNewEffect = (s: EditorState, p: EditorState) => effectCount(s) > effectCount(p);
 
-function countAssist(s: EditorState, kind: 'line' | 'circle'): number {
+function countAssist(s: EditorState, kind: AssistantKind): number {
   return (s.project.assistants ?? []).filter((a) => a.kind === kind).length;
 }

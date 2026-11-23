@@ -2,6 +2,7 @@
 // pointsToD() turns them into SVG path data for display and export.
 
 import type { ArrowMode, PathPoint, Vec } from './types';
+import { curveTolerance, fitCurves } from './curveFit';
 
 const f = (n: number) => Number(n.toFixed(2));
 const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y });
@@ -202,52 +203,89 @@ export function strokeSegments(events: StrokeEvent[]): Vec[][] {
   return segs.filter((s) => s.length > 0);
 }
 
+export interface PencilOptions {
+  /** Art units per screen pixel (1 / zoom). Smoothing is measured on screen. Default 1. */
+  unit?: number;
+  /** Close the path (true), keep it open (false), or close it when its ends meet (undefined). */
+  close?: boolean;
+  /** For `close: undefined`: how near (screen pixels) the ends must be. 0 never closes. Default 12. */
+  closeDist?: number;
+}
+
+/** A stroke that closes by itself: long enough and ending within `d` of its start. */
+const endsMeet = (pts: Vec[], d: number) => d > 0 && pts.length > 8 && len(sub(pts[0], pts[pts.length - 1])) < d;
+
 /**
  * Turns a freehand stroke into an editable path. smoothing: 0 (faithful) … 100 (very smooth).
- * Points placed with Space stay where they are, as sharp corners.
+ * "Smooth curves" fits Bézier curves to the stroke (see curveFit.ts); "Points with radius"
+ * keeps the stroke's main points and rounds them. Points placed with Space stay where they are,
+ * as sharp corners.
  */
-export function pencilToPath(events: StrokeEvent[], mode: PencilMode, smoothing: number): { points: PathPoint[]; closed: boolean } {
+export function pencilToPath(events: StrokeEvent[], mode: PencilMode, smoothing: number, opts: PencilOptions = {}): { points: PathPoint[]; closed: boolean } {
   const segs = strokeSegments(events);
-  if (segs.length > 1) return pencilSegmentsToPath(segs, mode, smoothing);
-  return pencilStrokeToPath(segs[0] ?? [], mode, smoothing);
+  if (segs.length > 1) return pencilSegmentsToPath(segs, mode, smoothing, opts);
+  return pencilStrokeToPath(segs[0] ?? [], mode, smoothing, opts);
 }
 
-function pencilSegmentsToPath(segs: Vec[][], mode: PencilMode, smoothing: number): { points: PathPoint[]; closed: boolean } {
+/** Point-thinning tolerance for "Points with radius", in screen pixels. */
+const radiusEps = (s: number) => 0.6 + (s / 100) * 7;
+
+function pencilSegmentsToPath(segs: Vec[][], mode: PencilMode, smoothing: number, opts: PencilOptions): { points: PathPoint[]; closed: boolean } {
   const s = Math.max(0, Math.min(100, smoothing));
-  const eps = 0.6 + (s / 100) * 7;
+  const unit = opts.unit ?? 1;
   const all = segs.flat();
-  const closed = all.length > 8 && len(sub(all[0], all[all.length - 1])) < 12;
+  const meetD = (opts.closeDist ?? 12) * unit;
+  const closed = opts.close ?? endsMeet(all, meetD);
   const out: PathPoint[] = [];
   segs.forEach((seg, si) => {
-    const simple = seg.length > 1 ? simplify(seg, eps) : seg;
-    let pts: PathPoint[] = mode === 'curves' && simple.length > 2
-      ? smoothPoints(simple, false)
-      : simple.map((p) => ({ x: f(p.x), y: f(p.y), ...(mode === 'radius' ? { radius: 2 + (s / 100) * 60 } : {}) }));
-    if (si > 0) pts = pts.slice(1); // shared with the previous segment's end
+    let pts: PathPoint[];
+    if (mode === 'curves') pts = seg.length > 1 ? fitCurves(seg, curveTolerance(s) * unit, { unit }) : seg.map((p) => ({ x: f(p.x), y: f(p.y) }));
+    else pts = (seg.length > 1 ? simplify(seg, radiusEps(s) * unit) : seg).map((p) => ({ x: f(p.x), y: f(p.y), radius: 2 + (s / 100) * 60 }));
+    if (si > 0) {
+      // Shared with the previous segment's end: a placed point is a corner, each side keeps its own handle.
+      const join = out[out.length - 1];
+      if (pts[0]?.out) join.out = pts[0].out;
+      pts = pts.slice(1);
+    }
     out.push(...pts);
   });
-  // Placed points (segment joins) are sharp corners.
-  let idx = 0;
-  segs.forEach((seg, si) => {
-    const simple = seg.length > 1 ? simplify(seg, eps) : seg;
-    idx += si === 0 ? simple.length - 1 : simple.length - 1;
-    const p = out[idx];
-    if (p && si < segs.length - 1) { delete p.in; delete p.out; if (mode !== 'radius') delete p.radius; }
-  });
-  if (closed && out.length > 3 && len(sub(out[0], out[out.length - 1])) < 12) out.pop();
-  return { points: out, closed: closed && out.length >= 3 };
+  // Placed points (segment joins) are sharp: no rounding there.
+  if (mode === 'radius') {
+    let idx = 0;
+    segs.forEach((seg, si) => {
+      idx += (seg.length > 1 ? simplify(seg, radiusEps(s) * unit) : seg).length - 1;
+      if (si < segs.length - 1 && out[idx]) delete out[idx].radius;
+    });
+  }
+  return closeUp(out, closed, Math.max(meetD, 1e-6));
 }
 
-function pencilStrokeToPath(raw: Vec[], mode: PencilMode, smoothing: number): { points: PathPoint[]; closed: boolean } {
+/** A closed path does not repeat its first point: a last point on (or near) it is dropped, its incoming handle kept. */
+function closeUp(out: PathPoint[], closed: boolean, near: number): { points: PathPoint[]; closed: boolean } {
+  if (!closed || out.length < 3) return { points: out, closed: false };
+  const first = out[0], last = out[out.length - 1];
+  if (out.length > 3 && len(sub(first, last)) < near) {
+    out.pop();
+    if (last.in) first.in = last.in;
+  }
+  return { points: out, closed: true };
+}
+
+function pencilStrokeToPath(raw: Vec[], mode: PencilMode, smoothing: number, opts: PencilOptions): { points: PathPoint[]; closed: boolean } {
   const s = Math.max(0, Math.min(100, smoothing));
-  const pts = raw.filter((p, i) => i === 0 || len(sub(p, raw[i - 1])) > 0.5);
+  const unit = opts.unit ?? 1;
+  const pts = raw.filter((p, i) => i === 0 || len(sub(p, raw[i - 1])) > 0.5 * unit);
   if (pts.length < 2) return { points: pts.map((p) => ({ x: f(p.x), y: f(p.y) })), closed: false };
-  const closed = pts.length > 8 && len(sub(pts[0], pts[pts.length - 1])) < 12;
-  let simple = simplify(pts, 0.6 + (s / 100) * 7);
-  if (closed && simple.length > 3) simple = simple.slice(0, -1);
-  if (mode === 'curves') return { points: smoothPoints(simple, closed), closed };
+  const meetD = (opts.closeDist ?? 12) * unit;
+  const closed = (opts.close ?? endsMeet(pts, meetD)) && pts.length > 2;
+  if (mode === 'curves') {
+    const points = fitCurves(pts, curveTolerance(s) * unit, { closed, unit });
+    return { points, closed: closed && points.length >= 2 };
+  }
+  let simple = simplify(pts, radiusEps(s) * unit);
+  if (closed && simple.length > 3 && len(sub(simple[0], simple[simple.length - 1])) < Math.max(meetD, radiusEps(s) * unit * 2)) simple = simple.slice(0, -1);
   const radius = 2 + (s / 100) * 60;
-  return { points: simple.map((p) => ({ x: f(p.x), y: f(p.y), radius })), closed };
+  return { points: simple.map((p) => ({ x: f(p.x), y: f(p.y), radius })), closed: closed && simple.length >= 3 };
 }
 
 // ---------- Importing path data ----------
@@ -421,7 +459,7 @@ function nearestDir(d: Vec): Vec {
  * when the pointer clearly leaves the guide. Corners already fixed never move again,
  * so the live preview is stable and equals the final result.
  */
-export function gridPath(events: StrokeEvent[], grid: number): GridStroke {
+export function gridPath(events: StrokeEvent[], grid: number, close?: boolean): GridStroke {
   const g = Math.max(2, grid);
   const raw = events.filter(isPoint);
   const start = snapToGrid(raw[0] ?? { x: 0, y: 0 }, g);
@@ -483,7 +521,8 @@ export function gridPath(events: StrokeEvent[], grid: number): GridStroke {
 
   const last = raw[raw.length - 1] ?? start;
   let closed = false;
-  if (out.length >= 3 && raw.length > 8 && (same(out[out.length - 1], start) || len(sub(last, start)) < 0.75 * g)) {
+  // close: undefined closes when the stroke ends back on its start; true / false force it.
+  if (out.length >= 3 && (close ?? (raw.length > 8 && (same(out[out.length - 1], start) || len(sub(last, start)) < 0.75 * g)))) {
     closed = true;
     if (same(out[out.length - 1], start)) out.pop();
     const lp = out[out.length - 1];

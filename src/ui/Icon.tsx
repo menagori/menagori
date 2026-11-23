@@ -41,6 +41,8 @@ export const ICONS = {
   toolSelect: 'M5 3l14 8-6 2-2 6z',
   toolDirect: 'M6 3l12 7-5 2-2 5zM16 16h4v4h-4z',
   toolPen: 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  pressure: 'M3 18c5 0 7-11 12-11c3 0 5 2 6 3c-2-0.5-4-0.5-6 0.5c-4 2-6 7.5-12 7.5z',
+  gridSnap: 'M4 4h16v16H4zM4 12h5M15 12h5M12 4v5M12 15v5M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5',
   toolPencil: 'M4 20c2-1 3-4 5-4s2 3 4 3 3-6 7-9',
   shapeRect: 'M5 5h14v14H5z',
   shapeEllipse: 'M12 5a7 7 0 1 0 0 14a7 7 0 1 0 0-14',

@@ -13,14 +13,14 @@ import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { gridPath, isPoint, pencilToPath, pointsToD, strokeSegments } from '../core/pathPoints';
+import { gridPath, isPoint, pencilToPath, pointsToD, snapToGrid, strokeSegments } from '../core/pathPoints';
 import type { StrokeEvent } from '../core/pathPoints';
 import { ensureEditablePoints, LINE_STROKE, LOGO_SIZE, makeShape, makeText, pathNode, SHAPE_LABELS } from '../core/shapes';
 import { findNode, walk } from '../core/tree';
 import type { Assistant, PathPoint, SceneNode, ShapeValue, Vec } from '../core/types';
 import { keyShapesTogether, movePoints } from '../core/joints';
 import { pressureProfile } from '../core/widthStroke';
-import { assistTracker, assistedPath } from '../core/assistants';
+import { assistTracker, assistedPath, guideFor, isFixed, snapStrokeEnds } from '../core/assistants';
 import { fitLinesAndArcs, linesArcsTolerance } from '../core/lineArcFit';
 import type { AssistedPoint } from '../core/assistants';
 import { AssistantsLayer } from './AssistantsLayer';
@@ -30,7 +30,7 @@ import { setPivotLocal, addAssistant, addNode, addReferenceImage, removeAssistan
 import { shapeAt, withShapeAt } from '../core/keyframes';
 import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
 import { joinProfiles, shapeLength } from '../core/widthStroke';
-import { beginGesture, edit, getState, setUi, showToast, useEditor } from '../state/store';
+import { activeAssistantOf, pencilCloseDist, pencilOnGrid, beginGesture, edit, getState, setUi, showToast, useEditor } from '../state/store';
 import { moveByScreen, nodeEl, screenBox, union } from './measure';
 import type { Box } from './measure';
 import { NodeView, SceneContent } from './SceneSvg';
@@ -60,7 +60,9 @@ interface Rect { left: number; top: number; width: number; height: number }
 interface PointView { x: number; y: number; in?: Vec; out?: Vec; selected: boolean; pin?: string; joined?: number }
 
 export function Canvas() {
-  const { project, time, selectedId, selectedIds, selectedPoints, tool, toolOptions, view, viewRotation, canvasPrefs, selectedAssistant, selectedRef, pivotBig } = useEditor();
+  const editor = useEditor();
+  const { project, time, selectedId, selectedIds, selectedPoints, tool, toolOptions, view, viewRotation, canvasPrefs, selectedAssistant, selectedRef, pivotBig } = editor;
+  const activeAs = activeAssistantOf(editor);
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 800, h: 500 });
@@ -76,7 +78,12 @@ export function Canvas() {
   const draftRef = useRef<Draft | null>(null);
   draftRef.current = draft;
   /** The assistant the current pencil stroke follows (highlighted while drawing). */
-  const [activeAssist, setActiveAssist] = useState<string | null>(null);
+  const [following, setFollowing] = useState<Assistant | null>(null);
+  /** While a pencil stroke is drawn: applies a change of the active assistant at once. */
+  const assistSwitchRef = useRef<(() => void) | null>(null);
+  useEffect(() => { assistSwitchRef.current?.(); }, [editor.activeAssistant]);
+  /** Pencil and pen with a parallel or concentric assistant: where its guide would go through (artboard units). */
+  const [guideAt, setGuideAt] = useState<Vec | null>(null);
   /** The pencil stroke being drawn (pointer moves plus Space/Backspace presses). */
   const strokeRef = useRef<StrokeEvent[] | null>(null);
 
@@ -177,18 +184,18 @@ export function Canvas() {
    * held turns it off). Shows the snap line(s). Built once per change of the scene.
    */
   const snapCache = useRef<{ key: unknown; snapper: Snapper } | null>(null);
-  const snapClient = (cx: number, cy: number, ev?: { metaKey: boolean; ctrlKey: boolean }, exclude: string[] = []): { x: number; y: number } => {
+  const snapClient = (cx: number, cy: number, ev?: { metaKey: boolean; ctrlKey: boolean }, exclude: string[] = [], anchor?: Vec): { x: number; y: number } => {
     if (ev && (ev.metaKey || ev.ctrlKey)) { setGuides({}); return { x: cx, y: cy }; }
     const s = getState();
     const key = [s.project, s.time, s.view, s.viewRotation, s.canvasPrefs, exclude.join(','), size.w, size.h];
     const hit = snapCache.current;
     if (!hit || (hit.key as unknown[]).some((v, i) => v !== key[i])) snapCache.current = { key, snapper: buildSnapper(exclude) };
-    const r = snapCache.current!.snapper.point(cx, cy);
+    const r = snapCache.current!.snapper.point(cx, cy, anchor);
     const w = wrapRect();
     setGuides({ x: r.lineX !== undefined ? r.lineX - w.left : undefined, y: r.lineY !== undefined ? r.lineY - w.top : undefined });
     return { x: r.x, y: r.y };
   };
-  const snapArt = (cx: number, cy: number, ev?: { metaKey: boolean; ctrlKey: boolean }) => { const p = snapClient(cx, cy, ev); return toArt(p.x, p.y); };
+  const snapArt = (cx: number, cy: number, ev?: { metaKey: boolean; ctrlKey: boolean }, anchor?: Vec) => { const p = snapClient(cx, cy, ev, [], anchor); return toArt(p.x, p.y); };
 
   /** The <path> element that draws an editable layer, for mapping its points to the screen. */
   const pathElOf = (id: string): SVGGraphicsElement | null => {
@@ -763,7 +770,8 @@ export function Canvas() {
         const which = handle?.getAttribute('data-which') as 'a' | 'b' | undefined;
         const as0 = getState().project.assistants?.find((x) => x.id === id);
         if (!as0) return;
-        setUi({ selectedAssistant: id });
+        // Picking an assistant also makes it the one strokes snap to.
+        setUi({ selectedAssistant: id, activeAssistant: id });
         const start = toArt(e.clientX, e.clientY);
         let began = false;
         const move = (ev: PointerEvent) => {
@@ -849,18 +857,30 @@ export function Canvas() {
     if (tool === 'pencil') {
       // From a pen, each point also keeps its pressure.
       const isPen = e.pointerType === 'pen';
-      // Drawing assistants: the stroke follows the one nearest where it starts, lets go when the pen
-      // moves away, and picks up another when the pen runs along it (see assistTracker).
-      // ⌘/Ctrl held draws freely.
+      // Drawing assistants: the stroke follows the active one (keys 1–9). A ruler or circle is picked
+      // up when the stroke starts near it and let go when the pen moves away; a parallel or
+      // concentric one holds the stroke on the line or circle through its start (see assistTracker).
+      // Picking another one (or 0) mid-stroke turns onto it right where the pen is.
+      // ⌘/Ctrl held draws freely. With Snap to grid as well, a stroke that follows an assistant
+      // snaps only its two ends to the grid (a parallel / concentric one starts on a grid point);
+      // a stroke that never touches one is a grid stroke as before.
       const s0 = getState();
       const o0 = s0.toolOptions;
-      const assists = o0.assistSnap !== false && s0.canvasPrefs.showAssistants !== false && !o0.pencilGrid ? s0.project.assistants ?? [] : [];
-      const tracker = assists.length ? assistTracker(assists, toArt(e.clientX, e.clientY), 1 / scale, e.metaKey || e.ctrlKey) : null;
+      const activeNow = () => activeAssistantOf(getState());
+      setGuideAt(null);
+      const a0 = activeNow();
+      const start0 = toArt(e.clientX, e.clientY);
+      const gridStart = pencilOnGrid(s0) && a0 && !isFixed(a0) ? snapToGrid(start0, o0.gridSize) : null;
+      const tracker = assistTracker(a0, gridStart ?? start0, 1 / scale, e.metaKey || e.ctrlKey);
       let usedAssist = false;
-      const samples = (ev: PointerEvent | React.PointerEvent): PressurePoint[] => {
+      type PenAt = { clientX: number; clientY: number; metaKey: boolean; ctrlKey: boolean; pressure: number };
+      let lastAt: PenAt = { clientX: e.clientX, clientY: e.clientY, metaKey: e.metaKey, ctrlKey: e.ctrlKey, pressure: e.pressure };
+      const samples = (ev: PenAt): PressurePoint[] => {
+        lastAt = { clientX: ev.clientX, clientY: ev.clientY, metaKey: ev.metaKey, ctrlKey: ev.ctrlKey, pressure: ev.pressure };
         const at = toArt(ev.clientX, ev.clientY);
-        const pts: AssistedPoint[] = tracker ? tracker.push(at, ev.metaKey || ev.ctrlKey) : [at];
-        if (tracker) { const cur = tracker.current; if (cur) usedAssist = true; setActiveAssist(cur?.id ?? null); }
+        const pts: AssistedPoint[] = tracker.push(at, ev.metaKey || ev.ctrlKey, activeNow());
+        if (tracker.on) usedAssist = true;
+        setFollowing(tracker.on ? tracker.guide : null);
         if (isPen) for (const q of pts) q.p = ev.pressure;
         return pts;
       };
@@ -880,6 +900,12 @@ export function Canvas() {
       // Where ending the stroke closes the path: the far end when continuing, else the stroke's own start.
       const closeAt: Vec | null = contEnd && contPath ? contPath.toScreen(contEnd.atStart ? contPath.shape.points[contPath.shape.points.length - 1] : contPath.shape.points[0]) : redrawFrom ? null : startClient;
       setDraft({ kind: 'pencil', raw: [...raw] });
+      // A key (1–9 / 0) picked another assistant while the pen is down: switch right away, where the pen is.
+      assistSwitchRef.current = () => {
+        if (strokeRef.current !== raw) return;
+        raw.push(...samples(lastAt));
+        setDraft({ kind: 'pencil', raw: [...raw] });
+      };
       let lastPreview = 0;
       setShapePreview(null);
       wrap.setPointerCapture(e.pointerId);
@@ -887,7 +913,7 @@ export function Canvas() {
       const move = (ev: PointerEvent) => {
         if (strokeRef.current !== raw) return; // cancelled with Esc
         // Lines & arcs: show the tidied result while drawing (now and then; it takes a moment).
-        if (o0.pencilShapes && !o0.pencilGrid && !usedAssist && performance.now() - lastPreview > 90) {
+        if (o0.pencilShapes && !pencilOnGrid(s0) && !usedAssist && performance.now() - lastPreview > 90) {
           lastPreview = performance.now();
           setShapePreview(fitLinesAndArcs(strokeSegments(raw), 1 / scale, linesArcsTolerance(o0.smoothing)));
         }
@@ -907,35 +933,59 @@ export function Canvas() {
         // Say what lifting the pen here will do.
         const w = wrapRect();
         let hint: PathHint = null;
-        if (closeAt && travelled > 40 && Math.hypot(ev.clientX - closeAt.x, ev.clientY - closeAt.y) < 12) hint = { x: closeAt.x - w.left, y: closeAt.y - w.top, kind: 'close' };
+        const cpx = pencilCloseDist(getState().toolOptions);
+        if (closeAt && travelled > 40 && cpx > 0 && Math.hypot(ev.clientX - closeAt.x, ev.clientY - closeAt.y) < cpx) hint = { x: closeAt.x - w.left, y: closeAt.y - w.top, kind: 'close' };
         else if (redrawFrom && contPath && travelled > 15 && nearestOnSegments(contPath.shape.points, contPath.shape.closed, contPath.toScreen, ev.clientX, ev.clientY, 12)) hint = { x: ev.clientX - w.left, y: ev.clientY - w.top, kind: 'replace' };
         setPathHint((h) => (h?.kind === hint?.kind && h?.x === hint?.x && h?.y === hint?.y ? h : hint));
       };
-      const up = () => {
+      const up = (ev: PointerEvent) => {
         wrap.removeEventListener('pointermove', move);
         wrap.removeEventListener('pointerup', up);
         const cancelled = strokeRef.current !== raw;
         strokeRef.current = null;
+        assistSwitchRef.current = null;
         setDraft(null);
-        setActiveAssist(null);
+        setFollowing(null);
         setShapePreview(null);
         setPathHint(null);
         if (cancelled) return;
         const o = getState().toolOptions;
+        const unit = 1 / scale;
+        // Closing: a new drawing that ends within "Close within" of its start is closed (like
+        // clicking the first point with the Pen); continuing a path, ending on its other end
+        // closes it. Alt pressed while drawing (not held from the start) does the opposite.
+        const closePx = pencilCloseDist(o);
+        const flip = ev.altKey && !e.altKey;
+        const newDrawing = !contPath || (!contEnd && !redrawFrom);
+        const nearEnd = !!closeAt && travelled > 40 && closePx > 0 && Math.hypot(lastClient.x - closeAt.x, lastClient.y - closeAt.y) < closePx;
+        const wantClose = !redrawFrom && !!closeAt && travelled > 15 && nearEnd !== flip;
+        const closeNew = newDrawing && wantClose;
+        // Closed by Alt far from the start: Lines & arcs gets a straight line back to it.
+        if (closeNew && !nearEnd && o.pencilShapes) {
+          const start = raw.find(isPoint);
+          if (start) raw.push('corner', { ...start });
+        }
         let res: { points: PathPoint[]; closed: boolean };
         if (usedAssist) {
           // Exact lines and arcs where it ran on assistants, a smoothed freehand line elsewhere.
-          const r = assistedPath(strokeSegments(raw) as AssistedPoint[][], assists, (pts) =>
-            o.pencilShapes ? fitLinesAndArcs([pts], 1 / scale, linesArcsTolerance(o.smoothing)).points : pencilToPath(pts, o.pencilMode, o.smoothing).points);
+          const g = pencilOnGrid(getState()) ? o.gridSize : 0;
+          let segs = strokeSegments(raw) as AssistedPoint[][];
+          // Grid and assistant together: only the two ends go to the grid.
+          if (g) segs = snapStrokeEnds(segs, tracker.guides, g, gridStart && segs[0]?.[0]?.as ? gridStart : undefined);
+          const r = assistedPath(segs, tracker.guides, (pts) =>
+            o.pencilShapes ? fitLinesAndArcs([pts], unit, linesArcsTolerance(o.smoothing), false).points : pencilToPath(pts, o.pencilMode, o.smoothing, { unit, close: false }).points);
           if (!r) return;
           res = r;
-        } else if (o.pencilGrid) {
+        } else if (pencilOnGrid(getState())) {
           // Tidy, regular shape: grid points and 0/45/90/135° lines; rounded corners in "points with radius" mode.
-          const gp = gridPath(raw, o.gridSize);
+          let gp = gridPath(raw, o.gridSize, closePx > 0 ? undefined : false);
+          if (flip && newDrawing) gp = gridPath(raw, o.gridSize, !gp.closed);
           const radius = o.pencilMode === 'radius' ? Math.round((o.smoothing / 100) * o.gridSize * 2) : 0;
-          res = { points: gp.points.map((p) => ({ ...p, radius: radius > 0 ? radius : undefined })), closed: gp.closed };
+          res = { points: gp.points.map((p) => ({ ...p, radius: radius > 0 ? radius : undefined })), closed: gp.closed && newDrawing };
         } else {
-          res = o.pencilShapes ? fitLinesAndArcs(strokeSegments(raw), 1 / scale, linesArcsTolerance(o.smoothing)) : pencilToPath(raw, o.pencilMode, o.smoothing);
+          res = o.pencilShapes
+            ? fitLinesAndArcs(strokeSegments(raw), unit, linesArcsTolerance(o.smoothing), closeNew)
+            : pencilToPath(raw, o.pencilMode, o.smoothing, { unit, close: closeNew, closeDist: Math.max(closePx, 12) });
         }
         if (res.points.length < 2) return;
         const prof = isPen && o.pencilPressure !== false ? pressureProfile(strokeSegments(raw).flat() as PressurePoint[]) : null;
@@ -943,13 +993,11 @@ export function Canvas() {
           const ep = editablePath(contPath.id);
           if (ep && redrawPart(ep, redrawFrom, res.points, raw, startClient, lastClient)) return;
         }
-        // A new drawing that ends where it started is closed (like clicking the first point with the Pen).
-        if (!contPath || (!contEnd && !redrawFrom)) {
-          if (closeAt && travelled > 40 && Math.hypot(lastClient.x - closeAt.x, lastClient.y - closeAt.y) < 12 && !res.closed && res.points.length > 2) {
-            const pts = res.points;
-            const f = pts[0], l = pts[pts.length - 1];
-            res = { points: Math.hypot(f.x - l.x, f.y - l.y) * scale < 12 ? pts.slice(0, -1) : pts, closed: true };
-          }
+        // Assistant strokes are joined above without closing: close them here.
+        if (closeNew && !res.closed && res.points.length > 2) {
+          const pts = res.points;
+          const f = pts[0], l = pts[pts.length - 1];
+          res = { points: Math.hypot(f.x - l.x, f.y - l.y) * scale < Math.max(closePx, 12) ? pts.slice(0, -1) : pts, closed: true };
         }
         if (contPath && contEnd) {
           // Join onto the path: the stroke starts at its end; ending on its other end closes it.
@@ -959,8 +1007,8 @@ export function Canvas() {
           const far = ep.toScreen(contEnd.atStart ? ep.shape.points[ep.shape.points.length - 1] : ep.shape.points[0]);
           const lastArt = res.points[res.points.length - 1];
           const lastScreen = new DOMPoint(lastArt.x, lastArt.y).matrixTransform(svgRef.current!.getScreenCTM()!);
-          const close = local.length > 2 && Math.hypot(lastScreen.x - far.x, lastScreen.y - far.y) < 12;
-          if (close) local = local.slice(0, -1);
+          const close = local.length > 2 && wantClose;
+          if (close && Math.hypot(lastScreen.x - far.x, lastScreen.y - far.y) < Math.max(closePx, 12)) local = local.slice(0, -1);
           const addLen = shapeLength({ points: local, closed: false });
           editNode(ep.id, (n) => {
             const baseLen = shapeLength(shapeAt(n, getState().time) ?? ep.shape);
@@ -1007,6 +1055,8 @@ export function Canvas() {
           }
         }
       }
+      // A parallel or concentric assistant guides the new point from the previous one.
+      if (d?.points.length) p = snapArt(e.clientX, e.clientY, e, d.points[d.points.length - 1]);
       if (d?.cont && d.points.length >= 1) {
         // Continuing: a click on the path's other end closes it.
         const o = otherEnd(d.cont);
@@ -1190,9 +1240,22 @@ export function Canvas() {
     }
     if (tool === 'pen' && e.buttons === 0) {
       // Show where the next pen point would snap, also before the first click.
-      const h = snapArt(e.clientX, e.clientY, e);
+      const prev = d?.kind === 'pen' ? d.points[d.points.length - 1] : undefined;
+      const h = snapArt(e.clientX, e.clientY, e, prev);
       if (d?.kind === 'pen') setDraft({ ...d, hover: h });
+      showGuideAt(prev ?? null, e);
     } else if ((tool === 'shape' || tool === 'text') && e.buttons === 0) snapClient(e.clientX, e.clientY, e);
+    if (tool === 'pencil' && e.buttons === 0) showGuideAt(null, e);
+  };
+
+  /** Previews the line or circle a parallel or concentric assistant would guide (through `at`, else the pointer). */
+  const showGuideAt = (at: Vec | null, e: { clientX: number; clientY: number; metaKey: boolean; ctrlKey: boolean }) => {
+    const s = getState();
+    const as = activeAssistantOf(s);
+    const want = as && !isFixed(as) && !(e.metaKey || e.ctrlKey);
+    // With Snap to grid, a pencil stroke starts on the grid point nearest the pointer.
+    const p = at ?? toArt(e.clientX, e.clientY);
+    setGuideAt(want ? (!at && s.tool === 'pencil' && pencilOnGrid(s) ? snapToGrid(p, s.toolOptions.gridSize) : p) : null);
   };
 
   // ---------- Point handles (Point select tool) ----------
@@ -1216,6 +1279,14 @@ export function Canvas() {
     const inv = ctm.inverse();
     const toLocal = (cx: number, cy: number) => { const q = new DOMPoint(cx, cy).matrixTransform(inv); return { x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 }; };
     const original = structuredClone(startShape.points);
+    // A smooth point (handles in line) stays smooth while a handle is dragged; a corner stays a corner.
+    const wasSmooth = ((q?: PathPoint) => {
+      if (!q?.in || !q.out) return true;
+      const a = { x: q.in.x - q.x, y: q.in.y - q.y }, b = { x: q.out.x - q.x, y: q.out.y - q.y };
+      const la = Math.hypot(a.x, a.y), lb = Math.hypot(b.x, b.y);
+      if (la < 1e-6 || lb < 1e-6) return true;
+      return (a.x * b.x + a.y * b.y) / (la * lb) < -0.985; // within about 10° of a straight line
+    })(original[index]);
     const startLocal = toLocal(e.clientX, e.clientY);
     const pullHandles = part === 'point' && e.altKey;
     // Joints: the same spot on other shapes moves along (unless joints are off).
@@ -1285,7 +1356,7 @@ export function Canvas() {
           p[part] = c;
           const other = part === 'in' ? 'out' : 'in';
           const o = p[other];
-          if (o && !ev.altKey) {
+          if (o && !ev.altKey && wasSmooth) {
             // Keep the point smooth: the opposite handle turns with this one, keeping its length.
             const l = Math.hypot(o.x - p.x, o.y - p.y);
             const vx = p.x - c.x, vy = p.y - c.y;
@@ -1451,7 +1522,8 @@ export function Canvas() {
     const o = toolOptions;
     const preview = makeShape(o.shape, draft.a, draft.b, o, 'preview');
     draftView = <g opacity={0.85}><NodeView node={preview} time={0} /></g>;
-  } else if (draft?.kind === 'pencil' && toolOptions.pencilGrid) {
+  } else if (draft?.kind === 'pencil' && pencilOnGrid(editor) && !draft.raw.some((q) => isPoint(q) && !!(q as AssistedPoint).as)) {
+    // (A stroke on an assistant shows as drawn: only its ends go to the grid, on release.)
     // Live preview of the tidied shape, plus guides through the current point.
     const gp = gridPath(draft.raw, toolOptions.gridSize);
     const from = gp.anchor; // guides start at the last fixed corner
@@ -1523,7 +1595,7 @@ export function Canvas() {
       aria-label="Canvas"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerLeave={() => { setPathHint(null); if (!draftRef.current && !strokeRef.current) setGuides({}); }}
+      onPointerLeave={() => { setPathHint(null); setGuideAt(null); if (!draftRef.current && !strokeRef.current) setGuides({}); }}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
       onDrop={(e) => {
         const files = Array.from(e.dataTransfer.files);
@@ -1597,7 +1669,7 @@ export function Canvas() {
             ))}
           </g>
         )}
-        {((tool === 'pencil' && toolOptions.pencilGrid) || canvasPrefs.grid) && (
+        {canvasPrefs.grid && (
           <g className="grid-overlay" aria-hidden="true">
             <defs>
               <pattern id="kf-grid" width={toolOptions.gridSize} height={toolOptions.gridSize} patternUnits="userSpaceOnUse">
@@ -1617,7 +1689,9 @@ export function Canvas() {
           reach={(Math.hypot(size.w, size.h) * 2) / scale + Math.max(project.width, project.height) * 2}
           editing={tool === 'assistant'}
           selectedId={selectedAssistant}
-          activeId={activeAssist}
+          activeId={activeAs?.id ?? null}
+          following={following}
+          preview={!following && guideAt && activeAs && !isFixed(activeAs) && (tool === 'pencil' || tool === 'pen') ? guideFor(activeAs, guideAt) : null}
           style={artStyle}
           width={project.width * scale}
           height={project.height * scale}

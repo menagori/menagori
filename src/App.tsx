@@ -1,7 +1,7 @@
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
 import { useEffect } from 'react';
-import { setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
+import { pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
 import { getState, redo, setCanvasPrefs, setTime, setUi, undo, useEditor } from './state/store';
 import { Canvas } from './ui/Canvas';
 import { LayersPanel } from './ui/LayersPanel';
@@ -93,6 +93,8 @@ export function App() {
       if (e.shiftKey && (e.key === 'X' || e.key === 'x')) { e.preventDefault(); swapFillStroke(); return; }
       if (e.shiftKey && !mod && (e.key === 'H' || e.key === 'h')) { e.preventDefault(); flipSelection('h'); return; }
       if (e.shiftKey && !mod && (e.key === 'V' || e.key === 'v')) { e.preventDefault(); flipSelection('v'); return; }
+      // 1–9: draw with that assistant; 0: with none.
+      if (/^[0-9]$/.test(e.key) && !e.altKey) { e.preventDefault(); pickAssistant(Number(e.key)); return; }
       switch (e.key) {
         case ' ':
           e.preventDefault();

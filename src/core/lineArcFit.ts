@@ -304,9 +304,10 @@ function tangentCircle(l1: Fit, l2: Fit, c: Vec): { c: Vec; r: number; t1: Vec; 
 /**
  * Turns a pencil stroke into lines and arcs. `segments` are the stroke split where points were
  * placed by hand (those stay corners). tolPx: how far (screen pixels) the result may stray from
- * the drawn line; bigger is tidier.
+ * the drawn line; bigger is tidier. close: true / false closes it or keeps it open; a number
+ * closes it when its ends are that near (screen pixels; 0 never).
  */
-export function fitLinesAndArcs(segments: Vec[][], unit: number, tolPx: number, forceClosed = false, rules = true): { points: PathPoint[]; closed: boolean } {
+export function fitLinesAndArcs(segments: Vec[][], unit: number, tolPx: number, close: boolean | number = 12, rules = true): { points: PathPoint[]; closed: boolean } {
   const tol = tolPx * unit;
   const step = Math.max(0.3 * unit, tol / 3);
   const maxR = 4000 * unit;
@@ -358,7 +359,9 @@ export function fitLinesAndArcs(segments: Vec[][], unit: number, tolPx: number, 
   const last = lastPiece.samples[lastPiece.samples.length - 1];
   let total = 0;
   for (const p of placed) for (let i = 1; i < p.samples.length; i++) total += dist(p.samples[i], p.samples[i - 1]);
-  const closed = forceClosed ? placed.length > 1 || placed[0].fit.kind === 'circle' : segments.length === 1 && total > 60 * unit && dist(first, last) < Math.max(tol * 2, 12 * unit);
+  const closed = close === true ? placed.length > 1 || placed[0].fit.kind === 'circle'
+    : close === false ? false
+    : close > 0 && segments.length === 1 && total > 60 * unit && dist(first, last) < close * unit;
 
   // One arc all the way round: a circle.
   if (closed && placed.length <= 2 && placed.every((p) => p.fit.kind === 'circle')) {

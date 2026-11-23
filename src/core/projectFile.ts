@@ -51,5 +51,5 @@ export function parseProject(text: string): Project {
 const isVec = (v: unknown): boolean => !!v && typeof v === 'object' && Number.isFinite((v as { x: number }).x) && Number.isFinite((v as { y: number }).y);
 function isAssistant(a: unknown): boolean {
   const o = a as { id?: unknown; kind?: unknown; a?: unknown; b?: unknown } | null;
-  return !!o && typeof o.id === 'string' && (o.kind === 'line' || o.kind === 'circle') && isVec(o.a) && isVec(o.b);
+  return !!o && typeof o.id === 'string' && (o.kind === 'line' || o.kind === 'circle' || o.kind === 'parallel' || o.kind === 'concentric' || o.kind === 'vanishing') && isVec(o.a) && isVec(o.b);
 }

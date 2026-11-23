@@ -20,14 +20,14 @@ when switched to Curves).
 | V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; Alt (or `toolOptions.moveWhole`, *Whole animation* in the bar; Alt reverses it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
 | A | Point select: points, handles, arcs, bend segments, morph pins, joints | `Canvas.tsx`, `core/arcEdit.ts`, `core/joints.ts` |
 | P | Pen | `Canvas.tsx`, `PenUi.tsx` |
-| N | Pencil (smooth, points with radius, Lines & arcs, grid, pressure) | `core/lineArcFit.ts` |
+| N | Pencil (smooth curves, points with radius, Lines & arcs, snap to grid, pressure, close within). See *Pencil* below | `core/curveFit.ts`, `core/lineArcFit.ts`, `core/pathPoints.pencilToPath` / `gridPath` |
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
 | R | Shapes (rect, ellipse, polygon, star, line, arrow, Keyfox logo) | `core/shapes.ts` |
 | T | Text | `Canvas.tsx`, Text section |
 | M | Shape builder | `ui/builder.ts`, `core/arrangement.ts` |
 | L | Low-poly | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
 | J | Pose (skeleton, IK, joint limits) | `PoseOverlay.tsx`, `state/pose.ts`, see [rigging.md](rigging.md) |
-| K | Drawing assistants (rulers, circles) | `AssistantsLayer.tsx`, `core/assistants.ts` |
+| K | Drawing assistants (ruler, parallel, circle, concentric, vanishing point), see below | `AssistantsLayer.tsx`, `core/assistants.ts` |
 
 ## Canvas overlays (drawn over the artboard, never exported)
 
@@ -35,6 +35,70 @@ when switched to Curves).
 rulers off, right-click toggles solid) · `PhysicsOverlay.tsx` (throw arrow, path dots) · `PoseOverlay.tsx` (skeleton, Pose tool) · `MotionPathOverlay.tsx`
 · `OnionSkins.tsx` · `WidthToolOverlay.tsx` · `LowPolyOverlay.tsx` · `PouchOverlay.tsx` (Reach
 circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
+
+## Drawing assistants
+
+- Kinds (`Assistant.kind`): `line` (ruler) and `circle` sit in one place; `parallel` (a→b is a
+  direction), `concentric` (centre a) and `vanishing` (vanishing point a, b on its horizon) are
+  families (`!isFixed`): `guideFor(as, anchor)` turns them into the line / circle through
+  `anchor` (the stroke's start, or the previous pen point); for `vanishing` the line from a
+  through `anchor`. Projection and drawing treat `parallel` and `vanishing` as straight (the
+  vanishing point's own line is its horizon, a→b) and `concentric` as round (`isStraight`).
+  `AssistantsLayer` marks a vanishing point with an ✕ and a faint fan of rays every 15°. Everything
+  written below for "parallel/concentric" (whole stroke held, ⌘/Ctrl lets go, preview, grid
+  start, pen anchor) applies to vanishing points too.
+- **One active assistant** (`EditorState.activeAssistant`, UI state, not in undo; read it with
+  `activeAssistantOf(s)`, which also returns null when assistants are hidden or the id was undone
+  away). Keys 1–9 / 0 → `pickAssistant(n)` (`App.tsx`); new ones become active; opening a project
+  picks its first. At most `MAX_ASSISTANTS` (9). The old `toolOptions.assistSnap` is gone: the
+  Snap chip is `toggleAssistSnap()` (same as 0, and back to the last one).
+- `assistTracker(active, start, unit)` follows only that one guide: rulers/circles start near,
+  let go when the pen moves away, catch again when run along; parallel/concentric hold the whole
+  stroke (only ⌘/Ctrl lets go). There is no automatic hand-over between assistants, but the
+  active one can change mid-stroke: `push(q, free, activeNow)` switches when it differs (corner
+  at the last place on the old guide; on a nearby crossing for two rulers/circles; 0 → free).
+  The Canvas also applies a key press while the pen is held still (`assistSwitchRef`, run when
+  `activeAssistant` changes). A parallel/concentric assistant picked twice in one stroke gets a
+  second guide id (`p~1`). `assistedPath(segments, tracker.guides, …)`.
+- Pencil with **Snap to grid and an assistant**: the stroke follows the assistant and only its
+  ends go to the grid (`snapStrokeEnds`: an end on a guide moves along it to the nearest grid-line
+  crossing, `gridCrossingOn`; a free end to the nearest grid point). A parallel / concentric
+  stroke is anchored on the grid point nearest the pen (the hover preview shows it there). A
+  stroke that never got on an assistant (`usedAssist` false) is a grid stroke (`gridPath`) as
+  before; the grid's live preview is shown only while no sample is on an assistant.
+- Pen and point snapping (`snapping.ts`, `Snapper.point(x, y, anchor)`): only the active one;
+  parallel/concentric need the anchor (previous pen point) and pull from 4× the snap distance.
+- `AssistantsLayer` draws numbers (badges), the active one in pink, the guide being followed, and
+  a dashed preview of the parallel/concentric guide under the pointer (Pencil, Pen).
+
+## Pencil
+
+- **Smooth curves** (`pencilMode: 'curves'`) fits cubic Béziers to the stroke (`core/curveFit.fitCurves`,
+  Schneider's least-squares fit with Newton reparameterisation, split at the worst sample). Smoothing
+  is the error tolerance **in screen pixels** (`curveTolerance(s)`: 1…12 px, quadratic), converted
+  with `unit = 1 / zoom`, so the pencil feels the same at any zoom. Before fitting, sharp turns are
+  found (`findCorners`: the direction over `reach` before vs after a sample turns more than 65°,
+  sharpest in its neighbourhood) and each stretch between them is fitted on its own; a light [1 2 1]
+  smoothing (1–4 passes, more at higher smoothing) removes hand jitter. Nearly straight pieces lose
+  their handles. A loop without corners is one fit with a shared tangent across the seam; a loop
+  with corners starts at one.
+- **Points with radius** thins the stroke (Douglas–Peucker, tolerance in screen px) and rounds the points.
+- Corners from the fit (and Space-placed points) keep a handle on each side that do not line up.
+  Point select keeps them that way: dragging a handle turns the opposite one only if the two were
+  in line (within ~10°) when the drag started (Alt: never).
+- **Closing** is decided once in `Canvas.tsx` (pointer up) and passed to every fitter as an explicit
+  flag (`pencilToPath(…, { close })`, `fitLinesAndArcs(…, close)`, `gridPath(…, close)`):
+  a new drawing closes when it ends within `pencilCloseDist(toolOptions)` screen px of its start
+  (`toolOptions.pencilClose`, default 8; 0 = never; *Close within* in the bar). Alt pressed while
+  drawing (not held from the start, since Alt at the start means "separate drawing") flips it when
+  you let go. Closed by Alt far from the start, Lines & arcs gets a straight segment back
+  (`'corner'` + the start point); the curve fitter bridges the gap itself. Continuing a path uses
+  the same distance (and Alt) for "ends on the other end". The core functions still auto-close
+  when `close` is left out (12 units), for other callers and tests.
+- Bar: Pressure, Snap to grid (`#pencil-grid`) and the assistant are icon toggles (`btn-chip
+  icon-chip`); the assistant chip shows the active number. *Snap to grid* uses the project grid
+  (`canvasPrefs.grid`, size `toolOptions.gridSize` in the View menu): `pencilOnGrid(s)` =
+  `toolOptions.pencilGrid` && grid shown; turning it on shows the grid.
 
 ## Properties panel (`ui/PropertiesPanel.tsx`)
 

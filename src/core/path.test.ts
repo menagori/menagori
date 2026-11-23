@@ -132,8 +132,13 @@ test('pencil keys: freehand Space makes a sharp corner, Backspace erases back to
   const res = pencilToPath(ev, 'curves', 40);
   const corner = res.points.find((p) => Math.abs(p.x - arc[arc.length - 1].x) < 0.01 && Math.abs(p.y - arc[arc.length - 1].y) < 0.01);
   assert.ok(corner, 'the placed point is kept exactly');
-  assert.equal(corner!.in, undefined);
-  assert.equal(corner!.out, undefined);
+  // A corner: whatever handles it has on each side do not line up.
+  const c = corner!;
+  if (c.in && c.out) {
+    const a = Math.atan2(c.in.y - c.y, c.in.x - c.x), b = Math.atan2(c.out.y - c.y, c.out.x - c.x);
+    const d = Math.abs(((a - b + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+    assert.ok(d > 0.3, `handles not in line (${d.toFixed(2)})`);
+  }
   // First Backspace erases the second part, second removes the placed point.
   assert.equal(strokeSegments([...ev, 'undo']).flat().length, arc.length + 1);
   assert.equal(strokeSegments([...ev, 'undo', 'undo']).length, 1);

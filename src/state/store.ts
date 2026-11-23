@@ -12,7 +12,7 @@ import { liveRefs } from '../core/multiKey';
 import type { PencilMode } from '../core/pathPoints';
 import type { ShapeKind, ShapeOptions } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
-import type { Project } from '../core/types';
+import type { Assistant, AssistantKind, Project } from '../core/types';
 
 export type TimeUnit = 'seconds' | 'frames';
 export type ToolId = 'select' | 'direct' | 'pen' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly' | 'pose';
@@ -23,6 +23,7 @@ export interface ToolOptions extends ShapeOptions {
   pencilMode: PencilMode;
   smoothing: number;
   /** Pencil snaps to a grid and only draws 0/45/90/135° lines. */
+  /** Pencil snaps to the project grid (canvasPrefs.grid; size gridSize). Only while that grid is shown: read with pencilOnGrid(). */
   pencilGrid: boolean;
   /** Pencil turns strokes into straight lines and circular arcs only (any angle). */
   pencilShapes: boolean;
@@ -31,10 +32,10 @@ export interface ToolOptions extends ShapeOptions {
   pencilWidth: number;
   /** Pen pressure changes the pencil line's width (a width profile on the new path). */
   pencilPressure: boolean;
+  /** Pencil: a stroke that ends this near its start (screen pixels) is closed; 0 never closes. Read with pencilCloseDist(). */
+  pencilClose?: number;
   /** Assistant tool: what a drag makes. */
-  assistKind: 'line' | 'circle';
-  /** Pencil and pen strokes snap to drawing assistants. */
-  assistSnap: boolean;
+  assistKind: AssistantKind;
   /** Low-poly tool: colour of new faces (without a reference), keep triangles as clicked (no tidying), colour from the reference image, palette size (0 = free), snap to edges in the reference. */
   lpColor?: string;
   lpKeep?: boolean;
@@ -140,8 +141,13 @@ export interface EditorState {
   view: { fit: boolean; zoom: number; x: number; y: number };
   /** Canvas rotation in degrees, around the middle of the canvas. A view aid only; never exported. */
   viewRotation: number;
-  /** Assistant tool: the selected drawing assistant. */
+  /** Assistant tool: the selected drawing assistant (for moving and deleting). */
   selectedAssistant: string | null;
+  /**
+   * The one drawing assistant strokes snap to (keys 1–9 pick it, 0 picks none). Editor-only, not
+   * part of undo. May name an assistant an undo removed: read it with activeAssistantOf().
+   */
+  activeAssistant: string | null;
   /** Select tool: the reference image showing resize handles (only when it is unlocked). */
   selectedRef: string | null;
   toast: { text: string; kind: 'info' | 'error' } | null;
@@ -175,7 +181,7 @@ let state: EditorState = {
   selectedIds: [],
   selectedPoints: [],
   tool: 'select',
-  toolOptions: { shape: 'rect', cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5, penRadius: 8, pencilMode: 'curves', smoothing: 50, pencilGrid: false, pencilShapes: false, gridSize: 20, pencilWidth: 3, pencilPressure: true, assistKind: 'line', assistSnap: true },
+  toolOptions: { shape: 'rect', cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5, penRadius: 8, pencilMode: 'curves', smoothing: 50, pencilGrid: false, pencilShapes: false, gridSize: 20, pencilWidth: 3, pencilPressure: true, pencilClose: 8, assistKind: 'line' },
   selectedKeys: [],
   selectedEffect: null,
   timelineSnap: true,
@@ -201,9 +207,21 @@ let state: EditorState = {
   view: { fit: true, zoom: 1, x: 0, y: 0 },
   viewRotation: 0,
   selectedAssistant: null,
+  activeAssistant: null,
   selectedRef: null,
   toast: null,
 };
+state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
+
+/** The Pencil snaps to the grid: its "Snap to grid" is on and the project grid is shown (one grid for everything). */
+export const pencilCloseDist = (o: Pick<ToolOptions, 'pencilClose'>): number => Math.max(0, o.pencilClose ?? 8);
+export const pencilOnGrid = (s: Pick<EditorState, 'toolOptions' | 'canvasPrefs'>): boolean => !!s.toolOptions.pencilGrid && !!s.canvasPrefs.grid;
+
+/** The assistant strokes snap to now, if any (and if assistants are shown). */
+export function activeAssistantOf(s: EditorState): Assistant | null {
+  if (!s.activeAssistant || s.canvasPrefs.showAssistants === false) return null;
+  return s.project.assistants?.find((a) => a.id === s.activeAssistant) ?? null;
+}
 
 let past: Project[] = [];
 let future: Project[] = [];
@@ -363,7 +381,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   past = [];
   future = [];
   rememberCurrentId(projectId);
-  state = { ...state, project, projectId, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  state = { ...state, project, projectId, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }
