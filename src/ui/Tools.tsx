@@ -1,3 +1,5 @@
+import { isStill } from '../core/projectMode';
+import { TIME_ONLY_TOOLS, useStill } from './viewItems';
 import { useState } from 'react';
 import { chainNow, flipBend, makeRig } from '../state/pose';
 import { hasRig } from './PoseOverlay';
@@ -13,7 +15,7 @@ import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
-import { activeAssistantOf, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, showToast, useEditor } from '../state/store';
+import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, showToast, useEditor } from '../state/store';
 import type { AssistantKind } from '../core/types';
 import { Icon, ICONS } from './Icon';
 
@@ -113,9 +115,10 @@ function AssistPicker({ always = false }: { always?: boolean }) {
 /** Tool buttons in the top bar. */
 export function Toolbar() {
   const { tool, toolOptions } = useEditor();
+  const still = useStill();
   return (
     <nav className="toolbar" aria-label="Tools">
-      {TOOLS.map((t) => (
+      {TOOLS.filter((t) => !(still && TIME_ONLY_TOOLS.has(t.id))).map((t) => (
         <button
           key={t.id}
           type="button"
@@ -200,10 +203,12 @@ export function ToolOptionsBar() {
   /** Pencil: the selected drawing, which new strokes continue or redraw until it is finished. */
   const editingShape = tool === 'pencil' && node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
 
+  // Draw view of an animated project: how edits to animated layers apply.
+  const scope = editScope();
   let body: React.ReactNode = null;
   switch (tool) {
     case 'select': {
-      const animated = selectedIds.some((id) => { const n = findNode(project.nodes, id); return !!(n?.tracks.x?.length || n?.tracks.y?.length); });
+      const animated = !scope && selectedIds.some((id) => { const n = findNode(project.nodes, id); return !!(n?.tracks.x?.length || n?.tracks.y?.length); });
       const whole = animated && (
         <button type="button" className={`btn-chip${o.moveWhole ? ' on' : ''}`} aria-pressed={!!o.moveWhole}
           title="On: dragging (or the arrow keys) moves the layer's whole animation: its path shifts with it. Off: only this moment moves (it gets a key). Hold Alt for the other one."
@@ -211,7 +216,7 @@ export function ToolOptionsBar() {
       );
       body = selectedId
         ? <>{whole}<AlignOptions /></>
-        : <span className="opt-hint">Drag to move (an animated layer: that moment; Alt-drag: its whole animation) · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</span>;
+        : <span className="opt-hint">Drag to move{isStill(project) ? '' : ' (an animated layer: that moment; Alt-drag: its whole animation)'} · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</span>;
       break;
     }
     case 'direct': {
@@ -460,6 +465,15 @@ export function ToolOptionsBar() {
     <div className="tool-options" role="toolbar" aria-label="Tool options">
       <span className="opt-title">{title}</span>
       <span className="opt-divider" aria-hidden="true" />
+      {scope && (
+        <>
+          <div className="seg draw-scope" role="group" aria-label="Changes to animated layers apply to">
+            <button type="button" className={scope === 'whole' ? 'on' : ''} aria-pressed={scope === 'whole'} title="Drawing changes the whole animation: every keyframe changes alike, and no keyframes are added" onClick={() => setToolOptions({ drawScope: 'whole' })}>Whole animation</button>
+            <button type="button" className={scope === 'key' ? 'on' : ''} aria-pressed={scope === 'key'} title="Drawing changes only the moment at the playhead (it gets a keyframe), as in Animate" onClick={() => setToolOptions({ drawScope: 'key' })}>This key</button>
+          </div>
+          <span className="opt-divider" aria-hidden="true" />
+        </>
+      )}
       {body}
     </div>
   );

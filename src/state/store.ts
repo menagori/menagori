@@ -1,6 +1,8 @@
 // A small store: one state object, immutable project snapshots, undo/redo.
 // Projects are small, so every edit clones the project and mutates the clone.
 
+import { isStill } from '../core/projectMode';
+import { spreadEdit } from '../core/spreadEdit';
 import { fromInputView, inputView, toInputView } from '../core/generators';
 import { getImage, putImage } from './imageStore';
 import { saveToLibrary } from './library';
@@ -50,6 +52,11 @@ export interface ToolOptions extends ShapeOptions {
   poseKeyAll?: boolean;
   /** Select tool: moving an animated layer moves its whole animation (Alt reverses it). */
   moveWhole?: boolean;
+  /**
+   * Draw view of an animated project: edits to animated layers change the whole animation
+   * (every key alike, no keys added) or only the key at the playhead. Default 'whole'.
+   */
+  drawScope?: 'key' | 'whole';
 }
 
 export type { KeyRef } from '../core/multiKey';
@@ -152,7 +159,13 @@ export interface EditorState {
   activeAssistant: string | null;
   /** Select tool: the reference image showing resize handles (only when it is unlocked). */
   selectedRef: string | null;
-  toast: { text: string; kind: 'info' | 'error' } | null;
+  toast: { text: string; kind: 'info' | 'error'; action?: { label: string; run: () => void } } | null;
+  /**
+   * Animated projects have two views: Draw (drawing; edits to animated layers follow
+   * toolOptions.drawScope) and Animate (edits key the playhead). A still is always Draw: read it
+   * with phaseOf(). Remembered per project on this device.
+   */
+  phase: 'draw' | 'animate';
 }
 
 const AUTOSAVE_KEY = 'keyfox.autosave.v1';
@@ -173,6 +186,20 @@ const CURRENT_ID_KEY = 'keyfox.currentProjectId';
 const makeProjectId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 function loadCurrentId(): string {
   try { return localStorage.getItem(CURRENT_ID_KEY) || makeProjectId(); } catch { return makeProjectId(); }
+}
+
+// ---------- Draw / Animate ----------
+
+const PHASE_KEY = 'keyfox.ui.phase.v1';
+function loadPhase(projectId: string): 'draw' | 'animate' {
+  try { return (JSON.parse(localStorage.getItem(PHASE_KEY) ?? '{}') as Record<string, string>)[projectId] === 'draw' ? 'draw' : 'animate'; } catch { return 'animate'; }
+}
+function savePhase(projectId: string, phase: 'draw' | 'animate'): void {
+  try {
+    const all = JSON.parse(localStorage.getItem(PHASE_KEY) ?? '{}') as Record<string, string>;
+    all[projectId] = phase;
+    localStorage.setItem(PHASE_KEY, JSON.stringify(all));
+  } catch { /* storage unavailable */ }
 }
 
 let state: EditorState = {
@@ -212,6 +239,7 @@ let state: EditorState = {
   activeAssistant: null,
   selectedRef: null,
   toast: null,
+  phase: loadPhase(loadCurrentId()),
 };
 state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
 
@@ -327,7 +355,11 @@ export interface EditOptions {
 
 /** Changes the project. The callback receives a fresh copy it may mutate. */
 export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void {
-  const draft = structuredClone(state.project);
+  const inGesture = opts.history === false || holding;
+  // A new undoable edit: a drag before it is finished first.
+  if (!inGesture) finishScopedEdit();
+  const prev = state.project;
+  let draft = structuredClone(prev);
   // Generators: the edit works on the user's own keys; their results are written again after it.
   toInputView(draft);
   fn(draft);
@@ -336,6 +368,11 @@ export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void
     past.push(state.project);
     if (past.length > HISTORY_LIMIT) past.shift();
     future = [];
+  }
+  // Draw view: a drag is spread to the whole animation when it ends, a single edit right away.
+  if (editScope()) {
+    if (inGesture) { if (!pending) pending = { before: gestureBefore ?? prev }; }
+    else draft = applyScope(prev, draft);
   }
   state = { ...state, project: draft };
   scheduleAutosave();
@@ -346,14 +383,105 @@ let holding = false;
 /** While on, edits make no undo steps (a drag that applies values through code that would). */
 export function holdHistory(on: boolean): void { holding = on; }
 
+/** The view the open project is in: a still is always in Draw. */
+export const phaseOf = (s: Pick<EditorState, 'project' | 'phase'> = state): 'draw' | 'animate' => (isStill(s.project) ? 'draw' : s.phase);
+
+/** Switches between Draw and Animate (animated projects only; a still stays in Draw). Remembered per project. */
+export function setPhase(phase: 'draw' | 'animate'): void {
+  if (isStill(state.project) || state.phase === phase) return;
+  finishScopedEdit();
+  savePhase(state.projectId, phase);
+  dropScopeToast();
+  setUi({ phase });
+}
+
+/** How edits to animated layers apply now: in the Draw view of an animated project, else null (they key the playhead). */
+export function editScope(s: EditorState = state): 'key' | 'whole' | null {
+  if (phaseOf(s) !== 'draw' || isStill(s.project)) return null;
+  return s.toolOptions.drawScope ?? 'whole';
+}
+
+/** The project before the drag that is going on (set by beginGesture). */
+let gestureBefore: Project | null = null;
+/** A drag in the Draw view whose edits are spread when it ends. */
+let pending: { before: Project } | null = null;
+/** The last scoped edit, for the toast's "do the other instead". */
+let lastScoped: { raw: Project; spread: Project; result: Project; used: 'key' | 'whole' } | null = null;
+
+/**
+ * Spreads the change from `before` to `raw` (made at the playhead) over the whole animation, or
+ * keeps it at the playhead's key, as the Draw view's scope says. Says which with a toast that can
+ * swap it. Returns the project to keep.
+ */
+function applyScope(before: Project, raw: Project): Project {
+  const scope = editScope();
+  if (!scope || before === raw) return raw;
+  const r = spreadEdit(before, raw, state.time);
+  if (!r.touched.length) return raw;
+  const result = scope === 'whole' ? r.project : raw;
+  lastScoped = { raw, spread: r.project, result, used: scope };
+  scopeToast(scope, scope === 'whole' && r.partial.length > 0);
+  return result;
+}
+
+function scopeToast(used: 'key' | 'whole', partial: boolean): void {
+  const text = used === 'whole'
+    ? (partial ? 'Changed the whole animation; one outline could only change at this key.' : 'Changed the whole animation.')
+    : 'Changed only the key at the playhead.';
+  showToast(text, 'info', { label: used === 'whole' ? 'Only this key instead' : 'Whole animation instead', run: swapScope });
+}
+
+/** A "do the other instead" toast no longer applies (after undo, redo or a view switch). */
+function dropScopeToast(): void {
+  if (state.toast?.action?.run === swapScope) state = { ...state, toast: null };
+}
+
+/** The toast's button: the last edit made the other way (no new undo step). */
+function swapScope(): void {
+  const l = lastScoped;
+  if (!l || state.project !== l.result) { showToast('Something else changed since; undo it to choose again.'); return; }
+  const used = l.used === 'whole' ? 'key' : 'whole';
+  const result = used === 'whole' ? l.spread : l.raw;
+  lastScoped = { ...l, result, used };
+  state = { ...state, project: result };
+  scheduleAutosave();
+  emit();
+  scopeToast(used, false);
+}
+
+/** Ends a Draw view drag: its edits are spread now. Runs after every pointer release. */
+export function finishScopedEdit(): void {
+  const p = pending;
+  pending = null;
+  gestureBefore = null;
+  if (!p) return;
+  const result = applyScope(p.before, state.project);
+  if (result === state.project) return;
+  state = { ...state, project: result };
+  scheduleAutosave();
+  emit();
+}
+if (typeof window !== 'undefined') {
+  // After the tool's own pointer-up handler (which may make the drag's last edit).
+  const later = () => setTimeout(finishScopedEdit, 0);
+  window.addEventListener('pointerup', later);
+  window.addEventListener('pointercancel', later);
+  window.addEventListener('keyup', later);
+}
+
 /** Saves one undo step at the start of a drag; the drag then edits with history: false. */
 export function beginGesture(): void {
+  finishScopedEdit();
+  gestureBefore = state.project;
   past.push(state.project);
   if (past.length > HISTORY_LIMIT) past.shift();
   future = [];
 }
 
 export function undo(): void {
+  pending = null;
+  gestureBefore = null;
+  dropScopeToast();
   const prev = past.pop();
   if (!prev) return;
   future.push(state.project);
@@ -363,6 +491,9 @@ export function undo(): void {
 }
 
 export function redo(): void {
+  pending = null;
+  gestureBefore = null;
+  dropScopeToast();
   const next = future.pop();
   if (!next) return;
   past.push(state.project);
@@ -383,7 +514,9 @@ export function replaceProject(project: Project, projectId: string = makeProject
   past = [];
   future = [];
   rememberCurrentId(projectId);
-  state = { ...state, project, projectId, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  pending = null;
+  lastScoped = null;
+  state = { ...state, project, projectId, phase: loadPhase(projectId), selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }
@@ -394,10 +527,10 @@ export function setTime(t: number): void {
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-export function showToast(text: string, kind: 'info' | 'error' = 'info'): void {
+export function showToast(text: string, kind: 'info' | 'error' = 'info', action?: { label: string; run: () => void }): void {
   clearTimeout(toastTimer);
-  setUi({ toast: { text, kind } });
-  toastTimer = setTimeout(() => setUi({ toast: null }), kind === 'error' ? 6000 : 3000);
+  setUi({ toast: { text, kind, ...(action ? { action } : {}) } });
+  toastTimer = setTimeout(() => setUi({ toast: null }), kind === 'error' ? 6000 : action ? 5000 : 3000);
 }
 
 export function subscribe(l: () => void): () => void {

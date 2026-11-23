@@ -16,7 +16,7 @@ file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
 - `src/learn/learnStore.ts`: progress, the running lesson, offers; watches the editor store.
 - `src/learn/LearnLayer.tsx`: the lesson card, highlights, tip toasts.
 
-Current lessons, in order: basics, transform, tweens, motion, effects, timeline, graph, pen,
+Current lessons, in order: basics, transform, tweens, views, motion, effects, timeline, graph, pen,
 pencil, assistants, extend, strokes, width, morph, masks, builder, align, layout, export, tablet,
 smears, timing, clips, joints, lowpoly, pouch, physics, rigging, pose.
 
@@ -30,6 +30,14 @@ smears, timing, clips, joints, lowpoly, pouch, physics, rigging, pose.
 - **A feature removed or renamed**: remove or rewrite its steps; never leave a step that cannot
   be completed.
 - Keep `README.md` → "Learn (built-in lessons)" in step (count and list).
+
+## Lessons that animate
+
+New projects are stills (no timeline). A lesson that needs keys, the timeline, effects, clips,
+physics or the Pose tool sets `animated: true`; `LESSONS` then starts it with a step asking for
+**Add animation** (`[data-add-animation]`), or on an animated project in Draw for **Animate**
+(`.phase-switch [data-phase="animate"]`); it is passed by itself when the project is already
+animated and in Animate. A new lesson that animates must set it.
 
 ## Writing steps
 

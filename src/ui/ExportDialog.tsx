@@ -1,3 +1,4 @@
+import { isStill } from '../core/projectMode';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { animatedSvg, clipsSvg, exportCheck } from '../core/svgExport';
 import { describeReport } from '../core/optimize';
@@ -24,8 +25,15 @@ const FORMATS: { id: ExportFormat; label: string; ext: string; note: string }[] 
   { id: 'webp', label: 'Animated WebP', ext: '.webp', note: 'Like GIF but full colour, smaller files and real transparency.' },
   { id: 'apng', label: 'Animated PNG', ext: '.png', note: 'Full quality and transparency, big files. Plays in browsers.' },
   { id: 'png', label: 'PNG image', ext: '.png', note: 'The frame at the playhead.' },
+  { id: 'svg-still', label: 'Still SVG', ext: '.svg', note: 'The frame at the playhead as a plain picture: no animation, opens in any vector app.' },
   { id: 'png-seq', label: 'PNG sequence', ext: '.zip', note: 'Every frame as a PNG, zipped. For video editors.' },
   { id: 'sprite', label: 'Sprite sheet', ext: '.zip', note: 'All frames on one image plus a JSON map. For games and CSS.' },
+];
+
+/** What a still exports (DXF later). */
+const STILL_FORMATS: { id: ExportFormat; label: string; ext: string; note: string }[] = [
+  { id: 'svg-still', label: 'SVG', ext: '.svg', note: 'Sharp at any size, small file. Opens in browsers and vector apps (Illustrator, Inkscape, Figma).' },
+  { id: 'png', label: 'PNG image', ext: '.png', note: 'A picture in pixels, at the size you pick. Can be transparent.' },
 ];
 
 const SCALES = [0.5, 1, 2, 3, 4];
@@ -34,7 +42,11 @@ const SCALES = [0.5, 1, 2, 3, 4];
 export function ExportDialog() {
   const { exportOpen, project, time, selectedIds } = useEditor();
   const [onlySelected, setOnlySelected] = useState(false);
-  const [format, setFormat] = useState<ExportFormat>('svg');
+  const [picked, setFormat] = useState<ExportFormat>('svg');
+  const still = isStill(project);
+  const formats = still ? STILL_FORMATS : FORMATS;
+  // A still offers only still formats: anything else falls back to its SVG.
+  const format: ExportFormat = formats.some((f) => f.id === picked) ? picked : still ? 'svg-still' : 'svg';
   const [scale, setScale] = useState(1);
   const [customW, setCustomW] = useState<string | null>(null);
   const [quality, setQuality] = useState(90);
@@ -70,8 +82,8 @@ export function ExportDialog() {
 
   if (!exportOpen) return null;
 
-  const raster = format !== 'svg';
-  const canTransparent = ['svg', 'png', 'png-seq', 'webm', 'webp', 'apng', 'sprite'].includes(format);
+  const raster = format !== 'svg' && format !== 'svg-still';
+  const canTransparent = ['svg', 'svg-still', 'png', 'png-seq', 'webm', 'webp', 'apng', 'sprite'].includes(format);
   const canLoop = ['svg', 'gif', 'webp', 'apng'].includes(format);
   const notes = exportCheck(project, format);
   if (format === 'webm' && transparent) notes.push('Transparent WebM plays in Chrome, Edge and Firefox. Safari shows a black background; give Safari users WebP or APNG.');
@@ -111,11 +123,11 @@ export function ExportDialog() {
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="export-title" ref={dialogRef}>
         <div className="modal-head">
           <h2 id="export-title">Export</h2>
-          <span className="muted">{project.name} · {project.duration}s · {project.fps} fps</span>
+          <span className="muted">{project.name} · {still ? `still picture · ${project.width} × ${project.height}` : `${project.duration}s · ${project.fps} fps`}</span>
         </div>
 
         <div className="format-grid" role="group" aria-label="Format">
-          {FORMATS.map((f) => (
+          {formats.map((f) => (
             <button key={f.id} type="button" className={`format-card${format === f.id ? ' on' : ''}`} aria-pressed={format === f.id} onClick={() => setFormat(f.id)} disabled={!!busy}>
               <span className="format-name">{f.label} <span className="format-ext">{f.ext}</span></span>
               <span className="format-note">{f.note}</span>
@@ -181,7 +193,7 @@ export function ExportDialog() {
             </label>
           )}
           <span className="muted export-summary">
-            {format === 'png' ? `Frame at ${time.toFixed(2)}s · ${w} × ${h}` : format === 'svg' ? (mode === 'one-svg' ? `${clips.length} clips · the first plays; switch with data-clip="name" on the <svg> · ${w} × ${h}` : `Pure CSS, no scripts · shown at ${w} × ${h}`) : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
+            {format === 'png' || format === 'svg-still' ? `${still ? 'The picture' : `Frame at ${time.toFixed(2)}s`} · ${w} × ${h}` : format === 'svg' ? (mode === 'one-svg' ? `${clips.length} clips · the first plays; switch with data-clip="name" on the <svg> · ${w} × ${h}` : `Pure CSS, no scripts · shown at ${w} × ${h}`) : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
           </span>
         </div>
 

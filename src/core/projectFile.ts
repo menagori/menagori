@@ -1,3 +1,4 @@
+import { hasAnimation } from './projectMode';
 import type { Project } from './types';
 
 export const FILE_EXTENSION = '.keyfox.json';
@@ -30,6 +31,8 @@ export function parseProject(text: string): Project {
     duration: p.duration ?? 3,
     background: p.background ?? '#ffffff',
     nodes: p.nodes,
+    // Older files have no mode: they open as they were (animated when anything in them moves).
+    mode: p.mode === 'still' || p.mode === 'animated' ? p.mode : hasAnimation(p as Project) ? 'animated' : 'still',
     ...(Array.isArray(p.assistants) ? { assistants: p.assistants.filter(isAssistant) } : {}),
     ...(Array.isArray(p.guides) ? { guides: p.guides.filter((g) => g && (g.axis === 'x' || g.axis === 'y') && Number.isFinite(g.pos)) } : {}),
     ...(Array.isArray(p.references)

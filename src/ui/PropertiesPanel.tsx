@@ -1,3 +1,4 @@
+import { useStill } from './viewItems';
 import { useEffect, useRef, useState } from 'react';
 import { setJoint } from '../state/pose';
 import { bonesOf, ownRotation } from '../core/rig';
@@ -95,7 +96,12 @@ function clamp(def: FieldDef, display: number): number {
   return v;
 }
 
-function KeyButton({ node, prop, time, ids }: { node: SceneNode; prop: PropName; time: number; ids?: string[] }) {
+function KeyButton(props: { node: SceneNode; prop: PropName; time: number; ids?: string[] }) {
+  // A still has no keyframes.
+  return useStill() ? null : <KeyToggle {...props} />;
+}
+
+function KeyToggle({ node, prop, time, ids }: { node: SceneNode; prop: PropName; time: number; ids?: string[] }) {
   const project = inputView(useEditor().project); // driven tracks: the user's own keys
   const many = ids && ids.length > 1 ? ids.map((id) => findNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [findNode(project.nodes, node.id) ?? node];
   const on = many.every((n) => !!keyAt(n.tracks[prop], time));

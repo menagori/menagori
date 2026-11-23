@@ -8,10 +8,46 @@ User-facing descriptions of every feature are in `README.md`; keep both in step.
 ## Layout (`src/App.tsx`)
 
 Top bar (`TopBar.tsx`: the logo opens the app menu `AppMenu` with Learn, Projects, New,
-Open…, Save; the lesson count sits on the logo. Then project name, tools, undo/redo, tablet
-mode, full screen, Import SVG, Use in FoxPack, Export) · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
+Open…, Save, Add animation / Make still…; the lesson count sits on the logo. Then project name,
+the **Draw | Animate** switch (animated projects), tools, undo/redo, tablet mode, full screen,
+Add animation (stills), Import SVG, Use in FoxPack (Animate only), Export) · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
 Properties (`PropertiesPanel.tsx`, right) · Timeline (`Timeline.tsx`, bottom; `GraphEditor.tsx`
 when switched to Curves).
+
+## Draw and Animate (`EditorState.phase`)
+
+- An animated project has two views; a still is always in Draw. Read the view with
+  `phaseOf(s)`, switch with `setPhase()` (top bar `.phase-switch`, ⇧Tab; ⇧Tab does nothing on a
+  still). Remembered per project id in `localStorage` (`keyfox.ui.phase.v1`); default Animate;
+  Add animation opens Animate.
+- **Animate** works as Keyfox always has: edits key the playhead.
+- **Draw** (animated project): the tool bar starts with **Whole animation | This key**
+  (`toolOptions.drawScope`, default whole; `editScope()` returns it, or null outside Draw).
+  *Use in FoxPack* is hidden (a Settings item comes with view settings). The Select tool's own
+  *Whole animation* chip is hidden there (the scope replaces it).
+- **How edits are scoped** (`state/store.ts`): tools are unchanged and edit at the playhead.
+  `edit()` with history spreads at once; a drag (`beginGesture` + `history: false`, or
+  `holdHistory`) is spread when it ends (`finishScopedEdit`, run after every pointerup /
+  pointercancel / keyup, and before the next undoable edit or `beginGesture`). `applyScope`
+  calls `core/spreadEdit.ts`, keeps the spread result (whole) or the raw one (key), and shows a
+  toast with **Only this key instead / Whole animation instead** (`swapScope`: swaps the
+  project without a new undo step, only while nothing else changed). Undo, redo and a view
+  switch drop that toast and any unfinished drag.
+- `spreadEdit(before, after, t)`: per layer and property, only "edits at the playhead" are
+  spread (the key at t changed, or one key added at t, everything else identical, and the
+  value at t different). Numbers: the difference is added to every key (clamped: opacity,
+  fill opacity, draw, reveal 0–1; widths ≥ 0). Strings (colours…): set on every key. Outlines:
+  `spreadShape`: same point count → each point (and handle, radius, closed) changes like its
+  partner in keys with the same points, keys with other counts move by the change at the same
+  place along the outline; points added or removed → matched by position (longest common run),
+  new points on a segment between two kept neighbours split that segment in each key at the
+  same place (`insertPointAt`), others go next to their nearest kept neighbour; needs every key
+  to have the same points, else the edit stays at the playhead's key and the toast says so. A
+  property that was not animated but got one key at t with a new value (moving a layer keys
+  X and Y together) becomes a change of its fixed value. Timeline edits (deleting, moving,
+  retiming keys, ◇ adding a key with the current value) are left as they are. Generator-driven
+  properties are skipped. Dragging a key that sits on the playhead in the graph editor while
+  in Draw counts as an edit at the playhead.
 
 ## Tools (`ToolId` in `state/store.ts`, buttons in `ui/Tools.tsx`)
 

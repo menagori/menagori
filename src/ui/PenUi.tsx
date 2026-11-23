@@ -4,6 +4,8 @@
 //                                                 drag over the canvas: pan
 //                                                 pencil mid-stroke: remove the last placed point, never pan
 
+import { isStill } from '../core/projectMode';
+import { TIME_ONLY_TOOLS, useStill } from './viewItems';
 import { useEffect, useState } from 'react';
 import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, pasteLast, selectNode, setPenBarOpen, setTool, setToolOptions, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
 import { findNode } from '../core/tree';
@@ -111,15 +113,16 @@ export function QuickMenu() {
 
   if (!quickMenu || !tabletMode) return null;
 
+  const still = isStill(getState().project);
   const items: MenuItem[] = [
-    ...TOOLS.map((t) => ({
+    ...TOOLS.filter((t) => !(still && TIME_ONLY_TOOLS.has(t.id))).map((t) => ({
       id: t.id,
       label: t.label,
       icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon,
       on: tool === t.id,
       run: () => setTool(t.id),
     })),
-    { id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? ICONS.pause : ICONS.play, run: togglePlay },
+    ...(still ? [] : [{ id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? ICONS.pause : ICONS.play, run: togglePlay }]),
     { id: 'redo', label: 'Redo', icon: ICONS.redo, run: () => canRedo() && redo() },
     { id: 'duplicate', label: 'Duplicate', icon: ICONS.duplicate, run: duplicateSelection },
     { id: 'fit', label: 'Fit to screen', icon: ICONS.maximize, run: () => canvasCommands.fit?.() },
@@ -183,6 +186,7 @@ function snapAngle(v: number): number {
 export function PenBar({ scale }: { scale: number }) {
   const { tabletMode, penBarOpen, tool, playing, timelineCollapsed, viewRotation, pivotBig } = useEditor();
   const rot = viewRotation || 0;
+  const still = useStill();
   if (!tabletMode) return null;
   if (!penBarOpen) {
     return (
@@ -200,8 +204,9 @@ export function PenBar({ scale }: { scale: number }) {
       <BarBtn label="Copy" text="Copy" onClick={copySelection} />
       <BarBtn label="Paste" text="Paste" onClick={pasteLast} />
       <BarBtn label="Bigger pivot marker, easier to grab with the pen" text="Pivot" pressed={pivotBig} onClick={() => setUi({ pivotBig: !pivotBig })} />
-      <span className="pb-sep" />
-      <BarBtn label={playing ? 'Pause' : 'Play'} icon={playing ? ICONS.pause : ICONS.play} onClick={togglePlay} />
+      {/* A still has no timeline: no play, no timeline toggle. */}
+      {!still && <span className="pb-sep" />}
+      {!still && <BarBtn label={playing ? 'Pause' : 'Play'} icon={playing ? ICONS.pause : ICONS.play} onClick={togglePlay} />}
       <span className="pb-sep" />
       <div className="pb-slider" title="Zoom">
         <Icon d={ICONS.zoomView} size={18} />
@@ -233,7 +238,7 @@ export function PenBar({ scale }: { scale: number }) {
         <BarBtn label="Reset rotation" text="Reset" disabled={!rot} onClick={() => setUi({ viewRotation: 0 })} />
       </div>
       <span className="pb-sep" />
-      <BarBtn label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'} icon={timelineCollapsed ? ICONS.chevronUp : ICONS.chevronDown} onClick={toggleTimelineCollapsed} />
+      {!still && <BarBtn label={timelineCollapsed ? 'Expand timeline' : 'Collapse timeline'} icon={timelineCollapsed ? ICONS.chevronUp : ICONS.chevronDown} onClick={toggleTimelineCollapsed} />}
       <BarBtn label="Full screen" icon={ICONS.maximize} onClick={toggleFullscreen} />
       {tool === 'pen' && (
         <>

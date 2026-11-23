@@ -1,5 +1,6 @@
 // Exporting in the browser: draws frames from the SVG of each moment and encodes them.
 
+import { isStill } from '../core/projectMode';
 import { encodeGif, gifDelays } from '../core/gif';
 import { pouchWarmSteps, setPouchQuality } from '../core/drawList';
 import { animatedSvg, clipsSvg, staticSvg } from '../core/svgExport';
@@ -99,10 +100,16 @@ async function runExportInner(project: Project, o: ExportOptions, progress: Expo
       const text = animatedSvg(project, { loop: o.loop, transparent: o.transparent, scale: o.scale, precision: o.precision });
       return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}.svg` };
     }
+    case 'svg-still': {
+      await warmPouches([project], () => !cancelled());
+      check();
+      const text = staticSvg(project, o.time, { transparent: o.transparent, scale: o.scale });
+      return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: isStill(project) ? `${base}.svg` : `${base}-${o.time.toFixed(2)}s.svg` };
+    }
     case 'png': {
       const { canvas, ctx } = makeCanvas(W, H);
       await drawFrame(ctx, project, o.time, W, H, o.transparent);
-      return { blob: await toBlob(canvas), filename: `${base}-${o.time.toFixed(2)}s.png` };
+      return { blob: await toBlob(canvas), filename: isStill(project) ? `${base}.png` : `${base}-${o.time.toFixed(2)}s.png` };
     }
     case 'png-seq': {
       const { canvas, ctx } = makeCanvas(W, H);

@@ -320,6 +320,11 @@ export interface Project {
   format: 'keyfox';
   version: 1;
   name: string;
+  /**
+   * 'still': a picture (no timeline, still exports). 'animated': has a timeline. Missing (older
+   * files): animated when anything in it moves. Read it with projectMode() (core/projectMode.ts).
+   */
+  mode?: 'still' | 'animated';
   width: number;
   height: number;
   fps: number;

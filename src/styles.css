@@ -304,6 +304,9 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 /* ---------- Toast ---------- */
 .toast { position: fixed; left: 50%; bottom: 316px; transform: translateX(-50%); max-width: 560px; padding: 10px 14px; border-radius: 10px; background: var(--text); color: #fff; font-size: 13px; box-shadow: 0 8px 24px rgba(28, 25, 23, 0.2); z-index: 50; }
 .toast.error { background: #991b1b; }
+.toast-action { margin-left: 12px; padding: 3px 9px; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 6px; background: transparent; color: #fff; font: inherit; font-weight: 600; cursor: pointer; pointer-events: auto; }
+.toast-action:hover { background: rgba(255, 255, 255, 0.12); }
+.phase-switch { margin-left: 6px; flex-shrink: 0; }
 
 .align-row { display: flex; justify-content: space-between; }
 .icon-btn.small { width: 28px; height: 28px; }

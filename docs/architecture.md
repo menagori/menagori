@@ -22,6 +22,22 @@ write keyframes.
   `background`, `nodes` (the layer tree, top of the list = front), `generators` (§ Generators), plus editor extras: `guides`,
   `references` (reference images; never exported), `assistants` (drawing assistants; never
   exported), `clips` (named stretches of the timeline), `seams` (hide seams between touching shapes).
+- **Still or animated** (`Project.mode`, `core/projectMode.ts`). New projects are **stills**
+  (`emptyProject()`); the first-run sample is animated. Read the mode with `projectMode(p)` /
+  `isStill(p)`: files saved before modes existed have none, and count as animated when
+  `hasAnimation(p)` (any keys, effects, smear, bend, driven props, clips or generators).
+  `parseProject` fills the mode in. A still is the same model with the same renderers: the UI
+  hides what needs a timeline (`ui/viewItems.ts`: `TIME_ONLY_TOOLS`, `TIME_ONLY_SECTIONS`, key
+  buttons, the timeline, effects, *Use in FoxPack*, and in tablet mode the pen bar's Play and timeline
+  buttons and the quick menu's Play); `togglePlay` and `stepFrames` do nothing.
+  **Add animation** (`addAnimation()`) only sets the mode. **Make still** (`makeStill()`, asks
+  first) replaces the project with `flattenAt(project, playhead)`: every property fixed at its
+  value then (`resolveProps`, so motion paths and auto-orient are included; animated sizes are
+  baked into the outline; a morph keeps the key's own points on a key, the exact morph outline
+  between keys), and keys, effects, smear, bend, driven props, clips and generators removed.
+  Both are one undo step. `projectMode.test.ts` checks for every example that the still draws
+  the frame it was made from (outlines within ¼ px: on a key the still keeps the drawn key,
+  which the morph resamples slightly; smears are left out, they only exist in motion).
 - `SceneNode` (a layer): `id`, `name`, `type` (`group`, `path`, `rect`, `ellipse`, `text`),
   `base` (static values of animatable properties: x, y, rotation, scale, opacity, fill, stroke,
   strokeWidth, draw, fillOpacity, reveal, dashOffset, stretch / stretchAngle (optional:
@@ -53,6 +69,8 @@ preferences, play state, tablet mode, recent colours, toasts…
   on every move. `holdHistory(true)` suppresses undo steps from code that would add them (the
   tablet slider uses it to apply fields that commit through their own handlers).
 - `setUi(patch)`: selection and other non-project state (no undo).
+- Draw / Animate (`phase`, `phaseOf`, `setPhase`, `editScope`) and how edits in Draw are spread
+  to the whole animation: see [editor-ui.md](editor-ui.md) → Draw and Animate.
 - Generators (below) run inside `edit()`: `toInputView` before `fn`, `fromInputView` after it.
 - `src/state/actions.ts`: every editing command the UI calls (add layers, group, align, morph,
   mask, effects, retime, clips, low-poly, pouch, Use in FoxPack, …). Put new commands here,

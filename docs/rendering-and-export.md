@@ -37,6 +37,9 @@ Feature hooks inside the draw list: width profiles become filled outlines
   merged, path decimals from `pathDecimals` (Auto / High), neighbouring same-paint layers merged
   into one path (`core/mergeShapes.ts`). **Clips**: one file per clip or one switchable SVG
   (`clipsSvg`, `data-clip` / `svg.kfPlay()`; a small script only when SMIL needs restarting).
+- **Still projects** offer only **SVG** (`svg-still`: `staticSvg(project, t)`, the plain
+  picture) and **PNG** (DXF later). Animated projects get *Still SVG* too (the frame at the
+  playhead). A still's files are named without a time.
 - **Still and frame formats**: frames are `staticSvg(project, t)` drawn into a canvas, then
   encoded: PNG, PNG sequence (`zip.ts`), GIF (`gif.ts`), animated WebP (`webpAnim.ts`), APNG
   (`apng.ts`), sprite sheet (`spriteSheet.ts`).

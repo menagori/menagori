@@ -2,6 +2,7 @@
 // browser or computer, or keep it safe. Opening one never overwrites your work: assets already
 // in the library unchanged are reused, ones that differ come in as copies.
 
+import { projectMode } from './projectMode';
 import { parseProject } from './projectFile';
 import type { Scene } from './scene';
 import type { Project } from './types';
@@ -66,7 +67,9 @@ export function planImport(b: Bundle, existing: (id: string) => Project | undefi
   const remap = new Map<string, string>();
   const save: [string, Project][] = [];
   const copies: string[] = [];
-  const same = (a: Project, c: Project) => JSON.stringify(forBundle(a)) === JSON.stringify(forBundle(c));
+  // Mode compared as read (older files have none; opening a file fills it in).
+  const norm = (x: Project) => { const { mode: _m, ...rest } = forBundle(x); return JSON.stringify({ ...rest, mode: projectMode(x) }); };
+  const same = (a: Project, c: Project) => norm(a) === norm(c);
   for (const [id, p] of Object.entries(b.assets)) {
     const have = existing(id);
     if (!have) { save.push([id, p]); continue; }

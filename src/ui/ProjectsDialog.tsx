@@ -56,7 +56,7 @@ export function ProjectsDialog() {
               <button type="button" className="project-open" disabled={busy} aria-label={`Open ${m.name}`} onClick={() => run(() => switchProject(m.id))}>
                 <span className="project-thumb">{m.thumb ? <img alt="" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(m.thumb)}`} /> : null}</span>
                 <span className="project-name" title={m.name}>{m.name}{m.id === projectId ? <span className="project-badge">open</span> : null}</span>
-                <span className="project-meta">{m.width} × {m.height} · {m.duration}s · {ago(m.updated)}</span>
+                <span className="project-meta">{m.width} × {m.height} · {m.mode === 'still' ? 'Still' : m.mode === 'animated' ? `Animated · ${m.duration}s` : `${m.duration}s`} · {ago(m.updated)}</span>
               </button>
               <div className="project-actions">
                 <button type="button" className="mini-btn" aria-label={`Duplicate ${m.name}`} title="Duplicate" disabled={busy} onClick={() => run(() => duplicateLibraryProject(m.id))}><Icon d={ICONS.duplicate} size={14} /></button>

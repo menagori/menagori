@@ -1,6 +1,7 @@
 // FoxPack: the scene editor. Scenes are built from Keyfox projects (assets with named clips),
 // previewed with the WebGL renderer, and (next) rendered to video.
 
+import { isStill } from '../core/projectMode';
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -1308,7 +1309,7 @@ function Sidebar() {
                 <div className="fp-thumb" dangerouslySetInnerHTML={{ __html: m.thumb }} />
                 <div className="fp-asset-text">
                   <strong>{m.name}</strong>
-                  <span className="fp-muted">{p?.clips?.length ? p.clips.map((c) => c.name).join(' · ') : `${m.duration} s, no clips`}</span>
+                  <span className="fp-muted">{(p ? isStill(p) : m.mode === 'still') ? 'Still picture' : p?.clips?.length ? p.clips.map((c) => c.name).join(' · ') : `${m.duration} s, no clips`}</span>
                 </div>
                 <button type="button" className="fp-btn small" onClick={() => addInstance(m.id)} title="Place it in the scene">+ Add</button>
               </li>

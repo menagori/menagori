@@ -1,3 +1,4 @@
+import { isStill } from '../core/projectMode';
 import { canvasCommands } from './canvasCommands';
 import { PenBar } from './PenUi';
 import { measureFrame, startResize, startRotate } from './transformHandles';
@@ -1636,7 +1637,7 @@ export function Canvas() {
       }}
     >
       <div className="canvas-meta">
-        {project.width} × {project.height} · {project.fps} fps · {project.duration}s
+        {project.width} × {project.height}{isStill(project) ? '' : ` · ${project.fps} fps · ${project.duration}s`}
       </div>
       <ToolOptionsBar />
       <PenBar scale={scale} />

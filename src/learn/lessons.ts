@@ -4,7 +4,8 @@
 
 import type { EditorState } from '../state/store';
 import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
-import { activeAssistantOf, pencilOnGrid } from '../state/store';
+import { activeAssistantOf, pencilOnGrid, phaseOf } from '../state/store';
+import { isStill } from '../core/projectMode';
 import { walk } from '../core/tree';
 import { nodeReduction } from '../core/keyReduce';
 import { inputView } from '../core/generators';
@@ -38,6 +39,11 @@ export interface Lesson {
   steps: Step[];
   /** Lesson to suggest when this one is finished. */
   next?: string;
+  /**
+   * Needs a timeline: a first step asks for **Add animation** when the project is a still
+   * (passed by itself when it is already animated).
+   */
+  animated?: boolean;
 }
 
 // ---------- helpers ----------
@@ -96,7 +102,7 @@ const selectLayer: Step = {
   done: (s) => !!sel(s) && sel(s)!.type !== 'group',
 };
 
-export const LESSONS: Lesson[] = [
+const LESSON_LIST: Lesson[] = [
   {
     id: 'basics',
     title: 'Draw, move and play',
@@ -112,6 +118,7 @@ export const LESSONS: Lesson[] = [
         done: (s, c) => s.tool === 'select' && !!sel(s) && !same(sel(s)!.base, byId(c.start, s.selectedId)?.base ?? sel(s)!.base) ,
       },
       { text: 'Give it a new colour: **Fill** under Appearance on the right.', target: '#f-fill', done: (s, c) => !!sel(s) && byId(c.start, s.selectedId)?.base.fill !== sel(s)!.base.fill },
+      { text: 'New projects are **still pictures**: draw, colour and export them as SVG or PNG. To make things move, press **Add animation** at the top: a timeline appears below the canvas.', target: '[data-add-animation]', done: (s) => !isStill(s.project) },
       { text: (s) => `Press **Play** at the bottom left${s.tabletMode ? '' : ' (or Space)'}. Your new shape doesn’t move yet: that is the next lesson.`, target: '.play-btn', done: (s) => s.playing },
     ],
   },
@@ -140,7 +147,8 @@ export const LESSONS: Lesson[] = [
     title: 'Animate with keyframes',
     summary: 'Key a property, change it later in time, and Keyfox fills in the motion.',
     minutes: 3,
-    next: 'motion',
+    next: 'views',
+    animated: true,
     steps: [
       selectLayer,
       { text: (s) => `Put the playhead at the start: press **Go to start** (⏮) at the bottom left${s.tabletMode ? '' : ' or Home'}.`, target: 'button[aria-label="Go to start"]', done: (s) => s.time < 0.001 },
@@ -163,11 +171,30 @@ export const LESSONS: Lesson[] = [
     ],
   },
   {
+    id: 'views',
+    title: 'Draw and Animate',
+    summary: 'Two views of an animation: change the drawing everywhere at once, or key a moment.',
+    minutes: 2,
+    next: 'motion',
+    animated: true,
+    steps: [
+      { text: 'An animation has two views at the top: **Animate** keys every change at the playhead. Press **Draw** (or ⇧Tab).', target: '.phase-switch [data-phase="draw"]', done: (s) => phaseOf(s) === 'draw' },
+      {
+        text: 'In **Draw**, a change to an animated layer changes the **whole animation**: every keyframe changes alike and none is added. Move or recolour an animated layer and play it.',
+        target: '.draw-scope',
+        done: (s, c) => changedLayers(s, c.start) > 0 || allNodes(s).some((n) => { const o = byId(c.start, n.id); return !!o && !same(n.base, o.base); }),
+      },
+      { text: 'The message after the change offers the other way (**Only this key instead**). **This key** in the bar makes that the normal way while drawing. Press **Next**.', target: '.draw-scope' },
+      { text: 'Back to **Animate** to key moments again.', target: '.phase-switch [data-phase="animate"]', done: (s) => phaseOf(s) === 'animate' },
+    ],
+  },
+  {
     id: 'motion',
     title: 'Motion paths',
     summary: 'Curve the route a layer travels, and let it turn along the way.',
     minutes: 3,
     next: 'effects',
+    animated: true,
     steps: [
       selectLayer,
       { text: (s) => `Put the playhead at the start (**Go to start**${s.tabletMode ? '' : ' or Home'}).`, target: 'button[aria-label="Go to start"]', done: (s) => s.time < 0.001 },
@@ -186,6 +213,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Ready-made entrances, exits and loops that you can stretch and stack.',
     minutes: 2,
     next: 'timeline',
+    animated: true,
     steps: [
       selectLayer,
       { text: 'Hover an effect on the left to preview it, then click one to apply it.', target: '.preset-grid', done: (s, c) => (sel(s)?.effects?.length ?? 0) > (byId(c.start, s.selectedId)?.effects?.length ?? 0) },
@@ -205,6 +233,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Select, drag, copy and paste keyframes; move a whole animation at once.',
     minutes: 3,
     next: 'graph',
+    animated: true,
     steps: [
       { text: 'Select an **animated** layer (it has a small dot in Layers). No animation yet? Apply an effect first.', target: '.layer-list', done: (s) => keyCount(sel(s)) >= 2 },
       {
@@ -234,6 +263,7 @@ export const LESSONS: Lesson[] = [
     summary: 'See values as curves, drag keyframes in time and value, and shape the easing by hand.',
     minutes: 2,
     next: 'pen',
+    animated: true,
     steps: [
       { text: 'Select a layer with keyframes on a number (position, rotation, scale, opacity…). Do the keyframes lesson first if you have none.', target: '.layer-list', done: (s) => !!sel(s) && ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal'].some((p) => (sel(s)!.tracks[p as 'x']?.length ?? 0) >= 2) },
       { text: (s) => `Switch the timeline from **Bars** to **Curves**${s.tabletMode ? '' : ' (or press G)'}.`, target: '.tl-toolbar .seg[aria-label="Timeline view"]', done: (s) => s.timelineMode === 'curves' },
@@ -332,7 +362,7 @@ export const LESSONS: Lesson[] = [
       { text: 'Select a shape (draw one if you need to).', target: '.layer-list', done: (s) => !!sel(s) && drawable(sel(s)!) },
       { text: 'Give it a visible outline: pick a **Stroke** colour and set **Stroke width** to 8 or more in Appearance.', target: '#f-stroke', done: (s) => !!sel(s) && sel(s)!.base.stroke !== 'none' && sel(s)!.base.strokeWidth >= 4 },
       { text: 'Under **Stroke style**, choose **Dashed** (or Dotted).', target: '#stroke-dash', done: (s) => !!sel(s)?.strokeStyle?.dash?.length },
-      { text: 'Marching ants: put the playhead at the start, click ◇ next to **Dash offset**, move the playhead later and type a big number (like 100). Play it.', target: '#f-dashOffset', done: (s) => (sel(s)?.tracks.dashOffset?.length ?? 0) >= 2, optional: true },
+      { text: 'In an animated project, marching ants: put the playhead at the start, click ◇ next to **Dash offset**, move the playhead later and type a big number (like 100). Play it.', target: '#f-dashOffset', done: (s) => (sel(s)?.tracks.dashOffset?.length ?? 0) >= 2, optional: true },
       { text: 'Try **Ends**, **Corners** and **Position**: Inside and Outside keep the stroke within or around a closed shape.', target: '.stroke-style', done: (s, c) => !!sel(s) && !same({ ...sel(s)!.strokeStyle, dash: 0 }, { ...byId(c.start, s.selectedId)?.strokeStyle, dash: 0 }), optional: true },
       { text: 'Everything here exports as it looks. Press **Finish**.' },
     ],
@@ -358,6 +388,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Turn any shape into any other, and choose which points meet with pins.',
     minutes: 3,
     next: 'masks',
+    animated: true,
     steps: [
       { text: 'You need two shapes, for example a rectangle and a star (Shapes tool, then pick Star above the canvas).', target: tool('Shapes'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
       { text: (s) => `Select the shape that should change, then ${kp(s, 'Shift-click', 'Shift-click (or Shift-tap in Layers)')} the target shape.`, target: '.layer-list', done: (s) => s.selectedIds.length === 2 },
@@ -378,6 +409,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Show a layer only inside (or outside) another shape, and see neighbouring frames.',
     minutes: 3,
     next: 'builder',
+    animated: true,
     steps: [
       { text: 'Make two shapes: something to show (say a big rectangle) and, in front of it, the mask shape (say a circle).', target: tool('Shapes'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
       { text: (s) => `Select both: click one, then ${kp(s, 'Shift-click', 'Shift-click')} the other (on the canvas or in Layers).`, target: '.layer-list', done: (s) => s.selectedIds.length === 2 },
@@ -443,12 +475,12 @@ export const LESSONS: Lesson[] = [
   {
     id: 'export',
     title: 'Export',
-    summary: 'Animated SVG, video, WebP, APNG, GIF, PNG frames or a sprite sheet, at any size.',
+    summary: 'SVG and PNG for pictures; animated SVG, video, WebP, APNG, GIF, PNG frames or a sprite sheet for animations.',
     minutes: 1,
     next: 'tablet',
     steps: [
       { text: (s) => `Press **Export** at the top right${s.tabletMode ? '' : ' (⌘E)'}.`, target: '.topbar-actions .btn.primary', done: (s) => s.exportOpen },
-      { text: 'Pick a format. Animated WebP or PNG are great for websites and chats, MP4 for social media, a sprite sheet for games. The list underneath warns about anything that format can’t keep.', target: '.modal .format-grid' },
+      { text: 'Pick a format. A still picture exports as SVG or PNG. An animation also offers animated WebP or PNG (great for websites and chats), MP4 for social media, a sprite sheet for games. The list underneath warns about anything that format can’t keep.', target: '.modal .format-grid' },
       { text: 'Set the **Size** (or a custom width) and, for formats that allow it, **Transparent background**. With named clips you can also export one clip or all of them (**Clips**). Press the Export button to download, then press **Next**.', target: '.modal .export-options' },
     ],
   },
@@ -472,6 +504,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Echoes, a trail and motion lines that follow the real motion of any animation.',
     minutes: 3,
     next: 'timing',
+    animated: true,
     steps: [
       { text: 'Select a **closed shape that moves** (a circle or rectangle with an animation). Nothing moving yet? Draw a circle and give it an entrance from **Effects**.', target: '.layer-list', done: (s) => !!sel(s) && ['path', 'rect', 'ellipse'].includes(sel(s)!.type) && keyCount(sel(s)) >= 2 },
       { text: 'Open **Smear** in Properties (click its title) and set **Echoes** to 3: fading copies trail behind.', target: '[data-sec="smear"]', done: (s) => (sel(s)?.smear?.echoes ?? 0) > 0 },
@@ -487,6 +520,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Make things faster or slower, loop without a jump, repeat, ping-pong, and cut time out.',
     minutes: 3,
     next: 'clips',
+    animated: true,
     steps: [
       { text: 'Select an **animated** layer. No animation yet? Apply an effect first.', target: '.layer-list', done: (s) => keyCount(sel(s)) >= 2 },
       {
@@ -513,6 +547,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Name parts of the timeline (idle, jump…), play them on their own and export them together.',
     minutes: 3,
     next: 'joints',
+    animated: true,
     steps: [
       { text: 'Clips are parts of an animation, so you need something animated: apply an effect or two, or open **examples/12-clips**. Then press **Next**.', target: '.layer-list' },
       { text: 'Mark a stretch of time: put the playhead where it starts and press **[** in the timeline bar, then move it to the end and press **]**.', target: '.tl-toolbar .play-range', done: (s) => !!s.playRange },
@@ -582,6 +617,7 @@ export const LESSONS: Lesson[] = [
     summary: 'Layers that fall, bounce, roll and hit each other, as ordinary keyframes made from a few settings.',
     minutes: 3,
     next: 'rigging',
+    animated: true,
     steps: [
       { text: 'Draw a ball near the top of the artboard with the **Shapes** tool (Ellipse), then select it with **Select**.', target: tool('Shapes'), done: (s) => !!sel(s) && sel(s)!.type !== 'group' },
       { text: 'In Properties, open **Physics** and press **Make physical**. A floor appears at the bottom (a solid guide) and the ball falls from the playhead. Press **Play** to watch.', target: '[data-sec="physics"]', done: (s) => bodies(s).length > 0 },
@@ -611,6 +647,7 @@ export const LESSONS: Lesson[] = [
     title: 'Posing with the Pose tool',
     summary: 'Drag a hand or foot and the limb follows (IK); limits keep elbows and knees natural.',
     minutes: 3,
+    animated: true,
     steps: [
       { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), use your own from the rigging lesson, or draw a figure from separate parts (body, head, arms, legs, each overlapping the one it hangs from), select them all and right-click → **Make rig**. Press **Next** when it is there.', target: 'svg.artboard' },
       { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}). Every rig shows its skeleton: a bone from each joint to the next, round handles at the hands and feet.`, target: tool('Pose'), done: (s) => s.tool === 'pose' },
@@ -621,6 +658,17 @@ export const LESSONS: Lesson[] = [
     ],
   },
 ];
+
+/** The step that gives a still a timeline (or switches to Animate), before a lesson that animates. */
+const addAnimationStep: Step = {
+  text: (s) => (isStill(s.project)
+    ? 'This lesson animates, and your project is a still picture. Press **Add animation** at the top: the timeline appears below the canvas.'
+    : 'This lesson animates: switch to **Animate** at the top (or ⇧Tab).'),
+  target: (s) => (isStill(s.project) ? '[data-add-animation]' : '.phase-switch [data-phase="animate"]'),
+  done: (s) => phaseOf(s) === 'animate',
+};
+
+export const LESSONS: Lesson[] = LESSON_LIST.map((l) => (l.animated ? { ...l, steps: [addAnimationStep, ...l.steps] } : l));
 
 export const lessonById = (id: string) => LESSONS.find((l) => l.id === id);
 

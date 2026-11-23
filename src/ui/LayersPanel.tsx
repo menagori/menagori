@@ -1,3 +1,4 @@
+import { useStill } from './viewItems';
 import { useState } from 'react';
 import { animatedProps } from '../core/interpolate';
 import { walk, flattenForPanel } from '../core/tree';
@@ -10,6 +11,7 @@ const TYPE_ICON = { group: ICONS.group, path: ICONS.path, ellipse: ICONS.ellipse
 
 export function LayersPanel() {
   const { project, selectedIds, collapsed } = useEditor();
+  const still = useStill();
   const rows = flattenForPanel(project, collapsed);
   const maskIds = new Set<string>();
   const names = new Map<string, string>();
@@ -143,7 +145,7 @@ export function LayersPanel() {
         </ul>
       )}
 
-      <EffectsPanel />
+      {!still && <EffectsPanel />}
     </aside>
   );
 }

@@ -1,12 +1,15 @@
+import { useStill } from './viewItems';
 import { useRef, useState, useEffect } from 'react';
-import { sendToFoxPack, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
-import { canRedo, canUndo, redo, setUi, showToast, undo, useEditor } from '../state/store';
+import { addAnimation, makeStill, sendToFoxPack, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
+import { canRedo, canUndo, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { Toolbar } from './Tools';
 import { LESSONS } from '../learn/lessons';
 import { setMenuOpen as openLessons, useLearn } from '../learn/learnStore';
 
 export function TopBar() {
+  const still = useStill();
+  const phase = phaseOf(useEditor());
   const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement);
   useEffect(() => {
     const on = () => setFullscreen(!!document.fullscreenElement);
@@ -33,6 +36,12 @@ export function TopBar() {
           onBlur={() => (name.trim() ? renameProject(name) : setName(project.name))}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
         />
+        {!still && (
+          <div className="seg phase-switch" role="group" aria-label="View">
+            <button type="button" data-phase="draw" className={phase === 'draw' ? 'on' : ''} aria-pressed={phase === 'draw'} title="Draw: change the drawing. Edits to animated layers change the whole animation (or only this key, in the bar) (⇧Tab)" onClick={() => setPhase('draw')}>Draw</button>
+            <button type="button" data-phase="animate" className={phase === 'animate' ? 'on' : ''} aria-pressed={phase === 'animate'} title="Animate: changes are keyed at the playhead (⇧Tab)" onClick={() => setPhase('animate')}>Animate</button>
+          </div>
+        )}
       </div>
 
       <Toolbar />
@@ -60,10 +69,16 @@ export function TopBar() {
         >
           <Icon d={fullscreen ? ICONS.minimize : ICONS.maximize} size={18} />
         </button>
+        {still && (
+          <button type="button" className="btn" data-add-animation style={{ marginLeft: 8 }} onClick={addAnimation} title="This is a still picture. Add a timeline to animate it (keyframes, effects, clips). Undo takes it back.">
+            <Icon d={ICONS.play} size={16} /> Add animation
+          </button>
+        )}
         <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => svgRef.current?.click()}>
           <Icon d={ICONS.upload} size={16} /> Import SVG
         </button>
-        <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title="Place this animation in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.">Use in FoxPack</button>
+        {/* Stills: off for now (a Settings item for the Draw view comes with view settings). */}
+        {!still && phase === 'animate' && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title="Place this animation in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.">Use in FoxPack</button>}
         <button type="button" className="btn primary" onClick={() => setUi({ exportOpen: true, playing: false })} title="Export (⌘E)">Export</button>
       </div>
 
@@ -77,8 +92,15 @@ export function TopBar() {
  * The Keyfox logo opens the app menu: lessons, projects, new, open and save. The ⋯ next to the
  * logo hints that it is a button. The lesson count shows on the logo while lessons are left.
  */
+/** Make still asks first: it removes every key, effect and clip (undo brings them back). */
+function confirmMakeStill() {
+  const ok = confirm('Make this a still picture?\n\nThe picture at the playhead stays. Keyframes, effects, clips, physics and motion paths are removed. Undo (⌘Z) brings them back.');
+  if (ok) makeStill();
+}
+
 function AppMenu({ onOpen }: { onOpen: () => void }) {
   const learn = useLearn();
+  const still = useStill();
   const left = LESSONS.length - learn.done.length;
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
@@ -128,6 +150,10 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
           <button type="button" role="menuitem" onClick={pick(() => { newProject(false); showToast('New project. The previous one is in Projects.'); })} title="New project (the current one stays in Projects)">New</button>
           <button type="button" role="menuitem" onClick={pick(onOpen)} title="Open a project file">Open…</button>
           <button type="button" role="menuitem" onClick={pick(saveProjectFile)} title="Save project file">Save <kbd>⌘S</kbd></button>
+          <hr />
+          {still
+            ? <button type="button" role="menuitem" onClick={pick(addAnimation)} title="Add a timeline to animate this picture">Add animation</button>
+            : <button type="button" role="menuitem" onClick={pick(confirmMakeStill)} title="Keep the picture at the playhead and remove the animation">Make still…</button>}
         </div>
       )}
     </div>

@@ -1,8 +1,10 @@
+import { isStill } from './core/projectMode';
+import { useStill } from './ui/viewItems';
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
 import { useEffect } from 'react';
 import { pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
-import { getState, redo, setCanvasPrefs, setTime, setUi, undo, useEditor } from './state/store';
+import { getState, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
 import { Canvas } from './ui/Canvas';
 import { LayersPanel } from './ui/LayersPanel';
 import { PropertiesPanel } from './ui/PropertiesPanel';
@@ -24,6 +26,7 @@ function isTyping(target: EventTarget | null): boolean {
 
 export function App() {
   const { playing, toast } = useEditor();
+  const still = useStill();
   useTabletButtons();
   useEffect(() => { installDragGuard(); }, []);
 
@@ -89,6 +92,14 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'd' && !isTyping(e.target)) { e.preventDefault(); duplicateSelection(); return; }
       if (mod && e.key === "'" && !isTyping(e.target)) { e.preventDefault(); setCanvasPrefs({ grid: !getState().canvasPrefs.grid }); return; }
       if (isTyping(e.target) || mod) return;
+      // ⇧Tab switches Draw / Animate (animated projects; on a still it does nothing, not even add animation).
+      if (e.key === 'Tab' && e.shiftKey && !e.altKey) {
+        const s = getState();
+        if (isStill(s.project)) return;
+        e.preventDefault();
+        setPhase(phaseOf(s) === 'draw' ? 'animate' : 'draw');
+        return;
+      }
       if (e.shiftKey && (e.key === 'R' || e.key === 'r')) { setCanvasPrefs({ rulers: !getState().canvasPrefs.rulers }); return; }
       if (e.shiftKey && (e.key === 'X' || e.key === 'x')) { e.preventDefault(); swapFillStroke(); return; }
       if (e.shiftKey && !mod && (e.key === 'H' || e.key === 'h')) { e.preventDefault(); flipSelection('h'); return; }
@@ -136,7 +147,7 @@ export function App() {
         case 'm': case 'M': setTool('builder'); break;
         case 'w': case 'W': setTool('width'); break;
         case 'l': case 'L': setTool('lowpoly'); break;
-        case 'j': case 'J': setTool('pose'); break;
+        case 'j': case 'J': if (!isStill(getState().project)) setTool('pose'); break;
         case '\\': toggleTimelineCollapsed(); break;
         // [ and ]: start and end of the play range at the playhead.
         case '[': setPlayRangeEdge('from'); break;
@@ -189,7 +200,7 @@ export function App() {
         <Canvas />
         <PropertiesPanel />
       </div>
-      <Timeline />
+      {!still && <Timeline />}
       <ExportDialog />
       <ProjectsDialog />
       <QuickMenu />
@@ -197,7 +208,10 @@ export function App() {
       <ContextMenu />
       <LearnLayer />
       {toast && (
-        <div className={`toast ${toast.kind}`} role="status">{toast.text}</div>
+        <div className={`toast ${toast.kind}`} role="status">
+          {toast.text}
+          {toast.action && <button type="button" className="toast-action" onClick={() => { const run = toast.action!.run; setUi({ toast: null }); run(); }}>{toast.action.label}</button>}
+        </div>
       )}
     </div>
   );

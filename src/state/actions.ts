@@ -1,3 +1,4 @@
+import { flattenAt, isStill } from '../core/projectMode';
 import { optimizeProject, reportEmpty } from '../core/optimize';
 import { extractPouch } from '../core/pouchExtract';
 import { joinCopies } from './physics';
@@ -36,7 +37,7 @@ import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../cor
 import { autoHandles, pathKeyTimes } from '../core/motion';
 import { cloneWithNewIds, layersFromClipboardText, layersToClipboardText, shiftPosition } from '../core/transformGeom';
 import { applyShift } from '../core/shift';
-import type { Vec, AnimClip, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
+import type { Vec, AnimClip, Project, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
 import { newId } from '../core/ids';
 import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
 import { outlineStroke } from '../core/outlineStroke';
@@ -45,7 +46,7 @@ import { clampStretch } from '../core/stretch';
 import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
 import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
-import { activeAssistantOf, edit, getState, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
+import { activeAssistantOf, edit, getState, setPhase, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import type { ToolId, ToolOptions } from './store';
 
@@ -345,14 +346,43 @@ export function applyPresetToSelection(presetId: string, stagger = 0, order?: st
   showToast(`${preset.label} added${where} at ${s.time.toFixed(2)}s.`);
 }
 
+// ---------- Still and animated projects ----------
+
+/** A still gets a timeline: one undo step. */
+export function addAnimation(): void {
+  if (!isStill(getState().project)) return;
+  edit((p) => { p.mode = 'animated'; });
+  setPhase('animate');
+  showToast('Animation added: the timeline is below the canvas. Undo takes it back.');
+}
+
+/**
+ * Makes the project a still picture of the playhead's moment: keys, effects, clips and physics
+ * go, the picture stays. One undo step (asks first in the UI).
+ */
+export function makeStill(): void {
+  const s = getState();
+  if (isStill(s.project)) return;
+  // Flattened from the project as drawn (with generators' results), not the editing view.
+  const flat = flattenAt(s.project, s.time);
+  edit((p) => {
+    for (const k of Object.keys(p) as (keyof Project)[]) delete p[k];
+    Object.assign(p, flat);
+  });
+  setUi({ time: 0, playing: false, selectedKeys: [], selectedEffect: null, ...(s.tool === 'pose' ? { tool: 'select' as const } : {}) });
+  showToast('This is a still picture now. Undo brings the animation back.');
+}
+
 export function togglePlay(): void {
   const s = getState();
+  if (isStill(s.project)) return; // a still has no timeline
   if (!s.playing && s.time >= s.project.duration - 1e-6) setTime(0);
   setUi({ playing: !getState().playing });
 }
 
 export function stepFrames(n: number): void {
   const s = getState();
+  if (isStill(s.project)) return; // a still has one moment
   setUi({ playing: false });
   setTime(s.time + n / s.project.fps);
 }

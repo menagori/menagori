@@ -65,7 +65,7 @@ export function sampleProject(): Project {
     },
   };
   return {
-    format: 'keyfox', version: 1, name: 'fox-logo-intro',
+    format: 'keyfox', version: 1, name: 'fox-logo-intro', mode: 'animated',
     width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff',
     nodes: [logo, asEffect(wordmark, 'slideUp', 'Slide up')],
   };
@@ -73,7 +73,7 @@ export function sampleProject(): Project {
 
 export function emptyProject(): Project {
   return {
-    format: 'keyfox', version: 1, name: 'untitled',
+    format: 'keyfox', version: 1, name: 'untitled', mode: 'still',
     width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff',
     nodes: [],
   };

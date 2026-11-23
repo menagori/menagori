@@ -1,6 +1,17 @@
 # Plan: Draw / Animate, still projects, view settings, polish lasso, groups
 
-Status: **planned** (2026-11-23), nothing built yet. All four parts are wanted for the first
+Status: **Phase 1 built** (2026-11-23): still / animated projects, Add animation, Make still
+(`flattenAt`), still exports, the Projects / FoxPack labels, lessons with `animated: true`
+([architecture.md](../architecture.md) → Still or animated). Decided while building: Make still on
+a shape key keeps that key's own points (the morph resamples them by up to ¼ px); *Use in
+FoxPack* is hidden on stills until the Settings item (Phase 3) exists; showcase files are not
+regenerated (their mode is derived when opened). **Phase 2 built** (2026-11-23): Draw / Animate
+(`phase`, ⇧Tab), the *Whole animation / This key* scope with `core/spreadEdit.ts`, the swap toast,
+lessons ([editor-ui.md](../editor-ui.md) → Draw and Animate). Decided while building: the scope
+switch is always in the Draw bar (not only when the selection is animated, since any edit may
+touch an animated layer); a property the edit starts at the playhead (X when moving a layer whose
+Y is animated) becomes a change of its fixed value, so Whole animation never adds keys; the
+toast shows after every edit that changed an animated value. Phases 3–6 not started. All four parts are wanted for the first
 public release. When a phase ships, move what it built into the area docs
 (`architecture.md`, `editor-ui.md`, `rendering-and-export.md`, a new `polish.md`) and mark the
 phase done here.
