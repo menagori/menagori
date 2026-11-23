@@ -546,7 +546,7 @@ export const LESSONS: Lesson[] = [
       { text: 'Tick **Limit the reach**: a dashed circle appears round the anchor (the cross). Drag its handle so one shape is outside it, or move a shape out.', target: '[data-sec="pouch"]', done: (s) => pouches(s).some((p) => p.pouch!.reach !== null) },
       { text: 'Move a shape slowly out across the circle (or animate it): its bridge thins and parts at zero width, never with a pop. **Let go** sets how gradually. Press **Next**.', target: 'svg.artboard' },
       { text: 'Switch **Skin behind** to **Clip the shapes**: the shapes now show only inside the pouch, so one leaving the reach is masked out.', target: '[data-sec="pouch"]', done: (s) => pouches(s).some((p) => p.pouch!.use !== 'skin'), optional: true },
-      { text: 'Try **Polygon** for straight sides, **Padding** to grow the skin and **Keep holes** for rings. The pouch never moves your shapes: animate them and it follows, in every export. Press **Finish**.', target: '[data-sec="pouch"]' },
+      { text: 'Try **Polygon** for straight sides, **Padding** to grow the skin and **Keep holes** for rings. The pouch never moves your shapes: animate them and it follows, in every export. To change the skin by hand, **Extract as layer** turns it into an ordinary layer keyed frame by frame. Press **Finish**.', target: '[data-sec="pouch"]' },
     ],
   },
   {

@@ -14,7 +14,7 @@ both), `anchor` ('auto' or a child id), `tension` 0–1, `reach` (null = no limi
 `padding`, `holes`, `fill` / `stroke` / `strokeWidth` (`'none'` allowed). A child with
 `pouchContent` is drawn and clipped but does not shape the skin. UI: Pouch section in
 `ui/PropertiesPanel.tsx`, `ui/PouchOverlay.tsx` (Reach circle, drag handle), context menu
-"Wrap in a pouch", actions `makePouch` / `setPouch` / `setPouchContent`.
+"Wrap in a pouch", actions `makePouch` / `setPouch` / `setPouchContent` / `extractPouchSkin`.
 
 ## How the skin is made (`core/pouch.ts`)
 
@@ -83,6 +83,19 @@ shape's distance only outside the box.
   (resampled loops with aligned starts, duplicate key times for piece-count jumps), polygon
   skins step per frame.
 - Quality (`setPouchQuality`): 0.6 while playing, 1 idle, 1.6 for exports, 1.3 animated SVG.
+
+## Extract as layer (`core/pouchExtract.ts`, `actions.extractPouchSkin`, Pouch section)
+
+The skin becomes ordinary layers and the pouch is removed (one undo step): the skin made at
+export quality (1.6) at every frame, written as held keys only where it changes: outline keys
+(editable points) when it is one loop on every frame, else path data keys (pinched-off parts,
+holes: they play and export exactly but aren't point-editable). Frames without a skin hide the
+layer (opacity keys). *Skin*: a "Pouch skin" layer first in the group (lists draw in order, so
+it is behind). *Clip*: a "Pouch mask" layer that every shape uses as its mask (masks aren't
+drawn; shapes that already have a mask keep theirs). *Both*: both layers. Children lose
+`pouchContent`. Identical at whole frames (checked pixel for pixel on example 14); between
+frames the layer holds the frame's skin, as frame-by-frame layers do (every export renders whole
+frames). Tests: `core/pouchExtract.test.ts`.
 
 ## Performance (keep it fast)
 

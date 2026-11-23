@@ -1,4 +1,5 @@
 import { optimizeProject, reportEmpty } from '../core/optimize';
+import { extractPouch } from '../core/pouchExtract';
 import { joinCopies } from './physics';
 import { inputView } from '../core/generators';
 import { rememberColor } from './store';
@@ -1649,6 +1650,20 @@ export function clearPartBend(partId: string): void {
 // ---------- Shape Pouch ----------
 
 /** Turns the selected group into a pouch (or groups the selected layers into one first). */
+/**
+ * Extract: the pouch's skin becomes an ordinary layer keyed frame by frame (and a mask for the
+ * shapes when the pouch clips them); the pouch is removed. One undo step.
+ */
+export function extractPouchSkin(groupId: string): void {
+  let made: string[] | null = null;
+  const use = findNode(getState().project.nodes, groupId)?.pouch?.use;
+  edit((p) => { made = extractPouch(p, groupId); });
+  const ids = made as string[] | null;
+  if (!ids) { showToast('This pouch draws no skin at any moment, so there is nothing to extract.'); return; }
+  setUi({ selectedId: ids[0], selectedIds: [ids[0]] });
+  showToast(`The skin is now ${use === 'both' ? 'two layers: Pouch skin (drawn) and Pouch mask (clipping the shapes)' : use === 'clip' ? 'a layer, Pouch mask, clipping the shapes' : 'a layer, Pouch skin, behind the shapes'}, keyed frame by frame. The pouch is gone: changing the shapes no longer reshapes it. ⌘Z undoes it.`);
+}
+
 export function makePouch(): void {
   const s = getState();
   let n = s.selectedId ? findNode(s.project.nodes, s.selectedId) : null;

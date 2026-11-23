@@ -34,7 +34,7 @@ import { curvedSegments, hasMotionPath } from '../core/motion';
 import { dashKind, dashPreset } from '../core/strokes';
 import { getState, setUi, showToast } from '../state/store';
 import { HEIGHT_NOISE_DEFAULTS, heightRange } from '../core/heights';
-import { makePouch, setPouch, setPouchContent } from '../state/actions';
+import { extractPouchSkin, makePouch, setPouch, setPouchContent } from '../state/actions';
 import { clearHeightsForSelection, generateHeightsForSelection, isMeshPart, setPartBend, setPartBendZone, removePartBendKey, clearPartBend } from '../state/actions';
 import { bendAngleAt } from '../core/bend';
 
@@ -1464,7 +1464,10 @@ function PouchSection({ node }: { node: SceneNode }) {
           )}
         </div>
       )}
-      <button type="button" className="btn small" style={{ marginLeft: 0, marginTop: 10 }} onClick={() => set(null)}>Remove pouch</button>
+      <div className="ph-actions">
+        <button type="button" className="btn small" title="The skin becomes an ordinary layer, keyed frame by frame, to change by hand (a mask for the shapes when the pouch clips them). The pouch is removed, so the picture stays the same but the shapes no longer reshape it." onClick={() => extractPouchSkin(node.id)}>Extract as layer</button>
+        <button type="button" className="btn small" onClick={() => set(null)}>Remove pouch</button>
+      </div>
     </Sec>
   );
 }
