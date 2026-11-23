@@ -10,7 +10,7 @@ User-facing descriptions of every feature are in `README.md`; keep both in step.
 Top bar (`TopBar.tsx`: the logo opens the app menu `AppMenu` with Learn, Projects, New,
 Open…, Save, Add animation / Make still…; the lesson count sits on the logo. Then project name,
 the **Draw | Animate** switch (animated projects), tools, undo/redo, tablet mode, full screen,
-Add animation (stills), Import SVG, Use in FoxPack (Animate only), Export) · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
+Add animation (stills), Import SVG, Use in FoxPack (Animate; in Draw when Settings turn it on), Export) · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
 Properties (`PropertiesPanel.tsx`, right) · Timeline (`Timeline.tsx`, bottom; `GraphEditor.tsx`
 when switched to Curves).
 
@@ -23,7 +23,7 @@ when switched to Curves).
 - **Animate** works as Keyfox always has: edits key the playhead.
 - **Draw** (animated project): the tool bar starts with **Whole animation | This key**
   (`toolOptions.drawScope`, default whole; `editScope()` returns it, or null outside Draw).
-  *Use in FoxPack* is hidden (a Settings item comes with view settings). The Select tool's own
+  *Use in FoxPack* is hidden unless Settings turn it on for Draw. The Select tool's own
   *Whole animation* chip is hidden there (the scope replaces it).
 - **How edits are scoped** (`state/store.ts`): tools are unchanged and edit at the playhead.
   `edit()` with history spreads at once; a drag (`beginGesture` + `history: false`, or
@@ -48,6 +48,25 @@ when switched to Curves).
   retiming keys, ◇ adding a key with the current value) are left as they are. Generator-driven
   properties are skipped. Dragging a key that sits on the playhead in the graph editor while
   in Draw counts as an edit at the playhead.
+
+## View settings (`ui/viewItems.ts`, `ui/SettingsDialog.tsx`)
+
+- Keyfox menu → **Settings…** (`EditorState.settingsOpen`): per device (`localStorage`
+  `keyfox.ui.views.v1`), a Draw and an Animate column of checkboxes for every tool
+  (`tool:<id>`), Properties section (`sec:<Sec id>`, names in `SECTION_LABELS`; a new `Sec` needs
+  an entry there) and other item (`OTHER_ITEMS`: `effectsPanel`, `foxpack`). Stills use the Draw
+  column. Select can't be hidden.
+- **Presets** (`PRESETS`): *Everything* (default), *Simple drawing* (Draw: basic tools and
+  sections only), *Animator* (Draw: no animation sections, no Pose, no effects). *Use in FoxPack*
+  is off in Draw in every preset (turn it on to send a still or the Draw view to FoxPack). Any
+  change makes the preset *Custom*.
+- **The rule** (`itemShown(key, s)` / `useShown(key)` / `toolShown(id)`): a still never shows
+  time-only items (`TIME_ONLY_TOOLS`, `TIME_ONLY_SECTIONS`, `effectsPanel`); otherwise the view's
+  hidden list applies, except **while a lesson runs, when everything is shown** (so no step
+  points at something hidden). Used by `Sec` (`PanelSection.tsx`), the toolbar, the tablet quick
+  menu, the Effects panel, *Use in FoxPack* and the tool shortcuts in `App.tsx` (a hidden tool's
+  key does nothing). If the current tool becomes hidden (Settings, a view switch, a still), the
+  editor goes back to Select.
 
 ## Tools (`ToolId` in `state/store.ts`, buttons in `ui/Tools.tsx`)
 

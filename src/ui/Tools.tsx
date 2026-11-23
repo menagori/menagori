@@ -1,5 +1,6 @@
 import { isStill } from '../core/projectMode';
-import { TIME_ONLY_TOOLS, useStill } from './viewItems';
+import { itemShown, toolKey, useViewPrefs } from './viewItems';
+import { useLearn } from '../learn/learnStore';
 import { useState } from 'react';
 import { chainNow, flipBend, makeRig } from '../state/pose';
 import { hasRig } from './PoseOverlay';
@@ -115,10 +116,12 @@ function AssistPicker({ always = false }: { always?: boolean }) {
 /** Tool buttons in the top bar. */
 export function Toolbar() {
   const { tool, toolOptions } = useEditor();
-  const still = useStill();
+  const s = useEditor();
+  const prefs = useViewPrefs();
+  const lesson = !!useLearn().active;
   return (
     <nav className="toolbar" aria-label="Tools">
-      {TOOLS.filter((t) => !(still && TIME_ONLY_TOOLS.has(t.id))).map((t) => (
+      {TOOLS.filter((t) => itemShown(toolKey(t.id), s, prefs, lesson)).map((t) => (
         <button
           key={t.id}
           type="button"

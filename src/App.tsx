@@ -1,5 +1,9 @@
 import { isStill } from './core/projectMode';
-import { useStill } from './ui/viewItems';
+import { toolKey, toolShown, useShown, useStill } from './ui/viewItems';
+import type { ToolId } from './state/store';
+
+/** A tool shortcut: only for tools this view shows (hidden ones do nothing). */
+const pickTool = (id: ToolId) => { if (toolShown(id)) setTool(id); };
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
 import { useEffect } from 'react';
@@ -15,6 +19,7 @@ import { installDragGuard } from './ui/dragGuard';
 import { LearnLayer } from './learn/LearnLayer';
 import { TopBar } from './ui/TopBar';
 import { ExportDialog } from './ui/ExportDialog';
+import { SettingsDialog } from './ui/SettingsDialog';
 import { ProjectsDialog } from './ui/ProjectsDialog';
 
 function isTyping(target: EventTarget | null): boolean {
@@ -25,8 +30,11 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const { playing, toast } = useEditor();
+  const { playing, toast, tool } = useEditor();
   const still = useStill();
+  // A tool that this view does not show (Settings, a still, a view switch): back to Select.
+  const toolOk = useShown(toolKey(tool));
+  useEffect(() => { if (!toolOk) setTool('select'); }, [toolOk]);
   useTabletButtons();
   useEffect(() => { installDragGuard(); }, []);
 
@@ -136,18 +144,18 @@ export function App() {
           e.preventDefault();
           if (!deleteSelectedKeys()) deleteSelectedNode();
           break;
-        case 'v': case 'V': setTool('select'); break;
-        case 'a': case 'A': setTool('direct'); break;
-        case 'p': case 'P': setTool('pen'); break;
-        case 'e': case 'E': setTool('extend'); break;
-        case 'n': case 'N': setTool('pencil'); break;
-        case 'r': case 'R': setTool('shape'); break;
-        case 'k': case 'K': setTool('assistant'); break;
-        case 't': case 'T': setTool('text'); break;
-        case 'm': case 'M': setTool('builder'); break;
-        case 'w': case 'W': setTool('width'); break;
-        case 'l': case 'L': setTool('lowpoly'); break;
-        case 'j': case 'J': if (!isStill(getState().project)) setTool('pose'); break;
+        case 'v': case 'V': pickTool('select'); break;
+        case 'a': case 'A': pickTool('direct'); break;
+        case 'p': case 'P': pickTool('pen'); break;
+        case 'e': case 'E': pickTool('extend'); break;
+        case 'n': case 'N': pickTool('pencil'); break;
+        case 'r': case 'R': pickTool('shape'); break;
+        case 'k': case 'K': pickTool('assistant'); break;
+        case 't': case 'T': pickTool('text'); break;
+        case 'm': case 'M': pickTool('builder'); break;
+        case 'w': case 'W': pickTool('width'); break;
+        case 'l': case 'L': pickTool('lowpoly'); break;
+        case 'j': case 'J': pickTool('pose'); break;
         case '\\': toggleTimelineCollapsed(); break;
         // [ and ]: start and end of the play range at the playhead.
         case '[': setPlayRangeEdge('from'); break;
@@ -203,6 +211,7 @@ export function App() {
       {!still && <Timeline />}
       <ExportDialog />
       <ProjectsDialog />
+      <SettingsDialog />
       <QuickMenu />
       <TabletSlider />
       <ContextMenu />

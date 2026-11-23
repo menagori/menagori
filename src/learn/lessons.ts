@@ -186,6 +186,7 @@ const LESSON_LIST: Lesson[] = [
       },
       { text: 'The message after the change offers the other way (**Only this key instead**). **This key** in the bar makes that the normal way while drawing. Press **Next**.', target: '.draw-scope' },
       { text: 'Back to **Animate** to key moments again.', target: '.phase-switch [data-phase="animate"]', done: (s) => phaseOf(s) === 'animate' },
+      { text: 'Want fewer buttons while drawing? **Settings…** in the Keyfox menu picks which tools and sections each view shows (presets: Everything, Simple drawing, Animator). Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
     ],
   },
   {

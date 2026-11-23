@@ -5,7 +5,7 @@
 //                                                 pencil mid-stroke: remove the last placed point, never pan
 
 import { isStill } from '../core/projectMode';
-import { TIME_ONLY_TOOLS, useStill } from './viewItems';
+import { toolShown, useStill } from './viewItems';
 import { useEffect, useState } from 'react';
 import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, pasteLast, selectNode, setPenBarOpen, setTool, setToolOptions, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
 import { findNode } from '../core/tree';
@@ -115,7 +115,7 @@ export function QuickMenu() {
 
   const still = isStill(getState().project);
   const items: MenuItem[] = [
-    ...TOOLS.filter((t) => !(still && TIME_ONLY_TOOLS.has(t.id))).map((t) => ({
+    ...TOOLS.filter((t) => toolShown(t.id)).map((t) => ({
       id: t.id,
       label: t.label,
       icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon,

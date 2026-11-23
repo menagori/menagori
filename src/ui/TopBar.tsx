@@ -1,4 +1,4 @@
-import { useStill } from './viewItems';
+import { useShown, useStill } from './viewItems';
 import { useRef, useState, useEffect } from 'react';
 import { addAnimation, makeStill, sendToFoxPack, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
 import { canRedo, canUndo, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
@@ -10,6 +10,7 @@ import { setMenuOpen as openLessons, useLearn } from '../learn/learnStore';
 export function TopBar() {
   const still = useStill();
   const phase = phaseOf(useEditor());
+  const foxpackShown = useShown('foxpack');
   const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement);
   useEffect(() => {
     const on = () => setFullscreen(!!document.fullscreenElement);
@@ -77,8 +78,8 @@ export function TopBar() {
         <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => svgRef.current?.click()}>
           <Icon d={ICONS.upload} size={16} /> Import SVG
         </button>
-        {/* Stills: off for now (a Settings item for the Draw view comes with view settings). */}
-        {!still && phase === 'animate' && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title="Place this animation in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.">Use in FoxPack</button>}
+        {/* Shown in Animate; in Draw (and on stills) only when turned on in Settings. */}
+        {foxpackShown && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title={`Place this ${still ? 'picture' : 'animation'} in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.`}>Use in FoxPack</button>}
         <button type="button" className="btn primary" onClick={() => setUi({ exportOpen: true, playing: false })} title="Export (⌘E)">Export</button>
       </div>
 
@@ -146,6 +147,7 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
             <span>Learn</span>{left > 0 && <span className="learn-count">{left}</span>}
           </button>
           <button type="button" role="menuitem" onClick={pick(() => setUi({ projectsOpen: true }))} title="All projects saved in this browser">Projects</button>
+          <button type="button" role="menuitem" onClick={pick(() => setUi({ settingsOpen: true }))} title="What the Draw and Animate views show">Settings…</button>
           <hr />
           <button type="button" role="menuitem" onClick={pick(() => { newProject(false); showToast('New project. The previous one is in Projects.'); })} title="New project (the current one stays in Projects)">New</button>
           <button type="button" role="menuitem" onClick={pick(onOpen)} title="Open a project file">Open…</button>

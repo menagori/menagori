@@ -100,6 +100,8 @@ export interface EditorState {
   projectId: string;
   /** Projects window open. */
   projectsOpen: boolean;
+  /** Settings window (what each view shows). */
+  settingsOpen: boolean;
   /** The primary selected layer (shown in Properties). */
   selectedId: string | null;
   /** Every selected layer, including the primary one. */
@@ -206,6 +208,7 @@ let state: EditorState = {
   project: loadAutosave() ?? sampleProject(),
   projectId: loadCurrentId(),
   projectsOpen: false,
+  settingsOpen: false,
   selectedId: null,
   selectedIds: [],
   selectedPoints: [],

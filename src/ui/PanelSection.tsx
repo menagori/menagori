@@ -1,7 +1,7 @@
 // Sections of the Properties panel: they fold (showing a one-line summary when folded) and can
 // be dragged into another order. Both are remembered on this computer.
 
-import { TIME_ONLY_SECTIONS, useStill } from './viewItems';
+import { secKey, useShown } from './viewItems';
 import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { Icon, ICONS } from './Icon';
@@ -63,8 +63,8 @@ interface SecProps {
 }
 
 export function Sec(props: SecProps) {
-  // A still has no timeline: sections about animation are not shown.
-  if (useStill() && TIME_ONLY_SECTIONS.has(props.id)) return null;
+  // Not in a still when it needs a timeline, and not when Settings hide it in this view.
+  if (!useShown(secKey(props.id))) return null;
   return <SecBody {...props} />;
 }
 
