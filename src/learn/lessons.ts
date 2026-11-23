@@ -536,7 +536,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'tablet',
     steps: [
       { text: (s) => `Press **Export** at the top right${s.tabletMode ? '' : ' (⌘E)'}.`, target: '.topbar-actions .btn.primary', done: (s) => s.exportOpen },
-      { text: 'Pick a format. A still picture exports as SVG or PNG. An animation also offers animated WebP or PNG (great for websites and chats), MP4 for social media, a sprite sheet for games. The list underneath warns about anything that format can’t keep.', target: '.modal .format-grid' },
+      { text: 'Pick a format. A still picture exports as SVG or PNG. An animation also offers animated WebP or PNG (great for websites and chats), Lottie for apps, MP4 for social media, a sprite sheet for games. The list underneath warns about anything that format can’t keep.', target: '.modal .format-grid' },
       { text: 'Set the **Size** (or a custom width) and, for formats that allow it, **Transparent background**. With named clips you can also export one clip or all of them (**Clips**). Press the Export button to download, then press **Next**.', target: '.modal .export-options' },
     ],
   },

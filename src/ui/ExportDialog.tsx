@@ -20,6 +20,7 @@ import { onlyLayers } from '../core/tree';
 
 const FORMATS: { id: ExportFormat; label: string; ext: string; note: string }[] = [
   { id: 'svg', label: 'Animated SVG', ext: '.svg', note: 'Tiny file, sharp at any size. Plays in browsers, even inside an <img> tag.' },
+  { id: 'lottie', label: 'Lottie', ext: '.json', note: 'Vector animation for apps and websites with a Lottie player. Clips become markers.' },
   { id: 'mp4', label: 'MP4 video', ext: '.mp4', note: 'Works everywhere: social media, slides, messaging apps.' },
   { id: 'webm', label: 'WebM video', ext: '.webm', note: 'Open video format for websites. Can be transparent.' },
   { id: 'gif', label: 'GIF', ext: '.gif', note: 'Loops anywhere, but large files and 256 colours.' },
@@ -85,8 +86,8 @@ export function ExportDialog() {
 
   if (!exportOpen) return null;
 
-  const raster = format !== 'svg' && format !== 'svg-still';
-  const canTransparent = ['svg', 'svg-still', 'png', 'png-seq', 'webm', 'webp', 'apng', 'sprite'].includes(format);
+  const raster = format !== 'svg' && format !== 'svg-still' && format !== 'lottie';
+  const canTransparent = ['svg', 'svg-still', 'lottie', 'png', 'png-seq', 'webm', 'webp', 'apng', 'sprite'].includes(format);
   const canLoop = ['svg', 'gif', 'webp', 'apng'].includes(format);
   const notes = exportCheck(project, format);
   if (format === 'webm' && transparent) notes.push('Transparent WebM plays in Chrome, Edge and Firefox. Safari shows a black background; give Safari users WebP or APNG.');
@@ -197,7 +198,7 @@ export function ExportDialog() {
             </label>
           )}
           <span className="muted export-summary">
-            {format === 'png' || format === 'svg-still' ? `${still ? 'The picture' : `Frame at ${time.toFixed(2)}s`} · ${w} × ${h}` : format === 'svg' ? (mode === 'one-svg' ? `${clips.length} clips · the first plays; switch with data-clip="name" on the <svg> · ${w} × ${h}` : `Pure CSS, no scripts · shown at ${w} × ${h}`) : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
+            {format === 'png' || format === 'svg-still' ? `${still ? 'The picture' : `Frame at ${time.toFixed(2)}s`} · ${w} × ${h}` : format === 'lottie' ? `${frames} frames at ${project.fps} fps · ${w} × ${h}${clips.length && mode === 'all' ? ` · ${clips.length} clip markers` : ''}` : format === 'svg' ? (mode === 'one-svg' ? `${clips.length} clips · the first plays; switch with data-clip="name" on the <svg> · ${w} × ${h}` : `Pure CSS, no scripts · shown at ${w} × ${h}`) : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
           </span>
         </div>
 

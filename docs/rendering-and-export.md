@@ -8,7 +8,7 @@ renderer, an export format, the optimizer or a per-frame cache changes.
 
 | Path | File | Used by |
 |---|---|---|
-| Draw list | `core/drawList.ts` (`drawList`, `nodeItems`, `layerItem`) | `staticSvg` (PNG, GIF, WebP, APNG, sprite sheet, video frames, thumbnails, visual check), FoxPack's WebGL renderer |
+| Draw list | `core/drawList.ts` (`drawList`, `nodeItems`, `layerItem`) | `staticSvg` (PNG, GIF, WebP, APNG, sprite sheet, video frames, thumbnails, visual check), the Lottie export (`core/lottie.ts`), FoxPack's WebGL renderer |
 | Editor SVG | `ui/SceneSvg.tsx` (`NodeView`) | The Velori canvas, onion skins, effect previews |
 | Animated SVG | `core/svgExport.ts` (`animatedSvg`, `animatedNode`, `clipsSvg`) | The `.svg` export: CSS `@keyframes` (works in `<img>`), SMIL where CSS can't (morphs, motion paths, pouch skins) |
 
@@ -37,6 +37,29 @@ Feature hooks inside the draw list: width profiles become filled outlines
   merged, path decimals from `pathDecimals` (Auto / High), neighbouring same-paint layers merged
   into one path (`core/mergeShapes.ts`). **Clips**: one file per clip or one switchable SVG
   (`clipsSvg`, `data-clip` / `svg.kfPlay()`; a small script only when SMIL needs restarting).
+- **Lottie** (`core/lottie.ts`, `lottieSteps` / `lottieAnimation`): bodymovin JSON built from the
+  draw list sampled at every frame (0 … duration, inclusive; `op` = frames). Each thing drawn
+  gets a **slot** keyed by its layer / shape id (`mergeFrame`), so any draw-list feature comes
+  along. Values become linear keys, thinned where they move in a straight line or hold
+  (`keyFrames`, tolerances in `TOL`); appearing / disappearing is a hold step on opacity.
+  Structure: runs of shape-only layers share one shape layer (nested groups, each with its `tr`:
+  anchor, position = x/y + anchor, rotation, scale, opacity; a stretch is two groups, rotate θ ·
+  scale · rotate −θ; an imported `geom.transform` one more, via `decomposeMatrix`). A masked
+  layer is a matte pair (mask layer above with `td: 1`, content `tt: 1`, or `2` inverted; more
+  than one Lottie layer on either side goes into a precomp). Text is a text layer (`ty: 5`)
+  parented to null layers for its groups' transforms, with their opacity multiplied in (Lottie
+  parenting does not pass opacity on); reveal is a range selector in letter units; `fFamily`
+  keeps the whole CSS fallback list. A drawing stroke gets its own group with trim paths
+  (trim would cut the fill too). Clips become markers; Size wraps everything in a scaled precomp.
+  **Player rules (lottie-web, checked by `lottie.test.ts` on every example):** every keyframe
+  of a path must have the same number of points, even with hold keys, and no path may be empty
+  (`padBez` adds points on the last one); dash entries need distinct `nm`s (`dash`, `gap`,
+  `dash2`…); layer transforms are 3D (`[x, y, 0]`). Paths whose point count changes (pouch
+  skins, width strokes) are written as hold keys per frame, so they are the bulk of big files.
+  Not carried: dashes while a stroke draws on (trim wins), text `fillOpacity` when it has a
+  stroke. Parity check: render with lottie-web (`goToAndStop(f, true)`, wait for
+  `fontManager.isLoaded`) and compare with `staticSvg` at the same frames; shapes match to
+  ~0.05 % of pixels, text within ~2 % (the player sets letters itself).
 - **For a plotter or cutter** (`ui/PlotWizard.tsx`, `core/plot/plot.ts`): a question wizard that turns the frame at the playhead into lines in mm (plotter SVG with a layer per pen, or DXF for laser cutters and CAD), running the polish scripts on a copy; for cutting it offers stencil letters and bridges across holes. See [polish.md](polish.md) → Plot / cut export.
 - **Still projects** offer only **SVG** (`svg-still`: `staticSvg(project, t)`, the plain
   picture), **PNG** and **For a plotter or cutter** (plotter SVG or DXF). Animated projects get *Still SVG* too (the frame at the

@@ -9,7 +9,7 @@ Two browser apps built from one TypeScript + React code base (Vite, no backend):
 
 | App | URL | Target |
 |---|---|---|
-| **Velori** | `/` (`index.html`, `src/main.tsx`) | A friendly, no-code animation editor for SVG. Users draw or import artwork, animate it with keyframes and one-click effects, and export small animated SVGs, video, GIF, WebP, APNG, PNG and sprite sheets. Aimed at people who are not animators: plain words, safe defaults, everything undoable. |
+| **Velori** | `/` (`index.html`, `src/main.tsx`) | A friendly, no-code animation editor for SVG. Users draw or import artwork, animate it with keyframes and one-click effects, and export small animated SVGs, Lottie, video, GIF, WebP, APNG, PNG and sprite sheets. Aimed at people who are not animators: plain words, safe defaults, everything undoable. |
 | **FoxPack** | `/foxpack/` (`foxpack/index.html`, `src/foxpack/main.tsx`) | A scene editor for video. Velori projects become *assets*, placed as instances in a scene with a camera, parallax depth, shots, lighting, picture effects, particles and sound, then rendered with WebGL to MP4 / WebM. |
 
 FoxPack reads Velori projects from the same browser library (IndexedDB). "Use in FoxPack" in
@@ -60,8 +60,8 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 ## Rules that matter everywhere
 
 1. **One picture, many outputs.** `core/drawList.ts` is the single description of "the project at
-   time t". Static SVG, PNG, GIF/WebP/APNG, video, thumbnails and FoxPack's WebGL renderer all
-   draw from it. The editor canvas (`ui/SceneSvg.tsx`) and the animated SVG export
+   time t". Static SVG, PNG, GIF/WebP/APNG, video, Lottie, thumbnails and FoxPack's WebGL
+   renderer all draw from it. The editor canvas (`ui/SceneSvg.tsx`) and the animated SVG export
    (`core/svgExport.ts`) are separate code paths. **A new visual feature must work in all three**
    (draw list, SceneSvg, animated SVG) and be checked in FoxPack (parity page). See
    [rendering-and-export](docs/rendering-and-export.md).

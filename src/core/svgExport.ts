@@ -811,7 +811,7 @@ function splineSmil(attrName: string, keys: Keyframe[], valueOf: (i: number) => 
 // ---------------------------------------------------------------------------
 
 /** 'svg' is the animated SVG; 'svg-still' a plain SVG picture of one moment. */
-export type ExportFormat = 'svg' | 'svg-still' | 'plot' | 'mp4' | 'webm' | 'gif' | 'webp' | 'apng' | 'png' | 'png-seq' | 'sprite';
+export type ExportFormat = 'svg' | 'svg-still' | 'lottie' | 'plot' | 'mp4' | 'webm' | 'gif' | 'webp' | 'apng' | 'png' | 'png-seq' | 'sprite';
 
 /** Things that will not come out as expected in a format. */
 export function exportCheck(project: Project, format: ExportFormat): string[] {
@@ -825,8 +825,9 @@ export function exportCheck(project: Project, format: ExportFormat): string[] {
   visit(project.nodes);
   if (hasText) {
     const custom = [...fonts].filter((f) => !['system-ui', 'Arial', 'Georgia', 'Courier New'].includes(f));
-    const vector = format === 'svg' || format === 'svg-still';
+    const vector = format === 'svg' || format === 'svg-still' || format === 'lottie';
     if (vector && custom.length) notes.push(`Text uses ${custom.join(', ')}. People without that font installed will see a similar fallback font.`);
+    if (format === 'lottie') notes.push('Lottie players set text themselves, so letters may sit slightly differently. Turn text into shapes first if it must match exactly.');
     if (!vector && custom.length) notes.push(`Text is drawn with ${custom.join(', ')} if it is installed on this computer, otherwise a fallback font.`);
   }
   if (format === 'gif') notes.push('GIF has at most 256 colours and no partial transparency; soft gradients may band slightly.');

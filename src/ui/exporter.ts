@@ -4,6 +4,7 @@ import { isStill } from '../core/projectMode';
 import { encodeGif, gifDelays } from '../core/gif';
 import { pouchWarmSteps, setPouchQuality } from '../core/drawList';
 import { animatedSvg, clipsSvg, staticSvg } from '../core/svgExport';
+import { lottieSteps } from '../core/lottie';
 import { clipFileName, clipLoops, clipProject } from '../core/clips';
 import type { ExportFormat } from '../core/svgExport';
 import type { AnimClip, Project } from '../core/types';
@@ -105,6 +106,18 @@ async function runExportInner(project: Project, o: ExportOptions, progress: Expo
       check();
       const text = staticSvg(project, o.time, { transparent: o.transparent, scale: o.scale });
       return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: isStill(project) ? `${base}.svg` : `${base}-${o.time.toFixed(2)}s.svg` };
+    }
+    case 'lottie': {
+      await warmPouches([project], () => !cancelled());
+      // Sampling every frame is the slow part: a slice at a time, so the app stays responsive.
+      const steps = lottieSteps(project, { transparent: o.transparent, scale: o.scale, precision: o.precision });
+      const total = frames + 1;
+      let t0 = performance.now();
+      for (;;) {
+        const r = steps.next();
+        if (r.done) return { blob: new Blob([JSON.stringify(r.value.json)], { type: 'application/json' }), filename: `${base}.json` };
+        if (performance.now() - t0 > 24) { check(); progress(r.value + 1, total, 'Reading frames'); await tick(); t0 = performance.now(); }
+      }
     }
     case 'png': {
       const { canvas, ctx } = makeCanvas(W, H);

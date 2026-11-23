@@ -33,6 +33,10 @@ same", rather than internals.
 
 - FoxPack parity: `/foxpack/parity.html` compares WebGL with SVG for every example (expect
   ~0.1 % edge pixels).
+- Lottie: render the export with lottie-web (Playwright, svg renderer, `goToAndStop(f, true)`; wait for
+  `renderer.globalData.fontManager.isLoaded` when there is text) and compare with `staticSvg` at the
+  same frames. lottie-web swallows render and config errors (a blank frame is the only sign): log
+  them by patching the `catch` blocks in a copy of `lottie.js`.
 - Animated SVG: compare paused frames (pause CSS animations and SMIL, set the time) with
   `staticSvg` at the same moments.
 - UI changes: check in a real browser (Playwright is handy): panels at the real panel width,
