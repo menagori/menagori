@@ -15,10 +15,10 @@ import { liveRefs } from '../core/multiKey';
 import type { PencilMode } from '../core/pathPoints';
 import type { ShapeKind, ShapeOptions } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
-import type { Assistant, AssistantKind, Project } from '../core/types';
+import type { Assistant, AssistantKind, Project, Vec } from '../core/types';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly' | 'pose';
+export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly' | 'pose' | 'polish';
 
 export interface ToolOptions extends ShapeOptions {
   shape: ShapeKind;
@@ -58,6 +58,10 @@ export interface ToolOptions extends ShapeOptions {
    * (every key alike, no keys added) or only the key at the playhead. Default 'whole'.
    */
   drawScope?: 'key' | 'whole';
+  /** Polish tool: the script every lasso runs, or 'ask' (a menu after each lasso). */
+  polishScript?: string;
+  /** Polish tool: each script's settings (script id → setting key → value). */
+  polishValues?: Record<string, Record<string, number | boolean>>;
 }
 
 export type { KeyRef } from '../core/multiKey';
@@ -176,6 +180,10 @@ export interface EditorState {
   phase: 'draw' | 'animate';
   /** The question "drawing changes the whole animation or this key?" is open (asked when switching to Draw). */
   scopeAsk: boolean;
+  /** Polish tool: the lasso (artboard units), its script menu, and the script that ran last. */
+  polishLasso: { add: Vec[][]; sub: Vec[][] } | null;
+  polishMenu: boolean;
+  polishLast: string | null;
 }
 
 const AUTOSAVE_KEY = 'keyfox.autosave.v1';
@@ -253,6 +261,9 @@ let state: EditorState = {
   toast: null,
   phase: loadPhase(loadCurrentId()),
   scopeAsk: false,
+  polishLasso: null,
+  polishMenu: false,
+  polishLast: null,
 };
 state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
 
@@ -536,7 +547,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   rememberCurrentId(projectId);
   pending = null;
   lastScoped = null;
-  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }

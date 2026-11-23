@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/core/*.test.ts src/core/physics/*.test.ts src/foxpack/*.test.ts",
     "showcases": "tsx src/showcases/makeShowcases.ts examples",
-    "showcases:physics": "tsx src/showcases/makePhysicsShowcases.ts examples"
+    "showcases:physics": "tsx src/showcases/makePhysicsShowcases.ts examples",
+    "showcases:polish": "tsx src/showcases/makePolishShowcase.ts examples"
   },
   "dependencies": {
     "planck": "1.5.1",

@@ -156,6 +156,7 @@ export function App() {
         case 'w': case 'W': pickTool('width'); break;
         case 'l': case 'L': pickTool('lowpoly'); break;
         case 'j': case 'J': pickTool('pose'); break;
+        case 'q': case 'Q': pickTool('polish'); break;
         case '\\': toggleTimelineCollapsed(); break;
         // [ and ]: start and end of the play range at the playhead.
         case '[': setPlayRangeEdge('from'); break;
@@ -164,6 +165,8 @@ export function App() {
         case 'o': case 'O': setCanvasPrefs({ onion: !getState().canvasPrefs.onion }); break;
         case 'g': case 'G': setUi({ timelineMode: getState().timelineMode === 'curves' ? 'bars' : 'curves' }); break;
         case 'Escape':
+          // Polish: Esc lets go of the lasso first.
+          if (getState().polishLasso) { setUi({ polishLasso: null, polishMenu: false }); break; }
           // Inside a group: the first Esc deselects, the next one leaves the group.
           if (insideGroupOf() && !getState().selectedIds.length) leaveGroup();
           else setUi({ selectedId: null, selectedKeys: [] });

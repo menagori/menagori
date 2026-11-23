@@ -1,3 +1,4 @@
+import { PolishOverlay } from './PolishOverlay';
 import { isStill } from '../core/projectMode';
 import { canvasCommands } from './canvasCommands';
 import { PenBar } from './PenUi';
@@ -727,8 +728,8 @@ export function Canvas() {
 
     // The Low-poly tool takes the pointer in its own layer (LowPolyOverlay).
     if (tool === 'lowpoly') return;
-    // So does the Pose tool (PoseOverlay).
-    if (tool === 'pose') return;
+    // So does the Pose tool (PoseOverlay), and the Polish tool (PolishOverlay).
+    if (tool === 'pose' || tool === 'polish') return;
 
     if (tool === 'shape') {
       const a = snapArt(e.clientX, e.clientY, e);
@@ -1739,6 +1740,7 @@ export function Canvas() {
       <MotionPathOverlay canvasEl={() => wrapRef.current} />
       <WidthToolOverlay canvasEl={() => wrapRef.current} />
       <ExtendToolOverlay />
+      <PolishOverlay />
       <LowPolyOverlay canvasEl={() => wrapRef.current} />
       <PouchOverlay />
       <PhysicsOverlay />

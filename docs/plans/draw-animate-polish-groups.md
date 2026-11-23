@@ -19,7 +19,14 @@ target); Select can't be hidden; the Effects panel is a Settings item too. **Pha
 Groups to draw into). Decided while building: Esc deselects first and leaves on the next press;
 selecting a layer outside the group (Layers) leaves it; outside layers are faded with CSS on the
 canvas (no renderer changes); paste goes into the group only when nothing is selected; shape
-builder results inside a group stay in it (on top). Phases 5–6 not started. All four parts are wanted for the first
+builder results inside a group stay in it (on top). **Phase 5 built** (2026-11-23): the Polish
+tool (Q) with all 11 scripts, the Ask menu with previews, Run again, example 22 and a lesson
+([polish.md](../polish.md)). Decided while building: scripts are grouped by kind in four files
+(not one file each) with one test file (`core/polish.test.ts`, since tests run from
+`src/core/*.test.ts`); only editable paths are polished (rectangles, ellipses and imported path
+data are skipped, the toast says so); pieces cut by Remove duplicates are clones of their source
+with a still outline; Join ends and Close corners join each path once per run; Smooth and Lines
+& arcs redraw one run per closed path per run. Phase 6 (the final sweep) not started. All four parts are wanted for the first
 public release. When a phase ships, move what it built into the area docs
 (`architecture.md`, `editor-ui.md`, `rendering-and-export.md`, a new `polish.md`) and mark the
 phase done here.

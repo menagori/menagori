@@ -1,3 +1,6 @@
+import { POLISH_SCRIPTS, polishScript } from '../core/polish';
+import { PolishSettings } from './PolishOverlay';
+import { runPolish } from '../state/polish';
 import { isStill } from '../core/projectMode';
 import { itemShown, toolKey, useViewPrefs } from './viewItems';
 import { useLearn } from '../learn/learnStore';
@@ -17,7 +20,7 @@ import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
-import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, showToast, useEditor } from '../state/store';
+import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, setUi, showToast, useEditor } from '../state/store';
 import type { AssistantKind } from '../core/types';
 import { Icon, ICONS, PENCIL_HELPERS } from './Icon';
 
@@ -52,6 +55,7 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] =
   { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly },
   { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
+  { id: 'polish', label: 'Polish', key: 'Q', icon: ICONS.toolPolish },
 ];
 
 const ASSIST_KINDS: { id: AssistantKind; label: string; tip: string; hint: string }[] = [
@@ -364,6 +368,30 @@ export function ToolOptionsBar() {
           ) : (
             <Hint>While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it (Alt: the opposite)</Hint>
           )}
+        </>
+      );
+      break;
+    }
+    case 'polish': {
+      const pick = o.polishScript ?? 'ask';
+      const chosen = pick === 'ask' ? undefined : polishScript(pick);
+      const again = getState().polishLast;
+      const againScript = again ? polishScript(again) : undefined;
+      body = (
+        <>
+          <label className="opt" title="Ask: a menu of scripts opens by every lasso. A script: every lasso runs it at once">
+            Script
+            <select value={chosen ? pick : 'ask'} onChange={(e) => setToolOptions({ polishScript: e.target.value })}>
+              <option value="ask">Ask after each lasso</option>
+              {POLISH_SCRIPTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </label>
+          {chosen && <PolishSettings script={chosen} />}
+          <button type="button" className="btn-chip" disabled={!againScript || !getState().polishLasso} title="Run the last script again on the same lasso (with the settings it has now)" onClick={() => again && runPolish(again)}>
+            Run again{againScript ? `: ${againScript.name}` : ''}
+          </button>
+          {getState().polishLasso && !chosen && !getState().polishMenu && <button type="button" className="btn-chip" onClick={() => setUi({ polishMenu: true })}>Scripts…</button>}
+          <Hint>Drag around what to tidy · Shift-drag adds to the lasso, Alt-drag takes away · Click to let go · Esc clears it · Hover a script in the menu to preview it (red goes, green comes)</Hint>
         </>
       );
       break;

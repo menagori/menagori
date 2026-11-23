@@ -24,6 +24,7 @@ npm test            # unit tests: tsx --test src/core/*.test.ts src/foxpack/*.te
 npm run typecheck   # tsc --noEmit: must pass before every commit
 npm run build       # typecheck + production build (Keyfox, FoxPack, FoxPack parity page)
 npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
+                    # (also showcases:physics → 16–21, showcases:polish → 22)
 ```
 
 ## Map of the code
@@ -44,6 +45,7 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 - [docs/rendering-and-export.md](docs/rendering-and-export.md): draw list vs editor SVG vs animated SVG; every export format; Optimize, suggestions and the visual check; quality and performance.
 - [docs/editor-ui.md](docs/editor-ui.md): tools, canvas overlays, Properties sections, timeline and graph editor, tablet mode, shortcuts.
 - [docs/animation-features.md](docs/animation-features.md): keyframes, easing, effects, motion paths, morphs and pins, masks, strokes and width tool, smears, clips, timing and loop tools, joints and rigging.
+- [docs/polish.md](docs/polish.md): the Polish tool (Q): lasso, polish scripts (close corners, remove duplicates, smooth…), how they change only what is inside.
 - [docs/low-poly.md](docs/low-poly.md): the low-poly tool, meshes, parts, joint caps, bend, heights for lighting.
 - [docs/shape-pouch.md](docs/shape-pouch.md): Shape Pouch: skin field, tension, reach and pinch-off, bridges, closing clamp, caches; its invariants and performance.
 - [docs/foxpack.md](docs/foxpack.md): scenes, instances, camera and shots, look and lighting, effects, particles, sound, bundles, WebGL renderer, video render.

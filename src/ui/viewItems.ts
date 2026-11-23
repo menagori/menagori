@@ -41,8 +41,8 @@ export interface ViewPrefs { preset: PresetId; hidden: Record<ViewName, string[]
 export const toolKey = (id: ToolId) => `tool:${id}`;
 export const secKey = (id: string) => `sec:${id}`;
 
-const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'width', 'shape', 'text', 'builder', 'assistant', 'lowpoly', 'pose'];
-const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'shape', 'text', 'builder']);
+const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'width', 'shape', 'text', 'builder', 'assistant', 'lowpoly', 'pose', 'polish'];
+const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'shape', 'text', 'builder', 'polish']);
 const SIMPLE_SECTIONS = new Set(['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'colors', 'p-artboard', 'p-shortcuts']);
 
 /** The presets: what each view hides. Use in FoxPack is off in Draw in all of them. */

@@ -46,6 +46,8 @@ export const ICONS = {
   toolExtend: 'M3 12h11M11 8l4 4-4 4M20 4v16',
   pressure: 'M3 18c5 0 7-11 12-11c3 0 5 2 6 3c-2-0.5-4-0.5-6 0.5c-4 2-6 7.5-12 7.5z',
   gridSnap: 'M4 4h16v16H4zM4 12h5M15 12h5M12 4v5M12 15v5M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5',
+  // A lasso loop with a small sparkle: tidy what you circle.
+  toolPolish: 'M13 15.5c-5 0-9-2.2-9-5s4-5 9-5 9 2.2 9 5c0 1.6-1.3 3-3.4 3.9M13 15.5c-1.7 0-2.7 1-2.7 2.2 0 1.6 1.6 2.3 3.2 2.3M6.5 17.5v4M4.5 19.5h4',
   toolPencil: 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
   // Pencil outputs: an arch, a zigzag with rounded corners, a straight line into a half circle.
   // Their helper shapes (handles, corner points, the arc's circle) are in PENCIL_HELPERS.

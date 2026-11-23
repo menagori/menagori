@@ -342,7 +342,7 @@ const LESSON_LIST: Lesson[] = [
     title: 'Extend and shorten lines',
     summary: 'Grow a line to the next thing it meets, or cut it back to the last crossing.',
     minutes: 1,
-    next: 'strokes',
+    next: 'polish',
     steps: [
       { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Extend / Shorten**${quick(s)} (key **E**).`, target: tool('Extend / Shorten'), done: (s) => s.tool === 'extend' },
       { text: 'Point at the end of a line: a dashed line shows how far it would grow (to the next line or shape, a ruler, or the artboard edge). Click to extend it.', target: 'svg.artboard', done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start) },
@@ -352,6 +352,20 @@ const LESSON_LIST: Lesson[] = [
         done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start),
       },
       { text: 'Click again to go one crossing further. Each click is one undo step, and it changes the drawing only, not the animation. Press **Next**.', target: 'svg.artboard' },
+    ],
+  },
+  {
+    id: 'polish',
+    title: 'Polish a sketch',
+    summary: 'Circle part of a drawing and tidy it: close corners, remove doubled lines, straighten, smooth.',
+    minutes: 3,
+    next: 'strokes',
+    steps: [
+      { text: 'Draw a few lines with the **Pencil** (or open the example *22-sketch-to-polish*): let a corner stop short, draw one line twice. Press **Next** when you have some.' },
+      { text: (s) => `Pick the **Polish** tool (key **Q**${quick(s)}).`, target: tool('Polish'), done: (s) => s.tool === 'polish' },
+      { text: 'Drag a lasso around the lines to tidy. Only what is inside changes.', target: 'svg.artboard', done: (s) => !!s.polishLasso },
+      { text: 'A menu of scripts opens by the lasso. Hover one to see what it would do (red goes, green comes), then press **Run** on **Close corners** or **Remove duplicates**.', target: '.polish-menu', done: (s, c) => !!s.polishLast && (s.polishLast !== c.start.polishLast || !same(s.project.nodes, c.start.project.nodes)) },
+      { text: 'The lasso stays, so you can run more: **Run again** in the bar repeats the last script, **Scripts…** opens the menu. Shift-drag adds to the lasso, Alt-drag takes away, Esc lets go. Pick a script under **Script** in the bar to run it on every lasso straight away. Press **Finish**.', target: '.tool-options' },
     ],
   },
   {
@@ -716,6 +730,7 @@ export const TIPS: Tip[] = [
   { id: 'timing', lesson: 'timing', text: 'Changing the timing? There are loop and cut tools too: want the tour?', when: (s, p) => s.projectId === p.projectId && s.project.duration !== p.project.duration && totalKeys(s) > 0 },
   { id: 'denseKeys', lesson: 'timing', text: 'This layer has a keyframe on almost every frame. Timing → Fewer keyframes keeps only the ones it needs, and it moves the same. Want the timing tour?', when: (s, p) => s.selectedId !== p.selectedId && denseKeys(s) },
   { id: 'clips', lesson: 'clips', text: 'You made a clip. Want to see how to play and export clips?', when: (s, p) => s.projectId === p.projectId && (s.project.clips?.length ?? 0) > 0 && !(p.project.clips?.length) },
+  { id: 'polish', lesson: 'polish', text: 'Lasso part of your drawing and tidy it with one click: close corners, remove doubled lines, straighten, smooth. Want a quick tour?', when: (s, p) => s.tool === 'polish' && p.tool !== 'polish' },
   { id: 'assistant', lesson: 'assistants', text: 'Rulers, circles, parallel lines, concentric circles and vanishing points that Pencil strokes snap to (keys 1–9 pick one). Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
   { id: 'extend', lesson: 'extend', text: 'Extend grows a line to the next crossing; Shorten cuts it back (Alt switches). A one-minute tour?', when: (s, p) => s.tool === 'extend' && p.tool !== 'extend' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
