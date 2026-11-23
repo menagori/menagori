@@ -718,7 +718,7 @@ export function shiftMorphStart(nodeId: string, keyId: string, delta: number): v
 export function toggleTimelineCollapsed(): void {
   const next = !getState().timelineCollapsed;
   setUi({ timelineCollapsed: next });
-  try { localStorage.setItem('keyfox.ui.timelineCollapsed', next ? '1' : '0'); } catch { /* storage unavailable */ }
+  try { localStorage.setItem('velori.ui.timelineCollapsed', next ? '1' : '0'); } catch { /* storage unavailable */ }
 }
 
 /** Switches the whole editor in and out of the browser's full screen. */
@@ -734,13 +734,13 @@ const remember = (key: string, on: boolean) => { try { localStorage.setItem(key,
 export function toggleTabletMode(): void {
   const next = !getState().tabletMode;
   setUi({ tabletMode: next, quickMenu: null });
-  remember('keyfox.ui.tabletMode', next);
+  remember('velori.ui.tabletMode', next);
   showToast(next ? 'Tablet mode on: lower pen button opens the quick menu, upper button undoes.' : 'Tablet mode off.');
 }
 
 export function setPenBarOpen(open: boolean): void {
   setUi({ penBarOpen: open });
-  remember('keyfox.ui.penBarOpen', open);
+  remember('velori.ui.penBarOpen', open);
 }
 
 // ---------- Duplicate, copy and paste layers ----------
@@ -826,7 +826,7 @@ export function pasteLayers(text?: string): boolean {
 }
 
 /** What ⌘C copied last: keyframes or layers (decides what ⌘V pastes). */
-export const KEYS_CLIPBOARD_TEXT = '{"keyfox-keyframes":1}';
+export const KEYS_CLIPBOARD_TEXT = '{"velori-keyframes":1}';
 
 /** Copy for buttons (pen bar): keyframes if any are selected, else layers. */
 export function copySelection(): void {
@@ -948,7 +948,7 @@ function loadImageFile(file: File): Promise<{ src: string; w: number; h: number 
     reader.onload = () => {
       const src = reader.result as string;
       const img = new Image();
-      img.onerror = () => reject(new Error('This file is not an image Keyfox can show.'));
+      img.onerror = () => reject(new Error('This file is not an image Velori can show.'));
       img.onload = () => {
         const w = img.naturalWidth, h = img.naturalHeight;
         const k = Math.min(1, MAX_REF_SIDE / Math.max(w, h));

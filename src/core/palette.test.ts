@@ -6,7 +6,7 @@ import { upsertKey } from './keyframes';
 import { rectPoints } from './pathPoints';
 import type { Project, SceneNode } from './types';
 
-const proj = (nodes: SceneNode[]): Project => ({ format: 'keyfox', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#FFFFFF', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#FFFFFF', nodes } as Project);
 
 test('lists colours however they are written, and replaces every one', () => {
   const a = pathNode('a', rectPoints(0, 0, 10, 10), true, { fill: '#F00' });

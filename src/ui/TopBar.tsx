@@ -76,8 +76,8 @@ export function TopBar() {
             <Icon d={ICONS.play} size={16} /> Add animation
           </button>
         )}
-        <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => svgRef.current?.click()}>
-          <Icon d={ICONS.upload} size={16} /> Import SVG
+        <button type="button" className="btn" style={{ marginLeft: 8 }} title="Import SVG" aria-label="Import SVG" onClick={() => svgRef.current?.click()}>
+          <Icon d={ICONS.upload} size={16} /> <span className="btn-label">Import SVG</span>
         </button>
         {/* Shown in Animate; in Draw (and on stills) only when turned on in Settings. */}
         {foxpackShown && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title={`Place this ${still ? 'picture' : 'animation'} in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.`}>Use in FoxPack</button>}
@@ -91,7 +91,7 @@ export function TopBar() {
 }
 
 /**
- * The Keyfox logo opens the app menu: lessons, projects, new, open and save. The ⋯ next to the
+ * The Velori logo opens the app menu: lessons, projects, new, open and save. The ⋯ next to the
  * logo hints that it is a button. The lesson count shows on the logo while lessons are left.
  */
 /**
@@ -173,12 +173,12 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
           <rect width="28" height="28" rx="7" fill="var(--accent)" />
           <path d={ICONS.logoFox} fill="none" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />
         </svg>
-        <span className="brand-name">Keyfox</span>
+        <span className="brand-name">Velori</span>
         <span className="app-menu-dots" aria-hidden="true">⋯</span>
         {left > 0 && <span className="learn-count app-menu-count" aria-label={`${left} lessons to go`}>{left}</span>}
       </button>
       {open && (
-        <div className="ctx-menu app-menu-list" role="menu" aria-label="Keyfox menu" onKeyDown={arrows}>
+        <div className="ctx-menu app-menu-list" role="menu" aria-label="Velori menu" onKeyDown={arrows}>
           <button type="button" role="menuitem" className="learn-btn" onClick={pick(() => openLessons(true))} title="Hands-on lessons">
             <span>Learn</span>{left > 0 && <span className="learn-count">{left}</span>}
           </button>

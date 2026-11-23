@@ -21,7 +21,7 @@ const SNAP = 100; // coordinates are snapped to 1/100 unit so touching edges mee
 const snap = (v: number) => Math.round(v * SNAP) / SNAP;
 const key = (p: Vec) => `${p.x},${p.y}`;
 
-function ringArea(r: Vec[]): number {
+export function ringArea(r: Vec[]): number {
   let a = 0;
   for (let i = 0; i < r.length; i++) {
     const p = r[i], q = r[(i + 1) % r.length];
@@ -41,11 +41,11 @@ export function pointInRing(pt: Vec, ring: Vec[]): boolean {
 
 interface Seg { a: Vec; b: Vec; cuts: number[] }
 
-/** Cuts every segment where it meets another one (crossings, touches and overlaps). */
-function splitSegments(rings: Vec[][]): [Vec, Vec][] {
+/** Cuts every segment where it meets another one (crossings, touches and overlaps). Rings are closed unless `closed[i]` is false (an open line). */
+function splitSegments(rings: Vec[][], closed?: boolean[]): [Vec, Vec][] {
   const segs: Seg[] = [];
-  for (const r of rings) {
-    for (let i = 0; i < r.length; i++) {
+  for (const [ri, r] of rings.entries()) {
+    for (let i = 0; i < (closed && !closed[ri] ? r.length - 1 : r.length); i++) {
       const a = r[i], b = r[(i + 1) % r.length];
       if (a.x !== b.x || a.y !== b.y) segs.push({ a, b, cuts: [0, 1] });
     }
@@ -100,7 +100,7 @@ function splitSegments(rings: Vec[][]): [Vec, Vec][] {
 }
 
 /** Walks the faces of the cut-up edges. Returns every closed cycle with its signed area. */
-function traceFaces(edges: [Vec, Vec][]): { ring: Vec[]; area: number }[] {
+function traceFaces(edges: [Vec, Vec][]): { ring: Vec[]; area: number; halfEdges: string[] }[] {
   const pts = new Map<string, Vec>();
   const out = new Map<string, string[]>();
   const add = (a: Vec, b: Vec) => {
@@ -119,15 +119,17 @@ function traceFaces(edges: [Vec, Vec][]): { ring: Vec[]; area: number }[] {
     }));
   }
   const used = new Set<string>();
-  const faces: { ring: Vec[]; area: number }[] = [];
+  const faces: { ring: Vec[]; area: number; halfEdges: string[] }[] = [];
   for (const [from, list] of sorted) {
     for (const to of list) {
       if (used.has(`${from}>${to}`)) continue;
       const ring: Vec[] = [];
+      const halfEdges: string[] = [];
       let u = from, v = to;
       let guard = 0;
       while (!used.has(`${u}>${v}`) && guard++ < 100000) {
         used.add(`${u}>${v}`);
+        halfEdges.push(`${u}>${v}`);
         ring.push(pts.get(u)!);
         // At v, turn to the edge just before the way back (keeps the face on one side).
         const around = sorted.get(v)!;
@@ -135,7 +137,7 @@ function traceFaces(edges: [Vec, Vec][]): { ring: Vec[]; area: number }[] {
         const next = around[(back - 1 + around.length) % around.length];
         u = v; v = next;
       }
-      if (ring.length >= 3) faces.push({ ring, area: ringArea(ring) });
+      if (ring.length >= 3) faces.push({ ring, area: ringArea(ring), halfEdges });
     }
   }
   return faces;
@@ -160,6 +162,40 @@ function interiorPoint(outer: Vec[], holes: Vec[][]): Vec | null {
   return null;
 }
 
+/** The smallest filled face a negative (outer-border) face lies in, or -1 (it is on the outside). */
+function ownerFace(h: { ring: Vec[]; area: number }, positive: { ring: Vec[]; area: number }[]): number {
+  let best = -1;
+  for (let i = 0; i < positive.length; i++) {
+    const pf = positive[i];
+    if (pf.area <= -h.area + 1e-6) continue;
+    if (!h.ring.every((p) => pointInRing(p, pf.ring) || pf.ring.some((q) => q.x === p.x && q.y === p.y))) continue;
+    if (!pointInRing(h.ring[0], pf.ring) && !pointInRing({ x: (h.ring[0].x + h.ring[1].x) / 2, y: (h.ring[0].y + h.ring[1].y) / 2 }, pf.ring)) continue;
+    if (best < 0 || pf.area < positive[best].area) best = i;
+  }
+  return best;
+}
+
+/**
+ * The areas a set of lines (open or closed polylines) closes off, as a cutter would leave them:
+ * every bounded face of their arrangement, and every edge with the faces on its two sides
+ * (-1 = the outside). Edges with the same face on both sides (loose ends) are left out.
+ */
+export function lineFaces(lines: { pts: Vec[]; closed: boolean }[], minArea = 1e-4): { faces: { ring: Vec[]; area: number }[]; edges: { a: Vec; b: Vec; sides: [number, number] }[] } {
+  const rings = lines.map((l) => l.pts.map((p) => ({ x: snap(p.x), y: snap(p.y) })));
+  const segs = splitSegments(rings, lines.map((l) => l.closed));
+  const all = traceFaces(segs);
+  const faces = all.filter((f) => f.area > minArea);
+  const owner = new Map<string, number>();
+  faces.forEach((f, i) => { for (const e of f.halfEdges) owner.set(e, i); });
+  for (const f of all) if (f.area < 0) { const o = ownerFace(f, faces); for (const e of f.halfEdges) owner.set(e, o); }
+  const edges: { a: Vec; b: Vec; sides: [number, number] }[] = [];
+  for (const [a, b] of segs) {
+    const s1 = owner.get(`${key(a)}>${key(b)}`) ?? -1, s2 = owner.get(`${key(b)}>${key(a)}`) ?? -1;
+    if (s1 !== s2) edges.push({ a, b, sides: [s1, s2] });
+  }
+  return { faces: faces.map(({ ring, area }) => ({ ring, area })), edges };
+}
+
 /** Cuts overlapping shapes into all their regions. Regions outside every shape are left out. */
 export function buildRegions(shapes: InputShape[], minArea = 0.5): Region[] {
   const rings = shapes.map((s) => s.ring.map((p) => ({ x: snap(p.x), y: snap(p.y) })));
@@ -170,14 +206,7 @@ export function buildRegions(shapes: InputShape[], minArea = 0.5): Region[] {
   const negative = faces.filter((f) => f.area < 0);
   const holesOf = new Map<number, Vec[][]>();
   for (const h of negative) {
-    let best = -1;
-    for (let i = 0; i < positive.length; i++) {
-      const pf = positive[i];
-      if (pf.area <= -h.area + 1e-6) continue;
-      if (!h.ring.every((p) => pointInRing(p, pf.ring) || pf.ring.some((q) => q.x === p.x && q.y === p.y))) continue;
-      if (!pointInRing(h.ring[0], pf.ring) && !pointInRing({ x: (h.ring[0].x + h.ring[1].x) / 2, y: (h.ring[0].y + h.ring[1].y) / 2 }, pf.ring)) continue;
-      if (best < 0 || pf.area < positive[best].area) best = i;
-    }
+    const best = ownerFace(h, positive);
     if (best >= 0) {
       if (!holesOf.has(best)) holesOf.set(best, []);
       holesOf.get(best)!.push(h.ring);

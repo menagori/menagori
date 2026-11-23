@@ -1,4 +1,4 @@
-// Keyfox project model.
+// Velori project model.
 // Core rule: everything that moves is a keyframe. Presets only write keyframes.
 
 export type PropName =
@@ -46,7 +46,7 @@ export interface Keyframe {
   /** Shape keys only: shifts which point the morph starts from (in segments). */
   morphOffset?: number;
   /**
-   * Shape keyframes: blend point by point in order, without Keyfox's automatic matching
+   * Shape keyframes: blend point by point in order, without Velori's automatic matching
    * (how imported SVG morphs are played, so they look exactly as before).
    */
   morphByIndex?: boolean;
@@ -118,7 +118,7 @@ export interface PathPoint extends Vec {
   out?: Vec;
   /** Morph pin letter (A, B, C …): pinned points travel to the point with the same letter on the next shape. */
   pin?: string;
-  /** Height above the picture, for lighting in FoxPack (low-poly shading). Not drawn in Keyfox. */
+  /** Height above the picture, for lighting in FoxPack (low-poly shading). Not drawn in Velori. */
   z?: number;
 }
 
@@ -317,7 +317,7 @@ export interface StrokeStyle {
 }
 
 export interface Project {
-  format: 'keyfox';
+  format: 'velori';
   version: 1;
   name: string;
   /**

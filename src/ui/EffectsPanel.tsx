@@ -101,7 +101,7 @@ export function EffectsPanel() {
       {many && (
         <label className="stagger-row">
           <span>{selectedIds.length} layers · stagger</span>
-          <input inputMode="decimal" value={stagger} onChange={(e) => setStagger(e.target.value)} aria-label="Stagger in seconds" />
+          <input inputMode="decimal" data-min={0} data-step={0.05} value={stagger} onChange={(e) => setStagger(e.target.value)} aria-label="Stagger in seconds" />
           <span className="unit">s</span>
           <select value={orderBy} onChange={(e) => setOrderBy(e.target.value as 'x' | 'y' | 'layers')} aria-label="Stagger order">
             <option value="x">left → right</option>

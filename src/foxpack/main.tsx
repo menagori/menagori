@@ -1,6 +1,7 @@
-// FoxPack: the scene editor. Scenes are built from Keyfox projects (assets with named clips),
+// FoxPack: the scene editor. Scenes are built from Velori projects (assets with named clips),
 // previewed with the WebGL renderer, and (next) rendered to video.
 
+import '../state/legacyNames';
 import { isStill } from '../core/projectMode';
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -764,7 +765,7 @@ function LookPanel() {
           <LookField p="lightAngle" label="From" step={5} title="Where the light comes from, in degrees: 0 = top, 90 = right, -90 = left" />
           <LookField p="lightHeight" label="Height" step={5} title="How high the sun stands, in degrees: low = strong contrast, 90 = straight on" />
         </div>
-        <p className="fp-muted">Shades each face by how it turns towards the light, for the low-poly look. It needs heights on the points: generate them in Keyfox (Heights, on a path or group). Flat shapes keep their colour.</p>
+        <p className="fp-muted">Shades each face by how it turns towards the light, for the low-poly look. It needs heights on the points: generate them in Velori (Heights, on a path or group). Flat shapes keep their colour.</p>
       </Section>
       <Section title="Fog">
         <div className="fp-grid">
@@ -1298,7 +1299,7 @@ function Sidebar() {
         </>
       )}
       <FoldHead title={`Assets${assetsClosed ? ` (${library.length})` : ''}`} closed={assetsClosed} onToggle={toggleAssets}>
-        <button type="button" className="fp-link-btn" onClick={() => void refreshAssets()} title="Read the library again (after changes in Keyfox)">reload</button>
+        <button type="button" className="fp-link-btn" onClick={() => void refreshAssets()} title="Read the library again (after changes in Velori)">reload</button>
       </FoldHead>
       {!assetsClosed && (
         <ul className="fp-assets">
@@ -1315,7 +1316,7 @@ function Sidebar() {
               </li>
             );
           })}
-          {!library.length && <li className="fp-muted">The library is empty: make something in Keyfox first.</li>}
+          {!library.length && <li className="fp-muted">The library is empty: make something in Velori first.</li>}
         </ul>
       )}
     </aside>
@@ -1415,7 +1416,7 @@ function TopBar() {
       <button type="button" className="fp-btn small" onClick={() => void sceneBundleFile().then(({ blob, filename }) => downloadBlob(blob, filename))} title="Save this scene with its assets in one file (to open it in another browser or keep it safe)">Save .foxpack</button>
       <label className="fp-btn small" title="Open a scene saved as a .foxpack file; its assets join your library">Open .foxpack<input type="file" accept=".foxpack,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) openBundleFile(f).then((m) => setNote(m), (err: Error) => setNote(err.message)); }} /></label>
       {note && <span className="fp-note" onClick={() => setNote('')}>{note}</span>}
-      <a className="fp-link" href="../">Open Keyfox</a>
+      <a className="fp-link" href="../">Open Velori</a>
       <button type="button" className="fp-btn primary" onClick={() => { setFP({ playing: false }); setExporting(true); }}>Export video</button>
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </header>

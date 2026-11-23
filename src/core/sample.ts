@@ -58,14 +58,14 @@ export function sampleProject(): Project {
   const wordmark: SceneNode = {
     id: newId(), name: 'wordmark', type: 'text',
     base: defaultBase({ fill: '#1c1917', y: 0 }), anchor: { x: 400, y: 312 },
-    geom: { text: 'KEYFOX', x: 400, y: 330, fontSize: 56, fontWeight: 700, letterSpacing: 8, textAnchor: 'middle', fontFamily: 'Inter, system-ui, sans-serif' },
+    geom: { text: 'VELORI', x: 400, y: 330, fontSize: 56, fontWeight: 700, letterSpacing: 8, textAnchor: 'middle', fontFamily: 'Inter, system-ui, sans-serif' },
     tracks: {
       opacity: keys([1.6, 0, 'easeOut'], [2.2, 1]),
       y: keys([1.6, 30, 'easeOut'], [2.3, 0]),
     },
   };
   return {
-    format: 'keyfox', version: 1, name: 'fox-logo-intro', mode: 'animated',
+    format: 'velori', version: 1, name: 'fox-logo-intro', mode: 'animated',
     width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff',
     nodes: [logo, asEffect(wordmark, 'slideUp', 'Slide up')],
   };
@@ -73,7 +73,7 @@ export function sampleProject(): Project {
 
 export function emptyProject(): Project {
   return {
-    format: 'keyfox', version: 1, name: 'untitled', mode: 'still',
+    format: 'velori', version: 1, name: 'untitled', mode: 'still',
     width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff',
     nodes: [],
   };

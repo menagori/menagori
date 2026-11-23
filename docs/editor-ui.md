@@ -1,4 +1,4 @@
-# Keyfox editor UI
+# Velori editor UI
 
 Where the editor's parts live and how they behave. Update this file when tools, panels,
 overlays, shortcuts or tablet mode change. (Index: [CLAUDE.md](../CLAUDE.md).)
@@ -10,7 +10,9 @@ User-facing descriptions of every feature are in `README.md`; keep both in step.
 Top bar (`TopBar.tsx`: the logo opens the app menu `AppMenu` with Learn, Projects, New,
 Open…, Save, Add animation / Make still…; the lesson count sits on the logo. Then project name,
 the **Draw | Animate** switch (animated projects), tools, undo/redo, tablet mode, full screen,
-Add animation (stills), Import SVG, Use in FoxPack (Animate; in Draw when Settings turn it on), Export) · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
+Add animation (stills), Import SVG, Use in FoxPack (Animate; in Draw when Settings turn it on), Export). The bar fits narrow windows: below 1500 px the tool buttons are 30 px wide, below
+1400 px the logo loses its name and Import SVG its label (`.btn-label`); the project name's width
+follows the window (`clamp`). · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
 Properties (`PropertiesPanel.tsx`, right) · Timeline (`Timeline.tsx`, bottom; `GraphEditor.tsx`
 when switched to Curves).
 
@@ -25,9 +27,9 @@ limit) stays visible as `.opt-editing` text.
 
 - An animated project has two views; a still is always in Draw. Read the view with
   `phaseOf(s)`, switch with `setPhase()` (top bar `.phase-switch`, ⇧Tab; ⇧Tab does nothing on a
-  still). Remembered per project id in `localStorage` (`keyfox.ui.phase.v1`); default Animate;
+  still). Remembered per project id in `localStorage` (`velori.ui.phase.v1`); default Animate;
   Add animation opens Animate.
-- **Animate** works as Keyfox always has: edits key the playhead.
+- **Animate** works as Velori always has: edits key the playhead.
 - **Draw** (animated project): switching to it from Animate opens a question under the switch
   (`ScopeQuestion` in `TopBar.tsx`, `EditorState.scopeAsk`, set by `setPhase('draw')`; clicking
   Draw again reopens it): **The whole animation** or **Only this moment**
@@ -85,8 +87,8 @@ limit) stays visible as `.opt-editing` text.
 
 ## View settings (`ui/viewItems.ts`, `ui/SettingsDialog.tsx`)
 
-- Keyfox menu → **Settings…** (`EditorState.settingsOpen`): per device (`localStorage`
-  `keyfox.ui.views.v1`), a Draw and an Animate column of checkboxes for every tool
+- Velori menu → **Settings…** (`EditorState.settingsOpen`): per device (`localStorage`
+  `velori.ui.views.v1`), a Draw and an Animate column of checkboxes for every tool
   (`tool:<id>`), Properties section (`sec:<Sec id>`, names in `SECTION_LABELS`; a new `Sec` needs
   an entry there) and other item (`OTHER_ITEMS`: `effectsPanel`, `foxpack`). Stills use the Draw
   column. Select can't be hidden.
@@ -112,7 +114,7 @@ limit) stays visible as `.opt-editing` text.
 | E | Extend / Shorten: click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
 | N | Pencil (smooth curves, points with radius, Lines & arcs, snap to grid, pressure, close within). See *Pencil* below | `core/curveFit.ts`, `core/lineArcFit.ts`, `core/pathPoints.pencilToPath` / `gridPath` |
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
-| R | Shapes (rect, ellipse, polygon, star, line, arrow, Keyfox logo) | `core/shapes.ts` |
+| R | Shapes (rect, ellipse, polygon, star, line, arrow, Velori logo) | `core/shapes.ts` |
 | T | Text | `Canvas.tsx`, Text section |
 | M | Shape builder | `ui/builder.ts`, `core/arrangement.ts` |
 | L | Low-poly | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
@@ -228,7 +230,11 @@ diamonds are the user's own keys (what dragging and editing change).
 `PenUi.tsx` (side buttons, quick menu, pen bar with zoom/rotate sliders) and `TabletSlider.tsx`
 (a slider under any tapped number field). Fields that commit on blur get their value applied
 live during a slider drag (synthetic input + blur under `holdHistory`), and a drag is one undo
-step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
+step. Every value the slider makes is snapped to the target's `step` and clamped to `min` / `max`
+live (not after the field commits): registered fields pass them (`FieldDef.step`: 1 by default,
+0.25 for stroke width); other fields give `min` / `max` / `step` attributes, or `data-min` …
+on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
+and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
 ## UI rules
 

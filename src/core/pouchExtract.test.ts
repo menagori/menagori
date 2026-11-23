@@ -18,7 +18,7 @@ function project(use: 'skin' | 'clip' | 'both', holes = false): Project {
   // The drop pulls away and comes back: the skin changes every frame.
   upsertKey(b, 'x', 0, 0, 'easeInOut'); upsertKey(b, 'x', 0.5, 60, 'easeInOut'); upsertKey(b, 'x', 1, 0, 'easeInOut');
   const g: SceneNode = { id: 'pg', name: 'Pouch', type: 'group', base: defaultBase(), anchor: { x: 300, y: 200 }, geom: {}, tracks: {}, children: [a, b], pouch: { ...POUCH_DEFAULTS, use, holes, fill: '#e1f5ee', stroke: '#0f6e56', strokeWidth: 2 } };
-  return { format: 'keyfox', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration: 1, background: '#fff', nodes: [g] };
+  return { format: 'velori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration: 1, background: '#fff', nodes: [g] };
 }
 const frames = [0, 0.2, 0.5, 0.8, 1];
 /** Farthest any point of one outline is from the other outline (both ways): 0 = the same shape. */

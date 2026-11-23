@@ -1,10 +1,10 @@
 # FoxPack
 
-The scene editor at `/foxpack/`: Keyfox projects become assets in a scene, filmed by a camera,
+The scene editor at `/foxpack/`: Velori projects become assets in a scene, filmed by a camera,
 rendered with WebGL to video. Update this file when FoxPack's model, UI, renderer, effects,
 sound, particles or bundles change. (Index: [CLAUDE.md](../CLAUDE.md).)
 
-**Target:** turn Keyfox animations into short videos (intros, explainers, loops) with camera
+**Target:** turn Velori animations into short videos (intros, explainers, loops) with camera
 moves, parallax depth, shots, lighting, picture effects, particles and sound, without leaving
 the browser, and render them to MP4 / WebM quickly.
 
@@ -39,7 +39,7 @@ the browser, and render them to MP4 / WebM quickly.
 - `Look`: fog (by depth), depth blur with focus, scene light for low-poly shading (`lightAt`,
   `foxpack/lighting.ts`, heights from [low-poly.md](low-poly.md)).
 - Drawing: `sceneDrawList(scene, t, assets, camera, overview?)` and, with shots, `sequenceDrawList` turn a
-  scene into the same draw list Keyfox uses; `assetFrame` caches each asset's draw list per
+  scene into the same draw list Velori uses; `assetFrame` caches each asset's draw list per
   moment (per asset object, so a reloaded asset starts fresh). With `overview` (a look point and
   zoom), each layer is placed as `camera` sees it (its parallax) and the camera's picture is then
   shown at its frame on the main plane: the frame holds exactly what the camera films, and the
@@ -59,7 +59,7 @@ the browser, and render them to MP4 / WebM quickly.
 
 | Area | Code | Notes |
 |---|---|---|
-| UI and store | `foxpack/main.tsx`, `foxpack/store.ts` | Own undo stack (`beginGesture` / `gestureOpen`), scenes in IndexedDB, assets reloaded on window focus and with "reload"; `?add=<id>` places an asset sent from Keyfox. Preview (`Preview`): Camera / Overview views (the overview keeps the camera's parallax; drag the frame to move the camera, its corners to zoom; followed axes don't move; a dashed box shows the follow's free zone, also through the camera while it is selected); click to select, drag to move, drag a corner handle to resize around the middle (one Scale, so the shape is kept; keys at the playhead when Scale is keyed; no handles on particle emitters). Effects panel: only slider values (0 / 1 sliders are checkboxes); a custom effect's code and slider setup open in `CodeWindow`, a floating, movable, resizable window that leaves the picture in view (Esc closes it, applying the code first) |
+| UI and store | `foxpack/main.tsx`, `foxpack/store.ts` | Own undo stack (`beginGesture` / `gestureOpen`), scenes in IndexedDB, assets reloaded on window focus and with "reload"; `?add=<id>` places an asset sent from Velori. Preview (`Preview`): Camera / Overview views (the overview keeps the camera's parallax; drag the frame to move the camera, its corners to zoom; followed axes don't move; a dashed box shows the follow's free zone, also through the camera while it is selected); click to select, drag to move, drag a corner handle to resize around the middle (one Scale, so the shape is kept; keys at the playhead when Scale is keyed; no handles on particle emitters). Effects panel: only slider values (0 / 1 sliders are checkboxes); a custom effect's code and slider setup open in `CodeWindow`, a floating, movable, resizable window that leaves the picture in view (Esc closes it, applying the code first) |
 | Sidebar | `Sidebar`, `SceneList`, `GroupPanel` in `foxpack/main.tsx`; store `picked`, `groupPicked`, `ungroupSelected`, `findGroup` | "In the scene" and "Assets" fold (remembered in localStorage, `useFold`). The list: drag rows (HTML drag and drop) above / below others or onto a group's middle; ⌘ / Shift-click picks several, Group (⌘G) / Ungroup (⇧⌘G); eye and lock on every row. A selected group outlines its members in the preview and a drag on any member moves all unlocked ones; ⌫ removes the group with its instances |
 | Camera, parallax panels | `CameraPanel` (keys, Follow section), `ParallaxPanel` (sidebar "Parallax") in `foxpack/main.tsx` | Follow: pick an instance, axes, free zone W / H %, Catch up (s); Look X / Y turn read-only on followed axes. Parallax: Strength, then one row per depth in use or named (nearest first): edit the depth (`moveDepth`), its name, "Moves %" slider and field (auto until set; Reset goes back); "+ Add a depth" makes a named empty one. Names show in the left list and the timeline's row tips; an instance's Layer picks a named depth (`LayerPick`) |
 | Timeline keys | `Tracks` / `KeyTools` in `foxpack/main.tsx`; store `selectedKeys`, `copySelectedKeys`, `pasteKeysAtPlayhead`, `deleteSelectedKeys`, `moveKeysFrom`; core `copySceneKeys`, `pasteSceneKeys`, `deleteKeysAtTimes`, `moveKeyTimesFrom` | Rows: the camera in use, Look and Effects (only while something there has keys; the Effects row stands for every effect), each instance, sounds. ▸ on a row lists each keyed value on its own row (with its value at the playhead); rows start closed. A row's dot is every key of that row at one time; a value row's dot is that one value's key. Owners: `'camera'`, `'look'`, `'fx:<effect id>'`, an instance id (`keyOwner`, `keyOwners`; `ownerSelection` gives the panel to show). The selection is `{ owner, time, prop? }` (`prop`: just that value); core key functions take a `KeyPick` (times, or a test of property and time). Click selects (Shift adds), drag moves the selection together (clamped to the scene), ⌘C / ⌘X / ⌘V (at the playhead) / ⌘A, ⌫ deletes keys before it removes an instance, Esc drops the selection first. Keys copied from one row paste onto the selected row (props it lacks are skipped), from several rows back onto their own. Easing applies to the selection when there is one. Undo / redo drop selected keys that no longer exist |
@@ -91,7 +91,7 @@ the browser, and render them to MP4 / WebM quickly.
 
 ## Keep true
 
-- Anything Keyfox draws must look the same in FoxPack: new draw-item kinds or paint need
+- Anything Velori draws must look the same in FoxPack: new draw-item kinds or paint need
   renderer support, checked on the parity page (a few edge pixels always differ).
-- Per-frame Keyfox features (pouch skins, smears) run inside FoxPack too, once per instance and
+- Per-frame Velori features (pouch skins, smears) run inside FoxPack too, once per instance and
   echo: they must be cached (see [rendering-and-export.md](rendering-and-export.md)).

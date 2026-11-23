@@ -870,7 +870,7 @@ export function Canvas() {
         addNode(makeText(snapArt(e.clientX, e.clientY, e), `Text ${nextLayerNumber()}`)); setGuides({});
       }
       setTool('select');
-      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('keyfox:edit-text')));
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('velori:edit-text')));
       return;
     }
 
@@ -1645,7 +1645,7 @@ export function Canvas() {
           if (at >= 0 && at < chain.length - 1) { enterGroup(chain[at]); selectNode(chain[at + 1]); return; }
         }
         const n = findNode(getState().project.nodes, id);
-        if (n?.type === 'text') window.dispatchEvent(new CustomEvent('keyfox:edit-text'));
+        if (n?.type === 'text') window.dispatchEvent(new CustomEvent('velori:edit-text'));
       }}
       onContextMenu={(e) => {
         // Right-click: a menu for the layers (tablet mode has its own quick menu on this button).

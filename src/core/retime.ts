@@ -276,7 +276,7 @@ export function pingPong(p: Project): void {
 const reversed = (e: Ease): Ease => (e.easing === 'custom' && e.bezier ? { easing: 'custom', bezier: [1 - e.bezier[2], 1 - e.bezier[3], 1 - e.bezier[0], 1 - e.bezier[1]] } : e);
 
 /**
- * A named easing over part of a segment (time fractions u0…u1) as a curve. Keyfox's named
+ * A named easing over part of a segment (time fractions u0…u1) as a curve. Velori's named
  * easings are cubics, so with the curve's x handles at ⅓ and ⅔ the part is matched exactly
  * (a least-squares fit where a part spans the middle of ease in-out).
  */

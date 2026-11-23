@@ -53,7 +53,7 @@ const byId = (project: Project) => {
 
 /**
  * A driven prop is frozen when one of its generators is of a kind this build can't run (a file
- * from a newer Keyfox): it is left exactly as it is. (A generator that is gone is not a reason:
+ * from a newer Velori): it is left exactly as it is. (A generator that is gone is not a reason:
  * its props get their input back.)
  */
 function frozen(by: string[], gens: Map<string, Generator>): boolean {

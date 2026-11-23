@@ -4,7 +4,7 @@ import { makeBundle, parseBundle, planImport, serializeBundle } from './bundle';
 import { newInstance, newScene } from './scene';
 import type { Project } from './types';
 
-const proj = (name: string, extra = {}): Project => ({ format: 'keyfox', version: 1, name, width: 100, height: 100, fps: 30, duration: 1, background: '#fff', nodes: [], ...extra });
+const proj = (name: string, extra = {}): Project => ({ format: 'velori', version: 1, name, width: 100, height: 100, fps: 30, duration: 1, background: '#fff', nodes: [], ...extra });
 
 test('a bundle carries the scene and only the assets it uses, without tracing pictures', () => {
   const s = newScene('Forest');
@@ -16,7 +16,7 @@ test('a bundle carries the scene and only the assets it uses, without tracing pi
   const back = parseBundle(serializeBundle(b));
   assert.equal(back.scene.name, 'Forest');
   assert.equal(back.assets.tree.name, 'tree');
-  assert.throws(() => parseBundle('{"format":"keyfox"}'), /not a FoxPack file/);
+  assert.throws(() => parseBundle('{"format":"velori"}'), /not a FoxPack file/);
   assert.throws(() => parseBundle('nope'), /not valid JSON/);
 });
 

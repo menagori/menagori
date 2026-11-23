@@ -1,3 +1,4 @@
+import { PlotWizard } from './PlotWizard';
 import { isStill } from '../core/projectMode';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { animatedSvg, clipsSvg, exportCheck } from '../core/svgExport';
@@ -28,12 +29,14 @@ const FORMATS: { id: ExportFormat; label: string; ext: string; note: string }[] 
   { id: 'svg-still', label: 'Still SVG', ext: '.svg', note: 'The frame at the playhead as a plain picture: no animation, opens in any vector app.' },
   { id: 'png-seq', label: 'PNG sequence', ext: '.zip', note: 'Every frame as a PNG, zipped. For video editors.' },
   { id: 'sprite', label: 'Sprite sheet', ext: '.zip', note: 'All frames on one image plus a JSON map. For games and CSS.' },
+  { id: 'plot', label: 'For a plotter or cutter', ext: '.svg / .dxf', note: 'The frame at the playhead as lines in mm, step by step: fills, overlaps, text (single-line or stencil), bridges, tidy-up, order.' },
 ];
 
-/** What a still exports (DXF later). */
+/** What a still exports. */
 const STILL_FORMATS: { id: ExportFormat; label: string; ext: string; note: string }[] = [
   { id: 'svg-still', label: 'SVG', ext: '.svg', note: 'Sharp at any size, small file. Opens in browsers and vector apps (Illustrator, Inkscape, Figma).' },
   { id: 'png', label: 'PNG image', ext: '.png', note: 'A picture in pixels, at the size you pick. Can be transparent.' },
+  { id: 'plot', label: 'For a plotter or cutter', ext: '.svg / .dxf', note: 'Lines in mm for a pen plotter or a laser cutter (DXF), step by step: fills, overlaps, text (single-line or stencil), bridges, tidy-up, order.' },
 ];
 
 const SCALES = [0.5, 1, 2, 3, 4];
@@ -120,7 +123,7 @@ export function ExportDialog() {
 
   return (
     <div className="modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget && !busy) setUi({ exportOpen: false }); }}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="export-title" ref={dialogRef}>
+      <div className={`modal${format === 'plot' ? ' plot-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="export-title" ref={dialogRef}>
         <div className="modal-head">
           <h2 id="export-title">Export</h2>
           <span className="muted">{project.name} · {still ? `still picture · ${project.width} × ${project.height}` : `${project.duration}s · ${project.fps} fps`}</span>
@@ -135,6 +138,7 @@ export function ExportDialog() {
           ))}
         </div>
 
+        {format === 'plot' ? <PlotWizard project={onlySelected && selectedIds.length ? onlyLayers(project, selectedIds) : project} time={time} name={project.name} /> : (<>
         <div className="export-options">
           <label className="field" htmlFor="export-scale">
             <span className="field-label">{raster ? 'Size' : 'Display size'}</span>
@@ -232,6 +236,7 @@ export function ExportDialog() {
             </>
           )}
         </div>
+        </>)}
       </div>
     </div>
   );

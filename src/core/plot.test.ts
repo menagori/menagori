@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { hatchLines, hersheyLines, planOrder, travelLength } from './polish/plotScripts';
+import { polishScript } from './polish';
+import type { PolishTarget } from './polish';
+import { DEFAULT_PLOT, planPlot, plotDxf, plotSvg } from './plot/plot';
+import { parseProject } from './projectFile';
+import { emptyProject } from './sample';
+import { pathNode, makeText } from './shapes';
+import type { PathPoint, Vec } from './types';
+
+const P = (x: number, y: number): PathPoint => ({ x, y });
+const EVERYWHERE = { add: [[{ x: -1e4, y: -1e4 }, { x: 1e4, y: -1e4 }, { x: 1e4, y: 1e4 }, { x: -1e4, y: 1e4 }]], sub: [] };
+const sq = (x: number, y: number, s: number) => [P(x, y), P(x + s, y), P(x + s, y + s), P(x, y + s)];
+const target = (id: string, points: PathPoint[], closed: boolean, o: Partial<PolishTarget> = {}): PolishTarget => ({
+  id, shape: { points, closed }, filled: false, stroked: true, styleKey: 'k', order: 0, style: { fill: 'none', stroke: '#000000', strokeWidth: 1 }, ...o,
+});
+
+test('hatch: parallel lines fill a shape, inside it, spacing apart', () => {
+  const lines = hatchLines(sq(0, 0, 100), 10, 0);
+  assert.equal(lines.length, 10);
+  for (const [a, b] of lines) { assert.equal(a.y, b.y); assert.ok(Math.abs(a.x) < 1e-6 && Math.abs(b.x - 100) < 1e-6); }
+  // A concave U shape: two pieces on the rows across its gap.
+  const U = [P(0, 0), P(30, 0), P(30, 60), P(70, 60), P(70, 0), P(100, 0), P(100, 100), P(0, 100)];
+  assert.equal(hatchLines(U, 10, 0).length, 6 * 2 + 4);
+  const r = polishScript('hatch')!.run({ lasso: EVERYWHERE, targets: [target('s', sq(0, 0, 100), true, { filled: true, stroked: false, style: { fill: '#ff0000', stroke: 'none', strokeWidth: 0 } })], values: { spacing: 10, angle: 0 }, unit: 1 });
+  assert.equal(r.added.length, 10);
+  assert.ok(r.added.every((a) => a.style?.stroke === '#ff0000' && a.group === 'hatch:s'));
+  assert.deepEqual(r.restyled, [{ id: 's', style: { fill: 'none', stroke: '#ff0000', strokeWidth: 1 } }]);
+});
+
+test('remove hidden lines: a line behind a filled shape is cut where it is covered', () => {
+  const line = target('line', [P(0, 50), P(200, 50)], false, { order: 1 });
+  const cover = target('cover', sq(80, 30, 40), true, { order: 2, filled: true, occludes: true, style: { fill: '#fff', stroke: 'none', strokeWidth: 0 } });
+  const r = polishScript('hidden')!.run({ lasso: EVERYWHERE, targets: [line, cover], values: {}, unit: 1 });
+  const left = r.changed.find((c) => c.id === 'line')!.shape.points;
+  const right = r.added[0].shape.points;
+  assert.ok(Math.abs(left[left.length - 1].x - 80) < 1.5, JSON.stringify(left));
+  assert.ok(Math.abs(right[0].x - 120) < 1.5, JSON.stringify(right));
+  // In front of the shape: untouched.
+  const front = polishScript('hidden')!.run({ lasso: EVERYWHERE, targets: [{ ...line, order: 3 }, cover], values: {}, unit: 1 });
+  assert.equal(front.changed.length + front.removed.length, 0);
+});
+
+test('plot order: nearest next, entered at the nearer end, less pen-up travel', () => {
+  const items = [
+    { id: 'far', shape: { points: [P(1000, 0), P(1100, 0)], closed: false } },
+    { id: 'near', shape: { points: [P(110, 0), P(10, 0)], closed: false } },
+    { id: 'mid', shape: { points: [P(500, 0), P(600, 0)], closed: false } },
+  ];
+  const plan = planOrder(items, { reverse: true, reloop: true });
+  assert.deepEqual(plan.map((p) => p.id), ['near', 'mid', 'far']);
+  assert.equal(plan[0].turned, true, 'drawn from its nearer end');
+  assert.ok(travelLength(plan.map((p) => p.shape)) < travelLength(items.map((i) => i.shape)));
+  // A closed shape starts at its point nearest the pen.
+  const ring = planOrder([{ id: 'r', shape: { points: sq(100, 100, 50), closed: true } }], { reverse: true, reloop: true, start: { x: 160, y: 160 } });
+  assert.deepEqual([ring[0].shape.points[0].x, ring[0].shape.points[0].y], [150, 150]);
+});
+
+test('single-stroke text: letters become single lines in the text colour, where the text was', () => {
+  const lines = hersheyLines('Hi', 'sans', 48, 0, 'start', 100, 200);
+  assert.ok(lines.length >= 4);
+  const pts = lines.flat();
+  assert.ok(pts.every((p) => p.y <= 200 + 1e-6 && p.y >= 200 - 48), 'between the cap top and the baseline');
+  assert.ok(Math.min(...pts.map((p) => p.x)) >= 100);
+  const mid = hersheyLines('Hi', 'sans', 48, 0, 'middle', 100, 200).flat();
+  assert.ok(Math.abs((Math.min(...mid.map((p) => p.x)) + Math.max(...mid.map((p) => p.x))) / 2 - 100) < 6, 'centred');
+  const p = emptyProject();
+  const text = makeText({ x: 100, y: 200 }, 'Title');
+  text.base.fill = '#336699';
+  p.nodes.push(text);
+  const plan = planPlot(p, 0, { ...DEFAULT_PLOT, scale: 'actual' });
+  assert.equal(plan.steps.text, 1);
+  assert.deepEqual(plan.pens.map((x) => x.colour), ['#336699']);
+});
+
+test('plot: the still illustration becomes hatched, ordered pen layers on the paper', () => {
+  const p = parseProject(readFileSync(new URL('../../examples/23-still-illustration.velori.json', import.meta.url), 'utf8'));
+  const r = planPlot(p, 0, DEFAULT_PLOT);
+  assert.ok(r.pens.length >= 6, `${r.pens.length} pens`);
+  assert.ok(r.steps.hatch >= 10);
+  assert.ok(r.stats.travelAfter < r.stats.travelBefore, `${r.stats.travelBefore} → ${r.stats.travelAfter}`);
+  // Everything on the paper, inside the margins.
+  const all: Vec[] = r.pens.flatMap((pen) => pen.lines.flatMap((l) => l.pts));
+  assert.ok(all.every((q) => q.x >= 10 - 0.6 && q.x <= 287 + 0.6 && q.y >= 10 - 0.6 && q.y <= 200 + 0.6));
+  const svg = plotSvg(r, 'still');
+  assert.ok(svg.includes('width="297mm"') && svg.includes('inkscape:groupmode="layer"') && svg.includes('inkscape:label="1 '));
+  const dxf = plotDxf(r);
+  assert.ok(dxf.startsWith('0\nSECTION') && dxf.trim().endsWith('EOF'));
+  assert.equal((dxf.match(/\nPOLYLINE\n/g) ?? []).length, r.stats.lines);
+  // Outline only: no hatch lines; nothing: fills without a stroke are left out.
+  const outline = planPlot(p, 0, { ...DEFAULT_PLOT, fills: 'outline' });
+  assert.ok(outline.stats.lines < r.stats.lines);
+  const none = planPlot(p, 0, { ...DEFAULT_PLOT, fills: 'none' });
+  assert.equal(none.pens.length, 1, 'only the stroked bird is left');
+});
+
+test('plot: tidy-ups count what they fix on the sketch, the project is not changed', () => {
+  const p = parseProject(readFileSync(new URL('../../examples/22-sketch-to-polish.velori.json', import.meta.url), 'utf8'));
+  const before = JSON.stringify(p);
+  const r = planPlot(p, 0, DEFAULT_PLOT);
+  assert.ok(r.steps.duplicates >= 1 && r.steps.join >= 1 && r.steps.cleanUp >= 1, JSON.stringify(r.steps));
+  assert.equal(JSON.stringify(p), before);
+  // A drawing bigger than the paper at actual size says so.
+  const big = emptyProject();
+  big.width = 3000; big.height = 2000;
+  big.nodes.push(pathNode('l', [P(0, 0), P(3000, 2000)], false, { fill: 'none', stroke: '#000', strokeWidth: 2 }));
+  assert.ok(planPlot(big, 0, { ...DEFAULT_PLOT, scale: 'actual' }).notes.length === 1);
+});

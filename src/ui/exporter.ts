@@ -166,6 +166,7 @@ async function runExportInner(project: Project, o: ExportOptions, progress: Expo
       const webp = encodeAnimatedWebp(webps, W, H, webpDurations(frames, project.fps), o.loop ? 0 : 1);
       return { blob: new Blob([webp as BlobPart], { type: 'image/webp' }), filename: `${base}.webp` };
     }
+    case 'plot': throw new Error('Plotter files are made by the plot wizard.');
     case 'sprite': {
       const layout = sheetLayout(frames, W, H, o.columns ?? 0);
       if (layout.width > MAX_SHEET_SIDE || layout.height > MAX_SHEET_SIDE || layout.width * layout.height > MAX_SHEET_AREA) {

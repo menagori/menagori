@@ -5,7 +5,7 @@ import { lerpColor, normalizeColor, parseHex } from './color';
 import { resolveProps, valueAt } from './interpolate';
 import { applyPreset, PRESETS } from './presets';
 import { moveKey, setPropValue, snapTime, toggleKeyAt, upsertKey } from './keyframes';
-import { parseProject, serializeProject } from './projectFile';
+import { parseProject, serializeProject, withCurrentFormat } from './projectFile';
 import { sampleProject } from './sample';
 import { findNode, flattenForPanel } from './tree';
 import type { Keyframe, SceneNode } from './types';
@@ -99,7 +99,7 @@ test('sample project round-trips through the file format', () => {
   assert.ok(head);
   assert.ok(findNode(back.nodes, head!.node.id));
   near(resolveProps(head!.node, 0.6).draw, ease('easeOut', 0.5));
-  assert.throws(() => parseProject('{"format":"other"}'), /not a Keyfox project/);
+  assert.throws(() => parseProject('{"format":"other"}'), /not a Velori project/);
 });
 
 test('shifting moves a whole group animation and stays inside the timeline', async () => {
@@ -185,4 +185,11 @@ test('flip: a layer mirrors about a line in its parent, position and rotation to
   assert.equal(n.base.rotation, -30);
   assert.deepEqual(n.geom.points!.map((q) => q.x), [40, 0, 40]);
   assert.deepEqual(n.geom.points!.map((q) => q.y), [0, 0, 20]);
+});
+
+test('projects saved as Keyfox (before the rename) open as Velori projects', () => {
+  const old = { format: 'keyfox', version: 1, name: 'old', width: 100, height: 80, fps: 30, duration: 2, background: '#fff', nodes: [] };
+  assert.equal(parseProject(JSON.stringify(old)).format, 'velori');
+  assert.equal(withCurrentFormat(old).format, 'velori');
+  assert.throws(() => parseProject(JSON.stringify({ ...old, format: 'other' })), /not a Velori project/);
 });

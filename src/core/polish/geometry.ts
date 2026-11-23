@@ -209,3 +209,34 @@ export function lineCross(p: Vec, d: Vec, q: Vec, e: Vec): { s: number; u: numbe
   const u = (w.x * d.y - w.y * d.x) / den;
   return { s, u, at: { x: p.x + d.x * s, y: p.y + d.y * s } };
 }
+
+// ---------- Cutting stretches out of an outline ----------
+
+/** A closed outline as an open one going once round (the start point repeated at the end). */
+export function unroll(s: ShapeValue): PathPoint[] {
+  if (!s.closed) return s.points.map((p) => ({ ...p }));
+  const first = s.points[0];
+  const end: PathPoint = { x: first.x, y: first.y, ...(first.in ? { in: first.in } : {}) };
+  const start: PathPoint = { ...first };
+  delete start.in;
+  return [start, ...s.points.slice(1).map((p) => ({ ...p })), end];
+}
+
+/** The part of an open outline between two places (segment, t), as its own points. */
+export function piece(pts: PathPoint[], a: { seg: number; t: number }, b: { seg: number; t: number }): PathPoint[] {
+  let work = pts;
+  // b first (later on the path), then a; same segment: a is re-measured on what is left.
+  let ib: number;
+  if (b.t >= 1 - 1e-6) ib = b.seg + 1;
+  else if (b.t <= 1e-6) ib = b.seg;
+  else { work = insertPointAt(work, b.seg, b.t); ib = b.seg + 1; }
+  let ia: number;
+  const at = a.seg === b.seg && b.t > 1e-6 && b.t < 1 - 1e-6 ? a.t / b.t : a.t;
+  if (at >= 1 - 1e-6) ia = a.seg + 1;
+  else if (at <= 1e-6) ia = a.seg;
+  else { work = insertPointAt(work, a.seg, at); ia = a.seg + 1; ib++; }
+  const out = work.slice(ia, ib + 1).map((p) => ({ ...p }));
+  if (out.length) { delete out[0].in; delete out[out.length - 1].out; }
+  return out;
+}
+

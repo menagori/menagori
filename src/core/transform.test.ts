@@ -97,7 +97,7 @@ test('layers survive the clipboard text round trip; other text is ignored', () =
   const back = layersFromClipboardText(layersToClipboardText([n]));
   assert.deepEqual(back, JSON.parse(JSON.stringify([n])));
   assert.equal(layersFromClipboardText('hello'), null);
-  assert.equal(layersFromClipboardText('{"keyfox-layers":1,"nodes":[{"id":1}]}'), null);
+  assert.equal(layersFromClipboardText('{"velori-layers":1,"nodes":[{"id":1}]}'), null);
 });
 
 test('pivot: moving it keeps the layer in place, rotated and scaled, keyframes included', async () => {

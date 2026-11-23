@@ -49,4 +49,4 @@ Points can carry a height (`PathPoint.z`): generated rolling hills (`generateHei
 corners get the same height), set by hand (`setHeights`) or cleared. FoxPack's lighting shades
 faces by how they turn towards the scene light ([foxpack.md](foxpack.md), `foxpack/lighting.ts`).
 
-Example: `examples/13-low-poly-joints.keyfox.json`. Lessons: `lowpoly`, `joints`, `rigging`.
+Example: `examples/13-low-poly-joints.velori.json`. Lessons: `lowpoly`, `joints`, `rigging`.

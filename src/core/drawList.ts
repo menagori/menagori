@@ -1,8 +1,8 @@
-// The scene at one moment, as a list of things to draw: what Keyfox's renderers have in common.
+// The scene at one moment, as a list of things to draw: what Velori's renderers have in common.
 // Every animation feature (keyframes, morphs, motion paths, smears, masks, variable-width and
 // inside / outside strokes, seams) is already worked out here; a renderer only has to draw
 // layers (a transform and an opacity around their contents), shapes, text, faded echo copies
-// and masks. Keyfox writes it as SVG; FoxPack will draw it with WebGL.
+// and masks. Velori writes it as SVG; FoxPack will draw it with WebGL.
 
 import { resolveProps } from './interpolate';
 import { closeSeams } from './joints';

@@ -1,4 +1,4 @@
-// Settings window (Keyfox menu → Settings…): which tools, Properties sections and buttons the Draw
+// Settings window (Velori menu → Settings…): which tools, Properties sections and buttons the Draw
 // and Animate views show, with presets. Saved on this device (ui/viewItems.ts).
 
 import { useEffect } from 'react';

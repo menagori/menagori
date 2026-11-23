@@ -9,7 +9,7 @@ renderer, an export format, the optimizer or a per-frame cache changes.
 | Path | File | Used by |
 |---|---|---|
 | Draw list | `core/drawList.ts` (`drawList`, `nodeItems`, `layerItem`) | `staticSvg` (PNG, GIF, WebP, APNG, sprite sheet, video frames, thumbnails, visual check), FoxPack's WebGL renderer |
-| Editor SVG | `ui/SceneSvg.tsx` (`NodeView`) | The Keyfox canvas, onion skins, effect previews |
+| Editor SVG | `ui/SceneSvg.tsx` (`NodeView`) | The Velori canvas, onion skins, effect previews |
 | Animated SVG | `core/svgExport.ts` (`animatedSvg`, `animatedNode`, `clipsSvg`) | The `.svg` export: CSS `@keyframes` (works in `<img>`), SMIL where CSS can't (morphs, motion paths, pouch skins) |
 
 **A new visual feature needs all three**, plus a FoxPack check (the WebGL renderer draws draw-list
@@ -37,13 +37,14 @@ Feature hooks inside the draw list: width profiles become filled outlines
   merged, path decimals from `pathDecimals` (Auto / High), neighbouring same-paint layers merged
   into one path (`core/mergeShapes.ts`). **Clips**: one file per clip or one switchable SVG
   (`clipsSvg`, `data-clip` / `svg.kfPlay()`; a small script only when SMIL needs restarting).
+- **For a plotter or cutter** (`ui/PlotWizard.tsx`, `core/plot/plot.ts`): a question wizard that turns the frame at the playhead into lines in mm (plotter SVG with a layer per pen, or DXF for laser cutters and CAD), running the polish scripts on a copy; for cutting it offers stencil letters and bridges across holes. See [polish.md](polish.md) → Plot / cut export.
 - **Still projects** offer only **SVG** (`svg-still`: `staticSvg(project, t)`, the plain
-  picture) and **PNG** (DXF later). Animated projects get *Still SVG* too (the frame at the
+  picture), **PNG** and **For a plotter or cutter** (plotter SVG or DXF). Animated projects get *Still SVG* too (the frame at the
   playhead). A still's files are named without a time.
 - **Still and frame formats**: frames are `staticSvg(project, t)` drawn into a canvas, then
   encoded: PNG, PNG sequence (`zip.ts`), GIF (`gif.ts`), animated WebP (`webpAnim.ts`), APNG
   (`apng.ts`), sprite sheet (`spriteSheet.ts`).
-- **Video**: WebCodecs (`ui/videoEncode.ts`) muxed by Keyfox's own writers: MP4 / H.264
+- **Video**: WebCodecs (`ui/videoEncode.ts`) muxed by Velori's own writers: MP4 / H.264
   (`core/mp4.ts`), WebM / VP9 with optional alpha (`core/webm.ts`); audio tracks for FoxPack.
 - Options: scale or custom width, transparent background, loop / once, selected layers only,
   clips. `exportCheck` warns about things viewers may lack (fonts…).

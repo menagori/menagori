@@ -2,7 +2,7 @@ import type { Mat2D } from '../core/drawList';
 import type { PathPoint } from '../core/types';
 
 /**
- * The scene light for low-poly shading: faces whose points have heights (Keyfox's Heights) are
+ * The scene light for low-poly shading: faces whose points have heights (Velori's Heights) are
  * lit by how they turn towards it. Flat faces keep their own colour, whatever the light.
  */
 export interface SceneLight {

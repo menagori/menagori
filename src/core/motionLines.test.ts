@@ -8,7 +8,7 @@ import { animatedSvg, staticSvg } from './svgExport';
 import type { MotionLines, Project, SceneNode } from './types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[]): Project => ({ format: 'keyfox', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
 /** Sub-paths as point lists. */
 const lines = (d: string) => d.split('M').filter(Boolean).map((s) => { const nums = (s.match(/-?\d+(\.\d+)?/g) ?? []).map(Number); const pts = []; for (let i = 0; i + 1 < nums.length; i += 2) pts.push({ x: nums[i], y: nums[i + 1] }); return pts; });
 const mover = (ml: MotionLines) => {

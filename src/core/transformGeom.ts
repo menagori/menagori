@@ -161,7 +161,7 @@ export function cloneWithNewIds(node: SceneNode): SceneNode {
 }
 
 /** Clipboard text for layers, so they can be pasted into another project or browser tab. */
-export const LAYERS_MIME_TAG = 'keyfox-layers';
+export const LAYERS_MIME_TAG = 'velori-layers';
 
 export function layersToClipboardText(nodes: SceneNode[]): string {
   return JSON.stringify({ [LAYERS_MIME_TAG]: 1, nodes });

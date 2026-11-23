@@ -35,7 +35,7 @@ test('seams: filled shapes without an outline get a hairline in their own colour
   const [a2, s2, f2] = closeSeams([a, stroked, faint]);
   assert.equal(a2.base.stroke, '#888'); assert.equal(a2.base.strokeWidth, SEAM_WIDTH);
   assert.equal(s2, stroked); assert.equal(f2, faint);
-  const p = { format: 'keyfox', version: 1, name: 'p', width: 200, height: 100, fps: 30, duration: 1, background: '#fff', nodes: [a], seams: true } as Project;
+  const p = { format: 'velori', version: 1, name: 'p', width: 200, height: 100, fps: 30, duration: 1, background: '#fff', nodes: [a], seams: true } as Project;
   assert.match(staticSvg(p, 0), /stroke="#888" stroke-width="0.6"/);
   assert.equal(a.base.stroke, 'none', 'the project itself is unchanged');
 });

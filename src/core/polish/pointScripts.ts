@@ -3,7 +3,7 @@
 
 import type { PathPoint, ShapeValue, Vec } from '../types';
 import type { PolishInput, PolishResult, PolishScript } from './types';
-import { emptyResult, settingValue } from './types';
+import { emptyResult, pathTargets, settingValue } from './types';
 import { dist, insideLasso, isCurve, r2, segCount, shapeLength, splitAtLasso } from './geometry';
 import { segmentCubic } from '../pathPoints';
 
@@ -12,7 +12,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Runs `fix` on every target and keeps the outlines it changed. */
 function eachShape(input: PolishInput, fix: (shape: ShapeValue) => ShapeValue | null): PolishResult {
   const res = emptyResult();
-  for (const t of input.targets) {
+  for (const t of pathTargets(input)) {
     const next = fix(t.shape);
     if (next && !same(next, t.shape)) res.changed.push({ id: t.id, shape: next });
   }
@@ -173,7 +173,7 @@ export const cleanUp: PolishScript = {
   run(input) {
     const min = (settingValue(this, input.values, 'min') as number) * input.unit;
     const res = emptyResult();
-    for (const t of input.targets) {
+    for (const t of pathTargets(input)) {
       const pts = t.shape.points;
       if (pts.every((p) => insideLasso(input.lasso, p)) && (pts.length < 2 || shapeLength(t.shape) < min)) { res.removed.push(t.id); continue; }
       // Points on (almost) the same spot as the one before them: merged.

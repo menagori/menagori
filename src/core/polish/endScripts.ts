@@ -4,7 +4,7 @@
 
 import type { PathPoint, ShapeValue, Vec } from '../types';
 import type { PolishInput, PolishResult, PolishScript, PolishTarget } from './types';
-import { emptyResult, settingValue } from './types';
+import { emptyResult, pathTargets, settingValue } from './types';
 import { dist, endDirection, insideLasso, lineCross, moveEnd, sampleShape } from './geometry';
 import { reversePoints } from '../pathPoints';
 
@@ -13,7 +13,7 @@ interface End { t: PolishTarget; atStart: boolean; p: Vec; dir: Vec }
 /** Open paths' ends inside the lasso. */
 function endsInside(input: PolishInput): End[] {
   const out: End[] = [];
-  for (const t of input.targets) {
+  for (const t of pathTargets(input)) {
     const pts = t.shape.points;
     if (t.shape.closed || pts.length < 2) continue;
     for (const atStart of [true, false]) {
@@ -113,7 +113,7 @@ export const closeCorners: PolishScript = {
       shapes.moveEnd(b, x.at);
     }
     // Ends left over: onto the nearest line along their own direction (a T).
-    const lines = input.targets.map((t) => ({ t, pts: sampleShape(t.shape, Math.max(input.unit, 1)).map((s) => s.p) }));
+    const lines = pathTargets(input).map((t) => ({ t, pts: sampleShape(t.shape, Math.max(input.unit, 1)).map((s) => s.p) }));
     for (const e of ends) {
       if (done.has(e) || joined.has(e.t.id)) continue;
       let best: { at: Vec; s: number } | null = null;

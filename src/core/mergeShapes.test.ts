@@ -9,7 +9,7 @@ import type { Project, SceneNode } from './types';
 
 const opts = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
 const sq = (x: number, y: number, fill = '#f00', name = 'sq') => { const n = pathNode(name, rectPoints(x, y, 20, 20), true, { fill }); return n; };
-const proj = (nodes: SceneNode[]): Project => ({ format: 'keyfox', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
 
 test('neighbours with the same paint merge; a different colour breaks the run', () => {
   const out = mergeSiblings([sq(0, 0), sq(30, 0), sq(60, 0, '#00f'), sq(90, 0), sq(120, 0)]);

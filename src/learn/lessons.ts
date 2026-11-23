@@ -1,6 +1,6 @@
 // Hands-on lessons. Every step asks the learner to do something in the real editor; `done`
 // watches the editor state and the lesson moves on by itself when it is true. Steps without
-// `done` show a "Next" button (things Keyfox cannot see, like a file download).
+// `done` show a "Next" button (things Velori cannot see, like a file download).
 
 import type { EditorState } from '../state/store';
 import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
@@ -145,7 +145,7 @@ const LESSON_LIST: Lesson[] = [
   {
     id: 'tweens',
     title: 'Animate with keyframes',
-    summary: 'Key a property, change it later in time, and Keyfox fills in the motion.',
+    summary: 'Key a property, change it later in time, and Velori fills in the motion.',
     minutes: 3,
     next: 'views',
     animated: true,
@@ -187,8 +187,8 @@ const LESSON_LIST: Lesson[] = [
       },
       { text: 'The message after the change offers the other way (**Only this key instead**). To change your choice for good, click **Draw** again. Press **Next**.', target: '.phase-switch [data-phase="draw"]' },
       { text: 'Back to **Animate** to key moments again.', target: '.phase-switch [data-phase="animate"]', done: (s) => phaseOf(s) === 'animate' },
-      { text: 'Done animating and only need a picture? **Make still…** in the Keyfox menu keeps what is at the playhead and removes the animation (⌘Z brings it back). Press **Next**.', target: '.app-menu-btn' },
-      { text: 'Want fewer buttons while drawing? **Settings…** in the Keyfox menu picks which tools and sections each view shows (presets: Everything, Simple drawing, Animator). Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
+      { text: 'Done animating and only need a picture? **Make still…** in the Velori menu keeps what is at the playhead and removes the animation (⌘Z brings it back). Press **Next**.', target: '.app-menu-btn' },
+      { text: 'Want fewer buttons while drawing? **Settings…** in the Velori menu picks which tools and sections each view shows (presets: Everything, Simple drawing, Animator). Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
     ],
   },
   {
@@ -303,7 +303,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'assistants',
     steps: [
       { text: (s) => `Pick the **Pencil**${quick(s)}.`, target: tool('Pencil'), done: (s) => s.tool === 'pencil' },
-      { text: 'Draw a stroke on the artboard. Keyfox turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
+      { text: 'Draw a stroke on the artboard. Velori turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
       { text: 'Switch the output to **Points with radius** (the middle icon of the three above the canvas; hover them to see their names) and draw again: fewer points, rounded corners.', target: '.tool-options', done: (s, c) => s.toolOptions.pencilMode === 'radius' && addedSince(s, c.start).length > 0 },
       { text: 'Pick **Lines & arcs** (the third icon) and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
       { text: 'Draw a loop that ends near where it started: it closes by itself. **Close within** sets how near is near enough (0: never). Press **Alt** while drawing to do the opposite when you let go. Press **Next**.', target: '.tool-options' },
@@ -360,13 +360,27 @@ const LESSON_LIST: Lesson[] = [
     title: 'Polish a sketch',
     summary: 'Circle part of a drawing and tidy it: close corners, remove doubled lines, straighten, smooth.',
     minutes: 3,
-    next: 'strokes',
+    next: 'plotting',
     steps: [
       { text: 'Draw a few lines with the **Pencil** to tidy: let two lines stop just short of a corner, and draw one line twice over itself. Press **Next** when you have some.', target: tool('Pencil') },
       { text: (s) => `Pick the **Polish** tool (key **Q**${quick(s)}).`, target: tool('Polish'), done: (s) => s.tool === 'polish' },
       { text: 'Drag a lasso around the lines to tidy. Only what is inside changes.', target: 'svg.artboard', done: (s) => !!s.polishLasso },
-      { text: 'A menu of scripts opens by the lasso. Hover one to see what it would do (red goes, green comes), then press **Run** on **Close corners** or **Remove duplicates**.', target: '.polish-menu', done: (s, c) => !!s.polishLast && (s.polishLast !== c.start.polishLast || !same(s.project.nodes, c.start.project.nodes)) },
-      { text: 'The lasso stays, so you can run more: **Run again** in the bar repeats the last script, **Scripts…** opens the menu. Shift-drag adds to the lasso, Alt-drag takes away, Esc lets go. Pick a script under **Script** in the bar to run it on every lasso straight away. Press **Finish**.', target: '.tool-options' },
+      { text: 'A menu of scripts opens by the lasso. Hover one to see what it would do (red goes, green comes), click its name for its settings, then press **Run** on **Close corners** or **Remove duplicates**.', target: '.polish-menu', done: (s, c) => !!s.polishLast && (s.polishLast !== c.start.polishLast || !same(s.project.nodes, c.start.project.nodes)) },
+      { text: 'The lasso stays, so you can run more: **Run again** in the bar repeats the last script, **Scripts…** opens the menu. Shift-drag adds to the lasso, Alt-drag takes away, Esc lets go. Pick a script under **Script** in the bar to run it on every lasso straight away. Press **Next**.', target: '.tool-options' },
+      { text: 'No lasso needed: **Selection** or **Whole drawing** at the left of the bar runs scripts on those (hover one in the menu to preview it). The menu’s **For plotters** scripts get a drawing ready for a pen plotter, **For cutters** for a laser or vinyl cutter. Press **Finish**.', target: '.tool-options .seg' },
+    ],
+  },
+  {
+    id: 'plotting',
+    title: 'Plot it with a pen plotter',
+    summary: 'Export lines on paper for an AxiDraw-style plotter or a laser cutter, one question at a time.',
+    minutes: 2,
+    next: 'strokes',
+    steps: [
+      { text: (s) => `Press **Export**${s.tabletMode ? '' : ' (⌘E)'} at the top right.`, target: '.topbar-actions .btn.primary', done: (s) => s.exportOpen },
+      { text: 'Pick **For a plotter or cutter**. A few questions follow, one at a time, with a preview of the paper beside them. Press **Next**.', target: '.format-card:last-child' },
+      { text: 'Answer them with **Next**: the file type (plotter SVG or DXF), the paper, the pens, what to do with filled shapes (hatching), hidden lines, text (single-line letters, or stencil letters for a cutter), bridges that keep the middles of holes attached, tidy-ups and the plot order. Each says which polish script it uses. Press **Next**.', target: '.plot-wizard' },
+      { text: 'The last step shows lines, pens and about how long it takes to plot. Your drawing stays as it is, unless you tick **Also apply these changes to my drawing**. Press **Finish**.', target: '.plot-wizard' },
     ],
   },
   {
@@ -681,7 +695,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Pick the **Select** tool (**V**). The **⊕** in the middle of the arm is its **pivot**, the point it turns around. Drag it up to the top edge (it snaps there): that is the shoulder. The arm itself does not move.', target: '.pivot-mark, svg.artboard', done: (s, c) => { const n = sel(s), o = byId(c.start, s.selectedId); return !!n && !!o && (Math.abs(n.anchor.x - o.anchor.x) > 1 || Math.abs(n.anchor.y - o.anchor.y) > 1); } },
       { text: 'Type a **Rotation** (R) in Properties, or drag the round knob: the arm swings around the shoulder now.', target: '#f-rotation', done: (s) => !!sel(s) && (sel(s)!.base.rotation !== 0 || !!sel(s)!.tracks.rotation?.length) },
       { text: 'Under **Transform**, **Pivot** has X / Y fields and a little grid: click a square to put the pivot on a corner, an edge or the centre. Press **Next**.', target: '.pivot-row' },
-      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Quicker: select all the parts of a figure and right-click → **Make rig**: Keyfox builds the groups, with pivots where the parts overlap. Then pose it with the **Pose** tool (**J**): the next lesson. Press **Next**.', target: 'svg.artboard' },
+      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Quicker: select all the parts of a figure and right-click → **Make rig**: Velori builds the groups, with pivots where the parts overlap. Then pose it with the **Pose** tool (**J**): the next lesson. Press **Next**.', target: 'svg.artboard' },
     ],
   },
   {

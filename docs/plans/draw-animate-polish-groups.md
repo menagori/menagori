@@ -40,7 +40,7 @@ Decisions made with the owner:
 
 | Question | Decision |
 |---|---|
-| Project types | Every project starts as a **still**. **Add animation** (one step, undoable) makes it animated. Stills are a light project type: no timeline, still exports only (SVG now; PNG is already there; DXF later) |
+| Project types | Every project starts as a **still**. **Add animation** (one step, undoable) makes it animated. Stills are a light project type: no timeline, still exports only (SVG, PNG, and DXF / plotter SVG through Export → *For a plotter or cutter*) |
 | Back to still | **Make still** keeps the picture at the playhead and removes keys, effects and clips. It asks for confirmation first and is one undo step |
 | Views | An animated project has two views, **Draw** and **Animate**, which you can switch between. A still has only Draw |
 | Timeline in Draw | Hidden for stills. **Shown** in the Draw view of an animated project (onion skins and picking a frame help while drawing) |
@@ -94,7 +94,7 @@ Decisions made with the owner:
 ### 2.2 Add animation / Make still
 - **Add animation** (`addAnimation()` in `state/actions.ts`): sets `mode: 'animated'` and
   switches to the Animate view. One undo step. Where: a button in the top bar, in place of the
-  timeline toggle while the project is a still, and in the Keyfox menu.
+  timeline toggle while the project is a still, and in the Velori menu.
 - **Make still** (`makeStill(t)`): a confirmation dialog says what goes (keys, effects, clips,
   physics, motion paths) and that the picture at the playhead stays. The core function
   `flattenAt(project, t)` writes every resolved property at `t` into `base` / `geom`, clears
@@ -106,14 +106,14 @@ Decisions made with the owner:
 
 ### 2.3 Exports for stills
 - The export dialog shows only still formats for a still: **SVG** (`staticSvg`, which already
-  exists) and **PNG**. DXF is noted as "later". An animated project keeps every format and also
+  exists) and **PNG**. DXF came with the plot / cut export (see plotter.md). An animated project keeps every format and also
   gets a **Still SVG** entry (the frame at the playhead).
 - `Projects` dialog: a small "Still" / "Animated" badge on each card.
 
 ### 2.4 FoxPack
 - FoxPack's asset picker lists stills too (backgrounds and props), drawn at time 0 with no
   timing of their own.
-- *Use in FoxPack* in Keyfox: always in the Animate view. In the Draw view it is a Settings item
+- *Use in FoxPack* in Velori: always in the Animate view. In the Draw view it is a Settings item
   (`foxpack` in `ui/viewItems.ts`, off by default); turned on, it shows in the top bar in Draw,
   for stills too (a still has no Animate view, so this is its only way). `sendToFoxPack` accepts a
   still and FoxPack places it as a static instance.
@@ -178,8 +178,8 @@ this table.
 ## 4. Phase 3: view settings and presets
 
 ### 4.1 Settings window
-- Keyfox menu → **Settings…** New `ui/SettingsDialog.tsx`, saved in `localStorage`
-  (`keyfox.ui.views.v1`) by `state/viewPrefs.ts`, which works like `PanelSection.tsx`'s prefs.
+- Velori menu → **Settings…** New `ui/SettingsDialog.tsx`, saved in `localStorage`
+  (`velori.ui.views.v1`) by `state/viewPrefs.ts`, which works like `PanelSection.tsx`'s prefs.
 - Two columns (**Draw**, **Animate**), two groups (**Tools**, **Properties sections**), with a
   checkbox per item from `ui/viewItems.ts`. Items with `needsTime` are greyed out in Draw with
   "only in animated projects".

@@ -58,7 +58,7 @@ export function muxWebm(opts: { width: number; height: number; fps: number; code
     str(0x4282, 'webm'), uint(0x4287, 2), uint(0x4285, 2));
   const info = el(0x1549a966,
     uint(0x2ad7b1, 1_000_000), // timestamps in milliseconds
-    str(0x4d80, 'Keyfox'), str(0x5741, 'Keyfox'),
+    str(0x4d80, 'Velori'), str(0x5741, 'Velori'),
     float64(0x4489, Math.max(samples.length * frameMs, audio ? (audio.packets.reduce((a, p) => a + p.duration, 0) / audio.sampleRate) * 1000 : 0)));
   const isHead = (d?: Uint8Array) => !!d && d.length >= 19 && String.fromCharCode(...d.subarray(0, 8)) === 'OpusHead';
   const head = audio ? (isHead(audio.description) ? audio.description! : opusHead(audio.channels, audio.sampleRate)) : null;

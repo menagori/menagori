@@ -28,7 +28,7 @@ let runs = 0;
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
 const find = (list: SceneNode[], id: string): SceneNode | null => { for (const n of list) { if (n.id === id) return n; const c = n.children && find(n.children, id); if (c) return c; } return null; };
-const proj = (nodes: SceneNode[]): Project => ({ format: 'keyfox', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 4, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 4, background: '#fff', nodes } as Project);
 /** What the store's edit() does. */
 const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
 const gen = (id: string, ids: string[], dx = 100): Generator => ({ id, kind: 'test' as GeneratorKind, label: 'Test', from: 1, to: 2, settings: { ids, dx } });

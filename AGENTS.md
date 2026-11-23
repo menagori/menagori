@@ -1,7 +1,7 @@
 # Agents
 
 The guide for coding agents working on this repo is **[CLAUDE.md](CLAUDE.md)**: what the two apps
-(Keyfox and FoxPack) are for, the map of the code, the rules that matter everywhere, and links to
+(Velori and FoxPack) are for, the map of the code, the rules that matter everywhere, and links to
 one doc per area in [`docs/`](docs/). Read it first, then open only the docs for your area.
 
 When you change an area, update its doc (and `README.md` and the lessons for user-visible

@@ -28,7 +28,7 @@ import { clipRange, liveEffects } from '../core/effects';
 import { TEXT_FONTS, textCenter } from '../core/shapes';
 import { morphSelectionInto, setPivotToFrame } from './measure';
 import { pivotInParent } from '../core/transformGeom';
-import { sliderRef } from './TabletSlider';
+import { formatStep, sliderRef } from './TabletSlider';
 import { keyAt, shapeAt } from '../core/keyframes';
 import { pinStatus } from '../core/morph';
 import { curvedSegments, hasMotionPath } from '../core/motion';
@@ -40,7 +40,7 @@ import { clearHeightsForSelection, generateHeightsForSelection, isMeshPart, setP
 import { bendAngleAt } from '../core/bend';
 
 type Kind = 'num' | 'pct' | 'deg' | 'color';
-interface FieldDef { prop: PropName; short: string; kind: Kind; min?: number; max?: number; /** Tooltip on the label (else "Drag to change"). */ tip?: string }
+interface FieldDef { prop: PropName; short: string; kind: Kind; min?: number; max?: number; /** Grid the tablet slider snaps to, in shown units (default 1). */ step?: number; /** Tooltip on the label (else "Drag to change"). */ tip?: string }
 
 const TRANSFORM: FieldDef[] = [
   { prop: 'x', short: 'X', kind: 'num' },
@@ -62,7 +62,7 @@ const APPEARANCE: FieldDef[] = [
   { prop: 'fill', short: 'Fill', kind: 'color' },
   { prop: 'fillOpacity', short: 'Fill opacity', kind: 'pct', min: 0, max: 100 },
   { prop: 'stroke', short: 'Stroke', kind: 'color' },
-  { prop: 'strokeWidth', short: 'Stroke width', kind: 'num', min: 0 },
+  { prop: 'strokeWidth', short: 'Stroke width', kind: 'num', min: 0, step: 0.25 },
   { prop: 'draw', short: 'Draw', kind: 'pct', min: 0, max: 100 },
   { prop: 'reveal', short: 'Text reveal', kind: 'pct', min: 0, max: 100 },
 ];
@@ -191,11 +191,11 @@ function NumberField({ node, def, value, time, wide, ids: idsIn, mixed }: { node
               } else setProp(node.id, def.prop, v, history);
               setDraft(toDisplay(def.kind, v)); // the field is focused while the slider is used: show the new value
             },
-            perPx: def.kind === 'pct' ? 0.5 : def.prop === 'strokeWidth' ? 0.25 : 1,
-            step: 1,
+            perPx: def.kind === 'pct' ? 0.5 : (def.step ?? 1) < 1 ? (def.step ?? 1) * 0.25 : 1,
+            step: def.step ?? 1,
             min: def.min,
             max: def.max,
-            format: (d) => `${Math.round(d * 10) / 10}${def.kind === 'pct' ? ' %' : def.kind === 'deg' ? '°' : ''}`,
+            format: (d) => `${formatStep(d, def.step ?? 1)}${def.kind === 'pct' ? ' %' : def.kind === 'deg' ? '°' : ''}`,
           })}
           placeholder={mixed ? 'Mixed' : undefined}
           title={mixed ? 'The selected layers differ: type a value to set it on all of them, or drag the label to change each one by the same amount' : undefined}
@@ -461,7 +461,7 @@ function ArtboardSection() {
   );
 }
 
-const STRETCH_KEY = 'keyfox.ui.stretchKeys';
+const STRETCH_KEY = 'velori.ui.stretchKeys';
 function ProjectDuration({ duration }: { duration: number }) {
   const [v, setV] = useState(String(duration));
   const [stretch, setStretch] = useState(() => { try { return localStorage.getItem(STRETCH_KEY) === '1'; } catch { return false; } });
@@ -472,7 +472,7 @@ function ProjectDuration({ duration }: { duration: number }) {
       <div className="field-row wide">
         <label className="field" htmlFor="proj-duration">
           <span className="field-label">Length</span>
-          <input id="proj-duration" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - duration) > 1e-9) setDuration(n, stretch); else setV(String(duration)); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+          <input id="proj-duration" inputMode="decimal" data-min={0.1} data-step={0.1} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - duration) > 1e-9) setDuration(n, stretch); else setV(String(duration)); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
           <span className="unit">s</span>
         </label>
       </div>
@@ -519,8 +519,8 @@ function ClipRow({ clip, duration }: { clip: AnimClip; duration: number }) {
   return (
     <div className="clip-row" style={{ display: 'grid', gridTemplateColumns: '1fr 52px 52px auto', gap: 4, alignItems: 'center', marginBottom: 6 }}>
       <input aria-label="Clip name" value={nm} onChange={(e) => setNm(e.target.value)} onBlur={() => { if (nm.trim() && nm !== clip.name) updateClip(clip.id, { name: nm.trim() }); else setNm(clip.name); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-      <input aria-label={`${clip.name} starts at (s)`} title="Starts at (s)" inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} onBlur={() => commitTime('from', from)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-      <input aria-label={`${clip.name} ends at (s)`} title="Ends at (s)" inputMode="decimal" value={to} onChange={(e) => setTo(e.target.value)} onBlur={() => commitTime('to', to)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      <input aria-label={`${clip.name} starts at (s)`} title="Starts at (s)" inputMode="decimal" data-min={0} value={from} onChange={(e) => setFrom(e.target.value)} onBlur={() => commitTime('from', from)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      <input aria-label={`${clip.name} ends at (s)`} title="Ends at (s)" inputMode="decimal" data-min={0} value={to} onChange={(e) => setTo(e.target.value)} onBlur={() => commitTime('to', to)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       <span style={{ display: 'inline-flex', gap: 2 }}>
         <button type="button" className="mini-btn" title={`Play ${clip.name}`} aria-label={`Play ${clip.name}`} onClick={() => playClip(clip.id)}>▶</button>
         <button type="button" className={`mini-btn${clipLoops(clip) ? ' on' : ''}`} title={clipLoops(clip) ? 'Loops when exported (click: plays once)' : 'Plays once when exported (click: loops)'} aria-label={`${clip.name}: ${clipLoops(clip) ? 'loops' : 'plays once'}`} aria-pressed={clipLoops(clip)} onClick={() => updateClip(clip.id, { loop: !clipLoops(clip) })}>{clipLoops(clip) ? '↻' : '→'}</button>
@@ -564,8 +564,8 @@ function CutTools() {
     <div className="cut-tools" style={{ marginTop: 10 }}>
       <span className="field-label" title="Set a stretch with the [ ] play range in the timeline, or type it here">Cut or trim</span>
       <div className="grid-2" style={{ marginTop: 4 }}>
-        <div className="field-row"><label className="field" htmlFor="cut-from"><span className="field-label">From</span><input id="cut-from" inputMode="decimal" value={from} onChange={(e) => setFrom(e.target.value)} /><span className="unit">s</span></label></div>
-        <div className="field-row"><label className="field" htmlFor="cut-to"><span className="field-label">To</span><input id="cut-to" inputMode="decimal" value={to} onChange={(e) => setTo(e.target.value)} /><span className="unit">s</span></label></div>
+        <div className="field-row"><label className="field" htmlFor="cut-from"><span className="field-label">From</span><input id="cut-from" inputMode="decimal" data-min={0} value={from} onChange={(e) => setFrom(e.target.value)} /><span className="unit">s</span></label></div>
+        <div className="field-row"><label className="field" htmlFor="cut-to"><span className="field-label">To</span><input id="cut-to" inputMode="decimal" data-min={0} value={to} onChange={(e) => setTo(e.target.value)} /><span className="unit">s</span></label></div>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
         <button type="button" className="btn-chip small" disabled={!ok} title="Removes this stretch: what comes after plays earlier, and the animation gets shorter" onClick={() => cutTime(a, b)}>Cut out</button>
@@ -593,7 +593,7 @@ function TimingSection({ ids }: { ids: string[] }) {
         <div className="field-row wide">
           <label className="field" htmlFor="timing-span">
             <span className="field-label">Plays in</span>
-            <input id="timing-span" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - span) > 1e-9) setLayersSpan(ids, n); else setV(shown); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+            <input id="timing-span" inputMode="decimal" data-min={0.1} data-step={0.1} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - span) > 1e-9) setLayersSpan(ids, n); else setV(shown); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
             <span className="unit">s</span>
           </label>
         </div>
@@ -606,7 +606,7 @@ function TimingSection({ ids }: { ids: string[] }) {
         <button type="button" className="btn-chip small" title="Keeps only the keyframes the motion needs, with curves between them, so it is easier to edit" onClick={() => { const w = parseFloat(within); if (w >= 0) fewerKeys(ids, w); else setWithin('0.2'); }}>Fewer keyframes</button>
         <label className="field" htmlFor="fewer-within" title="How far the motion may change, in pixels (turns, size and fades change alike). 0.2 looks the same; bigger numbers keep fewer keyframes and smooth the motion out more">
           <span className="field-label">within</span>
-          <input id="fewer-within" inputMode="decimal" value={within} onChange={(e) => setWithin(e.target.value)} style={{ width: 44 }} />
+          <input id="fewer-within" inputMode="decimal" data-min={0} value={within} onChange={(e) => setWithin(e.target.value)} style={{ width: 44 }} />
           <span className="unit">px</span>
         </label>
       </div>
@@ -670,7 +670,7 @@ function KeysSpan({ times }: { times: number[] }) {
     <div className="field-row wide" style={{ marginTop: 6 }}>
       <label className="field" htmlFor="keys-span" title="Time from the first to the last selected keyframe. Change it to make them faster or slower (they keep their spacing, from the first one).">
         <span className="field-label">Span</span>
-        <input id="keys-span" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - span) > 1e-9) setSelectedKeysSpan(n); else setV(shown); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <input id="keys-span" inputMode="decimal" data-min={0.1} data-step={0.1} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { const n = parseFloat(v); if (n > 0 && Math.abs(n - span) > 1e-9) setSelectedKeysSpan(n); else setV(shown); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
         <span className="unit">s</span>
       </label>
     </div>
@@ -697,7 +697,7 @@ function CornersField({ id, radii }: { id: string; radii: number[] }) {
     <div className="field-row wide">
       <label className="field" htmlFor="f-corners">
         <span className="field-label">Corners</span>
-        <input id="f-corners" inputMode="decimal" placeholder="Mixed" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+        <input id="f-corners" inputMode="decimal" data-min={0} data-step={1} placeholder="Mixed" value={v} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
         <span className="unit">px</span>
       </label>
       <span className="key-btn" aria-hidden="true" />
@@ -743,8 +743,8 @@ function TextSection({ node }: { node: SceneNode }) {
   // The Text tool and double-clicking a text on the canvas jump here.
   useEffect(() => {
     const focus = () => { ref.current?.focus(); ref.current?.select(); };
-    window.addEventListener('keyfox:edit-text', focus);
-    return () => window.removeEventListener('keyfox:edit-text', focus);
+    window.addEventListener('velori:edit-text', focus);
+    return () => window.removeEventListener('velori:edit-text', focus);
   }, []);
 
   const setGeom = (patch: Partial<SceneNode['geom']>) =>
@@ -826,6 +826,9 @@ function SmallNumber({ id, label, value, min, max, onCommit }: { id: string; lab
         id={id}
         inputMode="decimal"
         value={v}
+        data-min={min}
+        data-step={1}
+        data-max={max}
         onChange={(e) => setV(e.target.value)}
         onBlur={() => { const n = parseFloat(v); if (Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n))); else setV(String(value)); }}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -1071,7 +1074,7 @@ function MorphSection() {
       <div className="field-row wide">
         <label className="field" htmlFor="morph-dur">
           <span className="field-label">Duration</span>
-          <input id="morph-dur" inputMode="decimal" value={dur} onChange={(e) => setDur(e.target.value)} />
+          <input id="morph-dur" inputMode="decimal" data-min={0.1} data-step={0.1} value={dur} onChange={(e) => setDur(e.target.value)} />
           <span className="unit">s</span>
         </label>
         <button type="button" className="btn primary small" onClick={() => {
@@ -1103,11 +1106,11 @@ function PivotRow({ node, x, y }: { node: SceneNode; x: number; y: number }) {
       <span className="field-label" title="The point the layer turns and scales around. Drag the ⊕ on the canvas, type a position, or pick a spot. The layer itself does not move.">Pivot</span>
       <label className="field" htmlFor="pivot-x">
         <span className="field-label">X</span>
-        <input id="pivot-x" inputMode="decimal" value={dx} onChange={(e) => setDx(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+        <input id="pivot-x" inputMode="decimal" data-step={1} value={dx} onChange={(e) => setDx(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
       </label>
       <label className="field" htmlFor="pivot-y">
         <span className="field-label">Y</span>
-        <input id="pivot-y" inputMode="decimal" value={dy} onChange={(e) => setDy(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
+        <input id="pivot-y" inputMode="decimal" data-step={1} value={dy} onChange={(e) => setDy(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
       </label>
       <div className="pivot-grid" role="group" aria-label="Put the pivot at">
         {spots.map(([fx, fy, label]) => (
@@ -1359,7 +1362,7 @@ function MotionLinesFields({ node }: { node: SceneNode }) {
   );
 }
 
-/** Heights of path points, for low-poly lighting in FoxPack (not drawn in Keyfox or its SVG). */
+/** Heights of path points, for low-poly lighting in FoxPack (not drawn in Velori or its SVG). */
 function HeightsSection({ nodes }: { nodes: SceneNode[] }) {
   const [o, setO] = useState(HEIGHT_NOISE_DEFAULTS);
   let lo = Infinity, hi = -Infinity, paths = 0;
@@ -1373,7 +1376,7 @@ function HeightsSection({ nodes }: { nodes: SceneNode[] }) {
   const has = lo <= hi;
   return (
     <Sec id="heights" title="Heights" summary={has ? `${Math.round(lo)} to ${Math.round(hi)}` : 'flat'}
-      info="How far each point stands out of the picture. Keyfox and its SVG ignore heights; in FoxPack, the scene light shades each face by how it turns towards the light, for a low-poly look. Corners that touch get the same height, so faces stay joined. Set one point's height with the Direct selection tool.">
+      info="How far each point stands out of the picture. Velori and its SVG ignore heights; in FoxPack, the scene light shades each face by how it turns towards the light, for a low-poly look. Corners that touch get the same height, so faces stay joined. Set one point's height with the Direct selection tool.">
       <div className="grid-2">
         <PlainNumber id="height-scale" label="Size" value={o.scale} min={10} max={2000} step={10} onChange={(v) => setO({ ...o, scale: v })} title="How big the hills and valleys are, in pixels" />
         <PlainNumber id="height-strength" label="Height" value={o.strength} min={0} max={500} step={5} onChange={(v) => setO({ ...o, strength: v })} title="How high the hills are, in pixels" />

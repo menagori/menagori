@@ -1,5 +1,5 @@
 {
-  "format": "keyfox",
+  "format": "velori",
   "version": 1,
   "name": "Showcase 7 · Title card",
   "width": 800,
@@ -723,7 +723,7 @@
         "y": 175
       },
       "geom": {
-        "text": "Hello, Keyfox!",
+        "text": "Hello, Velori!",
         "x": 400,
         "y": 200,
         "fontSize": 72,

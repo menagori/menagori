@@ -1,4 +1,4 @@
-# Keyfox: guide for coding agents
+# Velori: guide for coding agents
 
 Read this file first. It is a map, kept short on purpose: details live in `docs/`, one file per
 area. **Open only the docs for the area you are working on.**
@@ -9,11 +9,11 @@ Two browser apps built from one TypeScript + React code base (Vite, no backend):
 
 | App | URL | Target |
 |---|---|---|
-| **Keyfox** | `/` (`index.html`, `src/main.tsx`) | A friendly, no-code animation editor for SVG. Users draw or import artwork, animate it with keyframes and one-click effects, and export small animated SVGs, video, GIF, WebP, APNG, PNG and sprite sheets. Aimed at people who are not animators: plain words, safe defaults, everything undoable. |
-| **FoxPack** | `/foxpack/` (`foxpack/index.html`, `src/foxpack/main.tsx`) | A scene editor for video. Keyfox projects become *assets*, placed as instances in a scene with a camera, parallax depth, shots, lighting, picture effects, particles and sound, then rendered with WebGL to MP4 / WebM. |
+| **Velori** | `/` (`index.html`, `src/main.tsx`) | A friendly, no-code animation editor for SVG. Users draw or import artwork, animate it with keyframes and one-click effects, and export small animated SVGs, video, GIF, WebP, APNG, PNG and sprite sheets. Aimed at people who are not animators: plain words, safe defaults, everything undoable. |
+| **FoxPack** | `/foxpack/` (`foxpack/index.html`, `src/foxpack/main.tsx`) | A scene editor for video. Velori projects become *assets*, placed as instances in a scene with a camera, parallax depth, shots, lighting, picture effects, particles and sound, then rendered with WebGL to MP4 / WebM. |
 
-FoxPack reads Keyfox projects from the same browser library (IndexedDB). "Use in FoxPack" in
-Keyfox sends the open project there.
+FoxPack reads Velori projects from the same browser library (IndexedDB). "Use in FoxPack" in
+Velori sends the open project there.
 
 ## Commands
 
@@ -22,7 +22,7 @@ npm install
 npm run dev         # both apps (Vite); FoxPack at /foxpack/
 npm test            # unit tests: tsx --test src/core/*.test.ts src/foxpack/*.test.ts
 npm run typecheck   # tsc --noEmit: must pass before every commit
-npm run build       # typecheck + production build (Keyfox, FoxPack, FoxPack parity page)
+npm run build       # typecheck + production build (Velori, FoxPack, FoxPack parity page)
 npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
                     # (also showcases:physics → 16–21, showcases:polish → 22–23)
 ```
@@ -33,11 +33,11 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 |---|---|---|
 | `src/core/` | Pure TypeScript: the project model, interpolation, effects, geometry, every renderer's draw list, SVG import/export, encoders, FoxPack's scene model. No React, no DOM (except where noted). Unit-tested. | [architecture](docs/architecture.md) |
 | `src/state/` | The editor store (one state object, undo/redo, autosave), all editing actions, the project library (IndexedDB) | [architecture](docs/architecture.md) |
-| `src/ui/` | Keyfox's React UI: canvas, tools and overlays, panels, timeline, export dialog, tablet mode | [editor UI](docs/editor-ui.md) |
+| `src/ui/` | Velori's React UI: canvas, tools and overlays, panels, timeline, export dialog, tablet mode | [editor UI](docs/editor-ui.md) |
 | `src/learn/` | Built-in hands-on lessons and contextual tips | [lessons](docs/lessons.md) |
 | `src/foxpack/` | FoxPack's UI, store, WebGL renderer (`gl/`), picture effects, lighting, sound, video render, parity dev page (`dev/`) | [FoxPack](docs/foxpack.md) |
 | `src/showcases/` | Generator for example projects 01–09 | [testing](docs/testing.md) |
-| `examples/` | Example `.keyfox.json` projects (also used by tests and the parity page) | [testing](docs/testing.md) |
+| `examples/` | Example `.velori.json` projects (also used by tests and the parity page) | [testing](docs/testing.md) |
 
 ## Docs index (open what you need)
 
@@ -45,7 +45,8 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 - [docs/rendering-and-export.md](docs/rendering-and-export.md): draw list vs editor SVG vs animated SVG; every export format; Optimize, suggestions and the visual check; quality and performance.
 - [docs/editor-ui.md](docs/editor-ui.md): tools, canvas overlays, Properties sections, timeline and graph editor, tablet mode, shortcuts.
 - [docs/animation-features.md](docs/animation-features.md): keyframes, easing, effects, motion paths, morphs and pins, masks, strokes and width tool, smears, clips, timing and loop tools, joints and rigging.
-- [docs/polish.md](docs/polish.md): the Polish tool (Q): lasso, polish scripts (close corners, remove duplicates, smooth…), how they change only what is inside.
+- [docs/polish.md](docs/polish.md): the Polish tool (Q) and polish scripts (lasso, selection or whole drawing; tidy-ups and plotter scripts), and the plot export wizard (plotter SVG / DXF).
+- [docs/plans/plotter.md](docs/plans/plotter.md): the plan for plotter scripts and the plot export (decisions, status).
 - [docs/low-poly.md](docs/low-poly.md): the low-poly tool, meshes, parts, joint caps, bend, heights for lighting.
 - [docs/shape-pouch.md](docs/shape-pouch.md): Shape Pouch: skin field, tension, reach and pinch-off, bridges, closing clamp, caches; its invariants and performance.
 - [docs/foxpack.md](docs/foxpack.md): scenes, instances, camera and shots, look and lighting, effects, particles, sound, bundles, WebGL renderer, video render.

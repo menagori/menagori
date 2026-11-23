@@ -1,4 +1,4 @@
-// Raw SVG path data as keyframes (imported paths with several parts, which Keyfox can't edit
+// Raw SVG path data as keyframes (imported paths with several parts, which Velori can't edit
 // as points yet). Between two keys whose commands match, every number blends (arc flags step),
 // the same way browsers play such an animation; otherwise the value holds until the next key.
 

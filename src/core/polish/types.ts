@@ -3,18 +3,48 @@
 
 import type { ShapeValue, Vec } from '../types';
 
-/** A setting of a script, shown in the Polish bar and menu. Numbers in px are screen pixels. */
+/**
+ * A setting of a script, shown in the Polish bar and menu. Units: 'px' screen pixels (a tolerance,
+ * the same at any zoom); 'len' a size in the drawing (artboard px in the editor, mm in the plot
+ * export: see PolishInput.size); '°' degrees.
+ */
 export type SettingSpec =
-  | { key: string; label: string; kind: 'number'; unit: 'px' | '°' | ''; min: number; max: number; step?: number; default: number; tip: string }
-  | { key: string; label: string; kind: 'toggle'; default: boolean; tip: string };
+  | { key: string; label: string; kind: 'number'; unit: 'px' | 'len' | '°' | ''; min: number; max: number; step?: number; default: number; tip: string }
+  | { key: string; label: string; kind: 'toggle'; default: boolean; tip: string }
+  | { key: string; label: string; kind: 'choice'; options: { value: string; label: string }[]; default: string; tip: string };
 
 /** The lasso: areas added (drag, Shift-drag) and taken away (Alt-drag), in artboard units. */
 export interface Lasso { add: Vec[][]; sub: Vec[][] }
+
+/** How a target looks (artboard units). */
+export interface TargetStyle { fill: string; stroke: string; strokeWidth: number }
+
+/** A text layer as the scripts see it: its words and where they sit (its own coordinates + matrix to the artboard). */
+export interface TextInfo {
+  content: string;
+  size: number;
+  letterSpacing: number;
+  anchor: 'start' | 'middle' | 'end';
+  x: number;
+  y: number;
+  /** Its matrix to the artboard [a, b, c, d, e, f]. */
+  world: [number, number, number, number, number, number];
+}
 
 /** A path the lasso touches, in artboard coordinates. */
 export interface PolishTarget {
   id: string;
   shape: ShapeValue;
+  /** 'text': a text layer (shape is empty; see `text`). Default: a path (rectangles and ellipses come as their outline). */
+  kind?: 'path' | 'text';
+  text?: TextInfo;
+  /** Its look; missing: a 1-unit black stroke without fill. */
+  style?: TargetStyle;
+  /**
+   * Hides what is behind it (a filled closed shape). Kept from the original fill when a script
+   * empties the fill (Hatch fills), so hatch lines behind it are still cut. Default: filled && closed.
+   */
+  occludes?: boolean;
   /** Has a visible fill / stroke (Remove duplicates only looks at strokes without a fill). */
   filled: boolean;
   stroked: boolean;
@@ -27,9 +57,13 @@ export interface PolishTarget {
 export interface PolishInput {
   lasso: Lasso;
   targets: PolishTarget[];
-  values: Record<string, number | boolean>;
+  values: Record<string, number | boolean | string>;
   /** Artboard units per screen pixel (settings in px are on screen). */
   unit: number;
+  /** Artboard units per 'len' unit (1 in the editor: artboard px; artboard units per mm in the plot export). */
+  size?: number;
+  /** The artboard's background colour: shapes filled with it read as holes (Add bridges). Default white. */
+  background?: string;
 }
 
 export interface PolishResult {
@@ -37,10 +71,21 @@ export interface PolishResult {
   changed: { id: string; shape: ShapeValue }[];
   /** Paths to delete. */
   removed: string[];
-  /** New paths, each looking like the path `from`. */
-  added: { from: string; shape: ShapeValue }[];
+  /**
+   * New paths, each looking like the path `from` (with `style` changes). Items with the same
+   * `group` name go together into one new group placed with `from`.
+   */
+  added: { from: string; shape: ShapeValue; style?: Partial<TargetStyle>; group?: string }[];
+  /** Look changes of existing targets (Hatch fills empties a fill). */
+  restyled?: { id: string; style: Partial<TargetStyle> }[];
+  /** Pen-up moves, for the preview (Plot order). */
+  travel?: Vec[][];
+  /** The order to draw in (Plot order): target ids, first first. */
+  order?: string[];
   /** Said after running (what happened, in plain words). */
   note?: string;
+  /** How many things it made (Add bridges: bridges), for summaries like the plot wizard's. */
+  count?: number;
 }
 
 export interface PolishScript {
@@ -54,11 +99,15 @@ export interface PolishScript {
 
 export const emptyResult = (): PolishResult => ({ changed: [], removed: [], added: [] });
 
+/** The targets that are paths (outlines with points), not text layers. */
+export const pathTargets = (input: PolishInput): PolishTarget[] => input.targets.filter((t) => t.kind !== 'text' && t.shape.points.length > 0);
+
 /** A setting's value, or its default. */
-export function settingValue(script: PolishScript, values: Record<string, number | boolean>, key: string): number | boolean {
+export function settingValue(script: PolishScript, values: Record<string, number | boolean | string>, key: string): number | boolean | string {
   const spec = script.settings.find((s) => s.key === key);
   const v = values[key];
   if (spec?.kind === 'number') return typeof v === 'number' && Number.isFinite(v) ? Math.min(spec.max, Math.max(spec.min, v)) : spec.default;
   if (spec?.kind === 'toggle') return typeof v === 'boolean' ? v : spec.default;
+  if (spec?.kind === 'choice') return typeof v === 'string' && spec.options.some((o) => o.value === v) ? v : spec.default;
   return v ?? 0;
 }

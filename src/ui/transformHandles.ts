@@ -151,7 +151,7 @@ export function startResize(e: PointerEvent, ids: string[], frame: Frame, hx: nu
     target.removeEventListener('pointermove', move as EventListener);
     target.removeEventListener('pointerup', up);
     onLabel(null);
-    if (failed) showToast('Some layers could not be resized (paths Keyfox cannot edit as points).');
+    if (failed) showToast('Some layers could not be resized (paths Velori cannot edit as points).');
   };
   target.addEventListener('pointermove', move as EventListener);
   target.addEventListener('pointerup', up);

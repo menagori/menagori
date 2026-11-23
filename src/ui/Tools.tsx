@@ -268,7 +268,7 @@ export function ToolOptionsBar() {
             })}
           />
           {node?.type === 'path' && sel.length > 0 && (
-            <span title="How far the point stands out of the picture: FoxPack's light shades the faces from it (not drawn in Keyfox). Joined points of other shapes get it too.">
+            <span title="How far the point stands out of the picture: FoxPack's light shades the faces from it (not drawn in Velori). Joined points of other shapes get it too.">
               <NumberOption label="Height" value={Math.round(sharedZ * 10) / 10} min={-999} max={999} onChange={(v) => setPointHeight(v || undefined)} />
             </span>
           )}
@@ -377,8 +377,14 @@ export function ToolOptionsBar() {
       const chosen = pick === 'ask' ? undefined : polishScript(pick);
       const again = getState().polishLast;
       const againScript = again ? polishScript(again) : undefined;
+      const scope = o.polishScope ?? 'lasso';
       body = (
         <>
+          <div className="seg" role="group" aria-label="Polish what">
+            {([['lasso', 'Lasso', 'What you drag a lasso around'], ['selection', 'Selection', 'The selected layers'], ['all', 'Whole drawing', 'Everything (inside the group you are in)']] as const).map(([id, label, tip]) => (
+              <button key={id} type="button" className={scope === id ? 'on' : ''} aria-pressed={scope === id} title={tip} onClick={() => setToolOptions({ polishScope: id })}>{label}</button>
+            ))}
+          </div>
           <label className="opt" title="Ask: a menu of scripts opens by every lasso. A script: every lasso runs it at once">
             Script
             <select value={chosen ? pick : 'ask'} onChange={(e) => setToolOptions({ polishScript: e.target.value })}>
@@ -387,10 +393,12 @@ export function ToolOptionsBar() {
             </select>
           </label>
           {chosen && <PolishSettings script={chosen} />}
-          <button type="button" className="btn-chip" disabled={!againScript || !getState().polishLasso} title="Run the last script again on the same lasso (with the settings it has now)" onClick={() => again && runPolish(again)}>
+          <button type="button" className="btn-chip" disabled={!againScript || (scope === 'lasso' && !getState().polishLasso)} title="Run the last script again (with the settings it has now)" onClick={() => again && runPolish(again)}>
             Run again{againScript ? `: ${againScript.name}` : ''}
           </button>
-          {getState().polishLasso && !chosen && !getState().polishMenu && <button type="button" className="btn-chip" onClick={() => setUi({ polishMenu: true })}>Scripts…</button>}
+          {(scope !== 'lasso' || getState().polishLasso) && !getState().polishMenu && (
+            <button type="button" className="btn-chip on" onClick={() => (scope !== 'lasso' && chosen ? runPolish(chosen.id) : setUi({ polishMenu: true }))}>{scope !== 'lasso' && chosen ? `Run ${chosen.name}` : 'Scripts…'}</button>
+          )}
           <Hint>Drag around what to tidy · Shift-drag adds to the lasso, Alt-drag takes away · Click to let go · Esc clears it · Hover a script in the menu to preview it (red goes, green comes)</Hint>
         </>
       );
@@ -505,7 +513,7 @@ export function ToolOptionsBar() {
               <NumberOption label="Inner" value={Math.round(o.innerRatio * 100)} min={10} max={95} suffix="%" onChange={(v) => setToolOptions({ innerRatio: v / 100 })} />
             </>
           )}
-          <Hint>{o.shape === 'logo' ? 'Drag to draw the Keyfox logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</Hint>
+          <Hint>{o.shape === 'logo' ? 'Drag to draw the Velori logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</Hint>
         </>
       );
       break;

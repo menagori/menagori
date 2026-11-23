@@ -13,7 +13,7 @@ const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
 const asset = (): Project => {
   const b = makeShape('rect', { x: 0, y: 0 }, { x: 100, y: 100 }, o, 'box');
   upsertKey(b, 'x', 0, 0, 'linear'); upsertKey(b, 'x', 2, 200, 'linear');
-  const p = { format: 'keyfox', version: 1, name: 'walker', width: 200, height: 100, fps: 30, duration: 2, background: '#fff', nodes: [b] } as Project;
+  const p = { format: 'velori', version: 1, name: 'walker', width: 200, height: 100, fps: 30, duration: 2, background: '#fff', nodes: [b] } as Project;
   p.clips = [makeClip([], 0, 1, 'idle'), makeClip([], 1, 2, 'walk')];
   return p;
 };

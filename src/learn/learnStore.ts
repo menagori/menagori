@@ -7,7 +7,7 @@ import type { EditorState } from '../state/store';
 import { LESSONS, TIPS, lessonById } from './lessons';
 import type { StepCtx } from './lessons';
 
-const STORE_KEY = 'keyfox.learn.v1';
+const STORE_KEY = 'velori.learn.v1';
 
 interface Saved {
   done: string[];
@@ -112,7 +112,7 @@ export function startLearnEngine(): () => void {
   if (!state.welcomed && !state.done.length) {
     // First visit: offer the basics once the app has settled.
     setTimeout(() => {
-      if (!state.active && !state.welcomed) set({ offer: { lessonId: 'basics', text: 'New to Keyfox? Learn the basics by doing them.' } });
+      if (!state.active && !state.welcomed) set({ offer: { lessonId: 'basics', text: 'New to Velori? Learn the basics by doing them.' } });
     }, 800);
   }
   return subscribeEditor(() => {

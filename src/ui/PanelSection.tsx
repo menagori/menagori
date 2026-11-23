@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { Icon, ICONS } from './Icon';
 
-const KEY = 'keyfox.ui.panel.v1';
+const KEY = 'velori.ui.panel.v1';
 /** The order sections come in until you change it (most used first). */
 export const DEFAULT_ORDER = ['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'joint', 'effects', 'colors', 'p-animation', 'p-clips', 'p-artboard', 'p-shortcuts'];
 /** Sections that start folded. */

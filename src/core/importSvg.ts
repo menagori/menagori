@@ -236,7 +236,7 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
         node.strokeStyle = { cap, join };
         const dn = dash && dash !== 'none' ? dash.split(/[\s,]+/).filter(Boolean).map(parseFloat) : [];
         if (unit && dn.length === 2 && dn[1] === 1) {
-          // Draw, as Keyfox exports it: a dash pattern on a unit-length path.
+          // Draw, as Velori exports it: a dash pattern on a unit-length path.
           if (dn[0] < 1) node.base.draw = dn[0];
         } else if (dn.length && dn.every((x) => Number.isFinite(x) && x >= 0) && dn.some((x) => x > 0)) {
           node.strokeStyle.dash = dn.length % 2 ? [...dn, ...dn] : dn;
@@ -250,8 +250,8 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
     };
 
     /**
-     * mask="url(#id)": the mask's content becomes a mask layer next to this one (Keyfox masks
-     * are siblings), both in a group so they stay together. Keyfox's own export (a colour
+     * mask="url(#id)": the mask's content becomes a mask layer next to this one (Velori masks
+     * are siblings), both in a group so they stay together. Velori's own export (a colour
      * filter that turns the content white, or black on white for "outside") comes back exactly;
      * other masks are read by their shapes (grey or coloured parts count as solid).
      */
@@ -268,7 +268,7 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
       const white = (c: Element) => { const f = normalizeColor(styleValue(c, 'fill', null), '#000000'); return f === '#fff' || f === '#ffffff'; };
       const filterOf = (c: Element) => /kf-mask-(white|black)/.exec(c.getAttribute('filter') ?? '')?.[1];
       if (parts.length && big(parts[0]) && white(parts[0])) { invert = true; parts = parts.slice(1); }
-      // Keyfox's own colour filter wrapper: its children are the mask layer.
+      // Velori's own colour filter wrapper: its children are the mask layer.
       if (parts.length === 1 && filterOf(parts[0])) { invert = filterOf(parts[0]) === 'black'; parts = Array.from(parts[0].children); }
       else if (parts.some((c) => !white(c) && !(invert && normalizeColor(styleValue(c, 'fill', null), '#000000') === '#000000'))) notes.add('masks with grey or coloured parts (treated as solid)');
       const maskInh: Inherited = { ...inh, fill: invert ? '#000000' : '#ffffff', stroke: null };
@@ -293,7 +293,7 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
       const n = convert(c, rootInh, i);
       if (n) kids.push(n);
     });
-    if (kids.length === 0) throw new Error('No shapes Keyfox can use were found in this SVG.');
+    if (kids.length === 0) throw new Error('No shapes Velori can use were found in this SVG.');
 
     // Animations: one length for all (the longest one; loops repeat to fill it).
     let total = projectDuration;
@@ -343,7 +343,7 @@ interface ReadCtx { vx: number; vy: number; unit: boolean; dash: string | null; 
 const POSE_PROPS: (keyof Pose)[] = ['x', 'y', 'rotation', 'scale'];
 const POSE_DEFAULT: Pose = { x: 0, y: 0, rotation: 0, scale: 1 };
 
-/** Queues tracks for a property from an animation description (values already Keyfox values). */
+/** Queues tracks for a property from an animation description (values already Velori values). */
 function queue(ctx: ReadCtx, node: SceneNode, prop: PropName, desc: AnimDesc, after?: (keys: Keyframe[]) => void) {
   ctx.pending.push({
     desc,
@@ -415,7 +415,7 @@ function readAnimations(el: Element, node: SceneNode, ctx: ReadCtx) {
           if (!pose) { ok = false; break; }
           poses.push({ offset: Number(k.computedOffset ?? k.offset ?? 0), pose, ease: cssEase(k.easing).ease });
         }
-        if (!ok || !poses.length) { ctx.notes.add('stretching, skewing or mirroring (not animatable in Keyfox)'); continue; }
+        if (!ok || !poses.length) { ctx.notes.add('stretching, skewing or mirroring (not animatable in Velori)'); continue; }
         if (poses[0].offset > 0) poses.unshift({ offset: 0, pose: POSE_DEFAULT, ease: { easing: 'linear' } });
         if (poses[poses.length - 1].offset < 1) poses.push({ offset: 1, pose: POSE_DEFAULT, ease: { easing: 'linear' } });
         // The transform replaces the static one; the pivot is where CSS turns and scales around.
@@ -460,7 +460,7 @@ function readAnimations(el: Element, node: SceneNode, ctx: ReadCtx) {
   }
 }
 
-/** Keyfox's draw-on: a unit-length path with a "1 1" dash. */
+/** Velori's draw-on: a unit-length path with a "1 1" dash. */
 const drawStyle = (ctx: ReadCtx) => ctx.unit && !!ctx.dash && /^1[\s,]+1$/.test(ctx.dash.trim());
 
 /** Where CSS turns and scales this element around, in its own coordinates. */
@@ -542,7 +542,7 @@ function readSmil(a: Element, el: Element, node: SceneNode, ctx: ReadCtx) {
     return;
   }
   if (['x', 'y', 'cx', 'cy'].includes(name) && (node.type === 'rect' || node.type === 'ellipse')) {
-    // Read together with the size (Keyfox grows sizes around the pivot); a move on its own is a position.
+    // Read together with the size (Velori grows sizes around the pivot); a move on its own is a position.
     const fr = frames((v) => parseFloat(v));
     if (!fr) return;
     const axis: 'x' | 'y' = name === 'x' || name === 'cx' ? 'x' : 'y';
@@ -613,7 +613,7 @@ function readMotion(a: Element, node: SceneNode, ctx: ReadCtx) {
   const calc = attr('calcMode') ?? 'paced';
   const frames: Frame[] = [];
   if (kp.length && kp.length === kt.length) {
-    // Each point's time: where keyPoints passes it (exact when keyPoints marks the points, as Keyfox exports).
+    // Each point's time: where keyPoints passes it (exact when keyPoints marks the points, as Velori exports).
     for (let i = 0; i < at.length; i++) {
       let j = kp.findIndex((v) => Math.abs(v - at[i]) < 1e-3);
       let time: number;
@@ -704,7 +704,7 @@ function flatten(n: SceneNode): SceneNode {
   } else if (!n.geom.transform && !c.geom.transform && TRANSFORM_PROPS.every((p) => !(n.tracks[p]?.length && c.tracks[p]?.length)) &&
     !n.tracks.rotation?.length && !n.tracks.scale?.length && n.base.rotation === 0 && n.base.scale === 1 && !n.autoOrient &&
     !c.tracks.x?.length && !c.tracks.y?.length && c.base.x === 0 && c.base.y === 0) {
-    // Group moves, layer turns / scales around its own pivot: translate · (T(a) R S T(−a)) is one Keyfox transform.
+    // Group moves, layer turns / scales around its own pivot: translate · (T(a) R S T(−a)) is one Velori transform.
     if (n.tracks.x?.length) c.tracks.x = n.tracks.x;
     if (n.tracks.y?.length) c.tracks.y = n.tracks.y;
     c.base.x = n.base.x; c.base.y = n.base.y;
@@ -718,7 +718,7 @@ function flatten(n: SceneNode): SceneNode {
 }
 
 /**
- * Letters that appear one by one (each <tspan> switching its opacity on, as Keyfox exports a
+ * Letters that appear one by one (each <tspan> switching its opacity on, as Velori exports a
  * text reveal) → a Text reveal animation.
  */
 function readTextReveal(el: Element, node: SceneNode, pending: Pending[]) {
@@ -746,7 +746,7 @@ function readTextReveal(el: Element, node: SceneNode, pending: Pending[]) {
   }
   const n = on.length;
   // Typewriter: letter i shows once reveal reaches (i + 1) / n. Fade: it is fully there at
-  // (i + 1) / (n + 1.5) and starts at i / (n + 1.5) (Keyfox's two reveal styles).
+  // (i + 1) / (n + 1.5) and starts at i / (n + 1.5) (Velori's two reveal styles).
   const D = fade ? n + 1.5 : n;
   // Letters switch on between two frames: put the key a hair before the frame that shows them.
   const frames: Frame[] = [];

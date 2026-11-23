@@ -4,40 +4,11 @@
 // doubled); the longer stroke stays as it is (equal length: the one in front stays). A stroke that
 // goes back over itself loses the second pass. Only what is inside the lasso counts.
 
-import type { PathPoint, ShapeValue, Vec } from '../types';
+import type { Vec } from '../types';
 import type { PolishScript, PolishTarget } from './types';
-import { emptyResult, settingValue } from './types';
-import { insideLasso, sampleShape } from './geometry';
+import { emptyResult, pathTargets, settingValue } from './types';
+import { insideLasso, piece, sampleShape, unroll } from './geometry';
 import type { Sample } from './geometry';
-import { insertPointAt } from '../pathPoints';
-
-/** A closed outline as an open one going once round (the start point repeated at the end). */
-function unroll(s: ShapeValue): PathPoint[] {
-  if (!s.closed) return s.points.map((p) => ({ ...p }));
-  const first = s.points[0];
-  const end: PathPoint = { x: first.x, y: first.y, ...(first.in ? { in: first.in } : {}) };
-  const start: PathPoint = { ...first };
-  delete start.in;
-  return [start, ...s.points.slice(1).map((p) => ({ ...p })), end];
-}
-
-/** The part of an open outline between two places (segment, t), as its own points. */
-function piece(pts: PathPoint[], a: { seg: number; t: number }, b: { seg: number; t: number }): PathPoint[] {
-  let work = pts;
-  // b first (later on the path), then a; same segment: a is re-measured on what is left.
-  let ib: number;
-  if (b.t >= 1 - 1e-6) ib = b.seg + 1;
-  else if (b.t <= 1e-6) ib = b.seg;
-  else { work = insertPointAt(work, b.seg, b.t); ib = b.seg + 1; }
-  let ia: number;
-  const at = a.seg === b.seg && b.t > 1e-6 && b.t < 1 - 1e-6 ? a.t / b.t : a.t;
-  if (at >= 1 - 1e-6) ia = a.seg + 1;
-  else if (at <= 1e-6) ia = a.seg;
-  else { work = insertPointAt(work, a.seg, at); ia = a.seg + 1; ib++; }
-  const out = work.slice(ia, ib + 1).map((p) => ({ ...p }));
-  if (out.length) { delete out[0].in; delete out[out.length - 1].out; }
-  return out;
-}
 
 export const removeDuplicates: PolishScript = {
   id: 'dupes',
@@ -51,7 +22,7 @@ export const removeDuplicates: PolishScript = {
     const D = (settingValue(this, input.values, 'distance') as number) * input.unit;
     const L = (settingValue(this, input.values, 'length') as number) * input.unit;
     const step = Math.max(D / 2, 0.25 * input.unit);
-    const strokes = input.targets.filter((t) => t.stroked && !t.filled && t.shape.points.length >= 2);
+    const strokes = pathTargets(input).filter((t) => t.stroked && !t.filled && t.shape.points.length >= 2);
     const lines = strokes.map((t) => {
       const pts = unroll(t.shape);
       const samples = sampleShape({ points: pts, closed: false }, step);

@@ -92,7 +92,7 @@ function drawItemSvg(it: DrawItem): string {
   switch (it.kind) {
     case 'fade': return `<g opacity="${n(it.opacity)}">${drawItemsSvg(it.body)}</g>`;
     case 'masked': return maskedMarkup(it.id, it.invert, drawItemsSvg(it.body), drawItemsSvg(it.mask));
-    // FoxPack-only effects (Keyfox never makes them): drawn plain in SVG.
+    // FoxPack-only effects (Velori never makes them): drawn plain in SVG.
     case 'tint': case 'blur': return drawItemsSvg(it.body);
     case 'shape': return shapeEl(it.node, it.props, '', undefined, it.t);
     case 'text': {
@@ -313,7 +313,7 @@ function transformAt(parts: { prop: PropName; keys: Keyframe[] }[], i: number): 
 /**
  * Curved motion paths (and turning along them) as one SVG <animateMotion>, instead of a move per
  * frame: the path through the X / Y keyframes, with keyPoints at each keyframe (the share of
- * the length travelled) and each stretch's easing as a key spline, which is exactly how Keyfox
+ * the length travelled) and each stretch's easing as a key spline, which is exactly how Velori
  * moves along a curve (speed measured along the length). Null when the motion can't be written
  * that way (X and Y keyed at different times, different easings on straight stretches, easings
  * that overshoot or hold): then it is written per frame as before.
@@ -728,7 +728,7 @@ function morphSmil(keys: Keyframe[], ctx: Ctx): string {
 
 /**
  * Imported path data keyframes: blended where neighbouring keys match (spline timing), or
- * stepped when any don't (Keyfox holds those, and SVG can only step them).
+ * stepped when any don't (Velori holds those, and SVG can only step them).
  */
 function pathDataSmil(keys: Keyframe[], ctx: Ctx): string {
   const blend = keys.every((k, i) => i === 0 || pathDataMatch(keys[i - 1].value as string, k.value as string));
@@ -811,7 +811,7 @@ function splineSmil(attrName: string, keys: Keyframe[], valueOf: (i: number) => 
 // ---------------------------------------------------------------------------
 
 /** 'svg' is the animated SVG; 'svg-still' a plain SVG picture of one moment. */
-export type ExportFormat = 'svg' | 'svg-still' | 'mp4' | 'webm' | 'gif' | 'webp' | 'apng' | 'png' | 'png-seq' | 'sprite';
+export type ExportFormat = 'svg' | 'svg-still' | 'plot' | 'mp4' | 'webm' | 'gif' | 'webp' | 'apng' | 'png' | 'png-seq' | 'sprite';
 
 /** Things that will not come out as expected in a format. */
 export function exportCheck(project: Project, format: ExportFormat): string[] {

@@ -77,7 +77,7 @@ test('stiffness: a stiff joint turns less than a loose one for the same pull', (
 });
 
 test('rigs: nested groups are bones; hubs stop chains; tips are child pivots or drawing ends', () => {
-  const p = parseProject(readFileSync('examples/09-rigged-figure.keyfox.json', 'utf8'));
+  const p = parseProject(readFileSync('examples/09-rigged-figure.velori.json', 'utf8'));
   const rigs = rigsOf(p.nodes);
   assert.deepEqual(rigs.map((r) => r.name), ['figure']);
   const bones = bonesOf(p.nodes);
@@ -94,7 +94,7 @@ test('rigs: nested groups are bones; hubs stop chains; tips are child pivots or 
 });
 
 test('posing a real rig: the solved rotations put the hand on the target', () => {
-  const p = parseProject(readFileSync('examples/09-rigged-figure.keyfox.json', 'utf8'));
+  const p = parseProject(readFileSync('examples/09-rigged-figure.velori.json', 'utf8'));
   const bones = bonesOf(p.nodes);
   const t = 0.4;
   const ids = chainFor(bones, [...bones.values()].find((b) => b.node.name === 'right forearm')!.id);

@@ -1,6 +1,6 @@
 # Lessons and tips (built-in tutorials)
 
-Keyfox teaches itself with hands-on lessons (**Learn** in the logo menu) and contextual tips.
+Velori teaches itself with hands-on lessons (**Learn** in the logo menu) and contextual tips.
 They run against the real editor, so **feature changes can silently break them**. Update this
 file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
 
@@ -17,7 +17,7 @@ file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
 - `src/learn/LearnLayer.tsx`: the lesson card, highlights, tip toasts.
 
 Current lessons, in order: basics, transform, tweens, views, motion, effects, timeline, graph, pen,
-pencil, assistants, extend, polish, strokes, width, morph, masks, builder, align, groups, layout, export, tablet,
+pencil, assistants, extend, polish, plotting, strokes, width, morph, masks, builder, align, groups, layout, export, tablet,
 smears, timing, clips, joints, lowpoly, pouch, physics, rigging, pose.
 
 ## When to update (required)

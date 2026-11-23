@@ -110,4 +110,4 @@ frames). Tests: `core/pouchExtract.test.ts`.
   `warmPouches`).
 - ~100 shapes would need more work.
 
-Example: `examples/14-shape-pouch.keyfox.json`. Lesson: `pouch` (tip shown on the first pouch).
+Example: `examples/14-shape-pouch.velori.json`. Lesson: `pouch` (tip shown on the first pouch).

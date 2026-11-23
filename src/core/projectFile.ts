@@ -1,13 +1,23 @@
 import { hasAnimation } from './projectMode';
 import type { Project } from './types';
 
-export const FILE_EXTENSION = '.keyfox.json';
+export const FILE_EXTENSION = '.velori.json';
+/**
+ * The app was called Keyfox before it was Velori: projects saved then (files, the browser's
+ * library, autosave) say format "keyfox". They open as Velori projects.
+ */
+export const LEGACY_FORMAT = 'keyfox';
+
+/** A project as read from storage, with an old format name brought up to date. */
+export function withCurrentFormat<T extends { format?: string } | null | undefined>(p: T): T {
+  return p && p.format === LEGACY_FORMAT ? { ...p, format: 'velori' } : p;
+}
 
 export function serializeProject(p: Project): string {
   return JSON.stringify(p, null, 2);
 }
 
-/** Parses a project file and checks the basics. Throws a readable error if it is not a Keyfox project. */
+/** Parses a project file and checks the basics. Throws a readable error if it is not a Velori project. */
 export function parseProject(text: string): Project {
   let data: unknown;
   try {
@@ -16,13 +26,13 @@ export function parseProject(text: string): Project {
     throw new Error('This file is not valid JSON.');
   }
   const p = data as Partial<Project>;
-  if (!p || p.format !== 'keyfox') throw new Error('This is not a Keyfox project file.');
+  if (!p || (p.format !== 'velori' && p.format !== LEGACY_FORMAT)) throw new Error('This is not a Velori project file.');
   if (p.version !== 1) throw new Error(`Unsupported project version: ${String(p.version)}.`);
   if (!Array.isArray(p.nodes) || typeof p.width !== 'number' || typeof p.height !== 'number') {
     throw new Error('The project file is damaged (missing size or layers).');
   }
   return {
-    format: 'keyfox',
+    format: 'velori',
     version: 1,
     name: p.name ?? 'untitled',
     width: p.width,

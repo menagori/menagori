@@ -17,7 +17,7 @@ const run = (id: string, targets: PolishTarget[], values: Record<string, number 
 const near = (a: Vec, b: Vec, eps = 0.05) => Math.hypot(a.x - b.x, a.y - b.y) <= eps;
 
 test('polish: every script has a name, a tip and settings with defaults in range', () => {
-  assert.equal(POLISH_SCRIPTS.length, 11);
+  assert.equal(POLISH_SCRIPTS.length, 17);
   for (const s of POLISH_SCRIPTS) {
     assert.ok(s.name && s.tip, s.id);
     for (const st of s.settings) if (st.kind === 'number') assert.ok(st.default >= st.min && st.default <= st.max, `${s.id}.${st.key}`);
@@ -169,7 +169,7 @@ import { applyMat, layerMatrices } from './worldPoints';
 import { walk } from './tree';
 
 test('polish: the sketch example has something for every script to fix', () => {
-  const p = parseProject(readFileSync(new URL('../../examples/22-sketch-to-polish.keyfox.json', import.meta.url), 'utf8'));
+  const p = parseProject(readFileSync(new URL('../../examples/22-sketch-to-polish.velori.json', import.meta.url), 'utf8'));
   assert.equal(p.mode, 'still');
   const mats = layerMatrices(drawList(p, 0).items);
   const targets: PolishTarget[] = [];

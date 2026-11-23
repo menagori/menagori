@@ -147,10 +147,12 @@ function OfferCard() {
       </header>
       <p className="learn-text">{offer.text} <span className="muted">Hands-on, about {lesson.minutes} min.</span></p>
       <div className="learn-actions">
-        <button type="button" className="link-btn" onClick={() => { dismissOffer(); setTipsOff(true); }}>Don’t suggest lessons</button>
         <span className="spacer" />
         <button type="button" className="btn ghost small" onClick={dismissOffer}>Not now</button>
         <button type="button" className="btn primary small" onClick={() => startLesson(lesson.id)}>Show me</button>
+      </div>
+      <div className="learn-foot">
+        <button type="button" className="link-btn" onClick={() => { dismissOffer(); setTipsOff(true); }}>Don’t suggest lessons</button>
       </div>
     </section>
   );
@@ -167,7 +169,7 @@ function LearnMenu() {
     <div className="modal-backdrop learn-backdrop" onPointerDown={(e) => e.target === e.currentTarget && setMenuOpen(false)}>
       <div className="modal learn-menu" role="dialog" aria-modal="true" aria-labelledby="learn-title">
         <div className="modal-head">
-          <h2 id="learn-title">Learn Keyfox</h2>
+          <h2 id="learn-title">Learn Velori</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={() => setMenuOpen(false)}><Icon d={ICONS.close} /></button>
         </div>
         <p className="note">Short hands-on lessons: you do each step in the real editor and the lesson moves on when you have done it. They work on your current project (undo takes anything back).</p>

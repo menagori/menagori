@@ -3,7 +3,7 @@
 
 import type { PathPoint, ShapeValue } from '../types';
 import type { PolishScript } from './types';
-import { emptyResult, settingValue } from './types';
+import { emptyResult, pathTargets, settingValue } from './types';
 import { insideRuns, replaceRun, sampleRun, splitAtLasso } from './geometry';
 import type { Run } from './geometry';
 import { curveTolerance, fitCurves } from '../curveFit';
@@ -14,7 +14,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 /** Every run inside the lasso redrawn by `refit` (samples in, points out; ends stay where they are). */
 function refitRuns(input: Parameters<PolishScript['run']>[0], refit: (samples: { x: number; y: number }[], closed: boolean) => PathPoint[]) {
   const res = emptyResult();
-  for (const t of input.targets) {
+  for (const t of pathTargets(input)) {
     const { shape: split, segIn } = splitAtLasso(t.shape, input.lasso);
     const runs: Run[] = insideRuns(segIn, split.closed);
     if (!runs.length) continue;

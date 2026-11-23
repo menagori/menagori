@@ -4,20 +4,77 @@
 //  - scenes: FoxPack scenes (they refer to library projects as their assets)
 //  - media: sound files used by FoxPack scenes
 
-const DB = 'keyfox';
+const DB = 'velori';
 const VERSION = 4;
+const STORES = ['images', 'projects', 'projectMeta', 'scenes', 'media'];
+/** The database's name when the app was called Keyfox: its contents move over once. */
+const LEGACY_DB = 'keyfox';
+const MOVED_KEY = 'velori.db.movedFromKeyfox';
 
-export function openDb(): Promise<IDBDatabase> {
+function openRaw(name: string, version?: number): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') { reject(new Error('no indexedDB')); return; }
-    const req = indexedDB.open(DB, VERSION);
+    const req = version ? indexedDB.open(name, version) : indexedDB.open(name);
     req.onupgradeneeded = () => {
       const db = req.result;
-      for (const name of ['images', 'projects', 'projectMeta', 'scenes', 'media']) if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+      if (name === DB) for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+/**
+ * Copies everything from the old Keyfox database into this one (what is already here wins), then
+ * remembers that it did. Runs once per browser; a failure is skipped and tried again next time.
+ */
+async function moveLegacy(): Promise<void> {
+  try { if (localStorage.getItem(MOVED_KEY)) return; } catch { return; }
+  if (typeof indexedDB === 'undefined') return;
+  // Only open the old database when it exists (opening would create an empty one).
+  if (typeof indexedDB.databases === 'function') {
+    const all = await indexedDB.databases().catch(() => null);
+    if (all && !all.some((d) => d.name === LEGACY_DB)) { try { localStorage.setItem(MOVED_KEY, '1'); } catch { /* ignore */ } return; }
+  }
+  const from = await openRaw(LEGACY_DB);
+  const to = await openRaw(DB, VERSION);
+  try {
+    for (const store of STORES) {
+      if (!from.objectStoreNames.contains(store)) continue;
+      const [keys, values] = await new Promise<[IDBValidKey[], unknown[]]>((resolve, reject) => {
+        const os = from.transaction(store).objectStore(store);
+        const k = os.getAllKeys(), v = os.getAll();
+        v.onsuccess = () => resolve([k.result, v.result]);
+        v.onerror = () => reject(v.error);
+      });
+      if (!keys.length) continue;
+      await new Promise<void>((resolve, reject) => {
+        const tx = to.transaction(store, 'readwrite');
+        const os = tx.objectStore(store);
+        keys.forEach((key, i) => {
+          const have = os.getKey(key);
+          have.onsuccess = () => {
+            if (have.result !== undefined) return;
+            const v = values[i] as { format?: string } | null;
+            os.put(v && typeof v === 'object' && v.format === LEGACY_DB ? { ...v, format: 'velori' } : v, key);
+          };
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+    try { localStorage.setItem(MOVED_KEY, '1'); } catch { /* ignore */ }
+  } finally {
+    from.close();
+    to.close();
+  }
+}
+
+let moved: Promise<void> | null = null;
+
+export function openDb(): Promise<IDBDatabase> {
+  moved ??= moveLegacy().catch(() => { /* keep going with what is here */ });
+  return moved.then(() => openRaw(DB, VERSION));
 }
 
 export async function idbPut(store: string, key: string, value: unknown): Promise<void> {

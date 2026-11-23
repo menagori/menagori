@@ -28,7 +28,7 @@ test('lone edge pixels are ignored, a real change is counted', () => {
 test('moments: keyframes, the middles between them, and an even spread', () => {
   const n = makeShape('ellipse', { x: 0, y: 0 }, { x: 10, y: 10 }, opts, 'e');
   upsertKey(n, 'opacity', 0.5, 0); upsertKey(n, 'opacity', 1.5, 1);
-  const p = { format: 'keyfox', version: 1, name: 'p', width: 100, height: 100, fps: 30, duration: 3, background: '#fff', nodes: [n] } as Project;
+  const p = { format: 'velori', version: 1, name: 'p', width: 100, height: 100, fps: 30, duration: 3, background: '#fff', nodes: [n] } as Project;
   const t = checkTimes(p, p);
   for (const want of [0, 0.5, 1, 1.5]) assert.ok(t.includes(want), `has ${want}`);
   assert.ok(t[t.length - 1] < 3 && t[t.length - 1] > 2.9);

@@ -54,7 +54,7 @@ test('holds and jumps stay where they are', () => {
 });
 
 test('the walking figure: hundreds of keys become a few dozen, the same within a fifth of a pixel', () => {
-  const p = parseProject(readFileSync('examples/15-walking-stick-figure.keyfox.json', 'utf8'));
+  const p = parseProject(readFileSync('examples/15-walking-stick-figure.velori.json', 'utf8'));
   const before = structuredClone(p);
   const tracks = (q: typeof p) => { const out = new Map<string, Keyframe[]>(); walk(q.nodes, (n) => { for (const [prop, ks] of Object.entries(n.tracks)) out.set(`${n.id}:${prop}`, ks!); }); return out; };
   const svgBefore = animatedSvg(p).length;

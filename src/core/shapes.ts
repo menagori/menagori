@@ -14,7 +14,7 @@ export const SHAPE_LABELS: Record<ShapeKind, string> = {
   star: 'Star',
   line: 'Line',
   arrow: 'Arrow',
-  logo: 'Keyfox logo',
+  logo: 'Velori logo',
 };
 
 export interface ShapeOptions {
@@ -54,7 +54,7 @@ export function makeShape(kind: ShapeKind, a: Vec, b: Vec, opts: ShapeOptions, n
   const cx = x + w / 2;
   const cy = y + h / 2;
   const fill = { fill: SHAPE_FILL, stroke: 'none', strokeWidth: 2 };
-  if (kind === 'logo') return keyfoxLogo(x, y, w, h, name);
+  if (kind === 'logo') return veloriLogo(x, y, w, h, name);
   switch (kind) {
     case 'rect':
       return pathNode(name, rectPoints(x, y, w, h, opts.cornerRadius), true, fill);
@@ -141,14 +141,14 @@ export function makeText(at: Vec, name: string): SceneNode {
   return { id: newId(), name, type: 'text', base: defaultBase({ fill: LINE_STROKE }), anchor: textCenter(geom), geom, tracks: {} };
 }
 
-/** Width and height the Keyfox logo is drawn at (its natural proportions). */
+/** Width and height the Velori logo is drawn at (its natural proportions). */
 export const LOGO_SIZE = { w: 120, h: 172 };
 
 /**
- * The Keyfox logo fitted into a box, as a group of separate layers (two ears, the head outline,
+ * The Velori logo fitted into a box, as a group of separate layers (two ears, the head outline,
  * two eyes) so each part can be coloured and animated on its own.
  */
-export function keyfoxLogo(x: number, y: number, w: number, h: number, name: string): SceneNode {
+export function veloriLogo(x: number, y: number, w: number, h: number, name: string): SceneNode {
   const sx = w / LOGO_SIZE.w, sy = h / LOGO_SIZE.h;
   // The artwork is drawn in a box from (60, 26) to (180, 198).
   const pt = (px: number, py: number): PathPoint => ({ x: Math.round((x + (px - 60) * sx) * 100) / 100, y: Math.round((y + (py - 26) * sy) * 100) / 100 });

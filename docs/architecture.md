@@ -1,11 +1,11 @@
 # Architecture
 
-How Keyfox is put together: the data model, the store, the draw path and storage.
+How Velori is put together: the data model, the store, the draw path and storage.
 Update this file when any of these change. (Index: [CLAUDE.md](../CLAUDE.md).)
 
 ## Two apps, one code base
 
-- `index.html` → `src/main.tsx` → `src/App.tsx`: **Keyfox**, the editor.
+- `index.html` → `src/main.tsx` → `src/App.tsx`: **Velori**, the editor.
 - `foxpack/index.html` → `src/foxpack/main.tsx`: **FoxPack**, the scene / video editor ([foxpack.md](foxpack.md)).
 - `foxpack/parity.html` → `src/foxpack/dev/parity.ts`: a developer page comparing FoxPack's WebGL drawing with SVG.
 - `vite.config.ts` builds all three as separate entry points.
@@ -18,7 +18,7 @@ IndexedDB (`src/state/library.ts`, `src/state/imageStore.ts`).
 Core rule: **everything that moves is a keyframe.** Presets, effects, loop tools and bends only
 write keyframes.
 
-- `Project`: `format: 'keyfox'`, `version`, `name`, `width`, `height`, `fps`, `duration` (s),
+- `Project`: `format: 'velori'`, `version`, `name`, `width`, `height`, `fps`, `duration` (s),
   `background`, `nodes` (the layer tree, top of the list = front), `generators` (§ Generators), plus editor extras: `guides`,
   `references` (reference images; never exported), `assistants` (drawing assistants; never
   exported), `clips` (named stretches of the timeline), `seams` (hide seams between touching shapes).
@@ -50,7 +50,7 @@ write keyframes.
   curve handles (`pathIn` / `pathOut`, see `core/motion.ts`).
 - Values at a time: `core/interpolate.ts` (`valueAt`, `resolveProps`) evaluates tracks with their
   easing; outlines blend through `core/morph.ts`; size tracks through `core/size.ts`.
-- Files: `core/projectFile.ts` (`parseProject` / `serializeProject`, `.keyfox.json`). The parser
+- Files: `core/projectFile.ts` (`parseProject` / `serializeProject`, `.velori.json`). The parser
   copies top-level fields one by one: **a new top-level field must be added there** (generators
   once went missing this way).
   Old files must keep opening: add defaults when reading rather than changing old data.
@@ -117,6 +117,11 @@ Stored settings that write keys: physics, pins, look at, hold, springs, skins (p
 - Autosave of the open project is debounced; the library copy is written a little later
   (`saveCurrentToLibrary`, called directly before switching projects or sending to FoxPack).
 - Reference images and FoxPack media are stored as blobs (`state/imageStore.ts`, `idb*` helpers).
+- **Renamed from Keyfox**: the app was called Keyfox. Old data still opens: `parseProject`,
+  autosave and `loadFromLibrary` accept format `"keyfox"` (`withCurrentFormat`); the IndexedDB
+  database `keyfox` is copied into `velori` once (`moveLegacy` in `imageStore.ts`); and
+  `state/legacyNames.ts`, imported first by both apps, moves `keyfox.*` localStorage keys to
+  `velori.*`. These are the only places the old name should appear.
 
 ## The draw path (summary; details in [rendering-and-export.md](rendering-and-export.md))
 
