@@ -4,6 +4,7 @@ import { POLISH_SCRIPTS, polishScript } from './polish';
 import type { Lasso, PolishInput, PolishTarget } from './polish';
 import { insideRuns, replaceRun, splitAtLasso, sampleShape, shapeLength } from './polish/geometry';
 import type { PathPoint, ShapeValue, Vec } from './types';
+import { parsePathData, pointsToD, rectPoints } from './pathPoints';
 
 const P = (x: number, y: number, extra: Partial<PathPoint> = {}): PathPoint => ({ x, y, ...extra });
 const box = (x0: number, y0: number, x1: number, y1: number): Lasso => ({ add: [[{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]], sub: [] });
@@ -17,7 +18,7 @@ const run = (id: string, targets: PolishTarget[], values: Record<string, number 
 const near = (a: Vec, b: Vec, eps = 0.05) => Math.hypot(a.x - b.x, a.y - b.y) <= eps;
 
 test('polish: every script has a name, a tip and settings with defaults in range', () => {
-  assert.equal(POLISH_SCRIPTS.length, 17);
+  assert.equal(POLISH_SCRIPTS.length, 19);
   for (const s of POLISH_SCRIPTS) {
     assert.ok(s.name && s.tip, s.id);
     for (const st of s.settings) if (st.kind === 'number') assert.ok(st.default >= st.min && st.default <= st.max, `${s.id}.${st.key}`);
@@ -125,6 +126,54 @@ test('Remove Béziers, Sharpen and Round corners change only points inside the l
   assert.equal(rounded[2].radius, undefined, 'outside the lasso');
   const sharp = run('sharpen', [stroke('s', rounded)]).changed[0].shape.points;
   assert.ok(sharp.every((p) => !p.radius));
+});
+
+/** Farthest a drawn outline gets from the other (both ways), sampling what the renderer draws. */
+function drawnGap(a: ShapeValue, b: ShapeValue): number {
+  const drawn = (s: ShapeValue) => sampleShape(parsePathData(pointsToD(s.points, s.closed))!, 0.5).map((x) => x.p);
+  const A = drawn(a), B = drawn(b);
+  const far = (X: Vec[], Y: Vec[]) => Math.max(...X.map((p) => Math.min(...Y.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))));
+  return Math.max(far(A, B), far(B, A));
+}
+
+test('Radius to arcs and Arcs to radius: look the same, and go back and forth', () => {
+  const rect: ShapeValue = { points: rectPoints(0, 0, 200, 100, 20), closed: true };
+  const arcs = run('radius2arc', [stroke('r', rect.points, true)]).changed[0].shape;
+  assert.equal(arcs.points.length, 8);
+  assert.ok(arcs.points.every((p) => !p.radius && (p.in || p.out)));
+  assert.ok(drawnGap(rect, arcs) < 0.1, `radius to arcs moved ${drawnGap(rect, arcs)}`);
+  const back = run('arc2radius', [stroke('r', arcs.points, true)]).changed[0].shape;
+  assert.equal(back.points.length, 4);
+  assert.ok(back.points.every((p) => p.radius === 20 && !p.in && !p.out));
+  assert.ok(near(back.points[0], { x: 0, y: 0 }));
+  assert.ok(drawnGap(rect, back) < 0.1);
+
+  // Corners so big they meet (a stadium), a sharp corner over 120° (two arc pieces), an open path.
+  const stadium: ShapeValue = { points: rectPoints(0, 0, 200, 100, 80), closed: true };
+  const zig: ShapeValue = { points: [P(0, 0), P(100, 0, { radius: 15 }), P(10, 30, { radius: 6 }), P(120, 60)], closed: false };
+  for (const s of [stadium, zig]) {
+    const a = run('radius2arc', [stroke('s', s.points, s.closed)]).changed[0].shape;
+    assert.ok(a.points.every((p) => !p.radius));
+    assert.ok(drawnGap(s, a) < 0.1, `to arcs moved ${drawnGap(s, a)}`);
+    const b = run('arc2radius', [stroke('s', a.points, a.closed)]).changed[0].shape;
+    assert.equal(b.points.length, s.points.length);
+    assert.ok(drawnGap(s, b) < 0.1, `back moved ${drawnGap(s, b)}`);
+  }
+
+  // Only inside the lasso; a rounded neighbour that touches a converted corner goes along.
+  const part = run('radius2arc', [stroke('r', rect.points, true)], {}, box(-10, -10, 10, 10)).changed[0].shape;
+  assert.equal(part.points.length, 5);
+  assert.ok(drawnGap(rect, part) < 0.1);
+  const meet = run('radius2arc', [stroke('s', stadium.points, true)], {}, box(-10, -10, 10, 10)).changed[0].shape;
+  // The corner touching it is converted along; the far ones keep a radius, the size they are drawn at.
+  assert.deepEqual(meet.points.filter((p) => p.radius).map((p) => p.radius), [50, 50]);
+  assert.ok(drawnGap(stadium, meet) < 0.1);
+
+  // A curve that is not an arc, or an arc that does not meet its lines smoothly, stays.
+  const kink = stroke('k', [P(0, 0), P(50, 0, { out: P(80, 0), in: P(30, 0) }), P(100, 50, { in: P(100, 20) }), P(100, 100)]);
+  assert.equal(run('arc2radius', [kink]).changed.length, 0);
+  const notTangent = stroke('n', [P(0, 10), P(50, 0, { out: P(77.61, 0) }), P(100, 50, { in: P(100, 22.39) }), P(100, 100)]);
+  assert.equal(run('arc2radius', [notTangent]).changed.length, 0);
 });
 
 test('Straighten, Smooth, Lines & arcs and Clean up', () => {
