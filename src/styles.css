@@ -40,6 +40,16 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand > svg { flex-shrink: 0; }
 .brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+.app-menu { position: relative; }
+.app-menu-btn { position: relative; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 3px 6px 3px 3px; border-radius: 9px; color: var(--text); }
+.app-menu-btn > svg { flex-shrink: 0; }
+.app-menu-btn:hover, .app-menu-btn.on { background: var(--muted-fill); }
+.app-menu-btn.learning .brand-name { color: var(--accent-text); }
+.app-menu-dots { color: var(--text-3); font-size: 16px; line-height: 1; margin-left: -2px; }
+.app-menu-btn:hover .app-menu-dots, .app-menu-btn.on .app-menu-dots { color: var(--text); }
+.app-menu-count { position: absolute; top: -3px; left: 20px; }
+.ctx-menu.app-menu-list { position: absolute; top: calc(100% + 6px); left: 0; min-width: 190px; }
+.ctx-menu.app-menu-list hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
 .name-input { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 4px 6px; color: var(--text-2); width: 240px; }
 .name-input:hover { border-color: var(--border); }
 .name-input:focus { border-color: var(--accent-line); outline: none; color: var(--text); }

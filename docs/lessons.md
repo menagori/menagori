@@ -1,6 +1,6 @@
 # Lessons and tips (built-in tutorials)
 
-Keyfox teaches itself with hands-on lessons (**Learn** in the top bar) and contextual tips.
+Keyfox teaches itself with hands-on lessons (**Learn** in the logo menu) and contextual tips.
 They run against the real editor, so **feature changes can silently break them**. Update this
 file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
 

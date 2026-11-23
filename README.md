@@ -73,13 +73,14 @@ Works best in Chrome or Edge.
   - **GIF** (looping), **PNG** of the frame at the playhead, **PNG sequence** as a .zip.
   - **Sprite sheet:** every frame on one PNG in a grid (columns automatic or set), plus a JSON file with each frame's rectangle and time, zipped together.
   - **Size:** 0.5×–4× or any custom width (height follows); for animated SVG it sets the display size. **Transparent background** for SVG, PNG, PNG sequence, WebM, WebP, APNG and sprite sheets. An export check warns about things like fonts that viewers may not have.
-- **Projects:** every project autosaves in the browser. **Projects** (top bar) shows them all with a picture, size and when they were last changed: open, duplicate or delete them, or start a new one. **New** keeps the current project in the list. The open project is remembered across reloads.
+- **Keyfox menu:** click the logo (the ⋯ next to it) for **Learn**, **Projects**, **New**, **Open…** and **Save**.
+- **Projects:** every project autosaves in the browser. **Projects** (in the menu under the Keyfox logo) shows them all with a picture, size and when they were last changed: open, duplicate or delete them, or start a new one. **New** keeps the current project in the list. The open project is remembered across reloads.
 - **Artboard** (click an empty spot to see project settings): size presets (HD, square, 4:5 portrait, story, social card, icon, banner…) or any width × height, ⇄ Rotate to swap them, *Keep content centred* (otherwise content stays put from the top-left), frame rate, and background colour.
 - **Undo/redo** for every change, and **project files** (`.keyfox.json`) to back up or share with friends: Save downloads one, Open loads one (and adds it to Projects).
 
 ## Showcase projects
 
-The `examples/` folder has fifteen ready-made projects. Open one with **Open…** in the top bar:
+The `examples/` folder has fifteen ready-made projects. Open one with **Open…** in the Keyfox menu (click the logo):
 
 | File | Shows |
 |---|---|

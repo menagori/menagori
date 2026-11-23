@@ -7,8 +7,9 @@ User-facing descriptions of every feature are in `README.md`; keep both in step.
 
 ## Layout (`src/App.tsx`)
 
-Top bar (`TopBar.tsx`: projects, open/save, export, Learn, Use in FoxPack, tablet mode, full
-screen) · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
+Top bar (`TopBar.tsx`: the logo opens the app menu `AppMenu` with Learn, Projects, New,
+Open…, Save; the lesson count sits on the logo. Then project name, tools, undo/redo, tablet
+mode, full screen, Import SVG, Use in FoxPack, Export) · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
 Properties (`PropertiesPanel.tsx`, right) · Timeline (`Timeline.tsx`, bottom; `GraphEditor.tsx`
 when switched to Curves).
 

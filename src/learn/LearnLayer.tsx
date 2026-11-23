@@ -211,13 +211,3 @@ export function LearnLayer() {
   );
 }
 
-/** Top-bar button. */
-export function LearnButton() {
-  const learn = useLearn();
-  const left = LESSONS.length - learn.done.length;
-  return (
-    <button type="button" className={`btn ghost learn-btn${learn.active ? ' on' : ''}`} onClick={() => setMenuOpen(true)} title="Hands-on lessons">
-      Learn{left > 0 && <span className="learn-count" aria-label={`${left} lessons to go`}>{left}</span>}
-    </button>
-  );
-}

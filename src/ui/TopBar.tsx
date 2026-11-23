@@ -3,7 +3,8 @@ import { sendToFoxPack, importSvgFile, newProject, toggleFullscreen, toggleTable
 import { canRedo, canUndo, redo, setUi, showToast, undo, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { Toolbar } from './Tools';
-import { LearnButton } from '../learn/LearnLayer';
+import { LESSONS } from '../learn/lessons';
+import { setMenuOpen as openLessons, useLearn } from '../learn/learnStore';
 
 export function TopBar() {
   const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement);
@@ -21,11 +22,7 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-          <rect width="28" height="28" rx="7" fill="var(--accent)" />
-          <path d={ICONS.logoFox} fill="none" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />
-        </svg>
-        <span className="brand-name">Keyfox</span>
+        <AppMenu onOpen={() => openRef.current?.click()} />
         <span className="muted">/</span>
         <label className="sr-only" htmlFor="project-name">Project name</label>
         <input
@@ -41,12 +38,6 @@ export function TopBar() {
       <Toolbar />
 
       <div className="topbar-actions">
-        <LearnButton />
-        <button type="button" className="btn ghost" onClick={() => setUi({ projectsOpen: true })} title="All projects saved in this browser">Projects</button>
-        <button type="button" className="btn ghost" onClick={() => { newProject(false); showToast('New project. The previous one is in Projects.'); }} title="New project (the current one stays in Projects)">New</button>
-        <button type="button" className="btn ghost" onClick={() => openRef.current?.click()}>Open…</button>
-        <button type="button" className="btn ghost" onClick={saveProjectFile} title="Save project file (⌘S)">Save</button>
-        <span className="divider" />
         <button type="button" className="icon-btn" aria-label="Undo" title="Undo (⌘Z)" disabled={!canUndo()} onClick={undo}><Icon d={ICONS.undo} size={18} /></button>
         <button type="button" className="icon-btn" aria-label="Redo" title="Redo (⇧⌘Z)" disabled={!canRedo()} onClick={redo}><Icon d={ICONS.redo} size={18} /></button>
         <button
@@ -79,5 +70,66 @@ export function TopBar() {
       <input ref={openRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void openProjectFile(f); e.target.value = ''; }} />
       <input ref={svgRef} type="file" accept=".svg,image/svg+xml" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importSvgFile(f); e.target.value = ''; }} />
     </header>
+  );
+}
+
+/**
+ * The Keyfox logo opens the app menu: lessons, projects, new, open and save. The ⋯ next to the
+ * logo hints that it is a button. The lesson count shows on the logo while lessons are left.
+ */
+function AppMenu({ onOpen }: { onOpen: () => void }) {
+  const learn = useLearn();
+  const left = LESSONS.length - learn.done.length;
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setOpen(false); } };
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key, true);
+    // Focus the first item so the menu works from the keyboard.
+    wrap.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); };
+  }, [open]);
+  const pick = (fn: () => void) => () => { setOpen(false); fn(); };
+  const arrows = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+  };
+  return (
+    <div className="app-menu" ref={wrap}>
+      <button
+        type="button"
+        className={`app-menu-btn${open ? ' on' : ''}${learn.active ? ' learning' : ''}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Menu: lessons, projects, new, open, save"
+        onClick={() => setOpen(!open)}
+      >
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <rect width="28" height="28" rx="7" fill="var(--accent)" />
+          <path d={ICONS.logoFox} fill="none" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />
+        </svg>
+        <span className="brand-name">Keyfox</span>
+        <span className="app-menu-dots" aria-hidden="true">⋯</span>
+        {left > 0 && <span className="learn-count app-menu-count" aria-label={`${left} lessons to go`}>{left}</span>}
+      </button>
+      {open && (
+        <div className="ctx-menu app-menu-list" role="menu" aria-label="Keyfox menu" onKeyDown={arrows}>
+          <button type="button" role="menuitem" className="learn-btn" onClick={pick(() => openLessons(true))} title="Hands-on lessons">
+            <span>Learn</span>{left > 0 && <span className="learn-count">{left}</span>}
+          </button>
+          <button type="button" role="menuitem" onClick={pick(() => setUi({ projectsOpen: true }))} title="All projects saved in this browser">Projects</button>
+          <hr />
+          <button type="button" role="menuitem" onClick={pick(() => { newProject(false); showToast('New project. The previous one is in Projects.'); })} title="New project (the current one stays in Projects)">New</button>
+          <button type="button" role="menuitem" onClick={pick(onOpen)} title="Open a project file">Open…</button>
+          <button type="button" role="menuitem" onClick={pick(saveProjectFile)} title="Save project file">Save <kbd>⌘S</kbd></button>
+        </div>
+      )}
+    </div>
   );
 }
