@@ -285,9 +285,9 @@ export const LESSONS: Lesson[] = [
   {
     id: 'assistants',
     title: 'Drawing assistants',
-    next: 'strokes',
     summary: 'Rulers, circles, parallel lines, concentric circles and vanishing points that make Pencil strokes perfectly straight or round.',
     minutes: 3,
+    next: 'extend',
     steps: [
       { text: (s) => `Pick the **Assistant** tool${quick(s)} (key **K**).`, target: tool('Assistant'), done: (s) => s.tool === 'assistant' },
       { text: 'Drag on the canvas from one point to another: that makes an **infinite ruler** through both points.', target: 'svg.artboard', done: (s, c) => countAssist(s, 'line') > countAssist(c.start, 'line') },
@@ -303,6 +303,23 @@ export const LESSONS: Lesson[] = [
       { text: 'Now draw with the **Pencil** anywhere: every stroke runs parallel to that direction, wherever it starts. **Concentric** works the same way with circles round one centre. Press **Next**.', target: 'svg.artboard' },
       { text: 'Pick **Vanishing point** and drag from the point along its horizon. Now every Pencil stroke heads straight for that point, wherever it starts: draw a road or the sides of a box in perspective. Put a second one on the same horizon for two-point perspective. Press **Next**.', target: '.tool-options' },
       { text: 'In the Assistant tool, drag the dots to adjust, drag the line to move it, and press **Backspace** to delete the selected one. **Show** above the canvas (or the View menu) hides them. They are never exported. Press **Next**.', target: '.tool-options' },
+    ],
+  },
+  {
+    id: 'extend',
+    title: 'Extend and shorten lines',
+    summary: 'Grow a line to the next thing it meets, or cut it back to the last crossing.',
+    minutes: 1,
+    next: 'strokes',
+    steps: [
+      { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Extend / Shorten**${quick(s)} (key **E**).`, target: tool('Extend / Shorten'), done: (s) => s.tool === 'extend' },
+      { text: 'Point at the end of a line: a dashed line shows how far it would grow (to the next line or shape, a ruler, or the artboard edge). Click to extend it.', target: 'svg.artboard', done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start) },
+      {
+        text: (s) => `Pick **Shorten** above the canvas (or hold **Alt**${s.tabletMode ? ', or press the upper pen button' : ''}) and click the end of a line that crosses something: the red part goes, back to the nearest crossing.`,
+        target: '.tool-options',
+        done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start),
+      },
+      { text: 'Click again to go one crossing further. Each click is one undo step, and it changes the drawing only, not the animation. Press **Next**.', target: 'svg.artboard' },
     ],
   },
   {
@@ -625,6 +642,7 @@ export const TIPS: Tip[] = [
   { id: 'denseKeys', lesson: 'timing', text: 'This layer has a keyframe on almost every frame. Timing → Fewer keyframes keeps only the ones it needs, and it moves the same. Want the timing tour?', when: (s, p) => s.selectedId !== p.selectedId && denseKeys(s) },
   { id: 'clips', lesson: 'clips', text: 'You made a clip. Want to see how to play and export clips?', when: (s, p) => s.projectId === p.projectId && (s.project.clips?.length ?? 0) > 0 && !(p.project.clips?.length) },
   { id: 'assistant', lesson: 'assistants', text: 'Rulers, circles, parallel lines, concentric circles and vanishing points that Pencil strokes snap to (keys 1–9 pick one). Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
+  { id: 'extend', lesson: 'extend', text: 'Extend grows a line to the next crossing; Shorten cuts it back (Alt switches). A one-minute tour?', when: (s, p) => s.tool === 'extend' && p.tool !== 'extend' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
   { id: 'two', lesson: 'morph', text: 'Two shapes selected: you can morph one into the other.', when: (s, p) => s.selectedIds.length === 2 && p.selectedIds.length !== 2 },
   { id: 'key', lesson: 'tweens', text: 'You keyed a property. Want the full keyframe walkthrough?', when: (s, p) => totalKeys(s) > totalKeys(p) && s.selectedEffect == null && !anyNewEffect(s, p) },
@@ -647,4 +665,9 @@ const anyNewEffect = (s: EditorState, p: EditorState) => effectCount(s) > effect
 
 function countAssist(s: EditorState, kind: AssistantKind): number {
   return (s.project.assistants ?? []).filter((a) => a.kind === kind).length;
+}
+/** Some path's points changed since `before` (Extend / Shorten did something). */
+function pointsChanged(s: EditorState, before: EditorState): boolean {
+  const outline = (n: SceneNode | undefined) => [n?.geom.points, n?.tracks.shape];
+  return allNodes(s).some((n) => n.type === 'path' && !!byId(before, n.id) && !same(outline(n), outline(byId(before, n.id))));
 }

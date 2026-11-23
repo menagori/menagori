@@ -608,6 +608,17 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 
 /* ---------- Width tool ---------- */
 .width-layer { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
+.extend-layer { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
+.extend-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.extend-grow line { stroke: #0ea5e9; stroke-width: 2; stroke-dasharray: 5 4; }
+.extend-grow path { stroke: #0ea5e9; stroke-width: 2; fill: none; }
+.extend-cut polyline { stroke: #dc2626; stroke-width: 4; stroke-opacity: 0.55; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.extend-cut circle { fill: #fff; stroke: #dc2626; stroke-width: 2; }
+.extend-end { fill: #fff; stroke: #0ea5e9; stroke-width: 2; }
+.extend-layer.shorten .extend-end { stroke: #dc2626; }
+.extend-end.stuck { stroke: var(--text-3); stroke-dasharray: 3 2; }
+.extend-label { position: absolute; pointer-events: none; font-size: 11px; font-weight: 600; color: #0369a1; background: rgba(255, 255, 255, 0.9); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
+.extend-layer.shorten .extend-label { color: #b91c1c; }
 .width-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .width-bar { stroke: var(--accent); stroke-width: 1.5; }
 .width-point { fill: #fff; stroke: var(--accent); stroke-width: 1.5; pointer-events: all; cursor: ew-resize; }

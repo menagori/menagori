@@ -20,6 +20,7 @@ when switched to Curves).
 | V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; Alt (or `toolOptions.moveWhole`, *Whole animation* in the bar; Alt reverses it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
 | A | Point select: points, handles, arcs, bend segments, morph pins, joints | `Canvas.tsx`, `core/arcEdit.ts`, `core/joints.ts` |
 | P | Pen | `Canvas.tsx`, `PenUi.tsx` |
+| E | Extend / Shorten: click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
 | N | Pencil (smooth curves, points with radius, Lines & arcs, snap to grid, pressure, close within). See *Pencil* below | `core/curveFit.ts`, `core/lineArcFit.ts`, `core/pathPoints.pencilToPath` / `gridPath` |
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
 | R | Shapes (rect, ellipse, polygon, star, line, arrow, Keyfox logo) | `core/shapes.ts` |
@@ -33,7 +34,7 @@ when switched to Curves).
 
 `CanvasAids.tsx` (rulers, guides, grid, View menu, reference images; solid guides show even with
 rulers off, right-click toggles solid) · `PhysicsOverlay.tsx` (throw arrow, path dots) · `PoseOverlay.tsx` (skeleton, Pose tool) · `MotionPathOverlay.tsx`
-· `OnionSkins.tsx` · `WidthToolOverlay.tsx` · `LowPolyOverlay.tsx` · `PouchOverlay.tsx` (Reach
+· `OnionSkins.tsx` · `WidthToolOverlay.tsx` · `ExtendToolOverlay.tsx` · `LowPolyOverlay.tsx` · `PouchOverlay.tsx` (Reach
 circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
 
 ## Drawing assistants

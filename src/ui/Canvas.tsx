@@ -5,6 +5,7 @@ import { buildSnapper } from './snapping';
 import { RefImages, RulersAndGuides, ViewMenu, startRefDrag, startRefResize } from './CanvasAids';
 import { MotionPathOverlay } from './MotionPathOverlay';
 import { WidthToolOverlay } from './WidthToolOverlay';
+import { ExtendToolOverlay } from './ExtendToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
 import { PhysicsOverlay } from './PhysicsOverlay';
@@ -1703,6 +1704,7 @@ export function Canvas() {
       <ViewMenu />
       <MotionPathOverlay canvasEl={() => wrapRef.current} />
       <WidthToolOverlay canvasEl={() => wrapRef.current} />
+      <ExtendToolOverlay />
       <LowPolyOverlay canvasEl={() => wrapRef.current} />
       <PouchOverlay />
       <PhysicsOverlay />

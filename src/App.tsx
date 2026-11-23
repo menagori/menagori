@@ -128,6 +128,7 @@ export function App() {
         case 'v': case 'V': setTool('select'); break;
         case 'a': case 'A': setTool('direct'); break;
         case 'p': case 'P': setTool('pen'); break;
+        case 'e': case 'E': setTool('extend'); break;
         case 'n': case 'N': setTool('pencil'); break;
         case 'r': case 'R': setTool('shape'); break;
         case 'k': case 'K': setTool('assistant'); break;

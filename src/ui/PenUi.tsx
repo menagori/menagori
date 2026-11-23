@@ -5,17 +5,24 @@
 //                                                 pencil mid-stroke: remove the last placed point, never pan
 
 import { useEffect, useState } from 'react';
-import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, pasteLast, selectNode, setPenBarOpen, setTool, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
+import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, pasteLast, selectNode, setPenBarOpen, setTool, setToolOptions, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
 import { findNode } from '../core/tree';
 import { shapeAt } from '../core/keyframes';
-import { canRedo, canUndo, getState, redo, setUi, undo, useEditor } from '../state/store';
+import { canRedo, canUndo, getState, redo, setUi, showToast, undo, useEditor } from '../state/store';
 import { canvasCommands } from './canvasCommands';
 import { Icon, ICONS } from './Icon';
 import { SHAPE_ICONS, TOOLS } from './Tools';
 
-/** Upper button: undo, or take back the last pen point while a path is being drawn. */
+/** Upper button: undo, or take back the last pen point while a path is being drawn; with the Extend tool, switch Extend / Shorten. */
 function penUndo() {
-  if (getState().tool === 'pen' && canvasCommands.penRemoveLast?.()) return;
+  const s = getState();
+  if (s.tool === 'extend') {
+    const next = (s.toolOptions.extendMode ?? 'extend') === 'extend' ? 'shorten' : 'extend';
+    setToolOptions({ extendMode: next });
+    showToast(next === 'extend' ? 'Extend' : 'Shorten');
+    return;
+  }
+  if (s.tool === 'pen' && canvasCommands.penRemoveLast?.()) return;
   undo();
 }
 

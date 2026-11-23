@@ -13,7 +13,7 @@ import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
-import { activeAssistantOf, pencilCloseDist, pencilOnGrid, setCanvasPrefs, showToast, useEditor } from '../state/store';
+import { activeAssistantOf, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, showToast, useEditor } from '../state/store';
 import type { AssistantKind } from '../core/types';
 import { Icon, ICONS } from './Icon';
 
@@ -39,6 +39,7 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] =
   { id: 'select', label: 'Select', key: 'V', icon: ICONS.toolSelect },
   { id: 'direct', label: 'Point select', key: 'A', icon: ICONS.toolDirect },
   { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen },
+  { id: 'extend', label: 'Extend / Shorten', key: 'E', icon: ICONS.toolExtend },
   { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil },
   { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth },
   { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect },
@@ -266,6 +267,22 @@ export function ToolOptionsBar() {
         </>
       );
       break;
+    case 'extend': {
+      const mode = o.extendMode ?? 'extend';
+      body = (
+        <>
+          <div className="seg" role="group" aria-label="Extend or shorten">
+            <button type="button" className={mode === 'extend' ? 'on' : ''} aria-pressed={mode === 'extend'} title="Click a line's end: it grows straight on to the next thing it meets" onClick={() => setToolOptions({ extendMode: 'extend' })}>Extend</button>
+            <button type="button" className={mode === 'shorten' ? 'on' : ''} aria-pressed={mode === 'shorten'} title="Click a line's end: it is cut back to the nearest place something crosses it" onClick={() => setToolOptions({ extendMode: 'shorten' })}>Shorten</button>
+          </div>
+          <span className="opt-hint">
+            {mode === 'extend' ? 'Click near the end of a line to grow it to the next line, shape, ruler or the artboard edge' : 'Click near the end of a line to cut it back to the nearest crossing'}
+            {' · Hold Alt to switch'}{getState().tabletMode ? ' · Upper pen button switches' : ''}
+          </span>
+        </>
+      );
+      break;
+    }
     case 'pencil': {
       const onGrid = pencilOnGrid({ toolOptions: o, canvasPrefs });
       body = (
