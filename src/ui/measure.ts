@@ -1,6 +1,7 @@
 // Measuring layers on screen, and aligning / distributing them.
 // Works on the rendered artboard, so it handles groups, imported transforms and animation.
 
+import { shiftPosition } from '../core/transformGeom';
 import { resolveProps } from '../core/interpolate';
 import { setPropValue, shapeAt, upsertKey, withShapeAt } from '../core/keyframes';
 import { ensureEditablePoints } from '../core/shapes';
@@ -49,8 +50,12 @@ export function screenDeltaToLocal(el: Element, dx: number, dy: number): { x: nu
   return { x: b.x - a.x, y: b.y - a.y };
 }
 
-/** Moves several layers by screen-space offsets in one undo step (or none, during a drag). */
-export function moveByScreen(moves: { id: string; dx: number; dy: number }[], history = true): void {
+/**
+ * Moves several layers by screen-space offsets in one undo step (or none, during a drag).
+ * An animated position is keyed at the playhead (that moment moves); with `whole`, the layer's
+ * whole animation moves instead: its position and every X / Y key shift together.
+ */
+export function moveByScreen(moves: { id: string; dx: number; dy: number }[], history = true, whole = false): void {
   const t = getState().time;
   const deltas = moves.map((m) => {
     const el = nodeEl(m.id);
@@ -60,6 +65,7 @@ export function moveByScreen(moves: { id: string; dx: number; dy: number }[], hi
     for (const { id, d } of deltas) {
       const n = findNode(p.nodes, id);
       if (!n || n.locked) continue; // locked layers stay where they are
+      if (whole) { shiftPosition(n, d.x, d.y); continue; }
       const cur = resolveProps(n, t);
       // Position animated: key X and Y together so the keys form a motion path.
       const both = !!(n.tracks.x?.length || n.tracks.y?.length);
@@ -175,7 +181,7 @@ export function morphSelectionInto(duration: number): string | null {
  * Arrow keys: moves the selected layers by (dx, dy) artboard pixels, one undo step.
  * A layer inside a selected group moves with its group only. False when nothing is selected.
  */
-export function nudgeSelection(dx: number, dy: number): boolean {
+export function nudgeSelection(dx: number, dy: number, whole = false): boolean {
   const ids = getState().selectedIds;
   const m = artboardEl()?.getScreenCTM();
   if (!ids.length || !m) return false;
@@ -187,7 +193,7 @@ export function nudgeSelection(dx: number, dy: number): boolean {
   });
   // Artboard pixels to screen pixels (zoom and canvas rotation).
   const sx = m.a * dx + m.c * dy, sy = m.b * dx + m.d * dy;
-  moveByScreen(top.map((id) => ({ id, dx: sx, dy: sy })));
+  moveByScreen(top.map((id) => ({ id, dx: sx, dy: sy })), true, whole);
   return true;
 }
 

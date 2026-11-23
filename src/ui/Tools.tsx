@@ -133,16 +133,25 @@ function NumberOption({ label, value, min, max, step = 1, onChange, suffix }: { 
 
 /** Floating bar above the canvas with the active tool's settings. */
 export function ToolOptionsBar() {
-  const { tool, toolOptions: o, selectedId, selectedPoints, project, time, canvasPrefs, selectedAssistant } = useEditor();
+  const { tool, toolOptions: o, selectedId, selectedIds, selectedPoints, project, time, canvasPrefs, selectedAssistant } = useEditor();
   const node = selectedId ? findNode(project.nodes, selectedId) : null;
   /** Pencil: the selected drawing, which new strokes continue or redraw until it is finished. */
   const editingShape = tool === 'pencil' && node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
 
   let body: React.ReactNode = null;
   switch (tool) {
-    case 'select':
-      body = selectedId ? <AlignOptions /> : <span className="opt-hint">Drag to move · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</span>;
+    case 'select': {
+      const animated = selectedIds.some((id) => { const n = findNode(project.nodes, id); return !!(n?.tracks.x?.length || n?.tracks.y?.length); });
+      const whole = animated && (
+        <button type="button" className={`btn-chip${o.moveWhole ? ' on' : ''}`} aria-pressed={!!o.moveWhole}
+          title="On: dragging (or the arrow keys) moves the layer's whole animation: its path shifts with it. Off: only this moment moves (it gets a key). Hold Alt for the other one."
+          onClick={() => setToolOptions({ moveWhole: !o.moveWhole })}>Whole animation</button>
+      );
+      body = selectedId
+        ? <>{whole}<AlignOptions /></>
+        : <span className="opt-hint">Drag to move (an animated layer: that moment; Alt-drag: its whole animation) · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</span>;
       break;
+    }
     case 'direct': {
       const pts = node ? shapeAt(node, time)?.points : undefined;
       const sel = pts ? selectedPoints.filter((i) => i < pts.length) : [];

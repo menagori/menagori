@@ -45,6 +45,8 @@ export interface ToolOptions extends ShapeOptions {
   joinPoints?: boolean;
   /** Pose tool: key every joint it turns (not only the animated ones). */
   poseKeyAll?: boolean;
+  /** Select tool: moving an animated layer moves its whole animation (Alt reverses it). */
+  moveWhole?: boolean;
 }
 
 export type { KeyRef } from '../core/multiKey';

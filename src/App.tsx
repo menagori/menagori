@@ -108,7 +108,7 @@ export function App() {
           const dx = e.key === 'ArrowLeft' ? -n : e.key === 'ArrowRight' ? n : 0;
           const dy = e.key === 'ArrowUp' ? -n : e.key === 'ArrowDown' ? n : 0;
           if (nudgePoints(dx, dy)) { e.preventDefault(); break; }
-          if (getState().selectedIds.length) { e.preventDefault(); nudgeSelection(dx, dy); break; }
+          if (getState().selectedIds.length) { e.preventDefault(); nudgeSelection(dx, dy, e.altKey !== !!getState().toolOptions.moveWhole); break; }
           if (dx) { e.preventDefault(); stepFrames(dx); }
           break;
         }

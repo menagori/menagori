@@ -158,7 +158,7 @@ export const LESSONS: Lesson[] = [
         target: '#key-easing',
         done: (s, c) => { const a = sel(s)?.tracks.x, b = byId(c.start, s.selectedId)?.tracks.x; return !!a && !!b && a.some((k) => b.find((o) => o.id === k.id)?.easing !== k.easing); },
       },
-      { text: 'Every property with a **◇** works the same way: rotation, scale, opacity, colours… Try one more on your own, then press **Next**.' },
+      { text: 'Every property with a **◇** works the same way: rotation, scale, opacity, colours… And to move the **whole** animation somewhere else, hold **Alt** while dragging the layer (a plain drag moves only the moment at the playhead). Try one on your own, then press **Next**.' },
     ],
   },
   {

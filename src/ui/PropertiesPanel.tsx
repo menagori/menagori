@@ -307,6 +307,7 @@ export function PropertiesPanel() {
             <li><kbd>\</kbd> collapse or expand the timeline</li>
             <li><kbd>F</kbd> full screen</li>
             <li><kbd>J</kbd> Pose tool: drag hands and feet, the limbs follow</li>
+            <li><kbd>Alt</kbd>-drag an animated layer: move its whole animation</li>
             <li><kbd>⇧R</kbd> rulers and guides · <kbd>⌘'</kbd> grid · <kbd>O</kbd> onion skin · <kbd>G</kbd> curves</li>
           </ul>
         </Sec>

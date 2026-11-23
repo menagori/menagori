@@ -1144,7 +1144,8 @@ export function Canvas() {
       const step = { x: dx - applied.x, y: dy - applied.y };
       if (Math.abs(step.x) < 0.01 && Math.abs(step.y) < 0.01) return;
       applied = { x: dx, y: dy };
-      moveByScreen(ids.map((x) => ({ id: x, dx: step.x, dy: step.y })), false);
+      // Alt (or the Select bar's Whole animation, which Alt then reverses): move whole animations.
+      moveByScreen(ids.map((x) => ({ id: x, dx: step.x, dy: step.y })), false, ev.altKey !== !!getState().toolOptions.moveWhole);
     };
     const up = () => {
       wrap.removeEventListener('pointermove', move);

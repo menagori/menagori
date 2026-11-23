@@ -17,7 +17,7 @@ when switched to Curves).
 
 | Key | Tool | Main code |
 |---|---|---|
-| V | Select: click, box, move, resize/rotate handles, pivot | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts` |
+| V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; Alt (or `toolOptions.moveWhole`, *Whole animation* in the bar; Alt reverses it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
 | A | Point select: points, handles, arcs, bend segments, morph pins, joints | `Canvas.tsx`, `core/arcEdit.ts`, `core/joints.ts` |
 | P | Pen | `Canvas.tsx`, `PenUi.tsx` |
 | N | Pencil (smooth, points with radius, Lines & arcs, grid, pressure) | `core/lineArcFit.ts` |
