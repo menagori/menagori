@@ -52,6 +52,7 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 - [docs/rigging.md](docs/rigging.md): rigs as nested groups, bones and chains, the IK solver, the Pose tool (J), joint limits.
 - [docs/physics.md](docs/physics.md): physical layers, solid guides, the planck.js engine, simulation and baking, squash, the editor UI.
 - [docs/plans/physics-and-ik.md](docs/plans/physics-and-ik.md): the plan for Stretch, generators, physics, IK, constraints and rigging (phases, decisions, status).
+- [docs/plans/draw-animate-polish-groups.md](docs/plans/draw-animate-polish-groups.md): the plan for still projects, Draw / Animate views, view settings, the polish lasso and its scripts, empty groups and Enter group (phases, decisions, status).
 
 ## Rules that matter everywhere
 
