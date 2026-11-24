@@ -302,7 +302,11 @@ export function ToolOptionsBar() {
           )}
           {/* Morph pins only mean something on a morphing outline. */}
           {sel.length > 0 && !!node?.tracks.shape?.length && <PinOption node={node} pts={pts} sel={sel} time={time} />}
-          {sel.length === 1 && <button type="button" className="btn-chip" title="Cut the path at the selected point: a closed path opens there, an open path becomes two layers" onClick={cutPathAtPoint}>Cut at point</button>}
+          {sel.length === 1 && (
+            <button type="button" className="btn-chip icon-chip" aria-label="Cut at point" title="Cut at point: a closed path opens at the selected point, an open path becomes two layers there" onClick={cutPathAtPoint}>
+              <Icon d={ICONS.scissors} size={16} />
+            </button>
+          )}
           {sel.length > 0 && <span className="opt-editing">{sel.length} point{sel.length > 1 ? 's' : ''}</span>}
           <Hint>{sel.length ? 'Alt-drag a point for Bézier handles · double-click to make it a corner' : 'Click a shape, then click or Shift-click its points · Double-click a line to add a point · ⌫ deletes points'}</Hint>
         </>
