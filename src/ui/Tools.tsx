@@ -511,7 +511,7 @@ export function ToolOptionsBar() {
               </button>
             ))}
           </div>
-          {target && <WidthProfileEditor id={target.id} profile={target.widthProfile} width={170} height={28} compact />}
+          {target && <WidthProfileEditor ids={selectedIds.filter((sid) => { const n = findNode(project.nodes, sid); return !!n && (n.type === 'path' || n.type === 'rect' || n.type === 'ellipse'); })} profile={target.widthProfile} width={170} height={28} compact />}
           <Hint>{target ? 'Drag out from the line to make it wider or thinner there · drag a ◆ along the line · double-click a ◆ to remove it' : 'Select a line or shape with a stroke'}</Hint>
         </>
       );

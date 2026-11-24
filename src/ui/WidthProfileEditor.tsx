@@ -11,7 +11,8 @@ import { beginGesture, holdHistory } from '../state/store';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-export function WidthProfileEditor({ id, profile, width = 220, height = 64, compact = false }: { id: string; profile: WidthPoint[] | undefined; width?: number; height?: number; compact?: boolean }) {
+/** `ids`: every layer the graph changes (several selected lines all get the same profile). */
+export function WidthProfileEditor({ ids, profile, width = 220, height = 64, compact = false }: { ids: string[]; profile: WidthPoint[] | undefined; width?: number; height?: number; compact?: boolean }) {
   const pts = profile?.length ? [...profile].sort((a, b) => a.at - b.at) : null;
   const shown = pts ?? [{ at: 0, w: 1 }, { at: 1, w: 1 }];
   const top = Math.max(2, ...shown.map((p) => p.w)) * 1.1;
@@ -47,7 +48,7 @@ export function WidthProfileEditor({ id, profile, width = 220, height = 64, comp
     const write = () => {
       if (!began) { beginGesture(); began = true; }
       holdHistory(true);
-      try { setWidthProfile([...work].sort((a, b) => a.at - b.at), [id]); } finally { holdHistory(false); }
+      try { setWidthProfile([...work].sort((a, b) => a.at - b.at), ids); } finally { holdHistory(false); }
     };
     const move = (ev: PointerEvent) => { Object.assign(me, fromEvent(ev, ev.shiftKey)); write(); };
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
@@ -62,13 +63,13 @@ export function WidthProfileEditor({ id, profile, width = 220, height = 64, comp
     const list = [...shown.map((q) => ({ ...q })), { at: p.at, w: r3(widthAt(shown, p.at)) }];
     beginGesture();
     holdHistory(true);
-    try { setWidthProfile([...list].sort((a, b) => a.at - b.at), [id]); } finally { holdHistory(false); }
+    try { setWidthProfile([...list].sort((a, b) => a.at - b.at), ids); } finally { holdHistory(false); }
     drag(e, list, list.length - 1);
   };
 
   const remove = (i: number) => {
     const list = shown.filter((_, j) => j !== i);
-    setWidthProfile(list.length >= 1 && list.some((q) => Math.abs(q.w - 1) > 1e-6) ? list : null, [id]);
+    setWidthProfile(list.length >= 1 && list.some((q) => Math.abs(q.w - 1) > 1e-6) ? list : null, ids);
   };
 
   return (

@@ -319,7 +319,7 @@ start on the left. ◆ on the top edge: drag along / up and down (down to the mi
 5 % and ×0.25 steps), press the graph to add a point there (already dragging), double-click to
 remove (a profile left all ×1 becomes Uniform). Edits through `setWidthProfile` under
 `beginGesture` + `holdHistory`, so a drag is one undo step. A uniform line shows two ◆ at ×1;
-dragging one makes a profile.
+dragging one makes a profile. With several layers selected (Width bar, or the multi-selection Appearance section) it edits all of them (`ids`): the graph shows the first one's profile, *Mixed* when they differ, and a change gives them all the same.
 
 ## Point select bar
 

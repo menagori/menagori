@@ -979,6 +979,12 @@ function StrokeStyleFields({ node, time, width, dashOffset, multi, ids }: { node
   useEffect(() => setCustom(st.dash?.join(' ') ?? ''), [st.dash]);
   const closed = node.type !== 'path' || !!node.geom.closed || !!node.tracks.shape?.some((k) => (k.value as ShapeValue).closed);
   const noStroke = node.base.stroke === 'none' && !node.tracks.stroke?.length;
+  // Width along the line: every selected line (they all get the same profile when it is changed).
+  const allNodes = useEditor().project.nodes;
+  const targets = multi && ids?.length ? ids : [node.id];
+  const profiles = targets.map((tid) => JSON.stringify(findNode(allNodes, tid)?.widthProfile ?? []));
+  const mixedProfile = profiles.some((p) => p !== profiles[0]);
+  const anyProfile = profiles.some((p) => p !== '[]');
   const seg = <T extends string>(label: string, value: T, options: [T, string][], set: (v: T) => void, disabled = false) => (
     <div className="stroke-row">
       <span className="stroke-label">{label}</span>
@@ -992,14 +998,13 @@ function StrokeStyleFields({ node, time, width, dashOffset, multi, ids }: { node
   return (
     <div className="stroke-style">
       <div className="stroke-head">Stroke style{noStroke ? <span className="muted"> · give it a stroke colour to see it</span> : null}</div>
-      {!multi && (
-        <div className="stroke-row wp-row">
-          <span className="stroke-label">Width</span>
-          <WidthProfileEditor id={node.id} profile={node.widthProfile} width={196} height={52} />
-          {!!node.widthProfile?.length && <button type="button" className="btn small" style={{ marginLeft: 0 }} title="The same width all along" onClick={() => setWidthProfile(null, [node.id])}>Uniform</button>}
-        </div>
-      )}
-      {!multi && !!node.widthProfile?.length && <p className="note">Also on the canvas with the Width tool (W). While the width varies, dashes and inside / outside are not used.</p>}
+      <div className="stroke-row wp-row">
+        <span className="stroke-label">Width{mixedProfile ? <span className="muted"> · Mixed</span> : null}</span>
+        <WidthProfileEditor ids={targets} profile={node.widthProfile} width={196} height={52} />
+        {anyProfile && <button type="button" className="btn small" style={{ marginLeft: 0 }} title="The same width all along" onClick={() => setWidthProfile(null, targets)}>Uniform</button>}
+      </div>
+      {mixedProfile && <p className="note">The selected lines have different widths along them; the graph shows the first one, and a change gives them all the same.</p>}
+      {anyProfile && <p className="note">Also on the canvas with the Width tool (W). While the width varies, dashes and inside / outside are not used.</p>}
       {!multi && canMaskDraw(node) && (
         <label className="check" style={{ marginTop: 6 }} title="Animated SVG: reveal the finished stroke through a moving mask instead of writing its outline for every frame. Much smaller; the tip is round while it draws.">
           <input type="checkbox" checked={node.widthDraw === 'mask'} onChange={(e) => editNode(node.id, (n) => { if (e.target.checked) n.widthDraw = 'mask'; else delete n.widthDraw; })} /> Light draw-on (much smaller SVG)
