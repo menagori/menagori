@@ -52,6 +52,8 @@ import { applyStyle, styleOf } from '../core/style';
 import { offsetOutline, tidyRing } from '../core/combine';
 import { eraseAlong } from '../core/erase';
 import { mirrorDrawing } from '../core/mirror';
+import { buildRepeat, pathPolyline, repeatPlacements } from '../core/repeat';
+import type { RepeatOptions } from '../core/repeat';
 import { clipToArea, hasArea } from '../core/drawArea';
 import { pointsToD } from '../core/pathPoints';
 import type { LayerStyle } from '../core/style';
@@ -1513,6 +1515,59 @@ export function eraseSweep(sweep: Vec[], r: number): void {
   edit((p) => { p.nodes = nodes; });
   const sel = s.selectedIds.filter((id) => findNode(nodes, id));
   if (sel.length !== s.selectedIds.length) setUi({ selectedIds: sel, selectedId: sel[sel.length - 1] ?? null, selectedPoints: [] });
+}
+
+// ---------- Repeat ----------
+
+/** The open Repeat panel: the project before it (every change previews from scratch) and what is repeated. */
+let repeatSession: { before: Project; ids: string[]; parent: string | null } | null = null;
+let repeatMade: string | null = null;
+
+/**
+ * Repeat panel: shows these options on the selection (live, one undo step for the whole panel).
+ * `box`: the selection's box in its parent's coordinates. Returns a message when it can't.
+ */
+export function repeatPreview(o: RepeatOptions, delay: number, box: { x: number; y: number; w: number; h: number }, pathId: string | null): string | null {
+  const s = getState();
+  if (!repeatSession) {
+    const tops = topSelected();
+    if (!tops.length) return 'Select what to repeat first.';
+    const parents = new Set(tops.map((n) => findParentOf(s.project.nodes, n.id)?.id ?? null));
+    if (parents.size > 1) return 'Select layers in the same group to repeat them together.';
+    beginGesture();
+    repeatSession = { before: s.project, ids: tops.map((n) => n.id), parent: [...parents][0] };
+  }
+  const { before, ids, parent } = repeatSession;
+  const t = s.time;
+  let msg: string | null = null;
+  edit((p) => {
+    p.nodes = structuredClone(before.nodes);
+    repeatMade = null;
+    const list = parent ? findNode(p.nodes, parent)?.children : p.nodes;
+    if (!list) return;
+    const originals = ids.map((id) => list.find((n) => n.id === id)).filter((n): n is SceneNode => !!n);
+    if (!originals.length) return;
+    const path = o.kind === 'path' ? (pathId ? pathPolyline(p.nodes, pathId, parent, t) : null) : undefined;
+    if (o.kind === 'path' && !path) { msg = 'Pick a path for the copies to follow.'; return; }
+    const placements = repeatPlacements(o, box, path ?? undefined);
+    if (!placements.length) return;
+    const g = buildRepeat(originals.map((n) => structuredClone(n)), placements, delay, () => newId(), o.kind === 'path');
+    const at = Math.min(...originals.map((n) => list.indexOf(n)));
+    for (const n of originals) list.splice(list.indexOf(n), 1);
+    list.splice(Math.min(at, list.length), 0, g);
+    repeatMade = g.id;
+  }, { history: false });
+  return msg;
+}
+
+/** Closes the Repeat panel: keep (the new group selected) or cancel (back to how it was). */
+export function repeatFinish(keep: boolean): void {
+  const g = repeatSession;
+  repeatSession = null;
+  setUi({ repeatOpen: null });
+  if (!g) return;
+  if (!keep) { undo(); return; }
+  if (repeatMade) setUi({ selectedId: repeatMade, selectedIds: [repeatMade], selectedPoints: [], selectedKeys: [] });
 }
 
 // ---------- Grow / shrink outline ----------

@@ -9,6 +9,7 @@ import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths, turnSelection } from './measure';
 import { Icon, ICONS } from './Icon';
 import { openGrow } from './GrowPanel';
+import { openRepeat } from './RepeatPanel';
 import { useFitOnScreen } from './fitOnScreen';
 
 type Btn = { label: string; text?: string; icon?: string; run: () => void; off?: boolean };
@@ -60,6 +61,7 @@ export function ContextMenu() {
       { label: 'Paste style (⌥⌘V) on the selected layers', text: 'Paste', run: pasteStyle, off: none || !hasCopiedStyle() },
     ] },
     { label: 'Duplicate', keys: '⌘D', run: duplicateSelection, off: none },
+    { label: 'Repeat…', keys: '⇧⌘D', run: () => openRepeat(), off: none },
     { label: 'Delete', keys: '⌫', run: deleteSelectedNode, off: none },
     'sep',
     { label: 'Group', keys: '⌘G', run: groupSelection, off: none },

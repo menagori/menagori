@@ -7,6 +7,7 @@ const pickTool = (id: ToolId) => { if (toolShown(id)) setTool(id); };
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
 import { GrowPanel } from './ui/GrowPanel';
+import { RepeatPanel, openRepeat } from './ui/RepeatPanel';
 import { useEffect } from 'react';
 import { copyStyle, pasteStyle, selectAllLayers, leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
 import { getState, insideGroupOf, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
@@ -101,7 +102,7 @@ export function App() {
       if (mod && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV') && !isTyping(e.target)) { e.preventDefault(); if (e.code === 'KeyC') copyStyle(); else pasteStyle(); return; }
       // ⌘C / ⌘V go through the browser's copy and paste events (below), so layers can travel between tabs.
       if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && !isTyping(e.target)) return;
-      if (mod && e.key.toLowerCase() === 'd' && !isTyping(e.target)) { e.preventDefault(); duplicateSelection(); return; }
+      if (mod && e.key.toLowerCase() === 'd' && !isTyping(e.target)) { e.preventDefault(); if (e.shiftKey) openRepeat(); else duplicateSelection(); return; }
       if (mod && e.key === "'" && !isTyping(e.target)) { e.preventDefault(); setCanvasPrefs({ grid: !getState().canvasPrefs.grid }); return; }
       if (isTyping(e.target) || mod) return;
       // ⇧Tab switches Draw / Animate (animated projects; on a still it does nothing, not even add animation).
@@ -226,6 +227,7 @@ export function App() {
       <TabletSlider />
       <ContextMenu />
       <GrowPanel />
+      <RepeatPanel />
       <LearnLayer />
       {toast && (
         <div className={`toast ${toast.kind}`} role="status">

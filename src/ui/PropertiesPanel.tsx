@@ -312,7 +312,7 @@ export function PropertiesPanel() {
             <li><kbd>⌘C</kbd> <kbd>⌘V</kbd> copy keyframes, paste at playhead</li>
             <li><kbd>⌫</kbd> delete keyframes or layer</li>
             <li><kbd>⌘S</kbd> save project file</li>
-            <li><kbd>⌘D</kbd> duplicate layer · <kbd>⌘C</kbd> <kbd>⌘V</kbd> copy, paste layers</li>
+            <li><kbd>⌘D</kbd> duplicate layer · <kbd>⇧⌘D</kbd> repeat · <kbd>⌘C</kbd> <kbd>⌘V</kbd> copy, paste layers</li>
             <li><kbd>\</kbd> collapse or expand the timeline</li>
             <li><kbd>F</kbd> full screen</li>
             <li><kbd>J</kbd> Pose tool: drag hands and feet, the limbs follow</li>

@@ -873,6 +873,9 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .grow-slider { width: 100%; accent-color: var(--accent); }
 .grow-actions { display: flex; justify-content: flex-end; gap: 6px; }
 .grow-actions .btn.primary { margin-left: 0; }
+.repeat-panel { width: 270px; }
+.repeat-panel .seg { width: 100%; }
+.repeat-panel select { flex: 1; min-width: 0; margin-left: auto; }
 
 /* Gradient fill: Properties → Fill and its handles on the canvas */
 .grad-editor { display: flex; flex-direction: column; gap: 8px; }

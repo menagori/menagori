@@ -310,6 +310,20 @@ live (not after the field commits): registered fields pass them (`FieldDef.step`
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
 and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
+## Repeat
+
+- `ui/RepeatPanel.tsx` (right-click → *Repeat…*, ⇧⌘D; `EditorState.repeatOpen`, opened at the
+  canvas's top right so the preview shows): Grid / Round / Along a path, Delay each (animated
+  projects). The selection's box is measured once on screen and taken into its parent's
+  coordinates. Every change calls `repeatPreview` (`state/actions.ts`): the first call
+  `beginGesture()`, each one rebuilds from the project as it was (like Grow / shrink), so the
+  preview is real; `repeatFinish` keeps it (selects the new group) or undoes it. Layers in
+  different groups are not repeated together. Core: `core/repeat.ts` (`repeatPlacements`,
+  `buildRepeat`, `pathPolyline`; tested): copies are `cloneWithNewIds` moved with
+  `shiftPosition`; a copy that turns is wrapped in a group turned round its point (its own
+  animation stays exact); Delay shifts copy k's keys by k × delay (`applyShift`). Along a path the
+  selection itself moves to the path's start.
+
 ## Erase and Mirror
 
 - **Erase** (`toolOptions.pencilErase`, `eraseSize`; the `#pencil-erase` chip; the Pencil bar
