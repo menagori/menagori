@@ -1,6 +1,7 @@
 // Changing a layer's own outline by a 2D matrix (used by the resize handles), and copying
 // layers with fresh ids (duplicate, copy / paste).
 
+import { mapGradient } from './gradient';
 import { newId } from './ids';
 import { layerLinear } from './stretch';
 import { ensureEditablePoints } from './shapes';
@@ -59,6 +60,19 @@ const mapShape = (m: Mat, s: ShapeValue): ShapeValue => ({ ...s, points: s.point
  * Animated outlines (shape keyframes) change on every keyframe. Returns false if not possible.
  */
 export function transformGeometry(node: SceneNode, m: Mat): boolean {
+  const done = transformOutline(node, m);
+  if (done) mapGradients(node, m);
+  return done;
+}
+
+/** A gradient fill sits in the outline's coordinates: it follows the outline (base and keys). */
+function mapGradients(node: SceneNode, m: Mat): void {
+  const f = (p: Vec) => { const q = apply(m, p); return { x: q.x, y: q.y }; };
+  if (node.base.fillGradient) node.base.fillGradient = mapGradient(node.base.fillGradient, f);
+  if (node.tracks.fillGradient) node.tracks.fillGradient = node.tracks.fillGradient.map((k) => ({ ...k, value: mapGradient(String(k.value), f) }));
+}
+
+function transformOutline(node: SceneNode, m: Mat): boolean {
   const g = node.geom;
   if (node.type === 'group') return false;
   if (node.type === 'text') {

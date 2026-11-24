@@ -6,7 +6,8 @@ import type { InputShape, Region } from '../core/arrangement';
 import { buildRegions, mergeRegions } from '../core/arrangement';
 import { combinePieces, tidyRing } from '../core/combine';
 import type { CombineOp } from '../core/combine';
-import { animatedProps } from '../core/interpolate';
+import { animatedProps, resolveProps } from '../core/interpolate';
+import { mapGradient } from '../core/gradient';
 import { pointsToD } from '../core/pathPoints';
 import { pathNode } from '../core/shapes';
 import { findNode, removeNode, walk } from '../core/tree';
@@ -18,6 +19,8 @@ import { artboardEl, nodeEl } from './measure';
 
 export interface BuilderState {
   regions: Region[];
+  /** Each shape's own coordinates → artboard (results are drawn on the artboard; gradients are mapped by it). */
+  mats?: Map<string, DOMMatrix>;
   /** Selected shape ids that take part, in paint order (bottom first). */
   shapeIds: string[];
   /** Why there are no regions, if so. */
@@ -30,9 +33,10 @@ function shapeElement(id: string): SVGGeometryElement | null {
 }
 
 /** The outline of a layer as a polygon in artboard coordinates (curves sampled finely). */
-function flatten(node: SceneNode, el: SVGGeometryElement, root: SVGSVGElement): Vec[] | null {
+function flatten(node: SceneNode, el: SVGGeometryElement, root: SVGSVGElement, mats?: Map<string, DOMMatrix>): Vec[] | null {
   const m = root.getScreenCTM()?.inverse().multiply(el.getScreenCTM()!);
   if (!m) return null;
+  mats?.set(node.id, m);
   const map = (x: number, y: number) => { const q = new DOMPoint(x, y).matrixTransform(m); return { x: q.x, y: q.y }; };
   const pts = node.geom.points;
   if (pts && !node.tracks.shape?.length && pts.every((p) => !p.in && !p.out && !p.radius)) return pts.map((p) => map(p.x, p.y));
@@ -53,25 +57,29 @@ export function computeBuilder(): BuilderState {
   root.querySelectorAll('[data-node-id]').forEach((el) => order.push(el.getAttribute('data-node-id')!));
   const shapes: InputShape[] = [];
   const ids: string[] = [];
+  const mats = new Map<string, DOMMatrix>();
   for (const id of s.selectedIds.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
     const node = findNode(s.project.nodes, id);
     if (!node || node.hidden || node.type === 'group' || node.type === 'text') continue;
     if (node.geom.points && !node.geom.closed) continue;
     const el = shapeElement(id);
-    const ring = el ? flatten(node, el, root) : null;
+    const ring = el ? flatten(node, el, root, mats) : null;
     if (ring && ring.length >= 3) { shapes.push({ id, ring }); ids.push(id); }
   }
   if (shapes.length < 2) return { regions: [], shapeIds: ids, message: 'Select two or more overlapping closed shapes (Shift-click), then use the shape builder.' };
   const regions = buildRegions(shapes);
-  return { regions, shapeIds: ids, message: regions.length ? undefined : 'These shapes do not overlap.' };
+  return { regions, shapeIds: ids, mats, message: regions.length ? undefined : 'These shapes do not overlap.' };
 }
 
 const STYLE_KEYS = ['fill', 'stroke', 'strokeWidth', 'opacity', 'fillOpacity'] as const;
 
 
-function nodeFromRings(rings: Vec[][], name: string, from: SceneNode): SceneNode {
+function nodeFromRings(rings: Vec[][], name: string, from: SceneNode, mat?: DOMMatrix): SceneNode {
   const style: Partial<SceneNode['base']> = {};
   for (const k of STYLE_KEYS) (style as Record<string, unknown>)[k] = from.base[k];
+  // A gradient fill comes along, moved from the shape's own coordinates onto the artboard (as it looks now).
+  const g = resolveProps(from, getState().time).fillGradient;
+  if (g && mat) style.fillGradient = mapGradient(g, (p) => { const q = new DOMPoint(p.x, p.y).matrixTransform(mat); return { x: q.x, y: q.y }; });
   if (rings.length === 1) return pathNode(name, tidyRing(rings[0]), true, style);
   // Several rings (pieces or holes): keep them as one compound outline.
   const all = rings.flat();
@@ -106,11 +114,11 @@ export function applyBuilder(state: BuilderState, picked: number[], remove: bool
       const mine = rest.filter((r) => topOf(r) === o.id);
       if (mine.length) {
         const rings = mergeRegions(mine);
-        if (rings.length) created.push(nodeFromRings(rings, o.name, o));
+        if (rings.length) created.push(nodeFromRings(rings, o.name, o, state.mats?.get(o.id)));
       }
       if (!remove && o.id === mergedTop) {
         const rings = mergeRegions(chosen);
-        if (rings.length) created.push(nodeFromRings(rings, `Shape ${++shapeNo}`, o));
+        if (rings.length) created.push(nodeFromRings(rings, `Shape ${++shapeNo}`, o, state.mats?.get(o.id)));
       }
     }
     return created;
@@ -164,7 +172,7 @@ export function combineSelection(op: CombineOp): void {
     for (const piece of pieces) {
       const from = byId.get(piece.from) ?? originals[originals.length - 1];
       const rings = mergeRegions(piece.regions);
-      if (rings.length) made.push({ n: nodeFromRings(rings, op === 'cut' ? from.name : `Shape ${++shapeNo}`, from), z: originals.indexOf(from) });
+      if (rings.length) made.push({ n: nodeFromRings(rings, op === 'cut' ? from.name : `Shape ${++shapeNo}`, from, b.mats?.get(from.id)), z: originals.indexOf(from) });
     }
     // Pieces keep the paint order of the shapes they look like (sort is stable).
     return made.sort((a, b) => a.z - b.z).map((x) => x.n);

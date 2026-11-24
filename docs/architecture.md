@@ -49,7 +49,18 @@ write keyframes.
 - `Keyframe`: `time`, `value`, `easing` (named or a custom cubic curve), and for motion paths the
   curve handles (`pathIn` / `pathOut`, see `core/motion.ts`).
 - Values at a time: `core/interpolate.ts` (`valueAt`, `resolveProps`) evaluates tracks with their
-  easing; outlines blend through `core/morph.ts`; size tracks through `core/size.ts`.
+  easing; outlines blend through `core/morph.ts`; size tracks through `core/size.ts`; gradient
+  fills through `core/gradient.ts` (`lerpGradient`).
+- **Gradient fills** (`fillGradient`, `core/gradient.ts`): a text value, so it keys, copies,
+  stores and spreads like a colour: `"linear x1 y1 x2 y2|at #rrggbb opacity|…"` or `"radial cx cy
+  ex ey|…"` (centre and a point on the edge). Points are in the layer's own (outline) coordinates.
+  Empty or missing = the plain fill colour. It paints only while `fill` is on; `fill` stays the
+  fallback colour (plotter, colour lists), set to the middle colour by the editor. Keys with
+  different stop counts blend (`withStopsAt` adds the missing stops where the other key has them,
+  which does not change how a gradient looks); different kinds hold, so the editor keeps one kind
+  per layer (`setFillKind` converts every key). Anything that moves an outline must move the
+  gradient too: `transformGeometry` maps it (base and keys); the shape builder / combine map it by
+  the shape's matrix; Copy style stores it as fractions of the layer's box (`outlineBox`).
 - Files: `core/projectFile.ts` (`parseProject` / `serializeProject`, `.velori.json`). The parser
   copies top-level fields one by one: **a new top-level field must be added there** (generators
   once went missing this way).

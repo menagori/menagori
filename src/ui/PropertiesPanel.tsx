@@ -21,6 +21,7 @@ import type { SmearPart } from '../core/smearExtract';
 import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
+import { GradientEditor } from './GradientEditor';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
 import { CurveEditor } from './CurveEditor';
@@ -360,10 +361,12 @@ export function PropertiesPanel() {
       {isShape && <ShapeRow node={node} time={time} />}
 
       {!isGroup && (
-        <Sec id="fill" title="Fill" summary={<Swatch color={p.fill} />}
+        <Sec id="fill" title="Fill" summary={p.fillGradient && p.fill !== 'none' ? <>{p.fillGradient.startsWith('radial') ? 'Radial' : 'Linear'} gradient</> : <Swatch color={p.fill} />}
           actions={<button type="button" className="btn-chip small" title="Swap fill and stroke colours (⇧X)" aria-label="Swap fill and stroke (Shift+X)" onClick={swapFillStroke}>⇄ Stroke</button>}>
           <div className="stack">
-            {fieldsFor(['fill', 'fillOpacity'])}
+            {/* With a gradient showing, its stops are the colours: the plain fill colour is only a fallback. */}
+            {fieldsFor(p.fillGradient && p.fill !== 'none' && node.type !== 'text' ? ['fillOpacity'] : ['fill', 'fillOpacity'])}
+            {node.type !== 'text' && <GradientEditor node={node} time={time} keyButton={<KeyButton node={node} prop="fillGradient" time={time} />} />}
           </div>
         </Sec>
       )}

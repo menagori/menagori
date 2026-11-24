@@ -161,6 +161,8 @@ export interface EditorState {
   combinePreview: CombineOp | null;
   /** The Grow / shrink panel is open at this screen point (from Properties → Shape or the right-click menu). */
   growOpen: { x: number; y: number } | null;
+  /** Properties → Fill shows a gradient for this layer: its handles are drawn on the canvas. */
+  gradientHandles: string | null;
   /** Colours used lately, newest first (remembered between sessions). */
   recentColors: string[];
   exportOpen: boolean;
@@ -258,6 +260,7 @@ let state: EditorState = {
   contextMenu: null,
   combinePreview: null,
   growOpen: null,
+  gradientHandles: null,
   recentColors: (() => { try { const v = JSON.parse(localStorage.getItem('velori.ui.recentColors') ?? '[]'); return Array.isArray(v) ? v.filter((c) => typeof c === 'string').slice(0, 8) : []; } catch { return []; } })(),
   timelineMode: 'bars',
   timelineCollapsed: (() => { try { return localStorage.getItem('velori.ui.timelineCollapsed') === '1'; } catch { return false; } })(),

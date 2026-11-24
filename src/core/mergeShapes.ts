@@ -43,6 +43,8 @@ function eligible(n: SceneNode, masks: Set<string>): boolean {
   }
   if (!opaqueColor(n.base.fill) || !opaqueColor(n.base.stroke)) return false;
   if (n.type === 'path' && !n.geom.points?.length) return false; // raw imported data: left alone for now
+  // Gradients sit in the layer's own coordinates: not merged.
+  if (n.base.fillGradient || t.fillGradient?.length) return false;
   if (n.type === 'rect' && (n.geom.rx ?? 0) !== (n.geom.ry ?? n.geom.rx ?? 0)) return false;
   return true;
 }

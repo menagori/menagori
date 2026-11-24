@@ -1,5 +1,6 @@
 import { ease } from './easing';
 import { lerpColor } from './color';
+import { isGradient, lerpGradient } from './gradient';
 import type { BaseProps, Keyframe, PropName, PropValue, SceneNode } from './types';
 import { ALL_PROPS, defaultBase } from './types';
 import { morphAt } from './morph';
@@ -21,6 +22,7 @@ export function valueAt(keys: Keyframe[] | undefined, t: number, fallback: PropV
       const span = b.time - a.time;
       const p = span <= 0 ? 1 : ease(a.easing, (t - a.time) / span, a.bezier);
       if (typeof a.value === 'number' && typeof b.value === 'number') return a.value + (b.value - a.value) * p;
+      if (isGradient(String(a.value)) || isGradient(String(b.value))) return lerpGradient(String(a.value), String(b.value), p);
       if (typeof a.value === 'string' && !a.value.startsWith('#') && /^\s*[mM]/.test(a.value)) return lerpPathData(a.value, String(b.value), p);
       return lerpColor(String(a.value), String(b.value), p);
     }

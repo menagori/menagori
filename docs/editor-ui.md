@@ -178,6 +178,23 @@ limit) stays visible as `.opt-editing` text.
   id). Known limit: in Draw with *Whole animation*, an in-place change of a morphing outline is
   spread by the first pointer-up inside the panel only.
 
+## Gradient fills (Properties → Fill)
+
+- `GradientEditor` (`ui/GradientEditor.tsx`) in the Fill section (not for text): **Paint** is
+  Solid / Linear / Radial (`#fill-kind`, `setFillKind`), with the ◇ for `fillGradient`. With a
+  gradient: the stop bar (`.grad-bar`: click adds a stop with the colour already there, drag
+  moves, drag 40 px down removes when more than two), the chosen stop's colour and opacity, and
+  ×. While a gradient shows, the plain Fill colour row is hidden (it is only the fallback).
+- Edits go through `state/gradient.ts` (`setFillGradient(id, g, history)`): at the playhead, a
+  key when `fillGradient` is animated; *Solid* on an animated gradient writes a one-colour key
+  (so it still blends); a new gradient spans the layer's box (`defaultGradient`, fill colour →
+  lighter), and sets the fill colour to its middle colour.
+- `GradientOverlay` (`ui/GradientOverlay.tsx`, mounted in `Canvas.tsx`): while the editor is open
+  (`EditorState.gradientHandles`) and the Select tool has that one layer, the line, its stop dots
+  and square ends (radial: centre, edge and a dashed ring) are drawn in screen space through the
+  shape element's CTM. Only the handles take the pointer. Drags are one undo step
+  (`beginGesture` + `history: false`); Shift keeps the line at 45° steps.
+
 ## Canvas overlays (drawn over the artboard, never exported)
 
 `CanvasAids.tsx` (rulers, guides, grid, View menu, reference images; solid guides show even with

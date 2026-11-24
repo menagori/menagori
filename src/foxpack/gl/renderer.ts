@@ -21,14 +21,15 @@ import { dashPolylines, fillFans, flatten, strokeTriangles, trimPolylines } from
 import type { Polyline } from '../../core/flatten';
 import type { PathPoint } from '../../core/types';
 import type { RGBA } from '../../core/color';
-import { letterAlpha } from '../../core/svgExport';
+import { letterAlpha, paintGradient } from '../../core/svgExport';
+import type { Gradient } from '../../core/gradient';
 import type { ResolvedEffect } from '../effects';
 import { faceShade } from '../lighting';
 import type { SceneLight } from '../lighting';
 import { shapeAt } from '../../core/keyframes';
 
 const SOLID_VS = `#version 300 es
-in vec2 a_pos;
+layout(location = 0) in vec2 a_pos;
 uniform vec3 u_m0; uniform vec3 u_m1; uniform vec2 u_size;
 void main() {
   vec2 p = vec2(dot(u_m0, vec3(a_pos, 1.0)), dot(u_m1, vec3(a_pos, 1.0)));
@@ -39,6 +40,41 @@ precision mediump float;
 uniform vec4 u_color;
 out vec4 o;
 void main() { o = u_color; }`;
+// Gradient fills: like SOLID, but the colour comes from where the pixel is along the gradient
+// (layer coordinates). Up to MAX_STOPS stops; colours straight (not premultiplied), a = opacity.
+const MAX_STOPS = 16;
+const GRAD_VS = `#version 300 es
+layout(location = 0) in vec2 a_pos;
+uniform vec3 u_m0; uniform vec3 u_m1; uniform vec2 u_size;
+out vec2 v_p;
+void main() {
+  v_p = a_pos;
+  vec2 p = vec2(dot(u_m0, vec3(a_pos, 1.0)), dot(u_m1, vec3(a_pos, 1.0)));
+  gl_Position = vec4(p.x / u_size.x * 2.0 - 1.0, 1.0 - p.y / u_size.y * 2.0, 0.0, 1.0);
+}`;
+const GRAD_FS = `#version 300 es
+precision highp float;
+in vec2 v_p;
+uniform int u_kind; uniform vec2 u_a; uniform vec2 u_b; uniform int u_n;
+uniform float u_at[${MAX_STOPS}]; uniform vec4 u_col[${MAX_STOPS}]; uniform float u_alpha;
+out vec4 o;
+void main() {
+  vec2 d = u_b - u_a;
+  float t;
+  if (u_kind == 1) { float r = length(d); t = r > 0.0 ? length(v_p - u_a) / r : 1.0; }
+  else { float l2 = dot(d, d); t = l2 > 0.0 ? dot(v_p - u_a, d) / l2 : 0.0; }
+  t = clamp(t, 0.0, 1.0);
+  vec4 c = u_col[0];
+  for (int i = 1; i < ${MAX_STOPS}; i++) {
+    if (i >= u_n) break;
+    if (t >= u_at[i - 1]) {
+      float span = u_at[i] - u_at[i - 1];
+      c = mix(u_col[i - 1], u_col[i], span > 0.0 ? clamp((t - u_at[i - 1]) / span, 0.0, 1.0) : 1.0);
+    }
+  }
+  float a = c.a * u_alpha;
+  o = vec4(c.rgb * a, a);
+}`;
 // Batched triangles: positions already in pixels, colour per vertex (premultiplied).
 const BATCH_VS = `#version 300 es
 in vec2 a_pos; in vec4 a_col;
@@ -161,6 +197,7 @@ export interface RenderOptions {
 export class GLRenderer {
   readonly gl: WebGL2RenderingContext;
   private solid: WebGLProgram;
+  private gradProg: WebGLProgram;
   private batchProg: WebGLProgram;
   private batchVao: WebGLVertexArrayObject;
   private batchBuf: WebGLBuffer;
@@ -207,6 +244,7 @@ export class GLRenderer {
     this.gl = gl;
     this.samples = Math.min(opts.samples ?? 4, gl.getParameter(gl.MAX_SAMPLES) as number);
     this.solid = program(gl, SOLID_VS, SOLID_FS);
+    this.gradProg = program(gl, GRAD_VS, GRAD_FS);
     this.batchProg = program(gl, BATCH_VS, BATCH_FS);
     this.quad = program(gl, QUAD_VS, QUAD_FS);
     this.down = program(gl, QUAD_VS, DOWN_FS);
@@ -409,8 +447,11 @@ export class GLRenderer {
       const pts = this.light ? e.points : null;
       const k = pts ? faceShade(pts, m, this.light!) : null;
       if (k !== null) fill = [Math.min(1, fill[0] * k), Math.min(1, fill[1] * k), Math.min(1, fill[2] * k), fill[3]];
+      // A gradient: the stencil marks the fill, then the gradient program colours it.
+      if (e.grad === undefined) e.grad = paintGradient(it.props)?.g ?? null;
+      if (e.grad) this.stencilCover(g.fill, m, fill, p.fillOpacity * alpha, true, { g: e.grad, shade: k });
       // A convex outline: its fan covers it exactly once, no stencil needed.
-      if (g.convex) this.push(g.fill, m, fill, p.fillOpacity * alpha);
+      else if (g.convex) this.push(g.fill, m, fill, p.fillOpacity * alpha);
       else this.stencilCover(g.fill, m, fill, p.fillOpacity * alpha, true);
     }
     if (p.stroke && g.stroke && g.stroke.length >= 6) {
@@ -486,7 +527,7 @@ export class GLRenderer {
   }
 
   /** Triangles into the stencil (windings for fills, plain coverage for strokes), then one colour quad over them. */
-  private stencilCover(tris: number[], m: Mat2D, c: RGBA, alpha: number, nonzero: boolean): void {
+  private stencilCover(tris: number[], m: Mat2D, c: RGBA, alpha: number, nonzero: boolean, grad?: { g: Gradient; shade: number | null }): void {
     if (tris.length < 6) return;
     this.flush();
     this.stats.stencil++;
@@ -516,12 +557,38 @@ export class GLRenderer {
     gl.colorMask(true, true, true, true);
     gl.stencilFunc(gl.NOTEQUAL, 0, 0xff);
     gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
-    const tc = this.tinted(c);
-    const a = tc[3] * alpha;
-    gl.uniform4f(this.loc.color, tc[0] * a, tc[1] * a, tc[2] * a, a);
+    if (grad) this.useGradient(grad.g, m, alpha, grad.shade);
+    else {
+      const tc = this.tinted(c);
+      const a = tc[3] * alpha;
+      gl.uniform4f(this.loc.color, tc[0] * a, tc[1] * a, tc[2] * a, a);
+    }
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1]), gl.STREAM_DRAW);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.STENCIL_TEST);
+  }
+
+  /** Switches to the gradient program for the cover quad: its line, stops (tinted, shaded) and opacity. */
+  private useGradient(g: Gradient, m: Mat2D, alpha: number, shade: number | null): void {
+    const gl = this.gl, P = this.gradProg;
+    gl.useProgram(P);
+    gl.uniform3f(this.uniform(P, 'u_m0'), m[0], m[2], m[4]);
+    gl.uniform3f(this.uniform(P, 'u_m1'), m[1], m[3], m[5]);
+    gl.uniform2f(this.uniform(P, 'u_size'), this.w, this.h);
+    gl.uniform1i(this.uniform(P, 'u_kind'), g.kind === 'radial' ? 1 : 0);
+    gl.uniform2f(this.uniform(P, 'u_a'), g.a.x, g.a.y);
+    gl.uniform2f(this.uniform(P, 'u_b'), g.b.x, g.b.y);
+    const stops = g.stops.slice(0, MAX_STOPS);
+    gl.uniform1i(this.uniform(P, 'u_n'), stops.length);
+    gl.uniform1fv(this.uniform(P, 'u_at'), new Float32Array(stops.map((st) => st.at)));
+    const cols = new Float32Array(stops.length * 4);
+    stops.forEach((st, i) => {
+      const c = this.tinted(paintColor(st.color) ?? [0, 0, 0, 1]);
+      const k = shade ?? 1;
+      cols.set([Math.min(1, c[0] * k), Math.min(1, c[1] * k), Math.min(1, c[2] * k), c[3] * st.opacity], i * 4);
+    });
+    gl.uniform4fv(this.uniform(P, 'u_col'), cols);
+    gl.uniform1f(this.uniform(P, 'u_alpha'), alpha);
   }
 
   /** Text: the browser lays it out and draws it (same font rules as SVG), then it is blended in. */
@@ -878,7 +945,7 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
 
 interface ShapeGeo { fill: number[]; convex: boolean; stroke: number[] | null }
 /** What the renderer keeps per drawn shape: its paint, its points (for lighting), its triangles by detail. */
-interface ShapeEntry { paint: ReturnType<typeof shapePaint>; points?: PathPoint[] | null; byTol: Map<number, ShapeGeo> }
+interface ShapeEntry { paint: ReturnType<typeof shapePaint>; points?: PathPoint[] | null; grad?: Gradient | null; byTol: Map<number, ShapeGeo> }
 
 /** One closed outline that turns the same way all round, once (a fan from its first point covers it exactly). */
 export function isConvex(lines: Polyline[]): boolean {

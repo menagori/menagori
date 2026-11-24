@@ -1,7 +1,8 @@
 // SVG import (browser only: uses the DOM to measure shapes and to read animations).
 // Handles g, path, rect, circle, ellipse, line, polyline, polygon, text, and their animations:
 // CSS @keyframes and SMIL (<animate>, <animateTransform>, <animateMotion>, <set>).
-// Gradients, <use>, images, clip paths and masks are skipped for now.
+// Linear and radial gradient fills come in as gradients (still; their animations are not read).
+// <use>, images, patterns and clip paths are skipped for now.
 
 import { normalizeColor } from './color';
 import { newId } from './ids';
@@ -10,6 +11,8 @@ import type { AnimDesc, Ease, Frame, Pose } from './importAnim';
 import { parsePathData, segmentCubic } from './pathPoints';
 import type { BaseProps, Geometry, Keyframe, NodeType, PropName, PropValue, SceneNode, ShapeValue } from './types';
 import { defaultBase } from './types';
+import { formatGradient, middleColor } from './gradient';
+import type { Gradient, GradientStop } from './gradient';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SUPPORTED = new Set(['g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text']);
@@ -226,6 +229,11 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
         /* measurement failed; pivot stays at 0,0 */
       }
 
+      // A gradient fill (fill="url(#id)"): read as a Velori gradient in the shape's own coordinates.
+      if (type !== 'group' && type !== 'text' && inh.fill && /^url\(/.test(inh.fill.trim())) {
+        const g = readGradient(el, inh.fill);
+        if (g) { base.fillGradient = formatGradient(g); base.fill = middleColor(g); }
+      }
       const node: SceneNode = { id: newId(), name: niceName(el, tag === 'g' ? 'group' : tag, index), type, base, anchor, geom, tracks: {}, children };
       // Stroke style (SVG's own defaults are flat ends and sharp corners).
       const dash = inh.dash;
@@ -760,4 +768,89 @@ function readTextReveal(el: Element, node: SceneNode, pending: Pending[]) {
   if (fade) node.geom.revealMode = 'fade';
   const desc: AnimDesc = { delay: 0, duration, iterations, direction: 'normal', frames };
   pending.push({ desc, apply: (total) => { const keys = toKeys(expandAnim(desc, total, 'reveal')); if (keys.length) node.tracks.reveal = keys; } });
+}
+
+// ---------- Gradients ----------
+
+/** The gradient element a paint like url(#id) points at, in the same SVG. */
+function paintTarget(el: Element, paint: string): Element | null {
+  const m = /url\(\s*["']?#([^"')]+)["']?\s*\)/.exec(paint);
+  if (!m) return null;
+  const root = el.closest('svg') ?? el.ownerDocument;
+  return root?.querySelector(`[id="${m[1].replace(/"/g, '')}"]`) ?? null;
+}
+
+/** An attribute of a gradient, or of the gradients it inherits from (href). */
+function gradAttr(g: Element, name: string): string | null {
+  for (let e: Element | null = g, i = 0; e && i < 8; i++) {
+    const v = e.getAttribute(name);
+    if (v != null) return v;
+    const href: string | null = e.getAttribute('href') ?? e.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+    e = href ? paintTarget(e, `url(${href})`) : null;
+  }
+  return null;
+}
+
+/** The stops of a gradient (its own, or inherited through href). */
+function gradStops(g: Element): GradientStop[] {
+  for (let e: Element | null = g, i = 0; e && i < 8; i++) {
+    const stops = Array.from(e.children).filter((c) => c.localName === 'stop');
+    if (stops.length) {
+      let last = 0;
+      return stops.map((st) => {
+        const raw = st.getAttribute('offset') ?? '0';
+        const at = Math.max(last, Math.max(0, Math.min(1, raw.trim().endsWith('%') ? parseFloat(raw) / 100 : parseFloat(raw) || 0)));
+        last = at;
+        const color = normalizeColor(styleValue(st, 'stop-color', null), '#000000');
+        const op = parseFloat(styleValue(st, 'stop-opacity', null) ?? '1');
+        return { at, color: color === 'none' ? '#000000' : color.slice(0, 7), opacity: Number.isFinite(op) ? Math.max(0, Math.min(1, op)) : 1 };
+      });
+    }
+    const href: string | null = e.getAttribute('href') ?? e.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+    e = href ? paintTarget(e, `url(${href})`) : null;
+  }
+  return [];
+}
+
+/**
+ * fill="url(#…)" pointing at a linear or radial gradient → a Velori gradient in the shape's own
+ * coordinates (objectBoundingBox fractions placed on its box; gradientTransform applied to the
+ * points, so a squashed radial gradient comes in round). Null for anything else (patterns).
+ */
+function readGradient(el: Element, paint: string): Gradient | null {
+  const ge = paintTarget(el, paint);
+  if (!ge || (ge.localName !== 'linearGradient' && ge.localName !== 'radialGradient')) return null;
+  const stops = gradStops(ge);
+  if (!stops.length) return null;
+  if (stops.length === 1) stops.push({ ...stops[0], at: 1 });
+  const bbox = (() => { try { return (el as SVGGraphicsElement).getBBox(); } catch { return null; } })();
+  const box = (gradAttr(ge, 'gradientUnits') ?? 'objectBoundingBox') === 'objectBoundingBox' ? bbox : null;
+  const len = (v: string | null, def: number, axis: 'x' | 'y' | 'r') => {
+    let f = def;
+    if (v != null) f = v.trim().endsWith('%') ? parseFloat(v) / 100 : parseFloat(v);
+    if (!Number.isFinite(f)) f = def;
+    if (!box) return v != null && v.trim().endsWith('%') ? f * (axis === 'y' ? (bbox?.height ?? 100) : (bbox?.width ?? 100)) : f;
+    return axis === 'x' ? box.x + f * box.width : axis === 'y' ? box.y + f * box.height : f * Math.max(box.width, box.height);
+  };
+  const tf = gradAttr(ge, 'gradientTransform');
+  let m = new DOMMatrix();
+  if (tf) { try { m = new DOMMatrix(tf.replace(/,/g, ' ').replace(/\s+/g, ' ')); } catch { /* unreadable: left out */ } }
+  // Fractions of the box: the transform applies inside the box space (Velori points are absolute).
+  const map = (x: number, y: number) => {
+    if (box && tf) {
+      const fx = (x - box.x) / (box.width || 1), fy = (y - box.y) / (box.height || 1);
+      const q = new DOMPoint(fx, fy).matrixTransform(m);
+      return { x: box.x + q.x * box.width, y: box.y + q.y * box.height };
+    }
+    const q = new DOMPoint(x, y).matrixTransform(m);
+    return { x: q.x, y: q.y };
+  };
+  if (ge.localName === 'linearGradient') {
+    const a = map(len(gradAttr(ge, 'x1'), 0, 'x'), len(gradAttr(ge, 'y1'), 0, 'y'));
+    const b = map(len(gradAttr(ge, 'x2'), 1, 'x'), len(gradAttr(ge, 'y2'), 0, 'y'));
+    return { kind: 'linear', a, b, stops };
+  }
+  const cx = len(gradAttr(ge, 'cx'), 0.5, 'x'), cy = len(gradAttr(ge, 'cy'), 0.5, 'y');
+  const r = len(gradAttr(ge, 'r'), 0.5, 'r');
+  return { kind: 'radial', a: map(cx, cy), b: map(cx + r, cy), stops };
 }

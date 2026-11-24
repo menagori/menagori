@@ -1,6 +1,7 @@
 // The colours a project uses, and replacing one colour everywhere at once.
 
 import { parseHex, toHex } from './color';
+import { formatGradient, parseGradient } from './gradient';
 import type { PropName, Project, SceneNode } from './types';
 
 const COLOR_PROPS: PropName[] = ['fill', 'stroke'];
@@ -51,6 +52,9 @@ export function usedColors(project: Project, ids?: string[]): ColorUse[] {
       if (keys?.length) keys.forEach((k) => add(k.value as string, n.id));
       else add(n.base[p] as string, n.id);
     }
+    // Gradient stops count as colours too.
+    const grads = n.tracks.fillGradient?.length ? n.tracks.fillGradient.map((k) => String(k.value)) : [n.base.fillGradient];
+    for (const g of grads) parseGradient(g)?.stops.forEach((st) => add(st.color, n.id));
   }
   if (!ids) add(project.background, '(background)');
   return [...map.entries()].map(([color, e]) => ({ color, uses: e.uses, layers: e.layers.size })).sort((a, b) => b.uses - a.uses || a.color.localeCompare(b.color));
@@ -76,6 +80,18 @@ export function replaceColor(project: Project, from: string, to: string, ids?: s
       (n.base as unknown as Record<string, unknown>)[p] = v;
       n.tracks[p]?.forEach((key) => { key.value = swap(key.value as string) as string; });
     }
+    // Gradient stops (fixed and keyed).
+    const swapStops = (v: string | undefined) => {
+      const g = parseGradient(v);
+      if (!g || !parseHex(target)) return v;
+      let hit = false;
+      const stops = g.stops.map((st) => (colorKey(st.color) === k ? (hit = true, { ...st, color: target }) : st));
+      if (!hit) return v;
+      count++;
+      return formatGradient({ ...g, stops });
+    };
+    if (n.base.fillGradient) n.base.fillGradient = swapStops(n.base.fillGradient);
+    n.tracks.fillGradient?.forEach((key) => { key.value = swapStops(String(key.value)) as string; });
   }
   if (!ids && colorKey(project.background) === k) { project.background = target; count++; }
   return count;

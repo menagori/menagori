@@ -8,6 +8,7 @@ export type PropName =
   | 'scale'
   | 'opacity'
   | 'fill'
+  | 'fillGradient'
   | 'stroke'
   | 'strokeWidth'
   | 'draw'
@@ -80,6 +81,11 @@ export interface BaseProps {
   draw: number;
   /** 0..1, opacity of the fill only (the outline stays). */
   fillOpacity: number;
+  /**
+   * Gradient fill (core/gradient.ts), in the layer's own coordinates; empty or missing = the plain
+   * fill colour. Painted only while the fill is on; `fill` stays as its fallback colour.
+   */
+  fillGradient?: string;
   /** 0..1, how much of a text layer's letters are shown. */
   reveal: number;
   /** Shifts a dashed stroke along the path (animate it for marching ants and flowing lines). */
@@ -412,7 +418,9 @@ export const COLOR_PROPS: PropName[] = ['fill', 'stroke'];
 export const SHAPE_PROPS: PropName[] = ['shape'];
 /** Raw SVG path data (imported paths with several parts): plays, not editable as points. */
 export const RAW_PROPS: PropName[] = ['pathData'];
-export const ALL_PROPS: PropName[] = [...NUMERIC_PROPS, ...COLOR_PROPS, ...SHAPE_PROPS, ...RAW_PROPS];
+/** Gradient fills (text values, core/gradient.ts). */
+export const GRADIENT_PROPS: PropName[] = ['fillGradient'];
+export const ALL_PROPS: PropName[] = [...NUMERIC_PROPS, ...COLOR_PROPS, ...GRADIENT_PROPS, ...SHAPE_PROPS, ...RAW_PROPS];
 
 export const PROP_LABELS: Record<PropName, string> = {
   x: 'X',
@@ -421,6 +429,7 @@ export const PROP_LABELS: Record<PropName, string> = {
   scale: 'Scale',
   opacity: 'Opacity',
   fill: 'Fill',
+  fillGradient: 'Gradient',
   stroke: 'Stroke',
   strokeWidth: 'Stroke width',
   draw: 'Draw',

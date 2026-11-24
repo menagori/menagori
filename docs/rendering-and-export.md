@@ -27,6 +27,21 @@ animated stretch as stops sampled at the frames where a straight CSS blend would
 uses `maxAxisScale` (largest axis), not `sqrt(|det|)`, which a stretch leaves unchanged.
 Stretched layers are never merged into one path (`mergeShapes`).
 
+**Gradient fills** (`core/gradient.ts`): the draw item's `props.fillGradient` carries the value at
+that moment; `paintGradient(props)` (`svgExport.ts`) returns it parsed with a stable id
+(`gradientId`: same gradient, same id) only while the fill is on. `staticSvg` writes a `<defs>`
+with the gradient right before the shape (`gradientSvg`, `userSpaceOnUse`, in the shape's own
+coordinates); `SceneSvg` does the same in React. The animated SVG (`animatedGradient`) writes one
+gradient per element (`${ns}${idp}g-${id}`, echoes get their own) with every key resampled to the
+same stops and a SMIL `<animate>` (`splineSmil`, same easing as the keys) per changing attribute:
+`x1 y1 x2 y2` / `cx cy r`, and per stop `stop-color` / `stop-opacity` (offsets are the same in
+every key); the fill's own colour animation is dropped then. Lottie (`gradientFill`) writes a
+`gf` per shape, frame by frame, with one stop list for all frames (colour stops, then opacity
+stops). FoxPack: `stencilCover` marks the fill, then `GRAD_FS` colours the cover quad from the
+layer-coordinate position (up to 16 stops, tinted and shaded per stop). Gradients are never
+merged into one path (`mergeShapes.eligible`). Checked: FoxPack parity 0.00–0.01 % on example 24;
+the paused animated SVG and lottie-web frames match `staticSvg` (≤ 0.14 % edge pixels).
+
 Feature hooks inside the draw list: width profiles become filled outlines
 (`widthStroke.ts`), inside/outside strokes a masked pair (`strokes.ts`), smear echoes and trails
 (`smear.ts`), masks (`masks.ts`), pouch skins (`pouchItems`, see [shape-pouch.md](shape-pouch.md)).

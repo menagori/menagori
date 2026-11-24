@@ -23,7 +23,10 @@ import { shapeOutline, shapePaint, paintColor } from './drawGeometry';
 import { drawList, transformAttrMatrix } from './drawList';
 import type { DrawItem, DrawLayer, DrawShape, DrawText, Mat2D } from './drawList';
 import type { Cubic, SubPath } from './flatten';
-import { pathDecimals } from './svgExport';
+import { paintGradient, pathDecimals } from './svgExport';
+import { stopPositions, uniformGradient, withStopsAt } from './gradient';
+import type { Gradient } from './gradient';
+import type { ShapePaint } from './drawGeometry';
 import type { Project } from './types';
 
 export interface LottieOptions {
@@ -336,6 +339,35 @@ const rgb = (c: [number, number, number, number] | null): number[] => (c ? [roun
 const CAP = { butt: 1, round: 2, square: 3 } as const;
 const JOIN = { miter: 1, round: 2, bevel: 3 } as const;
 
+/**
+ * A gradient fill (Lottie 'gf'), frame by frame: every frame written with the same stops (added
+ * where a frame lacks them, which does not change how it looks). Frames without a gradient use
+ * one of their fill colour; a different kind than the first frame's holds the first frame's.
+ */
+function gradientFill(grads: (Gradient | null)[], paints: ShapePaint[], dec: number): Json {
+  const first = grads.find((g): g is Gradient => !!g)!;
+  const per = grads.map((g, f) => {
+    if (g && g.kind === first.kind) return g;
+    const c = paints[f].fill;
+    const hex = c ? `#${[c[0], c[1], c[2]].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}` : first.stops[0].color;
+    return uniformGradient(first, hex);
+  });
+  const at = stopPositions(per);
+  const all = per.map((g) => withStopsAt(g, at));
+  const colors = all.map((g) => [
+    ...g.stops.flatMap((st) => { const c = paintColor(st.color) ?? [0, 0, 0, 1]; return [st.at, c[0], c[1], c[2]]; }),
+    ...g.stops.flatMap((st) => [st.at, st.opacity]),
+  ]);
+  return {
+    ty: 'gf', nm: 'Gradient fill', r: 1, t: first.kind === 'radial' ? 2 : 1,
+    o: scalar(paints.map((p) => (p.fill ? p.fill[3] * p.fillOpacity * 100 : 0)), 2, undefined, TOL.pct),
+    s: vector(all.map((g) => [g.a.x, g.a.y]), dec, undefined, TOL.px),
+    e: vector(all.map((g) => [g.b.x, g.b.y]), dec, undefined, TOL.px),
+    g: { p: at.length, k: vector(colors, 4) },
+    ...(first.kind === 'radial' ? { h: fixed(0), a: fixed(0) } : {}),
+  };
+}
+
 /** A shape as a group: its paths, stroke (trimmed while it draws on) and fill. */
 function shapeGroup(slot: ShapeSlot, dec: number): Json | null {
   const S = slot.s;
@@ -348,11 +380,12 @@ function shapeGroup(slot: ShapeSlot, dec: number): Json | null {
   const hasStroke = paints.some((p, f) => on(f) && p.stroke && p.strokeWidth > 0);
   if (!hasFill && !hasStroke) return null;
   const paths = pathItems(outlines, dec);
-  const fill = hasFill ? {
+  const grads = filled(S.map((it) => (it ? paintGradient(it.props)?.g ?? null : null)));
+  const fill = !hasFill ? null : grads.some((g) => g) ? gradientFill(grads, paints, dec) : {
     ty: 'fl', nm: 'Fill', r: 1,
     c: vector(filled(paints.map((p) => p.fill)).map(rgb), 4),
     o: scalar(paints.map((p) => (p.fill ? p.fill[3] * p.fillOpacity * 100 : 0)), 2, undefined, TOL.pct),
-  } : null;
+  };
   const drawing = hasStroke && paints.some((p, f) => on(f) && p.draw < 0.9999);
   const node = S.find((x) => x)!.node;
   const dash = !drawing && node.strokeStyle?.dash?.some((v) => v > 0) ? node.strokeStyle.dash : null;

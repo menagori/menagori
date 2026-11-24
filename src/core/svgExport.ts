@@ -1,6 +1,8 @@
 // Turning a project into SVG text: one still frame, or a self-contained animated SVG (pure CSS).
 // The still frame mirrors ui/SceneSvg.tsx exactly; PNG, GIF and video exports draw these frames.
 
+import { gradientId, gradientSvg, parseGradient, stopPositions, withStopsAt } from './gradient';
+import type { Gradient } from './gradient';
 import { layerTransformSvg, stretchCss, stretchScales, stretchSvg } from './stretch';
 import { EASING_BEZIERS } from './easing';
 import { bakeMotion, resolveProps } from './interpolate';
@@ -54,18 +56,28 @@ function styleAttrs(node: SceneNode, p: Pick<BaseProps, 'draw' | 'dashOffset'>, 
 function shapeEl(node: SceneNode, p: BaseProps, extra = '', paintOverride?: string, t = 0, inner = ''): string {
   const g = drawnGeom(node, p);
   const draw = Math.min(1, Math.max(0, p.draw));
+  // A gradient fill: its definition goes right before the shape (same gradient, same id).
+  const grad = paintOverride ? null : paintGradient(p);
+  const defs = grad ? `<defs>${gradientSvg(grad.id, grad.g, n)}</defs>` : '';
   const paint = paintOverride ??
-    attr('fill', p.fill) +
+    attr('fill', grad ? `url(#${grad.id})` : p.fill) +
     (p.fillOpacity < 0.999 ? attr('fill-opacity', n(Math.max(0, p.fillOpacity))) : '') +
     attr('stroke', p.stroke) + attr('stroke-width', n(p.strokeWidth)) +
     styleAttrs(node, p) +
     (draw < 0.9999 ? ` pathLength="1" stroke-dasharray="${n(draw)} 1"` : '');
   switch (node.type) {
-    case 'path': return inner ? `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}>${inner}</path>` : `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}/>`;
-    case 'rect': return `<rect${attr('x', g.x)}${attr('y', g.y)}${attr('width', g.width)}${attr('height', g.height)}${attr('rx', g.rx)}${attr('ry', g.ry)}${paint}${extra}${inner ? `>${inner}</rect>` : '/>'}`;
-    case 'ellipse': return `<ellipse${attr('cx', g.cx)}${attr('cy', g.cy)}${attr('rx', g.rx)}${attr('ry', g.ry)}${paint}${extra}${inner ? `>${inner}</ellipse>` : '/>'}`;
+    case 'path': return defs + (inner ? `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}>${inner}</path>` : `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}/>`);
+    case 'rect': return `${defs}<rect${attr('x', g.x)}${attr('y', g.y)}${attr('width', g.width)}${attr('height', g.height)}${attr('rx', g.rx)}${attr('ry', g.ry)}${paint}${extra}${inner ? `>${inner}</rect>` : '/>'}`;
+    case 'ellipse': return `${defs}<ellipse${attr('cx', g.cx)}${attr('cy', g.cy)}${attr('rx', g.rx)}${attr('ry', g.ry)}${paint}${extra}${inner ? `>${inner}</ellipse>` : '/>'}`;
     default: return '';
   }
+}
+
+/** The gradient a shape paints with at this moment (only while its fill is on), with its id. */
+export function paintGradient(p: Pick<BaseProps, 'fill' | 'fillGradient'>): { id: string; g: Gradient } | null {
+  if (!p.fillGradient || !p.fill || p.fill === 'none' || p.fill === 'transparent') return null;
+  const g = parseGradient(p.fillGradient);
+  return g ? { id: gradientId(p.fillGradient), g } : null;
 }
 
 function textAttrs(node: SceneNode): string {
@@ -414,12 +426,14 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
   } else if (node.type === 'text') inner = animatedText(node, ctx);
   else {
     const dashed = !!node.strokeStyle?.dash?.length && !has('draw') && node.base.draw >= 0.9999;
-    const paintTracks = (['fill', 'stroke', 'strokeWidth', 'fillOpacity', 'draw', ...(dashed ? ['dashOffset'] : [])] as PropName[]).filter(has).map((p) => ({ prop: p, keys: track(p) }));
+    // A gradient fill replaces the fill colour (and its animation): a <linearGradient> / <radialGradient> with SMIL.
+    const gradDef = animatedGradient(node, ctx);
+    const paintTracks = (['fill', 'stroke', 'strokeWidth', 'fillOpacity', 'draw', ...(dashed ? ['dashOffset'] : [])] as PropName[]).filter((p) => has(p) && !(gradDef && p === 'fill')).map((p) => ({ prop: p, keys: track(p) }));
     // Animated paint lives in CSS; static values stay as attributes. Draw uses a dash pattern on a unit-length path.
     const drawAnimated = has('draw');
     const staticDraw = Math.min(1, Math.max(0, node.base.draw));
     const paint =
-      (has('fill') ? '' : attr('fill', node.base.fill)) +
+      (gradDef ? attr('fill', `url(#${gradDef.id})`) : has('fill') ? '' : attr('fill', node.base.fill)) +
       (has('fillOpacity') || node.base.fillOpacity >= 0.999 ? '' : attr('fill-opacity', n(node.base.fillOpacity))) +
       (has('stroke') ? '' : attr('stroke', node.base.stroke)) +
       (has('strokeWidth') || node.base.stroke === 'none' && !has('stroke') ? '' : attr('stroke-width', n(node.base.strokeWidth))) +
@@ -430,7 +444,7 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
       : node.type === 'path' && has('shape') ? morphSmil(node.tracks.shape!, ctx)
       : node.type === 'path' && has('pathData') ? pathDataSmil(node.tracks.pathData!, ctx)
       : sizeSmil(node, ctx);
-    inner = shapeEl(node, b, css0, paint, 0, smil);
+    inner = (gradDef ? `<defs>${gradDef.markup}</defs>` : '') + shapeEl(node, b, css0, paint, 0, smil);
   }
   if (node.geom.transform) inner = `<g transform="${esc(node.geom.transform)}">${inner}</g>`;
 
@@ -782,6 +796,41 @@ function pathSizeSmil(node: SceneNode, box: { w: number; h: number }, ctx: Ctx):
   const ds: string[] = [];
   for (let f = 0; f <= frames; f++) { const p = resolveProps(node, (f / frames) * ctx.duration); ds.push(dAt(p.width ?? box.w, p.height ?? box.h)); }
   return framesSmil(ds, ctx);
+}
+
+/**
+ * A shape's gradient fill for the animated SVG, or null when it has none (or its fill is off).
+ * Keyed gradients are written with the same stops in every key (added where a key lacks them,
+ * which does not change how it looks) and a SMIL <animate> per changing attribute.
+ */
+function animatedGradient(node: SceneNode, ctx: Ctx): { id: string; markup: string } | null {
+  const keys = node.tracks.fillGradient?.length ? node.tracks.fillGradient : null;
+  const fillOn = (c: string) => !!c && c !== 'none' && c !== 'transparent';
+  if (!fillOn(node.base.fill) && !node.tracks.fill?.some((k) => fillOn(String(k.value)))) return null;
+  const id = `${ctx.ns}${ctx.idp}g-${node.id}`;
+  if (!keys) {
+    const g = parseGradient(node.base.fillGradient);
+    return g ? { id, markup: gradientSvg(id, g, n) } : null;
+  }
+  const parsed = keys.map((k) => parseGradient(String(k.value)));
+  const first = parsed.find((g): g is Gradient => !!g);
+  if (!first) return null;
+  // Keys that are not a usable gradient of the same kind hold the first one's look.
+  const list = parsed.map((g) => (g && g.kind === first.kind ? g : first));
+  const at = stopPositions(list);
+  const all = list.map((g) => withStopsAt(g, at));
+  const anim = (attrName: string, val: (g: Gradient) => string) => {
+    const vals = all.map(val);
+    return vals.every((v) => v === vals[0]) ? '' : splineSmil(attrName, keys, (i) => vals[i], ctx);
+  };
+  const radius = (g: Gradient) => Math.hypot(g.b.x - g.a.x, g.b.y - g.a.y);
+  const geo = first.kind === 'radial'
+    ? anim('cx', (g) => n(g.a.x)) + anim('cy', (g) => n(g.a.y)) + anim('r', (g) => n(radius(g)))
+    : anim('x1', (g) => n(g.a.x)) + anim('y1', (g) => n(g.a.y)) + anim('x2', (g) => n(g.b.x)) + anim('y2', (g) => n(g.b.y));
+  const stopAnim = (i: number) => anim('stop-color', (g) => g.stops[i].color) + anim('stop-opacity', (g) => n(g.stops[i].opacity));
+  const markup = gradientSvg(id, all[0], n, stopAnim);
+  // The geometry animations go right inside the gradient element, before its stops.
+  return { id, markup: geo ? markup.replace(/^(<(?:linear|radial)Gradient[^>]*>)/, `$1${geo}`) : markup };
 }
 
 /** One SMIL <animate> over a track's keyframes, each segment with its own easing (holds before and after). */

@@ -10,6 +10,8 @@ import { expandStrokeAlign, strokeStyleAttrs } from '../core/strokes';
 import { expandWidthStroke, hasWidthProfile } from '../core/widthStroke';
 import { resolveProps } from '../core/interpolate';
 import { pointsToD } from '../core/pathPoints';
+import { gradientSvg } from '../core/gradient';
+import { paintGradient } from '../core/svgExport';
 import { morphDAt } from '../core/morph';
 import type { Project, SceneNode } from '../core/types';
 
@@ -134,12 +136,15 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
   const transform = layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle);
   const g = drawnGeom(node, p);
 
+  // A gradient fill: defined next to the shape (the same gradient always gets the same id).
+  const grad = outline || node.type === 'group' || node.type === 'text' ? null : paintGradient(p);
+  const gradDefs = grad ? <defs dangerouslySetInnerHTML={{ __html: gradientSvg(grad.id, grad.g) }} /> : null;
   const paint = outline
     ? { fill: 'none', fillOpacity: undefined, stroke: '#0ea5e9', strokeWidth: 1.5, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const, strokeDasharray: '5 4', vectorEffect: 'non-scaling-stroke' as const }
     : (() => {
         const st = strokeStyleAttrs(node.strokeStyle, p);
         return {
-          fill: p.fill,
+          fill: grad ? `url(#${grad.id})` : p.fill,
           fillOpacity: p.fillOpacity < 0.999 ? Math.max(0, p.fillOpacity) : undefined,
           stroke: p.stroke,
           strokeWidth: p.strokeWidth,
@@ -217,6 +222,7 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
 
   return (
     <g data-node-id={ghost ? undefined : node.id} data-locked={original.locked && !ghost ? '' : undefined} pointerEvents={original.locked && !ghost ? 'none' : undefined} transform={transform} opacity={outline ? 1 : p.opacity}>
+      {gradDefs}
       {g.transform ? <g transform={g.transform}>{inner}</g> : inner}
     </g>
   );

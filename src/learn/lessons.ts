@@ -2,6 +2,7 @@
 // watches the editor state and the lesson moves on by itself when it is true. Steps without
 // `done` show a "Next" button (things Velori cannot see, like a file download).
 
+import { resolveProps } from '../core/interpolate';
 import type { EditorState } from '../state/store';
 import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
 import { activeAssistantOf, insideGroupOf, pencilOnGrid, phaseOf } from '../state/store';
@@ -390,7 +391,7 @@ const LESSON_LIST: Lesson[] = [
     title: 'Stroke styles',
     summary: 'Dashes, dots, line ends and corners, strokes inside or outside a shape, marching ants.',
     minutes: 2,
-    next: 'width',
+    next: 'gradients',
     steps: [
       { text: 'Select a shape (draw one if you need to).', target: '.layer-list', done: (s) => !!sel(s) && drawable(sel(s)!) },
       { text: 'Give it a visible outline: pick a **Stroke** colour and set **Stroke width** to 8 or more in Appearance.', target: '#f-stroke', done: (s) => !!sel(s) && sel(s)!.base.stroke !== 'none' && sel(s)!.base.strokeWidth >= 4 },
@@ -398,6 +399,20 @@ const LESSON_LIST: Lesson[] = [
       { text: 'In an animated project, marching ants: put the playhead at the start, click ◇ next to **Dash offset**, move the playhead later and type a big number (like 100). Play it.', target: '#f-dashOffset', done: (s) => (sel(s)?.tracks.dashOffset?.length ?? 0) >= 2, optional: true },
       { text: 'Try **Ends**, **Corners** and **Position**: Inside and Outside keep the stroke within or around a closed shape.', target: '.stroke-style', done: (s, c) => !!sel(s) && !same({ ...sel(s)!.strokeStyle, dash: 0 }, { ...byId(c.start, s.selectedId)?.strokeStyle, dash: 0 }), optional: true },
       { text: 'Everything here exports as it looks. Press **Finish**.' },
+    ],
+  },
+  {
+    id: 'gradients',
+    title: 'Gradients',
+    summary: 'Fill a shape with colours that blend along a line or out from a centre, and animate them.',
+    minutes: 2,
+    next: 'width',
+    steps: [
+      { text: 'Select a filled shape (draw one if you need to).', target: '.layer-list', done: (s) => !!sel(s) && drawable(sel(s)!) && resolveProps(sel(s)!, s.time).fill !== 'none' },
+      { text: 'In **Properties → Fill**, set **Paint** to **Linear**. The colours now blend across the shape.', target: '#fill-kind', done: (s) => !!sel(s) && !!resolveProps(sel(s)!, s.time).fillGradient },
+      { text: 'Drag the **square ends** on the canvas to aim it (Shift: 45° steps). Drag the line itself to move it.', target: '.grad-layer', done: (s, c) => !!sel(s) && resolveProps(sel(s)!, s.time).fillGradient !== (byId(c.start, s.selectedId) ? resolveProps(byId(c.start, s.selectedId)!, s.time).fillGradient : undefined) },
+      { text: 'Click the **colour bar** to add a stop, then pick its colour below it. Drag a stop down off the bar to remove it.', target: '.grad-bar', done: (s, c) => { const n = (st: EditorState) => (sel(st) ? (resolveProps(sel(st)!, st.time).fillGradient ?? '').split('|').length : 0); return n(s) > n(c.start); } },
+      { text: '**Radial** blends out from a centre instead (drag the centre and the edge). To animate a gradient, key it with the ◇ next to **Paint**, move the playhead and change it: stops, colours and the line all blend. Press **Next**.', target: '#fill-kind' },
     ],
   },
   {

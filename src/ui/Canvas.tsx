@@ -7,6 +7,7 @@ import { buildSnapper } from './snapping';
 import { RefImages, RulersAndGuides, ViewMenu, startRefDrag, startRefResize } from './CanvasAids';
 import { MotionPathOverlay } from './MotionPathOverlay';
 import { WidthToolOverlay } from './WidthToolOverlay';
+import { GradientOverlay } from './GradientOverlay';
 import { ExtendToolOverlay } from './ExtendToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
@@ -1743,6 +1744,7 @@ export function Canvas() {
       <ViewMenu />
       <MotionPathOverlay canvasEl={() => wrapRef.current} />
       <WidthToolOverlay canvasEl={() => wrapRef.current} />
+      <GradientOverlay canvasEl={() => wrapRef.current} />
       <ExtendToolOverlay />
       <PolishOverlay />
       <LowPolyOverlay canvasEl={() => wrapRef.current} />
