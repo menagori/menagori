@@ -86,3 +86,11 @@ export function aboveButton(btn: Element | null, gap = 8): React.CSSProperties {
   if (!r) return {};
   return { position: 'fixed', right: Math.round(window.innerWidth - r.right), bottom: Math.round(window.innerHeight - r.top + gap), top: 'auto', left: 'auto' };
 }
+
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+/**
+ * For popups put on the page with createPortal: React still passes their events to the
+ * components around where they are written (the canvas would start a drag and take the
+ * pointer, so the click never arrives). Spread these on the popup's outer element.
+ */
+export const portalEvents = { onPointerDown: stop, onMouseDown: stop, onClick: stop, onDoubleClick: stop, onContextMenu: stop, onWheel: stop, onKeyDown: stop } as const;

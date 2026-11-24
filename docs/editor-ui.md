@@ -319,7 +319,9 @@ and decimal text fields in 0.1. A new number field should set its limits and ste
   the colour picker, and the View and Zoom menus. **A new popup must use it.**
 - Popups inside the canvas (View, Zoom) are put on the page itself (`createPortal` to
   `document.body`, placed with `aboveButton(button)`), because the canvas clips what sticks out:
-  a short window used to cut the View menu off.
+  a short window used to cut the View menu off. **A portaled popup must spread `portalEvents`**
+  on its outer element: React still passes its events up to the components it is written in, and
+  the canvas would start a drag on pointer-down and take the pointer, so no click arrived.
 - **Colour picker** (`ui/ColorPicker.tsx` + `ui/colorPicker.css`, no editor state, so FoxPack
   uses it too): a button (`swatch-hit` fills a `.swatch`; `swatch-btn` is its own swatch) that
   opens a panel with a saturation / brightness square, a hue strip (both work with the arrow

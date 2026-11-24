@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { hexToHsv, hsvToHex, parseHex } from '../core/color';
-import { useFitOnScreen } from './fitOnScreen';
+import { portalEvents, useFitOnScreen } from './fitOnScreen';
 import './colorPicker.css';
 
 export const PALETTE = [
@@ -144,7 +144,7 @@ function Panel({ value, label, onChange, onDragStart, onDragEnd, recent, at, tri
   const recents = (recent ?? []).filter((c) => fullHex(c)).slice(0, 9);
 
   return (
-    <div ref={ref} className="cp-panel" role="dialog" aria-label={`${label} colour`} style={{ left: at.x, top: at.y }}>
+    <div ref={ref} {...portalEvents} className="cp-panel" role="dialog" aria-label={`${label} colour`} style={{ left: at.x, top: at.y }}>
       <div className="cp-sv" tabIndex={0} role="slider" aria-label="Saturation and brightness" aria-valuetext={hex}
         style={{ background: hsvToHex(hsv.h, 1, 1) }} onPointerDown={(e) => drag(e, 'sv')} onKeyDown={(e) => keys(e, 'sv')}>
         <div className="cp-sv-white" /><div className="cp-sv-black" />

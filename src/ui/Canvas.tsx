@@ -9,7 +9,7 @@ import { MotionPathOverlay } from './MotionPathOverlay';
 import { WidthToolOverlay } from './WidthToolOverlay';
 import { createPortal } from 'react-dom';
 import { GradientOverlay } from './GradientOverlay';
-import { aboveButton, useFitOnScreen } from './fitOnScreen';
+import { aboveButton, portalEvents, useFitOnScreen } from './fitOnScreen';
 import { ExtendToolOverlay } from './ExtendToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
@@ -1920,7 +1920,7 @@ export function Canvas() {
         <button type="button" aria-label="Zoom in (⌘+)" title="Zoom in (⌘+)" onClick={() => zoomStep(1)}>+</button>
       </div>
       {zoomMenu && createPortal(
-        <div ref={zoomMenuRef} className="zoom-menu" role="menu" style={aboveButton(wrapRef.current?.querySelector('.zoom-control') ?? null)}>
+        <div ref={zoomMenuRef} {...portalEvents} className="zoom-menu" role="menu" style={aboveButton(wrapRef.current?.querySelector('.zoom-control') ?? null)}>
           <button type="button" role="menuitem" onClick={() => { fitView(); setZoomMenu(false); }}>Fit to window <kbd>⌘0</kbd></button>
           {[0.5, 1, 2, 4].map((z) => (
             <button key={z} type="button" role="menuitem" onClick={() => { zoomTo(z); setZoomMenu(false); }}>{z * 100}%{z === 1 && <kbd>⌘1</kbd>}</button>

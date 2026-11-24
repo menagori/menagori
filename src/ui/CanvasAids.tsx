@@ -8,7 +8,7 @@ import { addGuide, clearGuides, editReference, moveGuide, removeGuide, setToolOp
 import { setGuidePhysics } from '../state/physics';
 import { beginGesture, getState, setCanvasPrefs, showToast, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
-import { aboveButton, useFitOnScreen } from './fitOnScreen';
+import { aboveButton, portalEvents, useFitOnScreen } from './fitOnScreen';
 import { createPortal } from 'react-dom';
 
 export const RULER = 20;
@@ -219,7 +219,7 @@ export function ViewMenu() {
         {p.snap && <span className="view-snap-dot" aria-hidden="true" />}
       </button>
       {open && createPortal(
-        <div ref={menuRef} className="view-menu" role="menu" aria-label="View" style={aboveButton(ref.current?.querySelector('.view-btn') ?? null)}>
+        <div ref={menuRef} {...portalEvents} className="view-menu" role="menu" aria-label="View" style={aboveButton(ref.current?.querySelector('.view-btn') ?? null)}>
           {check('Rulers and guides', p.rulers, (v) => setCanvasPrefs({ rulers: v }), '⇧R')}
           {check('Grid', p.grid, (v) => setCanvasPrefs({ grid: v }), "⌘'")}
           <label className="vm-row sub">
