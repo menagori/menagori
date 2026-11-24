@@ -74,17 +74,45 @@ export function polishPreview(id: string): { result: PolishResult; found: Found[
   return { result, found, ms: performance.now() - t0 };
 }
 
+/**
+ * A layer becomes the filled outline of its stroke (Outline strokes), like the Outline stroke
+ * command: filled in the stroke's colour (its colour keys move to the fill), no stroke, and what
+ * only a stroke uses goes. The outline is still: shape keys go too.
+ */
+function becomeOutline(n: SceneNode, shape: ShapeValue, colour: string, convert?: boolean): void {
+  n.type = 'path';
+  if (convert) { n.geom = { points: shape.points, closed: shape.closed }; delete n.base.width; delete n.base.height; }
+  else n.geom = { ...n.geom, points: shape.points, closed: shape.closed };
+  delete n.geom.d;
+  n.base = { ...n.base, fill: colour, fillOpacity: 1, stroke: 'none', draw: 1, dashOffset: 0 };
+  const stroke = n.tracks.stroke;
+  for (const k of ['shape', 'fill', 'fillOpacity', 'stroke', 'strokeWidth', 'draw', 'dashOffset'] as const) delete n.tracks[k];
+  if (stroke?.length) n.tracks.fill = stroke;
+  delete n.strokeStyle;
+  delete n.widthProfile;
+}
+
+/** A layer that kept its fill loses its stroke (its outline is a new layer above it). */
+function dropStroke(n: SceneNode): void {
+  n.base.stroke = 'none';
+  delete n.tracks.stroke;
+  delete n.widthProfile;
+}
+
 const scaleOf = (m: Mat2D) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
 
 /** Applies a script's result to the project (inside an edit). */
 function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: Found[], t: number): void {
   const byId = new Map(found.map((f) => [f.target.id, f]));
   const local = (id: string, shape: ShapeValue): ShapeValue => ({ points: round(mapPoints(invert(byId.get(id)!.world), shape.points)), closed: shape.closed });
+  const outlined = new Set(result.outlined ?? []);
+  const changedIds = new Set(result.changed.map((c) => c.id));
   for (const c of result.changed) {
     const n = findNode(p.nodes, c.id);
     const f = byId.get(c.id);
     if (!n || !f) continue;
     const sh = local(c.id, c.shape);
+    if (outlined.has(c.id)) { becomeOutline(n, sh, f.target.style?.stroke ?? '#000000', f.convert); continue; }
     if (f.convert) {
       // A rectangle or ellipse whose outline changed becomes a path.
       n.type = 'path';
@@ -107,6 +135,16 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
       const piece = cloneWithNewIds(src);
       delete piece.tracks.shape;
       delete piece.widthProfile;
+      if (a.outline) {
+        // A stroke's outline over a layer that keeps its fill: a new, plain layer above it.
+        becomeOutline(piece, sh, a.style?.fill ?? f.target.style?.stroke ?? '#000000', f.convert);
+        piece.name = `${src.name} outline`;
+        delete piece.effects;
+        delete piece.mask;
+        delete piece.children;
+        insertAfter(p.nodes, a.from, [piece]);
+        continue;
+      }
       piece.type = 'path';
       piece.geom = { points: sh.points, closed: sh.closed };
       insertAfter(p.nodes, a.from, [piece]);
@@ -137,6 +175,7 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
     const n = findNode(p.nodes, r.id);
     const f = byId.get(r.id);
     if (!n || !f) continue;
+    if (outlined.has(r.id)) { if (!changedIds.has(r.id)) dropStroke(n); continue; }
     if (r.style.fill !== undefined) setPropValue(n, 'fill', t, r.style.fill);
     if (r.style.stroke !== undefined) setPropValue(n, 'stroke', t, r.style.stroke);
     if (r.style.strokeWidth !== undefined) setPropValue(n, 'strokeWidth', t, r2(r.style.strokeWidth / scaleOf(f.world)));

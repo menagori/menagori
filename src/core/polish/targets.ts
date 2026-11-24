@@ -8,6 +8,7 @@ import { shapeAt } from '../keyframes';
 import { resolveProps } from '../interpolate';
 import { drawnGeom, sizeDetached } from '../size';
 import { rectPoints } from '../pathPoints';
+import { DEFAULT_CAP, DEFAULT_JOIN } from '../strokes';
 import { applyMat, layerMatrices } from '../worldPoints';
 import type { PathPoint, Project, SceneNode, ShapeValue } from '../types';
 import type { PolishResult, PolishTarget, TargetStyle } from './types';
@@ -109,7 +110,10 @@ export function collectTargets(project: Project, t: number, o: CollectOptions = 
       found.push({
         world: m,
         convert: own.convert,
-        target: { id: n.id, shape: { points: pts, closed: own.shape.closed }, filled, stroked, styleKey, order, style, occludes: filled && own.shape.closed },
+        target: {
+          id: n.id, shape: { points: pts, closed: own.shape.closed }, filled, stroked, styleKey, order, style, occludes: filled && own.shape.closed,
+          ...(stroked ? { line: { cap: n.strokeStyle?.cap ?? DEFAULT_CAP, join: n.strokeStyle?.join ?? DEFAULT_JOIN, ...(n.widthProfile?.length ? { profile: n.widthProfile } : {}), ...(n.strokeStyle?.dash?.some((d) => d > 0) ? { dashed: true } : {}), ...(n.strokeStyle?.align && n.strokeStyle.align !== 'center' ? { align: n.strokeStyle.align } : {}) } } : {}),
+        },
       });
     }
   };

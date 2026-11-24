@@ -1,7 +1,7 @@
 // Polish scripts: small clean-ups that run on what a lasso encloses (Polish tool, Q). Each script
 // is pure: it gets the paths in artboard coordinates and returns what changes. See docs/polish.md.
 
-import type { ShapeValue, Vec } from '../types';
+import type { ShapeValue, StrokeStyle, Vec, WidthPoint } from '../types';
 
 /**
  * A setting of a script, shown in the Polish bar and menu. Units: 'px' screen pixels (a tolerance,
@@ -52,6 +52,8 @@ export interface PolishTarget {
   styleKey: string;
   /** Stacking order: higher is in front. */
   order: number;
+  /** How its stroke is drawn (Outline strokes): line ends, corners, width along the line. */
+  line?: { cap: NonNullable<StrokeStyle['cap']>; join: NonNullable<StrokeStyle['join']>; profile?: WidthPoint[]; dashed?: boolean; align?: StrokeStyle['align'] };
 }
 
 export interface PolishInput {
@@ -75,7 +77,14 @@ export interface PolishResult {
    * New paths, each looking like the path `from` (with `style` changes). Items with the same
    * `group` name go together into one new group placed with `from`.
    */
-  added: { from: string; shape: ShapeValue; style?: Partial<TargetStyle>; group?: string }[];
+  added: { from: string; shape: ShapeValue; style?: Partial<TargetStyle>; group?: string; outline?: boolean }[];
+  /**
+   * Layers whose stroke became a filled outline (Outline strokes): the editor drops what only a
+   * stroke uses (stroke style, width profile, draw-on) and its shape keys. In `changed`: the layer
+   * is its outline now; otherwise it kept its fill and lost its stroke, and the outline is in
+   * `added` with `outline: true`.
+   */
+  outlined?: string[];
   /** Look changes of existing targets (Hatch fills empties a fill). */
   restyled?: { id: string; style: Partial<TargetStyle> }[];
   /** Pen-up moves, for the preview (Plot order). */

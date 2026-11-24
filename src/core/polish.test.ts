@@ -18,7 +18,7 @@ const run = (id: string, targets: PolishTarget[], values: Record<string, number 
 const near = (a: Vec, b: Vec, eps = 0.05) => Math.hypot(a.x - b.x, a.y - b.y) <= eps;
 
 test('polish: every script has a name, a tip and settings with defaults in range', () => {
-  assert.equal(POLISH_SCRIPTS.length, 19);
+  assert.equal(POLISH_SCRIPTS.length, 20);
   for (const s of POLISH_SCRIPTS) {
     assert.ok(s.name && s.tip, s.id);
     for (const st of s.settings) if (st.kind === 'number') assert.ok(st.default >= st.min && st.default <= st.max, `${s.id}.${st.key}`);
@@ -174,6 +174,37 @@ test('Radius to arcs and Arcs to radius: look the same, and go back and forth', 
   assert.equal(run('arc2radius', [kink]).changed.length, 0);
   const notTangent = stroke('n', [P(0, 10), P(50, 0, { out: P(77.61, 0) }), P(100, 50, { in: P(100, 22.39) }), P(100, 100)]);
   assert.equal(run('arc2radius', [notTangent]).changed.length, 0);
+});
+
+test('Outline strokes: a stroke becomes the filled shape it covers', () => {
+  const look = (stroke: string, width: number, fill = 'none') => ({ style: { fill, stroke, strokeWidth: width }, filled: fill !== 'none', line: { cap: 'butt' as const, join: 'miter' as const } });
+  const line = stroke('l', [P(0, 0), P(100, 0)], false, look('#ff0000', 10));
+  const r = run('outline', [line]);
+  assert.deepEqual(r.outlined, ['l']);
+  const o = r.changed[0].shape;
+  assert.ok(o.closed);
+  const ys = o.points.map((p) => p.y), xs = o.points.map((p) => p.x);
+  assert.ok(Math.abs(Math.min(...ys) + 5) < 0.05 && Math.abs(Math.max(...ys) - 5) < 0.05, 'as wide as the stroke');
+  assert.ok(Math.abs(Math.min(...xs)) < 0.05 && Math.abs(Math.max(...xs) - 100) < 0.05, 'butt ends stop at the ends');
+  assert.deepEqual(r.restyled, [{ id: 'l', style: { fill: '#ff0000', stroke: 'none', strokeWidth: 0 } }]);
+
+  // A filled shape keeps its fill; its outline is a new layer above it.
+  const sq = stroke('s', rectPoints(0, 0, 50, 50), true, look('#0000ff', 4, '#ffff00'));
+  const f = run('outline', [sq]);
+  assert.equal(f.changed.length, 0);
+  assert.equal(f.added.length, 1);
+  assert.ok(f.added[0].outline && f.added[0].style?.fill === '#0000ff');
+  assert.deepEqual(f.restyled, [{ id: 's', style: { stroke: 'none', strokeWidth: 0 } }]);
+
+  // Only strokes wholly inside the lasso; dashed and inside strokes are left alone (and said so).
+  assert.equal(run('outline', [line], {}, box(-10, -10, 50, 10)).outlined!.length, 0);
+  const dashed = stroke('d', [P(0, 0), P(100, 0)], false, { ...look('#000', 2), line: { cap: 'round', join: 'round', dashed: true } });
+  const inner = stroke('i', rectPoints(0, 0, 50, 50), true, { ...look('#000', 2), line: { cap: 'round', join: 'round', align: 'inside' } });
+  const skip = run('outline', [dashed, inner]);
+  assert.equal(skip.outlined!.length, 0);
+  assert.match(skip.note ?? '', /2 dashed/);
+  // No stroke: nothing to do.
+  assert.equal(run('outline', [stroke('n', [P(0, 0), P(9, 9)], false, look('none', 0, '#000'))]).outlined!.length, 0);
 });
 
 test('Straighten, Smooth, Lines & arcs and Clean up', () => {
