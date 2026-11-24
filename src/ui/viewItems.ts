@@ -5,6 +5,7 @@
 // While a lesson runs everything is shown, so no lesson step points at something hidden.
 // See docs/editor-ui.md → View settings.
 
+import { FOXPACK } from '../features';
 import { useSyncExternalStore } from 'react';
 import type { ToolId } from '../state/store';
 import { getState, phaseOf, useEditor } from '../state/store';
@@ -31,7 +32,8 @@ export const SECTION_LABELS: Record<string, string> = {
 /** Other things Settings can hide: id → name, and whether they need a timeline. */
 export const OTHER_ITEMS: { key: string; label: string; needsTime: boolean; tip: string }[] = [
   { key: 'effectsPanel', label: 'Effects (one-click animations, under Layers)', needsTime: true, tip: 'Entrances, exits, loops' },
-  { key: 'foxpack', label: 'Use in FoxPack (top bar)', needsTime: false, tip: 'Send this project to a FoxPack scene' },
+  // FoxPack is behind a feature flag (src/features.ts).
+  ...(FOXPACK ? [{ key: 'foxpack', label: 'Use in FoxPack (top bar)', needsTime: false, tip: 'Send this project to a FoxPack scene' }] : []),
 ];
 
 export type ViewName = 'draw' | 'animate';

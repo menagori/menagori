@@ -3,6 +3,7 @@ import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { addAnimation, makeStill, sendToFoxPack, setToolOptions, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
 import { canRedo, canUndo, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
+import { FOXPACK } from '../features';
 import { useFitOnScreen } from './fitOnScreen';
 import { Toolbar } from './Tools';
 import { LESSONS } from '../learn/lessons';
@@ -81,7 +82,7 @@ export function TopBar() {
           <Icon d={ICONS.upload} size={16} /> <span className="btn-label">Import SVG</span>
         </button>
         {/* Shown in Animate; in Draw (and on stills) only when turned on in Settings. */}
-        {foxpackShown && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title={`Place this ${still ? 'picture' : 'animation'} in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.`}>Use in FoxPack</button>}
+        {FOXPACK && foxpackShown && <button type="button" className="btn" style={{ marginLeft: 8 }} onClick={() => void sendToFoxPack()} title={`Place this ${still ? 'picture' : 'animation'} in a FoxPack scene (camera, parallax, video). It stays linked: changes here show up there.`}>Use in FoxPack</button>}
         <button type="button" className="btn primary" onClick={() => setUi({ exportOpen: true, playing: false })} title="Export (⌘E)">Export</button>
       </div>
 

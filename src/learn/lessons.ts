@@ -2,6 +2,7 @@
 // watches the editor state and the lesson moves on by itself when it is true. Steps without
 // `done` show a "Next" button (things Velori cannot see, like a file download).
 
+import { FOXPACK } from '../features';
 import { resolveProps } from '../core/interpolate';
 import type { EditorState } from '../state/store';
 import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
@@ -702,7 +703,8 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Make a part that moves on its own (a leg, a head): **Shift-click** the triangles that belong to it (or Shift-drag round them). Its corners shared with the rest show red; then press **Make part**.', target: '.lp-parts, svg.artboard', done: (s, c) => parts(s) > parts(c.start) },
       { text: (s) => `Pick the **Select** tool (${kp(s, 'V', 'top bar')}) and turn the part (R in Properties, or the round knob): it turns at the joint. Sharing one corner, it never comes apart; sharing more, a joint cap fills the gap.`, target: '#f-rotation', done: (s) => allNodes(s).some((n) => n.type === 'group' && /^Part \d+$/.test(n.name) && (n.base.rotation !== 0 || !!n.tracks.rotation?.length)) },
       { text: 'Back in the Low-poly tool: **Palette** gives fewer, cleaner colours (then **Recolour**), and **Merge flat areas** makes neighbours of one colour a single shape: a smaller file. Press **Next**.', target: '.tool-options' },
-      { text: 'For light and shade in FoxPack, select the mesh and press **Generate heights** under **Heights** in Properties. Press **Finish**.', target: '[data-sec="heights"]' },
+      // FoxPack is behind a feature flag (src/features.ts): this step is only built in with it.
+      ...(FOXPACK ? [{ text: 'For light and shade in FoxPack, select the mesh and press **Generate heights** under **Heights** in Properties. Press **Finish**.', target: '[data-sec="heights"]' }] : []),
     ],
   },
   {

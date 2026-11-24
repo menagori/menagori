@@ -31,7 +31,7 @@ same", rather than internals.
 
 ## Visual and browser checks
 
-- FoxPack parity: `/foxpack/parity.html` compares WebGL with SVG for every example (expect
+- FoxPack parity (needs `npm run dev:foxpack`: FoxPack is behind a feature flag): `/foxpack/parity.html` compares WebGL with SVG for every example (expect
   ~0.1 % edge pixels).
 - Lottie: render the export with lottie-web (Playwright, svg renderer, `goToAndStop(f, true)`; wait for
   `renderer.globalData.fontManager.isLoaded` when there is text) and compare with `staticSvg` at the

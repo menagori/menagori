@@ -24,6 +24,7 @@ import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
 import { ColorInput } from './ColorInput';
 import { WidthProfileEditor } from './WidthProfileEditor';
+import { FOXPACK } from '../features';
 import { pathCandidates } from '../core/textPath';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
@@ -444,7 +445,7 @@ export function PropertiesPanel() {
       <MorphSection />
       <SmearSection node={node} />
       <PhysicsSection node={node} />
-      {(node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
+      {FOXPACK && (node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
       {isMeshPart(node) && <BendSection node={node} />}
       {isGroup && <JointSection node={node} />}
       {isGroup && <PouchSection node={node} />}
@@ -1250,7 +1251,7 @@ function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) 
       <TimingSection ids={nodes.map((n) => n.id)} />
       <MaskSection node={primary} />
       <MorphSection />
-      <HeightsSection nodes={nodes} />
+      {FOXPACK && <HeightsSection nodes={nodes} />}
       <ColorsSection ids={nodes.map((n) => n.id)} />
       <PanelLayoutReset />
     </aside>

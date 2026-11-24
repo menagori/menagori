@@ -1,5 +1,7 @@
 # FoxPack
 
+> **Behind a feature flag, not shipped.** `src/features.ts` `FOXPACK` (env `VITE_FOXPACK=1`; `npm run dev:foxpack`, `npm run build:foxpack`). Off: `vite.config.ts` doesn't build FoxPack's pages, and Velori's FoxPack-only UI (Use in FoxPack, Properties → Heights, Point select's Height, the lesson step about heights) is left out of the bundle. The parity page needs it on.
+
 The scene editor at `/foxpack/`: Velori projects become assets in a scene, filmed by a camera,
 rendered with WebGL to video. Update this file when FoxPack's model, UI, renderer, effects,
 sound, particles or bundles change. (Index: [CLAUDE.md](../CLAUDE.md).)

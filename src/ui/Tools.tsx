@@ -28,6 +28,7 @@ import { keepOnScreen } from './fitOnScreen';
 import { setDrawArea, setMirror } from '../state/actions';
 import { ColorInput } from './ColorInput';
 import { WidthProfileEditor } from './WidthProfileEditor';
+import { FOXPACK } from '../features';
 import type { CombineOp } from '../core/combine';
 
 export const SHAPE_ICONS: Record<ShapeKind, string> = {
@@ -296,7 +297,7 @@ export function ToolOptionsBar() {
             </>
           )}
           {/* Height is for FoxPack's lighting of low-poly faces: only there (or once a point has one). */}
-          {node?.type === 'path' && sel.length > 0 && (node.autoFill !== undefined || !!node.meshRole || (pts ?? []).some((q) => q.z)) && (
+          {FOXPACK && node?.type === 'path' && sel.length > 0 && (node.autoFill !== undefined || !!node.meshRole || (pts ?? []).some((q) => q.z)) && (
             <span title="How far the point stands out of the picture: FoxPack's light shades the faces from it (not drawn in Velori). Joined points of other shapes get it too.">
               <NumberOption label="Height" value={Math.round(sharedZ * 10) / 10} min={-999} max={999} onChange={(v) => setPointHeight(v || undefined)} />
             </span>

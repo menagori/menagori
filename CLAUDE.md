@@ -15,14 +15,22 @@ Two browser apps built from one TypeScript + React code base (Vite, no backend):
 FoxPack reads Velori projects from the same browser library (IndexedDB). "Use in FoxPack" in
 Velori sends the open project there.
 
+**FoxPack is behind a feature flag and not shipped** (`src/features.ts`, `FOXPACK`): off by
+default, Velori shows nothing of it (no *Use in FoxPack*, no Heights section or Height field, no
+lesson step about heights) and the build leaves its pages and that code out. Turn it on with
+`VITE_FOXPACK=1` (`npm run dev:foxpack`, `npm run build:foxpack`). New Velori UI that only
+serves FoxPack goes behind `FOXPACK` too, written so the bundler drops it (`FOXPACK && …`).
+
 ## Commands
 
 ```bash
 npm install
-npm run dev         # both apps (Vite); FoxPack at /foxpack/
+npm run dev         # Velori (Vite); FoxPack is off (feature flag)
+npm run dev:foxpack # both apps, FoxPack at /foxpack/ (VITE_FOXPACK=1)
 npm test            # unit tests: tsx --test src/core/*.test.ts src/foxpack/*.test.ts
 npm run typecheck   # tsc --noEmit: must pass before every commit
-npm run build       # typecheck + production build (Velori, FoxPack, FoxPack parity page)
+npm run build       # typecheck + production build of Velori (what ships)
+npm run build:foxpack # the same with FoxPack and its parity page
 npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
                     # (also showcases:physics → 16–21, showcases:polish → 22–23)
 ```

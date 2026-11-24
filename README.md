@@ -208,7 +208,7 @@ Velori sees the side buttons as a right-click (lower) and a middle-click (upper)
 
 ## How it's built
 
-- **Two apps, one code base:** Velori (`/`) and FoxPack (`/foxpack/`), TypeScript + React + Vite, no backend.
+- **Two apps, one code base:** Velori (`/`) and FoxPack (`/foxpack/`), TypeScript + React + Vite, no backend. **FoxPack is not shipped:** it is behind a feature flag (`src/features.ts`), off by default, and everything about it in Velori (Use in FoxPack, Heights) is hidden and left out of the build. Run or build it with `npm run dev:foxpack` / `npm run build:foxpack` (`VITE_FOXPACK=1`).
 - **Everything is keyframes.** Effects just write keyframes, so they stay editable and every export handles them the same way.
 - **One "scene at time t" description** (`src/core/drawList.ts`) feeds still frames, video, GIF/WebP/APNG, Lottie, thumbnails and FoxPack's WebGL renderer; the editor canvas (`src/ui/SceneSvg.tsx`) and the animated SVG writer (`src/core/svgExport.ts`) mirror it.
 - `src/core/`: the model and all the geometry, plain TypeScript, tested with `npm test`. `src/state/`: store with undo/redo, autosave and the project library. `src/ui/`: Velori's React UI. `src/learn/`: lessons. `src/foxpack/`: FoxPack.

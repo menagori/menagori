@@ -45,6 +45,8 @@ triangles are set by the bend: mesh editing is refused until the bend is cleared
 
 ## Heights for lighting (`core/heights.ts`, Properties → Heights)
 
+Only shown with FoxPack's feature flag on (`src/features.ts`): heights are only for FoxPack's lighting.
+
 Points can carry a height (`PathPoint.z`): generated rolling hills (`generateHeights`, joined
 corners get the same height), set by hand (`setHeights`) or cleared. FoxPack's lighting shades
 faces by how they turn towards the scene light ([foxpack.md](foxpack.md), `foxpack/lighting.ts`).

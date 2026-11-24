@@ -7,7 +7,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:foxpack": "VITE_FOXPACK=1 vite",
     "build": "tsc --noEmit && vite build",
+    "build:foxpack": "tsc --noEmit && VITE_FOXPACK=1 vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/core/*.test.ts src/core/physics/*.test.ts src/foxpack/*.test.ts",
