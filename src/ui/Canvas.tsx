@@ -9,6 +9,7 @@ import { MotionPathOverlay } from './MotionPathOverlay';
 import { WidthToolOverlay } from './WidthToolOverlay';
 import { createPortal } from 'react-dom';
 import { GradientOverlay } from './GradientOverlay';
+import { TextEditOverlay } from './TextEditOverlay';
 import { aboveButton, portalEvents, useFitOnScreen } from './fitOnScreen';
 import { ExtendToolOverlay } from './ExtendToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
@@ -873,13 +874,19 @@ export function Canvas() {
       const hit = (e.target as Element).closest?.('svg.artboard [data-node-id]');
       const hitId = hit?.getAttribute('data-node-id');
       const hitNode = hitId ? findNode(getState().project.nodes, hitId) : null;
+      // Type right there: on the text clicked, or on a new one (its placeholder selected, so typing replaces it).
+      let editId: string, fresh = false;
       if (hitNode?.type === 'text') {
         selectNode(hitNode.id);
+        editId = hitNode.id;
       } else {
-        addNode(makeText(snapArt(e.clientX, e.clientY, e), `Text ${nextLayerNumber()}`)); setGuides({});
+        const t = makeText(snapArt(e.clientX, e.clientY, e), `Text ${nextLayerNumber()}`);
+        addNode(t); setGuides({});
+        editId = t.id; fresh = true;
       }
       setTool('select');
-      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('velori:edit-text')));
+      if (hitNode?.geom.onPath) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('velori:edit-text')));
+      else setUi({ textEdit: { id: editId, fresh } });
       return;
     }
 
@@ -1654,7 +1661,11 @@ export function Canvas() {
           if (at >= 0 && at < chain.length - 1) { enterGroup(chain[at]); selectNode(chain[at + 1]); return; }
         }
         const n = findNode(getState().project.nodes, id);
-        if (n?.type === 'text') window.dispatchEvent(new CustomEvent('velori:edit-text'));
+        // Text: type on the canvas (text along a path: in Properties, its letters don't sit on a line).
+        if (n?.type === 'text') {
+          if (n.geom.onPath) window.dispatchEvent(new CustomEvent('velori:edit-text'));
+          else { selectNode(n.id); setUi({ textEdit: { id: n.id, fresh: false } }); }
+        }
       }}
       onContextMenu={(e) => {
         // Right-click: a menu for the layers (tablet mode has its own quick menu on this button).
@@ -1749,6 +1760,7 @@ export function Canvas() {
       <MotionPathOverlay canvasEl={() => wrapRef.current} />
       <WidthToolOverlay canvasEl={() => wrapRef.current} />
       <GradientOverlay canvasEl={() => wrapRef.current} />
+      <TextEditOverlay canvasEl={() => wrapRef.current} />
       <ExtendToolOverlay />
       <PolishOverlay />
       <LowPolyOverlay canvasEl={() => wrapRef.current} />

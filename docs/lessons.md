@@ -17,7 +17,7 @@ file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
 - `src/learn/LearnLayer.tsx`: the lesson card, highlights, tip toasts.
 
 Current lessons, in order: basics, transform, tweens, views, motion, effects, timeline, graph, pen,
-pencil, assistants, extend, polish, plotting, strokes, gradients, width, morph, masks, builder, align, groups, layout, export, tablet,
+pencil, assistants, extend, polish, plotting, strokes, gradients, text, width, morph, masks, builder, align, groups, layout, export, tablet,
 smears, timing, clips, joints, lowpoly, pouch, physics, rigging, pose.
 
 ## When to update (required)

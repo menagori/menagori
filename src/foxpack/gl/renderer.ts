@@ -618,7 +618,22 @@ export class GLRenderer {
     if (fill) ctx.fillStyle = css(fill);
     const reveal = Math.min(1, Math.max(0, p.reveal ?? 1));
     const x = g.x ?? 0, y = g.y ?? 0;
-    if (reveal >= 0.999) {
+    if (it.along) {
+      // Along a path: each letter at its own place, turned with the path (spacing is in the places).
+      const al = it.along;
+      ctx.textAlign = 'left';
+      (ctx as unknown as { letterSpacing: string }).letterSpacing = '0px';
+      Array.from(text).forEach((ch, i) => {
+        const la = reveal >= 0.999 ? 1 : letterAlpha(node, reveal, i);
+        if (la <= 0 || al.x[i] === undefined) return;
+        ctx.save();
+        ctx.translate(al.x[i], al.y[i]);
+        ctx.rotate((al.rotate[i] * Math.PI) / 180);
+        if (fill) { ctx.globalAlpha = la * Math.max(0, p.fillOpacity ?? 1); ctx.fillText(ch, 0, 0); }
+        if (stroke) { ctx.globalAlpha = la; ctx.strokeText(ch, 0, 0); }
+        ctx.restore();
+      });
+    } else if (reveal >= 0.999) {
       if (fill) { ctx.globalAlpha = Math.max(0, p.fillOpacity ?? 1); ctx.fillText(text, x, y); }
       if (stroke) { ctx.globalAlpha = 1; ctx.strokeText(text, x, y); }
     } else {

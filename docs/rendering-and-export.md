@@ -42,6 +42,22 @@ layer-coordinate position (up to 16 stops, tinted and shaded per stop). Gradient
 merged into one path (`mergeShapes.eligible`). Checked: FoxPack parity 0.00–0.01 % on example 24;
 the paused animated SVG and lottie-web frames match `staticSvg` (≤ 0.14 % edge pixels).
 
+**Text along a path** (`core/textPath.ts`): `lettersAlong(root, node, t)` places each letter on
+the path layer's outline as drawn at t (`outlineShape`, the path's and the text's matrices from
+`insideMatrix`, so moves, morphs and groups count), centred on its spot and turned with it,
+from `textStart` % (anchor start / middle / end; closed paths wrap, open ones carry on straight).
+The result is per-letter `x / y / rotate` lists in the text's own coordinates, so moving the text
+layer itself doesn't take it off the path. Letter widths: `core/textMeasure.ts` (the apps call
+`setTextMeasurer(canvasMeasurer())` at start, the parity page too; tests and Node use a fixed
+estimate; kerning is left out everywhere, so every renderer agrees). The draw list puts the lists
+on the `DrawText` (`along`; `drawRoot` is the tree being listed); `staticSvg` and `SceneSvg`
+write them as `x="…" y="…" rotate="…"` (`text-anchor` start, no letter-spacing: it is in the
+places); the animated SVG (`alongSmil`) writes plain lists when they never change, else a SMIL
+`<animate>` of x, y and rotate over every frame (linear; turns unwrapped). FoxPack draws letter by
+letter with the same places; Lottie gets one text layer per letter (position and rotation per
+frame). Checked on example 25: FoxPack parity ≤ 0.06 %, paused animated SVG 0.35–0.52 %, lottie-web
+about 2 % (glyph rendering; the title card's straight text differs similarly).
+
 Feature hooks inside the draw list: width profiles become filled outlines
 (`widthStroke.ts`), inside/outside strokes a masked pair (`strokes.ts`), smear echoes and trails
 (`smear.ts`), masks (`masks.ts`), pouch skins (`pouchItems`, see [shape-pouch.md](shape-pouch.md)).

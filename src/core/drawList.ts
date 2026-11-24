@@ -17,6 +17,8 @@ import type { PouchShape } from './pouch';
 import { shapeOutline } from './drawGeometry';
 import { flatten } from './flatten';
 import { layerAffine, maxAxisScale } from './stretch';
+import { lettersAlong } from './textPath';
+import type { LettersAlong } from './textPath';
 
 /** A layer: its own transform and opacity around what it draws. */
 export interface DrawLayer {
@@ -37,7 +39,8 @@ export interface DrawLayer {
 }
 /** A filled / stroked outline (path, rectangle or ellipse) with its values at this moment. */
 export interface DrawShape { kind: 'shape'; node: SceneNode; props: BaseProps; t: number }
-export interface DrawText { kind: 'text'; node: SceneNode; props: BaseProps }
+/** Text; `along`: its letters placed one by one along a path (core/textPath.ts). */
+export interface DrawText { kind: 'text'; node: SceneNode; props: BaseProps; along?: LettersAlong }
 /** Echoes: an earlier moment of a layer, faded. */
 export interface DrawFade { kind: 'fade'; opacity: number; body: DrawItem[] }
 /** Content shown only inside (or, inverted, outside) the mask's content. */
@@ -60,6 +63,7 @@ export interface DrawList {
 /** Everything drawn at time t, in drawing order (back to front). */
 export function drawList(project: Project, t: number): DrawList {
   const nodes = trailNodesAt(project.seams ? closeSeams(project.nodes) : project.nodes, t, project.fps);
+  drawRoot = nodes;
   return { width: project.width, height: project.height, background: project.background, items: listItems(nodes, (n) => nodeItems(n, t, project.fps)) };
 }
 
@@ -76,6 +80,9 @@ export function listItems(nodes: SceneNode[], render: (n: SceneNode) => DrawItem
   }
   return out;
 }
+
+/** The whole layer tree of the list being made (text along a path looks its path up in it). */
+let drawRoot: SceneNode[] = [];
 
 /** A layer with its echoes behind it. */
 function nodeItems(nd: SceneNode, t: number, fps: number): DrawItem[] {
@@ -102,7 +109,10 @@ function layerItem(original: SceneNode, t: number, fps: number): DrawLayer | nul
     body = listItems(node.children ?? [], (c) => nodeItems(c, t, fps));
     if (node.pouch) body = pouchItems(node, body, t, fps);
   }
-  else if (node.type === 'text') body = [{ kind: 'text', node, props: p }];
+  else if (node.type === 'text') {
+    const along = node.geom.onPath ? lettersAlong(drawRoot, node, t) : null;
+    body = [{ kind: 'text', node, props: p, ...(along ? { along } : {}) }];
+  }
   else body = [{ kind: 'shape', node, props: p, t }];
   return {
     kind: 'layer', id: node.id, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, anchor: node.anchor,

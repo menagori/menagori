@@ -51,6 +51,8 @@ write keyframes.
 - Values at a time: `core/interpolate.ts` (`valueAt`, `resolveProps`) evaluates tracks with their
   easing; outlines blend through `core/morph.ts`; size tracks through `core/size.ts`; gradient
   fills through `core/gradient.ts` (`lerpGradient`).
+- **Text along a path**: `geom.onPath = { id, flip? }` names any layer with an outline; the
+  animatable `textStart` (% of its length) says where. See `core/textPath.ts`.
 - **Gradient fills** (`fillGradient`, `core/gradient.ts`): a text value, so it keys, copies,
   stores and spreads like a colour: `"linear x1 y1 x2 y2|at #rrggbb opacity|…"` or `"radial cx cy
   ex ey|…"` (centre and a point on the edge). Points are in the layer's own (outline) coordinates.

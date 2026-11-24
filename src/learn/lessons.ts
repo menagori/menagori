@@ -406,13 +406,27 @@ const LESSON_LIST: Lesson[] = [
     title: 'Gradients',
     summary: 'Fill a shape with colours that blend along a line or out from a centre, and animate them.',
     minutes: 2,
-    next: 'width',
+    next: 'text',
     steps: [
       { text: 'Select a filled shape (draw one if you need to).', target: '.layer-list', done: (s) => !!sel(s) && drawable(sel(s)!) && resolveProps(sel(s)!, s.time).fill !== 'none' },
       { text: 'In **Properties → Fill**, set **Paint** to **Linear**. The colours now blend across the shape.', target: '#fill-kind', done: (s) => !!sel(s) && !!resolveProps(sel(s)!, s.time).fillGradient },
       { text: 'Drag the **square ends** on the canvas to aim it (Shift: 45° steps). Drag the line itself to move it.', target: '.grad-layer', done: (s, c) => !!sel(s) && resolveProps(sel(s)!, s.time).fillGradient !== (byId(c.start, s.selectedId) ? resolveProps(byId(c.start, s.selectedId)!, s.time).fillGradient : undefined) },
       { text: 'Click the **colour bar** to add a stop, then pick its colour below it. Drag a stop down off the bar to remove it.', target: '.grad-bar', done: (s, c) => { const n = (st: EditorState) => (sel(st) ? (resolveProps(sel(st)!, st.time).fillGradient ?? '').split('|').length : 0); return n(s) > n(c.start); } },
       { text: '**Radial** blends out from a centre instead (drag the centre and the edge). To animate a gradient, key it with the ◇ next to **Paint**, move the playhead and change it: stops, colours and the line all blend. Press **Next**.', target: '#fill-kind' },
+    ],
+  },
+  {
+    id: 'text',
+    title: 'Text on the canvas and along a path',
+    summary: 'Type right where the text goes, and lay it along a curve that it follows.',
+    minutes: 2,
+    next: 'width',
+    steps: [
+      { text: (s) => `Pick the **Text** tool${s.tabletMode ? '' : ' (T)'} and click on the canvas.`, target: tool('Text'), done: (s, c) => allNodes(s).filter((n) => n.type === 'text').length > allNodes(c.start).filter((n) => n.type === 'text').length },
+      { text: 'Type your words right there; **Enter** finishes. (Double-click a text later to change it.)', target: 'svg.artboard', done: (s) => !s.textEdit && allNodes(s).some((n) => n.type === 'text' && !!n.geom.text && n.geom.text !== 'Text') },
+      { text: (s) => `Now draw a curve for it to follow, with the **Pencil**${s.tabletMode ? '' : ' (N)'} or the **Pen**${s.tabletMode ? '' : ' (P)'}.`, target: tool('Pencil'), done: (s, c) => allNodes(s).filter((n) => n.type === 'path').length > allNodes(c.start).filter((n) => n.type === 'path').length },
+      { text: 'Select the text, and in **Properties → Text** set **Along** to the curve. The letters follow it.', target: '#text-path', done: (s) => allNodes(s).some((n) => n.type === 'text' && !!n.geom.onPath) },
+      { text: '**Start %** slides the text along the curve (key it with ◇ to animate it), and **Other side** flips it over. Reshape the curve and the text follows. Press **Next**.', target: '#text-path' },
     ],
   },
   {

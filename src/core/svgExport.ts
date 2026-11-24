@@ -3,6 +3,8 @@
 
 import { gradientId, gradientSvg, parseGradient, stopPositions, withStopsAt } from './gradient';
 import type { Gradient } from './gradient';
+import { lettersAlong } from './textPath';
+import type { LettersAlong } from './textPath';
 import { layerTransformSvg, stretchCss, stretchScales, stretchSvg } from './stretch';
 import { EASING_BEZIERS } from './easing';
 import { bakeMotion, resolveProps } from './interpolate';
@@ -80,11 +82,13 @@ export function paintGradient(p: Pick<BaseProps, 'fill' | 'fillGradient'>): { id
   return g ? { id: gradientId(p.fillGradient), g } : null;
 }
 
-function textAttrs(node: SceneNode): string {
+function textAttrs(node: SceneNode, along?: LettersAlong | null): string {
   const g = node.geom;
-  return attr('x', g.x) + attr('y', g.y) + attr('font-size', g.fontSize) + attr('font-family', g.fontFamily) +
-    attr('font-weight', g.fontWeight) + attr('letter-spacing', g.letterSpacing) + attr('text-anchor', g.textAnchor) +
-    ' style="white-space:pre"';
+  // Along a path: every letter has its own place and turn (the spacing is already in them).
+  const place = along
+    ? ` x="${along.x.map(n).join(' ')}" y="${along.y.map(n).join(' ')}" rotate="${along.rotate.map(n).join(' ')}"`
+    : attr('x', g.x) + attr('y', g.y) + attr('letter-spacing', g.letterSpacing) + attr('text-anchor', g.textAnchor);
+  return place + attr('font-size', g.fontSize) + attr('font-family', g.fontFamily) + attr('font-weight', g.fontWeight) + ' style="white-space:pre"';
 }
 
 /** Per-letter visibility while "reveal" animates (same rule as the editor). */
@@ -115,7 +119,7 @@ function drawItemSvg(it: DrawItem): string {
         ? esc(node.geom.text ?? '')
         : chars.map((c, i) => `<tspan fill-opacity="${n(letterAlpha(node, reveal, i) * (p.fillOpacity ?? 1))}" stroke-opacity="${n(letterAlpha(node, reveal, i))}">${esc(c)}</tspan>`).join('');
       const fo = reveal >= 0.999 && p.fillOpacity < 0.999 ? attr('fill-opacity', n(p.fillOpacity)) : '';
-      return `<text${textAttrs(node)}${attr('fill', p.fill)}${fo}${attr('stroke', p.stroke)}${attr('stroke-width', n(p.strokeWidth))}>${body}</text>`;
+      return `<text${textAttrs(node, it.along)}${attr('fill', p.fill)}${fo}${attr('stroke', p.stroke)}${attr('stroke-width', n(p.strokeWidth))}>${body}</text>`;
     }
     case 'layer': {
       const a = it.anchor;
@@ -235,6 +239,8 @@ interface Ctx {
   idp: string;
   /** Prefix for generated animation and class names. */
   ns: string;
+  /** The whole layer tree (text along a path looks its path up in it). */
+  root: SceneNode[];
 }
 
 /** Name of an @keyframes block with this body, writing it on first use. */
@@ -548,7 +554,33 @@ function animatedText(node: SceneNode, ctx: Ctx): string {
       return `<tspan class="${lc}">${esc(c)}</tspan>`;
     }).join('');
   }
-  return `<text${textAttrs(node)}${paint}${cls ? attr('class', cls) : ''}>${body}</text>`;
+  // Along a path: the letters' places, still or (when they move) a SMIL animation of them.
+  const along = node.geom.onPath ? alongSmil(node, ctx) : null;
+  return `<text${textAttrs(node, along?.first)}${paint}${cls ? attr('class', cls) : ''}>${along?.smil ?? ''}${body}</text>`;
+}
+
+/**
+ * Text along a path in the animated SVG: the letters' places at every frame. When they never
+ * change, plain x / y / rotate lists; otherwise one SMIL <animate> each, frame by frame (linear,
+ * so the in-betweens are smooth; turns are unwrapped so a letter never spins the long way round).
+ */
+function alongSmil(node: SceneNode, ctx: Ctx): { first: LettersAlong; smil: string } | null {
+  const frames = Math.max(1, Math.round(ctx.duration * ctx.fps));
+  const all: LettersAlong[] = [];
+  for (let f = 0; f <= frames; f++) {
+    const la = lettersAlong(ctx.root, node, Math.min(ctx.duration, f / ctx.fps));
+    if (!la) return null;
+    all.push(la);
+  }
+  const key = (la: LettersAlong) => `${la.x.join()}|${la.y.join()}|${la.rotate.join()}`;
+  if (all.every((la) => key(la) === key(all[0]))) return { first: all[0], smil: '' };
+  for (let f = 1; f < all.length; f++) {
+    all[f].rotate = all[f].rotate.map((r, i) => { let v = r; const prev = all[f - 1].rotate[i]; while (v - prev > 180) v -= 360; while (v - prev < -180) v += 360; return v; });
+  }
+  const times = all.map((_, f) => n(Math.min(1, f / ctx.fps / ctx.duration))).join(';');
+  const repeat = ctx.iter === 'infinite' ? ' repeatCount="indefinite"' : ' fill="freeze"';
+  const anim = (name: 'x' | 'y' | 'rotate') => `<animate attributeName="${name}" dur="${n(ctx.duration)}s" begin="${n(ctx.delay)}s"${repeat} calcMode="linear" keyTimes="${times}" values="${all.map((la) => la[name].map(n).join(' ')).join(';')}"/>`;
+  return { first: all[0], smil: anim('x') + anim('y') + anim('rotate') };
 }
 
 /**
@@ -570,9 +602,9 @@ const REDUCED_MOTION = '@media (prefers-reduced-motion:reduce){*{animation-play-
 /** The pieces of an animated SVG: its CSS rules, its markup, and whether it needs the mask filters. */
 export function animatedParts(project: Project, o: AnimatedSvgOptions = {}): { css: string[]; body: string; masks: boolean } {
   const ns = o.ns ?? '';
-  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: ns, ns };
   // Neighbouring layers painted the same way are written as one path (the project is unchanged).
   const nodes = trailFrames(project.seams ? closeSeams(project.nodes) : project.nodes, project.fps, project.duration);
+  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: ns, ns, root: nodes };
   const body = listMarkup(ctx.merge ? mergeSiblings(nodes) : nodes, (nd) => renderMaybeMerged(nd, ctx), `kfm-${ns}`);
   return { css: ctx.css, body, masks: usesMasks(project.nodes) };
 }

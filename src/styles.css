@@ -895,3 +895,9 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .grad-ring { fill: none; stroke: #fff; stroke-width: 1; stroke-dasharray: 4 3; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); pointer-events: none; }
 .grad-dot { stroke: #fff; stroke-width: 2; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); pointer-events: all; cursor: ew-resize; }
 .grad-end { fill: #fff; stroke: var(--accent); stroke-width: 1.5; pointer-events: all; cursor: grab; }
+
+/* Typing on the canvas (TextEditOverlay) */
+.text-edit-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.text-edit-space { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.text-edit-input { position: absolute; box-sizing: border-box; margin: 0; border: 0; border-radius: 0; background: rgba(255, 255, 255, 0.35);
+  outline: 1px dashed var(--accent); line-height: 1.3; white-space: pre; pointer-events: auto; caret-color: var(--accent); }

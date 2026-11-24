@@ -1,0 +1,257 @@
+{
+  "format": "velori",
+  "version": 1,
+  "name": "text-on-path",
+  "mode": "animated",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 4,
+  "background": "#f8fafc",
+  "nodes": [
+    {
+      "id": "wave",
+      "name": "wave",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#cbd5e1",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 360,
+        "y": 300
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 60,
+            "y": 300,
+            "out": {
+              "x": 160,
+              "y": 200
+            }
+          },
+          {
+            "x": 260,
+            "y": 300,
+            "in": {
+              "x": 160,
+              "y": 400
+            },
+            "out": {
+              "x": 360,
+              "y": 200
+            }
+          },
+          {
+            "x": 460,
+            "y": 300,
+            "in": {
+              "x": 360,
+              "y": 400
+            },
+            "out": {
+              "x": 560,
+              "y": 200
+            }
+          },
+          {
+            "x": 660,
+            "y": 300,
+            "in": {
+              "x": 560,
+              "y": 400
+            }
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {},
+      "strokeStyle": {
+        "dash": [
+          6,
+          6
+        ],
+        "cap": "round"
+      }
+    },
+    {
+      "id": "ring",
+      "name": "ring",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#fef3c7",
+        "stroke": "#f59e0b",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 640,
+        "y": 120
+      },
+      "geom": {
+        "cx": 640,
+        "cy": 120,
+        "rx": 70,
+        "ry": 70
+      },
+      "tracks": {
+        "rotation": [
+          {
+            "id": "ring-1",
+            "time": 0,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "ring-2",
+            "time": 4,
+            "value": 360,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nmwugskyw426j4",
+      "name": "title",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#1c1917",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 114,
+        "y": 73
+      },
+      "geom": {
+        "text": "Text along a path",
+        "x": 60,
+        "y": 90,
+        "fontSize": 40,
+        "fontWeight": 800,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    },
+    {
+      "id": "ride",
+      "name": "riding the wave",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#0f766e",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 54,
+        "y": -17
+      },
+      "geom": {
+        "text": "Text that rides along a curve",
+        "x": 0,
+        "y": 0,
+        "fontSize": 30,
+        "fontWeight": 700,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0,
+        "onPath": {
+          "id": "wave"
+        }
+      },
+      "tracks": {
+        "textStart": [
+          {
+            "id": "ride-1",
+            "time": 0,
+            "value": -40,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "ride-2",
+            "time": 4,
+            "value": 100,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "round",
+      "name": "round the ring",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#b45309",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 54,
+        "y": -17
+      },
+      "geom": {
+        "text": "ROUND AND ROUND · ",
+        "x": 0,
+        "y": 0,
+        "fontSize": 20,
+        "fontWeight": 700,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 2,
+        "onPath": {
+          "id": "ring"
+        }
+      },
+      "tracks": {}
+    }
+  ]
+}

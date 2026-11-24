@@ -309,6 +309,21 @@ live (not after the field commits): registered fields pass them (`FieldDef.step`
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
 and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
+## Text: typing on the canvas, along a path
+
+- **Typing** (`ui/TextEditOverlay.tsx`, mounted in `Canvas.tsx`; `EditorState.textEdit = { id,
+  fresh }`): the Text tool's click (a new text: `fresh`, its placeholder selected; or a text it
+  hits) and a Select double-click on a text open it. An `<input>` sits in the text's own
+  coordinates (a wrapper with the text element's screen CTM as a CSS matrix: font size, spacing,
+  turn and scale match), placed from `geom.x / y`, the anchor and the measured width
+  (`letterAdvances`); the SVG text is hidden by a generated style while it shows. The first
+  change is `beginGesture()`, every key `editNode(…, false)`, so the edit is one undo step.
+  Enter, Esc, blur finish; an empty text is removed. Text stays one line (newlines become
+  spaces), as in the model. Text along a path still jumps to Properties (`velori:edit-text`).
+- **Along a path** (Properties → Text: `#text-path` *Along*, `TEXT_START` *Start %* with its ◇,
+  *Other side*): `geom.onPath = { id, flip }`, candidates from `pathCandidates` (every layer with
+  an outline). See [rendering-and-export.md](rendering-and-export.md) → Text along a path.
+
 ## Popups and the colour picker
 
 - **Every popup stays on screen**: `ui/fitOnScreen.ts`. `useFitOnScreen(ref, open)` (after each

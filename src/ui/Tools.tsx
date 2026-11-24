@@ -495,7 +495,7 @@ export function ToolOptionsBar() {
       body = <><CombineButtons /><Hint>Or by hand: drag across regions to join them into one shape · Alt-drag to remove regions · Click a region to split it off</Hint></>;
       break;
     case 'text':
-      body = <Hint>Click on the canvas to add text, then type it in Properties · Double-click a text to edit it</Hint>;
+      body = <Hint>Click on the canvas and type right there · Click (or double-click with Select) a text to change it · Enter or Esc finishes · Font, size and Along a path are in Properties → Text</Hint>;
       break;
     case 'shape':
       body = (

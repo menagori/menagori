@@ -163,6 +163,8 @@ export interface EditorState {
   growOpen: { x: number; y: number } | null;
   /** Properties → Fill shows a gradient for this layer: its handles are drawn on the canvas. */
   gradientHandles: string | null;
+  /** Typing on the canvas: the text layer being edited (just made: its placeholder is selected). */
+  textEdit: { id: string; fresh: boolean } | null;
   /** Colours used lately, newest first (remembered between sessions). */
   recentColors: string[];
   exportOpen: boolean;
@@ -261,6 +263,7 @@ let state: EditorState = {
   combinePreview: null,
   growOpen: null,
   gradientHandles: null,
+  textEdit: null,
   recentColors: (() => { try { const v = JSON.parse(localStorage.getItem('velori.ui.recentColors') ?? '[]'); return Array.isArray(v) ? v.filter((c) => typeof c === 'string').slice(0, 8) : []; } catch { return []; } })(),
   timelineMode: 'bars',
   timelineCollapsed: (() => { try { return localStorage.getItem('velori.ui.timelineCollapsed') === '1'; } catch { return false; } })(),

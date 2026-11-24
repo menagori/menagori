@@ -23,6 +23,7 @@ import { beginGesture, rememberColor, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
 import { ColorInput } from './ColorInput';
+import { pathCandidates } from '../core/textPath';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
 import { CurveEditor } from './CurveEditor';
@@ -69,6 +70,9 @@ const APPEARANCE: FieldDef[] = [
   { prop: 'draw', short: 'Draw', kind: 'pct', min: 0, max: 100 },
   { prop: 'reveal', short: 'Text reveal', kind: 'pct', min: 0, max: 100 },
 ];
+
+/** Text along a path: where it starts, in % of the path's length (animatable). */
+const TEXT_START: FieldDef = { prop: 'textStart', short: 'Start %', kind: 'num', min: -100, max: 200, tip: 'Where along the path the text sits, in % of its length (0 = its start, 100 = its end). Animate it to slide the text along. Drag to change' };
 
 const num1 = (v: number) => String(Math.round(v * 10) / 10);
 /** A colour chip with its value, for folded section summaries. */
@@ -755,6 +759,7 @@ function TextSection({ node }: { node: SceneNode }) {
     });
 
   const fontValue = TEXT_FONTS.find((f) => f.css === g.fontFamily)?.css ?? TEXT_FONTS[0].css;
+  const pathOptions = pathCandidates(useEditor().project.nodes, node.id);
   const anchors: { id: 'start' | 'middle' | 'end'; label: string }[] = [
     { id: 'start', label: 'Left' },
     { id: 'middle', label: 'Centre' },
@@ -798,6 +803,25 @@ function TextSection({ node }: { node: SceneNode }) {
             ))}
           </div>
         </div>
+        <div className="field-row wide">
+          <label className="field" htmlFor="text-path" title="Lay the text along the outline of another layer: the letters follow it as it moves and changes shape">
+            <span className="field-label">Along</span>
+            <select id="text-path" value={g.onPath && pathOptions.some((n) => n.id === g.onPath!.id) ? g.onPath.id : ''}
+              onChange={(e) => { const id = e.target.value; editNode(node.id, (n) => { if (id) n.geom.onPath = { id, ...(n.geom.onPath?.flip ? { flip: true } : {}) }; else delete n.geom.onPath; }); }}>
+              <option value="">A straight line</option>
+              {pathOptions.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}
+            </select>
+          </label>
+        </div>
+        {g.onPath && (
+          <>
+            <NumberField node={node} def={TEXT_START} value={(ownProps(node, getState().time).textStart ?? 0) as number} time={getState().time} wide />
+            <label className="check" title="Put the text on the other side of the path, running the other way">
+              <input type="checkbox" checked={!!g.onPath.flip} onChange={(e) => editNode(node.id, (n) => { if (n.geom.onPath) n.geom.onPath = { ...n.geom.onPath, flip: e.target.checked || undefined }; })} /> Other side
+            </label>
+            <p className="note">The text follows its path: move or reshape the path to move it. Alignment sets which part of the text sits at Start.</p>
+          </>
+        )}
         {g.revealMode && (
           <div className="field-row wide">
             <label className="field" htmlFor="text-reveal-mode">

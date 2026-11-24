@@ -23,7 +23,7 @@ import { shapeOutline, shapePaint, paintColor } from './drawGeometry';
 import { drawList, transformAttrMatrix } from './drawList';
 import type { DrawItem, DrawLayer, DrawShape, DrawText, Mat2D } from './drawList';
 import type { Cubic, SubPath } from './flatten';
-import { paintGradient, pathDecimals } from './svgExport';
+import { letterAlpha, paintGradient, pathDecimals } from './svgExport';
 import { stopPositions, uniformGradient, withStopsAt } from './gradient';
 import type { Gradient } from './gradient';
 import type { ShapePaint } from './drawGeometry';
@@ -547,6 +547,22 @@ function textUnit(slot: TextSlot, chain: ChainSlot[], ctx: Ctx): Unit {
     animators.push({ nm: 'Reveal', s: { t: 0, xe: fixed(0), ne: fixed(0), a: fixed(100), b: 1, rn: 0, sh: 1, r: 2, s: scalar(start, 3, hold), e: fixed(chars.length + 2), o: fixed(0) }, a: { o: fixed(0) } });
   }
   const pres = presence(T);
+  // Along a path: one text layer per letter, each placed and turned frame by frame.
+  if (P.some((it) => it.along)) {
+    const letters = chars.map((ch, i) => {
+      const pos = P.map((it) => (it.along ? [it.along.x[i] ?? 0, it.along.y[i] ?? 0] : [g.x ?? 0, g.y ?? 0]));
+      const rot: number[] = [];
+      P.forEach((it) => { let r = it.along?.rotate[i] ?? 0; const prev = rot[rot.length - 1]; if (prev !== undefined) { while (r - prev > 180) r -= 360; while (r - prev < -180) r += 360; } rot.push(r); });
+      const op = opacity.map((v, k) => v * 100 * (reveal[k] >= 0.999 ? 1 : letterAlpha(first.node, reveal[k], i)));
+      return {
+        ...layerBase(ctx, `${slot.name || 'Text'} ${ch}`), ty: 5,
+        ks: layerKs({ p: vector(pos, 2, undefined, TOL.px), r: scalar(rot, 2, undefined, TOL.deg), o: scalar(op, 2, pres.hold) }),
+        ...(parent ? { parent } : {}),
+        t: { d: { k: dk.map((d) => ({ s: { ...(d.s as Record<string, unknown>), t: ch, j: 0, tr: 0 }, t: d.t })) }, p: {}, m: { g: 1, a: fixed([0, 0]) }, a: [] },
+      } as Json;
+    });
+    return [...unit, ...letters];
+  }
   const text: Json = {
     ...layerBase(ctx, slot.name || 'Text'), ty: 5,
     ks: layerKs({ p: fixed([g.x ?? 0, g.y ?? 0]), o: scalar(opacity.map((v) => v * 100), 2, pres.hold) }),

@@ -32,6 +32,7 @@ import { LivePlayer, mediaBuffer, mediaPeaks } from './audio';
 import { envelope, fileTime } from '../core/sound';
 import type { SoundClip } from '../core/sound';
 import './foxpack.css';
+import { canvasMeasurer, setTextMeasurer } from '../core/textMeasure';
 
 const ap = (m: Mat2D, x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
 
@@ -1466,6 +1467,8 @@ function FoxPack() {
   );
 }
 
+// Text laid out letter by letter (along a path) measures its letters with the browser's fonts.
+setTextMeasurer(canvasMeasurer());
 createRoot(document.getElementById('root')!).render(<StrictMode><FoxPack /></StrictMode>);
 
 /** A colour field: Velori's colour picker; a drag in it is one undo step. */

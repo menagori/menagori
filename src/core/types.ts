@@ -9,6 +9,7 @@ export type PropName =
   | 'opacity'
   | 'fill'
   | 'fillGradient'
+  | 'textStart'
   | 'stroke'
   | 'strokeWidth'
   | 'draw'
@@ -81,6 +82,8 @@ export interface BaseProps {
   draw: number;
   /** 0..1, opacity of the fill only (the outline stays). */
   fillOpacity: number;
+  /** Text along a path: where it starts, in % of the path's length (missing = 0). */
+  textStart?: number;
   /**
    * Gradient fill (core/gradient.ts), in the layer's own coordinates; empty or missing = the plain
    * fill colour. Painted only while the fill is on; `fill` stays as its fallback colour.
@@ -154,6 +157,11 @@ export interface Geometry {
   textAnchor?: 'start' | 'middle' | 'end';
   /** How text appears while `reveal` animates: letters pop in (typewriter) or fade in one by one. */
   revealMode?: 'type' | 'fade';
+  /**
+   * Text along a path (core/textPath.ts): the letters follow the outline of layer `id`, wherever
+   * it is and however it moves. `flip`: the other side / direction. Where along it: `textStart`.
+   */
+  onPath?: { id: string; flip?: boolean };
   /** Static transform kept from an imported SVG, applied inside the animated transform. */
   transform?: string;
   /** Exports only: one path per frame for outlines that change (variable-width strokes). */
@@ -409,7 +417,7 @@ export interface RefImage {
   locked: boolean;
 }
 
-export const NUMERIC_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal', 'dashOffset', 'width', 'height', 'stretch', 'stretchAngle'];
+export const NUMERIC_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal', 'dashOffset', 'width', 'height', 'stretch', 'stretchAngle', 'textStart'];
 /** Squash and stretch (core/stretch.ts). */
 export const STRETCH_PROPS: PropName[] = ['stretch', 'stretchAngle'];
 /** Size properties: rectangles and ellipses only. They grow and shrink around the pivot. */
@@ -430,6 +438,7 @@ export const PROP_LABELS: Record<PropName, string> = {
   opacity: 'Opacity',
   fill: 'Fill',
   fillGradient: 'Gradient',
+  textStart: 'Start along path',
   stroke: 'Stroke',
   strokeWidth: 'Stroke width',
   draw: 'Draw',

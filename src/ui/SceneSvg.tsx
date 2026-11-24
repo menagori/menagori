@@ -11,6 +11,7 @@ import { expandWidthStroke, hasWidthProfile } from '../core/widthStroke';
 import { resolveProps } from '../core/interpolate';
 import { pointsToD } from '../core/pathPoints';
 import { gradientSvg } from '../core/gradient';
+import { lettersAlong } from '../core/textPath';
 import { paintGradient } from '../core/svgExport';
 import { morphDAt } from '../core/morph';
 import type { Project, SceneNode } from '../core/types';
@@ -21,6 +22,7 @@ import type { Project, SceneNode } from '../core/types';
  * so what you see is always what you get.
  */
 export function SceneContent({ project, time, under, over, outlineIds }: { project: Project; time: number; under?: ReactNode; over?: ReactNode; outlineIds?: string[] }) {
+  sceneRoot = project.nodes;
   return (
     <>
       <MaskFilters />
@@ -32,6 +34,9 @@ export function SceneContent({ project, time, under, over, outlineIds }: { proje
     </>
   );
 }
+
+/** The layer tree being drawn (text along a path looks its path up in it). Set while rendering. */
+let sceneRoot: SceneNode[] = [];
 
 /** Colour filters used by masks (defined once per document). */
 export function MaskFilters() {
@@ -197,15 +202,18 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
             const a = letterAlpha(i) * (p.fillOpacity ?? 1);
             return <tspan key={i} fillOpacity={a} strokeOpacity={letterAlpha(i)}>{c}</tspan>;
           });
+      // Along a path: every letter has its own place and turn.
+      const along = g.onPath ? lettersAlong(sceneRoot, node, time) : null;
       inner = (
         <text
-          x={g.x}
-          y={g.y}
+          x={along ? along.x.join(' ') : g.x}
+          y={along ? along.y.join(' ') : g.y}
+          rotate={along ? along.rotate.join(' ') : undefined}
           fontSize={g.fontSize}
           fontFamily={g.fontFamily}
           fontWeight={g.fontWeight}
-          letterSpacing={g.letterSpacing}
-          textAnchor={g.textAnchor}
+          letterSpacing={along ? undefined : g.letterSpacing}
+          textAnchor={along ? 'start' : g.textAnchor}
           style={{ whiteSpace: 'pre' }}
           fill={outline ? 'none' : p.fill}
           fillOpacity={reveal >= 0.999 ? paint.fillOpacity : undefined}
