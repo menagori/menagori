@@ -1,6 +1,7 @@
 // A small store: one state object, immutable project snapshots, undo/redo.
 // Projects are small, so every edit clones the project and mutates the clone.
 
+import type { CombineOp } from '../core/combine';
 import { withCurrentFormat } from '../core/projectFile';
 import { findNode } from '../core/tree';
 import { isStill } from '../core/projectMode';
@@ -156,6 +157,10 @@ export interface EditorState {
   quickMenu: { x: number; y: number } | null;
   /** Right-click menu for the selected layers (screen position). */
   contextMenu: { x: number; y: number } | null;
+  /** Shape builder bar: the combine button under the pointer, previewed on the canvas. */
+  combinePreview: CombineOp | null;
+  /** The Grow / shrink panel is open at this screen point (from Properties → Shape or the right-click menu). */
+  growOpen: { x: number; y: number } | null;
   /** Colours used lately, newest first (remembered between sessions). */
   recentColors: string[];
   exportOpen: boolean;
@@ -251,6 +256,8 @@ let state: EditorState = {
   penBarOpen: (() => { try { return localStorage.getItem('velori.ui.penBarOpen') !== '0'; } catch { return true; } })(),
   quickMenu: null,
   contextMenu: null,
+  combinePreview: null,
+  growOpen: null,
   recentColors: (() => { try { const v = JSON.parse(localStorage.getItem('velori.ui.recentColors') ?? '[]'); return Array.isArray(v) ? v.filter((c) => typeof c === 'string').slice(0, 8) : []; } catch { return []; } })(),
   timelineMode: 'bars',
   timelineCollapsed: (() => { try { return localStorage.getItem('velori.ui.timelineCollapsed') === '1'; } catch { return false; } })(),

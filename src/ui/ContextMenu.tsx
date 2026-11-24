@@ -8,6 +8,7 @@ import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection
 import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths, turnSelection } from './measure';
 import { Icon, ICONS } from './Icon';
+import { openGrow } from './GrowPanel';
 
 type Btn = { label: string; text?: string; icon?: string; run: () => void; off?: boolean };
 /** A menu line, a separator, or a compact row of small buttons (keeps the menu short). */
@@ -87,6 +88,7 @@ export function ContextMenu() {
     { label: 'Join paths', keys: '⌘J', run: joinSelectedPaths, off: nodes.length !== 2 },
     { label: 'Outline stroke', run: outlineStrokeSelection, off: none },
     { label: 'Simplify to lines & arcs', run: simplifySelection, off: none },
+    { label: 'Grow / shrink…', run: () => openGrow({ x: contextMenu.x, y: contextMenu.y }), off: none },
     'sep',
     ...maskItems,
     'sep',

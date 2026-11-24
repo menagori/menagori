@@ -22,7 +22,9 @@ import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
 import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, setUi, showToast, useEditor } from '../state/store';
 import type { AssistantKind } from '../core/types';
-import { Icon, ICONS, PENCIL_HELPERS } from './Icon';
+import { COMBINE_HELPERS, Icon, ICONS, PENCIL_HELPERS } from './Icon';
+import { COMBINE_LABELS, combineSelection } from './builder';
+import type { CombineOp } from '../core/combine';
 
 export const SHAPE_ICONS: Record<ShapeKind, string> = {
   rect: ICONS.shapeRect,
@@ -488,7 +490,7 @@ export function ToolOptionsBar() {
       break;
     }
     case 'builder':
-      body = <Hint>Drag across regions to join them into one shape · Alt-drag to remove regions · Click a region to split it off</Hint>;
+      body = <><CombineButtons /><Hint>Or by hand: drag across regions to join them into one shape · Alt-drag to remove regions · Click a region to split it off</Hint></>;
       break;
     case 'text':
       body = <Hint>Click on the canvas to add text, then type it in Properties · Double-click a text to edit it</Hint>;
@@ -570,5 +572,35 @@ function AlignOptions() {
         <button type="button" className="icon-btn small" aria-label="Flip vertical" title="Flip vertical: mirror top and bottom (⇧V)" onClick={() => flipSelection('v')}><Icon d={ICONS.flipV} size={16} /></button>
       </div>
     </>
+  );
+}
+
+const COMBINE_BUTTONS: { op: CombineOp; icon: string; helper?: (typeof COMBINE_HELPERS)[keyof typeof COMBINE_HELPERS] }[] = [
+  { op: 'join', icon: ICONS.combineJoin, helper: COMBINE_HELPERS.join },
+  { op: 'cut', icon: ICONS.combineCut, helper: COMBINE_HELPERS.cut },
+  { op: 'overlap', icon: ICONS.combineOverlap, helper: COMBINE_HELPERS.overlap },
+  { op: 'exclude', icon: ICONS.combineExclude },
+  { op: 'split', icon: ICONS.combineSplit },
+];
+
+/** Shape builder bar: one-click combine of the selected closed shapes; hovering a button previews it on the canvas. */
+function CombineButtons() {
+  const { selectedIds, project } = useEditor();
+  const closed = selectedIds.filter((id) => {
+    const n = findNode(project.nodes, id);
+    return !!n && !n.hidden && n.type !== 'group' && n.type !== 'text' && (!n.geom.points || !!n.geom.closed);
+  }).length;
+  const ok = closed >= 2;
+  return (
+    <div className="opt-align opt-combine" role="group" aria-label="Combine shapes" onPointerLeave={() => setUi({ combinePreview: null })}>
+      {COMBINE_BUTTONS.map((b) => (
+        <button key={b.op} type="button" className="icon-btn small" aria-label={COMBINE_LABELS[b.op].label}
+          title={ok ? COMBINE_LABELS[b.op].tip : 'Select two or more closed shapes (Shift-click) to combine them'} disabled={!ok}
+          onPointerEnter={() => ok && setUi({ combinePreview: b.op })} onFocus={() => ok && setUi({ combinePreview: b.op })} onBlur={() => setUi({ combinePreview: null })}
+          onClick={() => combineSelection(b.op)}>
+          <Icon d={b.icon} helper={b.helper} size={16} />
+        </button>
+      ))}
+    </div>
   );
 }

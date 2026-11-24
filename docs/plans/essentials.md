@@ -1,6 +1,6 @@
 # Plan: everyday essentials
 
-Status: **Phase 1 built** (2026-11-24), see [editor-ui.md](../editor-ui.md) → Select tool bar, selection and style. Decided while building: the copied style stays in memory in the tab (not on the system clipboard); right-click with nothing selected shows a short canvas menu (Paste, Select all) instead of a list of greyed-out items; no Copy style tip (the *two shapes selected* tip already fires then), a step in *Resize, rotate and duplicate* instead; no turn buttons in the tablet pen bar (no room; the Select bar works in tablet mode).
+Status: **Phases 1–2 built** (2026-11-24). Phase 2 (combine buttons, Grow / shrink): see [editor-ui.md](../editor-ui.md) → Combine and Grow / shrink. Decided while building: Grow / shrink is a small floating panel (opened from the Shape section chip or the right-click menu) so it also works with several layers selected, which have no Shape section; it previews by really applying (one undo step); a shrink in place that splits a shape makes separate layers; with sharp corners a shrink leaves a small mitred bump where a neck was (as other editors do). Phase 1: see [editor-ui.md](../editor-ui.md) → Select tool bar, selection and style. Decided while building: the copied style stays in memory in the tab (not on the system clipboard); right-click with nothing selected shows a short canvas menu (Paste, Select all) instead of a list of greyed-out items; no Copy style tip (the *two shapes selected* tip already fires then), a step in *Resize, rotate and duplicate* instead; no turn buttons in the tablet pen bar (no room; the Select bar works in tablet mode).
 
 The basic operations people expect from any vector or animation editor, added without making
 the editor feel busier. When a phase ships, move what it built into the area docs
@@ -75,7 +75,7 @@ undo step. Check first that ⌥⌘C / ⌥⌘V are free in `App.tsx`.
 Lessons: add steps for turning and flipping to *Resize, rotate and duplicate*; add a tip for
 Copy / Paste style the first time two layers are selected with different colours.
 
-## Phase 2: combine shapes and grow / shrink
+## Phase 2: combine shapes and grow / shrink (built)
 
 **One-click combine (Shape builder bar).** With two or more closed shapes selected, the bar shows
 five icon buttons before the hint, styled like the shape picker:

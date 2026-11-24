@@ -6,6 +6,7 @@ import type { ToolId } from './state/store';
 const pickTool = (id: ToolId) => { if (toolShown(id)) setTool(id); };
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
+import { GrowPanel } from './ui/GrowPanel';
 import { useEffect } from 'react';
 import { copyStyle, pasteStyle, selectAllLayers, leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
 import { getState, insideGroupOf, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
@@ -223,6 +224,7 @@ export function App() {
       <QuickMenu />
       <TabletSlider />
       <ContextMenu />
+      <GrowPanel />
       <LearnLayer />
       {toast && (
         <div className={`toast ${toast.kind}`} role="status">

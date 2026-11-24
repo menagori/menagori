@@ -49,8 +49,10 @@ import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
 import { invertIds, sameLookIds, selectableIds } from '../core/selection';
 import { applyStyle, styleOf } from '../core/style';
+import { offsetOutline, tidyRing } from '../core/combine';
+import { pointsToD } from '../core/pathPoints';
 import type { LayerStyle } from '../core/style';
-import { activeAssistantOf, edit, getState, insideGroupOf, setPhase, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
+import { activeAssistantOf, beginGesture, edit, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import type { ToolId, ToolOptions } from './store';
 
@@ -1427,6 +1429,112 @@ export function cutSelection(): void {
 // ---------- Path tools ----------
 
 const paints = (c: string | undefined) => !!c && c !== 'none' && c !== 'transparent';
+
+// ---------- Grow / shrink outline ----------
+
+export interface GrowOptions {
+  /** Artboard px: above 0 grows, below 0 shrinks. */
+  distance: number;
+  corners: 'round' | 'sharp';
+  /** Keep the original and add the result as a new layer (grown: behind it; shrunk: in front). */
+  asNew: boolean;
+}
+
+/** The open Grow / shrink panel: the project before it, so every change previews from scratch. */
+let growSession: { before: Project; ids: string[]; made: string[] } | null = null;
+
+/** Layers made from pieces of polygons, in the layer's own coordinates, looking like `n`. */
+function piecesToNodes(n: SceneNode, pieces: Vec[][][], name: string, keepId: boolean): SceneNode[] {
+  return pieces.map((rings, i) => {
+    const geom = rings.length === 1
+      ? { points: tidyRing(rings[0]), closed: true }
+      : { d: rings.map((r) => pointsToD(tidyRing(r), true)).join(' ') };
+    const out: SceneNode = {
+      ...structuredClone(n),
+      id: keepId && i === 0 ? n.id : newId(),
+      name: pieces.length > 1 ? `${name} ${i + 1}` : name,
+      type: 'path',
+      geom: { ...geom, ...(n.geom.transform ? { transform: n.geom.transform } : {}) },
+      tracks: Object.fromEntries(Object.entries(n.tracks).filter(([k]) => ['x', 'y', 'rotation', 'scale', 'opacity', 'fill', 'stroke', 'strokeWidth', 'fillOpacity'].includes(k))),
+    };
+    delete out.widthProfile;
+    delete out.widthDraw;
+    if (!keepId || i > 0) { delete out.effects; delete out.mask; delete out.children; }
+    return out;
+  });
+}
+
+/**
+ * Grow / shrink panel: shows the result of these options on the selected layers (live, in every
+ * view). The first call starts one undo step; growFinish keeps or drops it.
+ * Returns how many layers vanished (shrunk away), for the panel to say so.
+ */
+export function growPreview(opts: GrowOptions): { changed: number; vanished: number } {
+  const s = getState();
+  if (!growSession) {
+    if (!s.selectedIds.length) return { changed: 0, vanished: 0 };
+    beginGesture();
+    growSession = { before: s.project, ids: [...s.selectedIds], made: [] };
+  }
+  const { before, ids } = growSession;
+  const t = s.time;
+  let changed = 0, vanished = 0;
+  const made: string[] = [];
+  edit((p) => {
+    p.nodes = structuredClone(before.nodes);
+    if (!opts.distance) return;
+    const seen = new Set<string>();
+    const run = (n: SceneNode) => {
+      if (seen.has(n.id) || n.locked) return;
+      seen.add(n.id);
+      if (n.type === 'group') { [...(n.children ?? [])].forEach(run); return; }
+      if (n.type === 'text') return;
+      const copy = structuredClone(n);
+      if (!ensureEditablePoints(copy)) return;
+      const shape = shapeAt(copy, t);
+      if (!shape) return;
+      const scale = Math.abs(resolveProps(n, t).scale) || 1;
+      const pieces = offsetOutline(shape, opts.distance / scale, opts.corners);
+      const list = siblingList(p.nodes, n.id);
+      if (!list) return;
+      changed++;
+      const at = list.findIndex((x) => x.id === n.id);
+      const grow = opts.distance > 0;
+      if (opts.asNew) {
+        if (!pieces.length) { vanished++; return; }
+        const outs = piecesToNodes(copy, pieces, `${n.name} ${grow ? 'grown' : 'shrunk'}`, false);
+        list.splice(grow ? at : at + 1, 0, ...outs);
+        made.push(...outs.map((o) => o.id));
+        return;
+      }
+      if (!pieces.length) { vanished++; list.splice(at, 1); return; }
+      if (pieces.length === 1 && pieces[0].length === 1 && n.type === 'path' && !n.tracks.pathData) {
+        // One plain outline: change it in place (a shape key at the playhead when it morphs).
+        ensureEditablePoints(n);
+        withShapeAt(n, t, (sh) => { sh.points = tidyRing(pieces[0][0]); sh.closed = true; });
+        delete n.widthProfile;
+        delete n.widthDraw;
+        return;
+      }
+      const outs = piecesToNodes(copy, pieces, n.name, true);
+      list.splice(at, 1, ...outs);
+    };
+    for (const id of ids) { const n = findNode(p.nodes, id); if (n) run(n); }
+  }, { history: false });
+  growSession.made = made;
+  return { changed, vanished };
+}
+
+/** Closes the Grow / shrink panel: keep (one undo step; new layers get selected) or cancel (back to how it was). */
+export function growFinish(keep: boolean): void {
+  const g = growSession;
+  growSession = null;
+  setUi({ growOpen: null });
+  if (!g) return;
+  if (!keep) { undo(); return; }
+  if (g.made.length) setUi({ selectedIds: g.made, selectedId: g.made[g.made.length - 1], selectedPoints: [], selectedKeys: [] });
+}
+
 
 /**
  * Outline stroke: turns the stroke of the selected paths into a filled, editable shape (as the

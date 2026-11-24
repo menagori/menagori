@@ -53,6 +53,31 @@ function removeLoops(poly: Vec[], closed: boolean, window = 80): Vec[] {
  * joined by a seam, so it fills as a ring without needing a hole.
  */
 export function outlineStroke(shape: ShapeValue, width: number, style: StrokeStyle = {}, profile?: WidthPoint[]): ShapeValue | null {
+  const sides = strokeSides(shape, width, style, profile);
+  if (!sides) return null;
+  const { L, R, closed, cap } = sides;
+  let poly: Vec[];
+  if (closed) {
+    // Outside edge, seam, inside edge backwards, seam back.
+    let k = 0;
+    R.forEach((q, i) => { if (Math.hypot(q.x - L[0].x, q.y - L[0].y) < Math.hypot(R[k].x - L[0].x, R[k].y - L[0].y)) k = i; });
+    const Rr = [...R.slice(k), ...R.slice(0, k)]; // starts next to where the outside edge starts
+    poly = [...L, L[0], Rr[0], ...Rr.slice(1).reverse(), Rr[0]];
+  } else poly = [...L, ...cap.end, ...R.slice().reverse(), ...cap.start];
+  // Drop repeats, then rebuild from lines and arcs (an offset line is a line, an offset arc an arc).
+  const clean = poly.filter((p, i) => i === 0 || Math.hypot(p.x - poly[i - 1].x, p.y - poly[i - 1].y) > 1e-4);
+  const points: PathPoint[] = clean.map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }));
+  if (points.length < 3) return null;
+  return simplifyToLinesAndArcs({ points, closed: true }, Math.max(0.15, Math.min(0.5, width / 30)), false) ?? { points, closed: true };
+}
+
+/**
+ * The two edges of a stroke of the given width along a path, as polygons: L on the left of the
+ * path's direction, R on the right (for a closed path, one is the outline grown by width / 2 and
+ * the other the outline shrunk by it). Open paths also get their end caps. Null when there is
+ * nothing to outline.
+ */
+export function strokeSides(shape: ShapeValue, width: number, style: StrokeStyle = {}, profile?: WidthPoint[]): { L: Vec[]; R: Vec[]; closed: boolean; cap: { start: Vec[]; end: Vec[] } } | null {
   const { pts: raw, length, closed } = samplePath(shape, Math.max(0.5, Math.min(2, width / 4)));
   if (raw.length < 2 || length <= 0 || !(width > 0)) return null;
   const pts = raw.map((p) => ({ x: p.x, y: p.y, s: p.s, corner: !!p.corner }));
@@ -100,14 +125,8 @@ export function outlineStroke(shape: ShapeValue, width: number, style: StrokeSty
   };
 
   const L = side(1), R = side(-1);
-  let poly: Vec[];
-  if (closed) {
-    // Outside edge, seam, inside edge backwards, seam back.
-    let k = 0;
-    R.forEach((q, i) => { if (Math.hypot(q.x - L[0].x, q.y - L[0].y) < Math.hypot(R[k].x - L[0].x, R[k].y - L[0].y)) k = i; });
-    const Rr = [...R.slice(k), ...R.slice(0, k)]; // starts next to where the outside edge starts
-    poly = [...L, L[0], Rr[0], ...Rr.slice(1).reverse(), Rr[0]];
-  } else {
+  if (closed) return { L, R, closed, cap: { start: [], end: [] } };
+  {
     const cap = (i: number, t: Vec, from: Vec, to: Vec): Vec[] => {
       const p = pts[i], h = hw(i);
       if (h < 1e-6) return [];
@@ -116,11 +135,6 @@ export function outlineStroke(shape: ShapeValue, width: number, style: StrokeSty
       return [];
     };
     const tEnd = dirIn(n - 1), tStart = { x: -dirOut(0).x, y: -dirOut(0).y };
-    poly = [...L, ...cap(n - 1, tEnd, L[L.length - 1], R[R.length - 1]), ...R.slice().reverse(), ...cap(0, tStart, R[0], L[0])];
+    return { L, R, closed, cap: { end: cap(n - 1, tEnd, L[L.length - 1], R[R.length - 1]), start: cap(0, tStart, R[0], L[0]) } };
   }
-  // Drop repeats, then rebuild from lines and arcs (an offset line is a line, an offset arc an arc).
-  const clean = poly.filter((p, i) => i === 0 || Math.hypot(p.x - poly[i - 1].x, p.y - poly[i - 1].y) > 1e-4);
-  const points: PathPoint[] = clean.map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }));
-  if (points.length < 3) return null;
-  return simplifyToLinesAndArcs({ points, closed: true }, Math.max(0.15, Math.min(0.5, width / 30)), false) ?? { points, closed: true };
 }

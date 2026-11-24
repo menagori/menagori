@@ -144,7 +144,7 @@ function traceFaces(edges: [Vec, Vec][]): { ring: Vec[]; area: number; halfEdges
 }
 
 /** A point safely inside a face (and outside its holes). */
-function interiorPoint(outer: Vec[], holes: Vec[][]): Vec | null {
+export function interiorPoint(outer: Vec[], holes: Vec[][]): Vec | null {
   const sign = Math.sign(ringArea(outer)) || 1;
   for (let i = 0; i < outer.length; i++) {
     const a = outer[i], b = outer[(i + 1) % outer.length];

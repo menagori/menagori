@@ -15,7 +15,7 @@ import { PoseOverlay } from './PoseOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { chainTo } from '../core/groups';
 import { gridPath, isPoint, pencilToPath, pointsToD, snapToGrid, strokeSegments } from '../core/pathPoints';
 import type { StrokeEvent } from '../core/pathPoints';
@@ -42,6 +42,7 @@ import { OnionSkins } from './OnionSkins';
 import { ToolOptionsBar } from './Tools';
 import { applyBuilder, computeBuilder } from './builder';
 import type { BuilderState } from './builder';
+import { keptRegions } from '../core/combine';
 import { ringsToD } from '../core/arrangement';
 import { sizeDetached } from '../core/size';
 import { arcRun, bendCurve, bendRun, bendSnaps, reshapeArcs, sagitta, segmentArc, sweepThrough } from '../core/arcEdit';
@@ -159,6 +160,9 @@ export function Canvas() {
   const [handCursor, setHandCursor] = useState(false);
   const [builder, setBuilder] = useState<BuilderState | null>(null);
   const builderRef = useRef<BuilderState | null>(null);
+  // Shape builder bar: the combine under the pointer, shown on the regions (kept ones lit, the rest faded).
+  const combinePreview = editor.combinePreview;
+  const combineKept = useMemo(() => (tool === 'builder' && builder && combinePreview ? keptRegions(builder.regions, builder.shapeIds, combinePreview) : null), [tool, builder, combinePreview]);
   builderRef.current = builder;
   const [picked, setPicked] = useState<{ ids: number[]; remove: boolean } | null>(null);
 
@@ -1693,13 +1697,13 @@ export function Canvas() {
       >
         <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
         {tool === 'builder' && builder && (
-          <g className="builder-regions">
+          <g className={`builder-regions${combineKept ? ' previewing' : ''}`}>
             {builder.regions.map((r, i) => (
               <path
                 key={i}
                 data-region={i}
                 d={ringsToD(r.rings)}
-                className={`region${picked?.ids.includes(i) ? (picked.remove ? ' removing' : ' picked') : ''}`}
+                className={`region${picked?.ids.includes(i) ? (picked.remove ? ' removing' : ' picked') : ''}${combineKept ? (combineKept.has(i) ? ' keep' : ' drop') : ''}`}
                 strokeWidth={1 / scale}
               />
             ))}

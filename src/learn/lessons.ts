@@ -461,7 +461,7 @@ const LESSON_LIST: Lesson[] = [
   {
     id: 'builder',
     title: 'Shape builder',
-    summary: 'Join and cut overlapping shapes by dragging across their regions.',
+    summary: 'Join and cut overlapping shapes: drag across their regions, or one click in the bar.',
     minutes: 2,
     next: 'align',
     steps: [
@@ -470,6 +470,8 @@ const LESSON_LIST: Lesson[] = [
       { text: (s) => `Pick the **Shape builder**${s.tabletMode ? ' (top bar or quick menu)' : ' (M)'}.`, target: tool('Shape builder'), done: (s) => s.tool === 'builder' },
       { text: 'Drag across two regions to join them into one shape.', target: 'svg.artboard', done: (s, c) => !same(s.project.nodes, c.start.project.nodes) },
       { text: 'Click a single region to split it off as its own shape; Alt-drag removes regions. Press **Next** when done.', target: 'svg.artboard' },
+      { text: 'For the usual cases there are one-click buttons in the bar: **Join**, **Cut away**, **Keep overlap**, **Remove overlap** and **Split into pieces**. With two overlapping shapes selected, hover one to see what stays, click to do it. Press **Next**.', target: '.opt-combine' },
+      { text: 'One more: **Grow / shrink…** in **Properties → Shape** (or the right-click menu) makes an outline bigger or smaller all round, as a new layer behind it if you like (a sticker outline). Open it, or press **Next**.', target: '#grow-shrink', optional: true, done: (s) => !!s.growOpen },
     ],
   },
   {

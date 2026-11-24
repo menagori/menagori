@@ -4,12 +4,13 @@
 import { addInto } from '../core/groups';
 import type { InputShape, Region } from '../core/arrangement';
 import { buildRegions, mergeRegions } from '../core/arrangement';
+import { combinePieces, tidyRing } from '../core/combine';
+import type { CombineOp } from '../core/combine';
 import { animatedProps } from '../core/interpolate';
-import { pointsToD, simplify } from '../core/pathPoints';
-import { simplifyToLinesAndArcs } from '../core/lineArcFit';
+import { pointsToD } from '../core/pathPoints';
 import { pathNode } from '../core/shapes';
 import { findNode, removeNode, walk } from '../core/tree';
-import type { PathPoint, SceneNode, Vec } from '../core/types';
+import type { SceneNode, Vec } from '../core/types';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
 import { edit, getState, insideGroupOf, setUi, showToast } from '../state/store';
@@ -67,16 +68,6 @@ export function computeBuilder(): BuilderState {
 
 const STYLE_KEYS = ['fill', 'stroke', 'strokeWidth', 'opacity', 'fillOpacity'] as const;
 
-/**
- * A merged outline (a fine polygon) rebuilt as lines and arcs: straight sides stay straight,
- * round parts become real arcs, corners stay sharp. Falls back to the plain polygon.
- */
-function tidyRing(ring: Vec[]): PathPoint[] {
-  const poly = simplify([...ring, ring[0]], 0.15).slice(0, -1);
-  const fit = poly.length > 3 ? simplifyToLinesAndArcs({ points: poly.map((p) => ({ x: p.x, y: p.y })), closed: true }, 0.4, false) : null;
-  const pts = fit && fit.points.length >= 2 && fit.points.length < poly.length ? fit.points : poly;
-  return pts.map((p) => ({ ...p, x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }));
-}
 
 function nodeFromRings(rings: Vec[][], name: string, from: SceneNode): SceneNode {
   const style: Partial<SceneNode['base']> = {};
@@ -107,19 +98,11 @@ export function applyBuilder(state: BuilderState, picked: number[], remove: bool
   const rest = state.regions.filter((_, i) => !pickedSet.has(i));
   const biggest = chosen.reduce((a, b) => (Math.abs(b.area) > Math.abs(a.area) ? b : a));
   const mergedTop = topOf(biggest);
-  let animatedLost = false;
-  const newIds: string[] = [];
   let shapeNo = 0;
   walk(s.project.nodes, () => { shapeNo++; });
-
-  edit((p) => {
-    const originals = state.shapeIds.map((id) => findNode(p.nodes, id)!).filter(Boolean);
-    // Where to put the results: at the lowest original's place among the top-level layers.
-    const topIndex = (id: string) => p.nodes.findIndex((n) => n.id === id || !!findNode(n.children ?? [], id));
-    const insertAt = Math.min(...originals.map((o) => topIndex(o.id)).filter((i) => i >= 0));
+  replaceShapes(state.shapeIds, (originals) => {
     const created: SceneNode[] = [];
     for (const o of originals) {
-      if (animatedProps(o).length) animatedLost = true;
       const mine = rest.filter((r) => topOf(r) === o.id);
       if (mine.length) {
         const rings = mergeRegions(mine);
@@ -130,13 +113,60 @@ export function applyBuilder(state: BuilderState, picked: number[], remove: bool
         if (rings.length) created.push(nodeFromRings(rings, `Shape ${++shapeNo}`, o));
       }
     }
+    return created;
+  });
+}
+
+/**
+ * Swaps the shapes `ids` for the layers `make` builds from them, as one undo step: at the
+ * lowest original's place among the top-level layers (inside an entered group: on top in it),
+ * then selects them. Results are still shapes, so animations on the originals are lost (toast).
+ */
+function replaceShapes(ids: string[], make: (originals: SceneNode[]) => SceneNode[]): void {
+  const s = getState();
+  let animatedLost = false;
+  const newIds: string[] = [];
+  edit((p) => {
+    const originals = ids.map((id) => findNode(p.nodes, id)!).filter(Boolean);
+    animatedLost = originals.some((o) => animatedProps(o).length > 0);
+    const topIndex = (id: string) => p.nodes.findIndex((n) => n.id === id || !!findNode(n.children ?? [], id));
+    const insertAt = Math.min(...originals.map((o) => topIndex(o.id)).filter((i) => i >= 0));
+    const created = make(originals);
     for (const o of originals) removeNode(p.nodes, o.id);
-    // Inside an entered group the new shapes stay in it (on top); else where the originals were.
     const inside = insideGroupOf();
     if (inside) addInto(p, inside, created, s.time);
     else p.nodes.splice(Math.min(insertAt, p.nodes.length), 0, ...created);
     newIds.push(...created.map((c) => c.id));
   });
-  setUi({ selectedIds: newIds, selectedId: newIds[newIds.length - 1] ?? null, selectedPoints: [], selectedKeys: [] });
-  if (animatedLost) showToast('The shape builder makes new, still shapes: animations on the original shapes were not kept.');
+  setUi({ selectedIds: newIds, selectedId: newIds[newIds.length - 1] ?? null, selectedPoints: [], selectedKeys: [], combinePreview: null });
+  if (animatedLost) showToast('Combining makes new, still shapes from this moment: animations on the original shapes were not kept.');
+}
+
+export const COMBINE_LABELS: Record<CombineOp, { label: string; tip: string }> = {
+  join: { label: 'Join', tip: 'Join: one shape covering them all (looks like the top one)' },
+  cut: { label: 'Cut away', tip: 'Cut away: the shapes in front cut out of the one at the back' },
+  overlap: { label: 'Keep overlap', tip: 'Keep overlap: only where they all overlap' },
+  exclude: { label: 'Remove overlap', tip: 'Remove overlap: everything except where they overlap' },
+  split: { label: 'Split into pieces', tip: 'Split into pieces: every overlap becomes its own shape' },
+};
+
+/** Shape builder bar: one-click Join / Cut away / Keep overlap / Remove overlap / Split on the selected shapes. One undo step. */
+export function combineSelection(op: CombineOp): void {
+  const b = computeBuilder();
+  if (b.message) { showToast(b.message); return; }
+  const pieces = combinePieces(b.regions, b.shapeIds, op);
+  if (!pieces.length) { showToast(op === 'overlap' ? 'These shapes have no place where they all overlap.' : 'Nothing would be left.'); return; }
+  let shapeNo = 0;
+  walk(getState().project.nodes, () => { shapeNo++; });
+  replaceShapes(b.shapeIds, (originals) => {
+    const byId = new Map(originals.map((o) => [o.id, o]));
+    const made: { n: SceneNode; z: number }[] = [];
+    for (const piece of pieces) {
+      const from = byId.get(piece.from) ?? originals[originals.length - 1];
+      const rings = mergeRegions(piece.regions);
+      if (rings.length) made.push({ n: nodeFromRings(rings, op === 'cut' ? from.name : `Shape ${++shapeNo}`, from), z: originals.indexOf(from) });
+    }
+    // Pieces keep the paint order of the shapes they look like (sort is stable).
+    return made.sort((a, b) => a.z - b.z).map((x) => x.n);
+  });
 }

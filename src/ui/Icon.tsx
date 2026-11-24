@@ -73,6 +73,11 @@ export const ICONS = {
   turnRight: 'M4 11h10v10H4zM8 5h5a5 5 0 0 1 5 5v4M15 11l3 3 3-3',
   flipH: 'M12 3v18M9 6v12H3zM15 6v12h6z',
   flipV: 'M3 12h18M6 9h12V3zM6 15h12v6z',
+  combineJoin: 'M3 7h6V3h12v12h-6v4H3z',
+  combineCut: 'M3 7h6v8h6v4H3z',
+  combineOverlap: 'M9 7h6v8H9z',
+  combineExclude: 'M3 7h6V3h12v12h-6v4H3zM9 7h6v8H9z',
+  combineSplit: 'M3 7h12v12H3zM9 3h12v12H9z',
 } as const;
 
 /**
@@ -89,6 +94,13 @@ export const PENCIL_HELPERS = {
   radius: { d: 'M5 12L8 5L16 19L19 12', dots: [[8, 5], [16, 19]] },
   // The rest of the arc's circle and its centre.
   linesArcs: { d: 'M9 14a6.5 6.5 0 0 0 13 0', dashed: true, dots: [[15.5, 14]] },
+} as const satisfies Record<string, IconHelper>;
+
+/** Combine buttons: the shapes that go, drawn faint behind what stays. */
+export const COMBINE_HELPERS = {
+  join: { d: 'M9 7h6v8', dashed: true },
+  cut: { d: 'M9 3h12v12H9z', dashed: true },
+  overlap: { d: 'M3 7h12v12H3zM9 3h12v12H9z', dashed: true },
 } as const satisfies Record<string, IconHelper>;
 
 export function Icon({ d, size = 16, stroke = 'currentColor', fill = 'none', width = 1.8, helper }: { d: string; size?: number; stroke?: string; fill?: string; width?: number; helper?: IconHelper }) {

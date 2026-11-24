@@ -116,7 +116,7 @@ limit) stays visible as `.opt-editing` text.
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
 | R | Shapes (rect, ellipse, polygon, star, line, arrow, Velori logo) | `core/shapes.ts` |
 | T | Text | `Canvas.tsx`, Text section |
-| M | Shape builder | `ui/builder.ts`, `core/arrangement.ts` |
+| M | Shape builder: drag across regions, or the one-click combine buttons in its bar (see below) | `ui/builder.ts`, `core/arrangement.ts`, `core/combine.ts` |
 | L | Low-poly | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
 | Q | Polish: lasso + clean-up scripts, see [polish.md](polish.md) | `PolishOverlay.tsx`, `state/polish.ts`, `core/polish/` |
 | J | Pose (skeleton, IK, joint limits) | `PoseOverlay.tsx`, `state/pose.ts`, see [rigging.md](rigging.md) |
@@ -149,6 +149,34 @@ limit) stays visible as `.opt-editing` text.
   actions share one compact row (`{ row, buttons }` items, `.ctx-row`): *Style* (Copy, Paste),
   *Turn, flip* (four icons) and, at the end, *Select* (Same fill, Same stroke, Invert). The menu
   scrolls when the window is shorter than it. Add new actions to a row where they fit.
+
+## Combine and Grow / shrink
+
+- **Combine buttons** (`CombineButtons` in `Tools.tsx`, Shape builder bar): Join, Cut away, Keep
+  overlap, Remove overlap, Split into pieces (`CombineOp`). Enabled with two or more closed,
+  visible shapes selected. Hover / focus sets `EditorState.combinePreview`; `Canvas.tsx` then
+  marks the builder's regions `.keep` / `.drop` from `keptRegions()`. A click runs
+  `combineSelection(op)` (`ui/builder.ts`): `computeBuilder()` (the same regions as the drag
+  builder), `core/combine.combinePieces(regions, order, op)` (pure, tested: which regions make
+  each result and whose look it takes), then `replaceShapes()`, shared with the drag builder
+  (one undo step, results where the lowest original was or inside the entered group, still
+  shapes made at the playhead, toast when animations are lost). Results with holes or several
+  parts are one compound path (`geom.d`), like the drag builder's.
+- **Grow / shrink** (`ui/GrowPanel.tsx`, opened by `openGrow()` from the `#grow-shrink` chip in
+  Properties → Shape or the right-click menu; `EditorState.growOpen` is where it shows). Every
+  change calls `growPreview(opts)` (`state/actions.ts`): the first call is `beginGesture()`, each
+  one rebuilds from the project as it was when the panel opened, so the preview is the real
+  result in every renderer. `growFinish(true)` keeps it (Apply, Enter, a click outside);
+  `growFinish(false)` undoes it (Cancel, Esc, ⌘Z). Geometry: `core/combine.offsetOutline(shape, d,
+  corners)` uses the stroke edges of `strokeSides()` (`core/outlineStroke.ts`, width 2|d|), picks
+  the grown or shrunk edge by area, cleans folds with `buildRegions` + `mergeRegions`, and for a
+  shrink drops bits closer than |d| to the original outline (thin parts vanish; a neck splits a
+  shape in two). `ringsToPieces` sorts the rings into pieces with their holes; `tidyRing`
+  (moved here from the builder) rebuilds lines and arcs. The distance is in artboard px (divided
+  by the layer's own Scale). In place, one plain piece replaces the outline at the playhead
+  (`withShapeAt`); several pieces or holes replace the layer with new ones (the first keeps its
+  id). Known limit: in Draw with *Whole animation*, an in-place change of a morphing outline is
+  spread by the first pointer-up inside the panel only.
 
 ## Canvas overlays (drawn over the artboard, never exported)
 

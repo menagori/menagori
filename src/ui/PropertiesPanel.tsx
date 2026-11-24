@@ -20,6 +20,7 @@ import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
 import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, useEditor } from '../state/store';
+import { openGrow } from './GrowPanel';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
 import { CurveEditor } from './CurveEditor';
@@ -885,6 +886,7 @@ function ShapeRow({ node, time }: { node: SceneNode; time: number }) {
         )}
         <button type="button" className="btn-chip small" title="Rebuild this path from straight lines and circular arcs only. Tidiness is set in the Point select or Pencil options." onClick={simplifySelection}>Simplify</button>
         <button type="button" className="btn-chip small" disabled={node.base.stroke === 'none' && !node.tracks.stroke?.length} title="Turn the stroke into a filled shape you can edit (as it looks at the playhead)" onClick={outlineStrokeSelection}>Outline stroke</button>
+        {node.type !== 'text' && <button type="button" className="btn-chip small" id="grow-shrink" title="Make the outline bigger or smaller all round by a distance: sticker outlines, cut margins, thinner shapes" onClick={(e) => openGrow(e.currentTarget)}>Grow / shrink…</button>}
       </div>
     </Sec>
   );

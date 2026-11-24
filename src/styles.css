@@ -453,6 +453,8 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 .builder-regions .region:hover { fill: rgba(234, 88, 12, 0.22); }
 .builder-regions .region.picked { fill: rgba(234, 88, 12, 0.45); stroke: var(--accent); stroke-dasharray: none; }
 .builder-regions .region.removing { fill: rgba(220, 38, 38, 0.4); stroke: #dc2626; stroke-dasharray: none; }
+.builder-regions.previewing .region.keep { fill: rgba(234, 88, 12, 0.4); stroke: var(--accent); stroke-dasharray: none; }
+.builder-regions.previewing .region.drop { fill: rgba(255, 255, 255, 0.7); stroke: rgba(28, 25, 23, 0.25); }
 .builder-message { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); padding: 8px 12px; border-radius: 8px; background: #fff; border: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); box-shadow: 0 2px 8px rgba(28, 25, 23, 0.06); pointer-events: none; }
 
 /* ---------- Tablet mode ---------- */
@@ -862,3 +864,13 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 /* Narrower windows: smaller tool buttons, so the name, the view switch and the actions keep room
    (after .tool-btn, so it wins). */
 @media (max-width: 1500px) { .tool-btn { width: 30px; } }
+
+/* Grow / shrink panel */
+.grow-panel { position: fixed; z-index: 85; width: 250px; background: var(--panel, #fff); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(28, 25, 23, 0.18); padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+.grow-title { font-weight: 600; }
+.grow-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.grow-row input[type='number'] { width: 80px; margin-left: auto; }
+.grow-unit { color: var(--text-3); }
+.grow-slider { width: 100%; accent-color: var(--accent); }
+.grow-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.grow-actions .btn.primary { margin-left: 0; }
