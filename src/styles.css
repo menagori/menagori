@@ -90,6 +90,11 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .ctx-menu button:disabled { opacity: 0.38; }
 .ctx-menu kbd { font: inherit; font-size: 11.5px; color: var(--text-3); }
 .ctx-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+.ctx-menu:not(.app-menu-list) { max-height: calc(100vh - 16px); overflow-y: auto; }
+.ctx-row { display: flex; white-space: nowrap; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 2px 10px; color: var(--text); }
+.ctx-row-btns { display: inline-flex; gap: 2px; }
+.ctx-menu .ctx-row button { width: auto; padding: 4px 7px; white-space: nowrap; justify-content: center; font-size: 12px; color: var(--text-2); }
+.ctx-menu .ctx-row button:hover:not(:disabled) { color: var(--text); }
 .layer-row.drop-above { box-shadow: inset 0 2px 0 var(--accent); }
 .layer-row.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
 .layer-row.drop-into { box-shadow: inset 0 0 0 2px var(--accent); }

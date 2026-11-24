@@ -69,6 +69,10 @@ export const ICONS = {
   alignBottom: 'M3 20h18M7 6v10h4V6zM14 10v6h4v-6z',
   distributeH: 'M4 3v18M20 3v18M10 8h4v8h-4z',
   distributeV: 'M3 4h18M3 20h18M8 10h8v4H8z',
+  turnLeft: 'M10 11h10v10H10zM16 5h-5a5 5 0 0 0-5 5v4M3 11l3 3 3-3',
+  turnRight: 'M4 11h10v10H4zM8 5h5a5 5 0 0 1 5 5v4M15 11l3 3 3-3',
+  flipH: 'M12 3v18M9 6v12H3zM15 6v12h6z',
+  flipV: 'M3 12h18M6 9h12V3zM6 15h12v6z',
 } as const;
 
 /**

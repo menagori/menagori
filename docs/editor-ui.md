@@ -122,6 +122,34 @@ limit) stays visible as `.opt-editing` text.
 | J | Pose (skeleton, IK, joint limits) | `PoseOverlay.tsx`, `state/pose.ts`, see [rigging.md](rigging.md) |
 | K | Drawing assistants (ruler, parallel, circle, concentric, vanishing point), see below | `AssistantsLayer.tsx`, `core/assistants.ts` |
 
+## Select tool bar, selection and style
+
+- `AlignOptions` (`Tools.tsx`, Select tool with a selection): align, distribute, *to*, then the
+  `.opt-turn` group: **Turn left / right 90°** (`turnSelection(deg)` in `ui/measure.ts`: one layer
+  turns around its pivot, several around the middle of their screen box, the same math as the
+  round knob; rotation and position keyed at the playhead) and **Flip** (`flipSelection`, ⇧H / ⇧V).
+- **⌘A** (`App.tsx`) follows the view: `phaseOf(s) === 'draw'` (stills too) → `selectAllLayers()`,
+  Animate → `selectAllKeys()`. Uses `e.key` (keyboard layouts); ⌥⌘C / ⌥⌘V use `e.code`, since ⌥
+  changes `e.key` on a Mac, and are handled before ⌘C / ⌘V, which go through the browser's copy
+  and paste events.
+- Selection helpers are pure in `core/selection.ts`: `selectableIds(level)` and
+  `invertIds(level, selected)` work on one level (the entered group's children or the artboard's
+  layers; hidden and locked layers, and groups holding a selected layer, are skipped);
+  `sameLookIds(scope, refs, t, 'fill' | 'stroke')` compares drawn layers inside groups too
+  (colours normalised by `sameColorKey`, stroke = colour + width). Actions: `selectAllLayers`,
+  `invertSelection`, `selectSame` in `state/actions.ts`.
+- **Copy / Paste style** (`core/style.ts`: `styleOf(node, t)`, `applyStyle(node, style, t)`):
+  fill, fill opacity, stroke, stroke width, opacity (set with `setPropValue` at the playhead, so
+  animated ones get a key and Draw's scope spreads them), stroke style and width profile (static,
+  replaced or removed; text never gets a profile; removing a profile also drops `widthDraw`).
+  The copied style lives in memory in this tab (`styleClipboard`), not on the system clipboard.
+  A group's style is its first drawn layer's; pasting on a group styles everything inside.
+- **Right-click** (`ContextMenu.tsx`): with nothing selected, only *Paste* and *Select all*
+  (`aria-label` *Canvas menu*); otherwise the layer menu. To keep that menu short, related
+  actions share one compact row (`{ row, buttons }` items, `.ctx-row`): *Style* (Copy, Paste),
+  *Turn, flip* (four icons) and, at the end, *Select* (Same fill, Same stroke, Invert). The menu
+  scrolls when the window is shorter than it. Add new actions to a row where they fit.
+
 ## Canvas overlays (drawn over the artboard, never exported)
 
 `CanvasAids.tsx` (rulers, guides, grid, View menu, reference images; solid guides show even with

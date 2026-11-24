@@ -2,7 +2,7 @@
 // Works on the rendered artboard, so it handles groups, imported transforms and animation.
 
 import { shiftPosition } from '../core/transformGeom';
-import { resolveProps } from '../core/interpolate';
+import { ownProps, resolveProps } from '../core/interpolate';
 import { setPropValue, shapeAt, upsertKey, withShapeAt } from '../core/keyframes';
 import { ensureEditablePoints } from '../core/shapes';
 import { newId } from '../core/ids';
@@ -223,6 +223,45 @@ export function flipSelection(axis: 'h' | 'v'): void {
   });
   edit((p) => {
     for (const { id, c } of lines) { const n = findNode(p.nodes, id); if (n && !n.locked) flipNode(n, axis, c); }
+  });
+}
+
+/**
+ * Turns the selected layers by `deg` degrees (90: a quarter turn clockwise, -90: back). One layer
+ * turns around its pivot; several turn together around the middle of the selection, like the
+ * round knob. Animated rotation and position get a key at the playhead. One undo step.
+ */
+export function turnSelection(deg: number): void {
+  const s = getState();
+  const t = s.time;
+  const ids = topSelectedIds();
+  const items = ids.map((id) => {
+    const n = findNode(s.project.nodes, id);
+    const el = nodeEl(id);
+    const ctm = el?.getScreenCTM();
+    const parent = (el?.parentNode as SVGGraphicsElement | null)?.getScreenCTM?.();
+    if (!n || n.locked || !el || !ctm || !parent) return null;
+    return { id, el, pivot: new DOMPoint(n.anchor.x, n.anchor.y).matrixTransform(ctm), parentInv: parent.inverse(), rot0: ownProps(n, t).rotation, pos0: resolveProps(n, t) };
+  }).filter(Boolean) as { id: string; el: SVGGraphicsElement; pivot: DOMPoint; parentInv: DOMMatrix; rot0: number; pos0: { x: number; y: number } }[];
+  if (!items.length) { showToast('Select a layer to turn.'); return; }
+  const single = items.length === 1;
+  const all = union(items.map((i) => screenBox(i.el)).filter(Boolean) as Box[]);
+  const C = single || !all ? items[0].pivot : new DOMPoint((all.left + all.right) / 2, (all.top + all.bottom) / 2);
+  const rad = (deg * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+  const r2 = (v: number) => Math.round(v * 100) / 100;
+  edit((p) => {
+    for (const it of items) {
+      const n = findNode(p.nodes, it.id);
+      if (!n) continue;
+      setPropValue(n, 'rotation', t, r2(it.rot0 + deg));
+      if (single) continue;
+      // Swing the pivot around the common centre.
+      const dx = it.pivot.x - C.x, dy = it.pivot.y - C.y;
+      const to = new DOMPoint(C.x + dx * cos - dy * sin, C.y + dx * sin + dy * cos);
+      const a = it.pivot.matrixTransform(it.parentInv), b = to.matrixTransform(it.parentInv);
+      if (Math.abs(b.x - a.x) > 1e-6) setPropValue(n, 'x', t, r2(it.pos0.x + b.x - a.x));
+      if (Math.abs(b.y - a.y) > 1e-6) setPropValue(n, 'y', t, r2(it.pos0.y + b.y - a.y));
+    }
   });
 }
 

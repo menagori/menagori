@@ -305,7 +305,9 @@ export function PropertiesPanel() {
             <li><kbd>←</kbd> <kbd>→</kbd> step one frame</li>
             <li><kbd>⌘Z</kbd> undo, <kbd>⇧⌘Z</kbd> redo</li>
             <li><kbd>⇧</kbd>-click or drag a box to select keyframes</li>
-            <li><kbd>⌘A</kbd> select all keyframes</li>
+            <li><kbd>⌘A</kbd> select all: layers in Draw, keyframes in Animate</li>
+            <li><kbd>⌥⌘C</kbd> <kbd>⌥⌘V</kbd> copy, paste a layer's style</li>
+            <li><kbd>⇧H</kbd> <kbd>⇧V</kbd> flip horizontal, vertical</li>
             <li><kbd>⌘C</kbd> <kbd>⌘V</kbd> copy keyframes, paste at playhead</li>
             <li><kbd>⌫</kbd> delete keyframes or layer</li>
             <li><kbd>⌘S</kbd> save project file</li>

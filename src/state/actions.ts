@@ -47,6 +47,9 @@ import { clampStretch } from '../core/stretch';
 import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
 import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
+import { invertIds, sameLookIds, selectableIds } from '../core/selection';
+import { applyStyle, styleOf } from '../core/style';
+import type { LayerStyle } from '../core/style';
 import { activeAssistantOf, edit, getState, insideGroupOf, setPhase, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import type { ToolId, ToolOptions } from './store';
@@ -1133,6 +1136,68 @@ export function setBackground(color: string): void {
  * Swaps fill and stroke colours of the selected layers (inside groups too), keyframes included,
  * like Shift+X in Illustrator. A stroke that gets a colour but has no width gets a visible one.
  */
+// ---------- Select all, Invert, Select same ----------
+
+/** The layers Select all and Invert work on: the entered group's, or the artboard's. */
+function selectionLevel(): SceneNode[] {
+  const s = getState();
+  const inside = insideGroupOf(s);
+  return (inside ? findNode(s.project.nodes, inside)?.children : s.project.nodes) ?? [];
+}
+
+function selectIds(ids: string[], empty: string): void {
+  if (!ids.length) { showToast(empty); return; }
+  setUi({ selectedIds: ids, selectedId: ids[ids.length - 1], selectedPoints: [], selectedKeys: [] });
+}
+
+/** ⌘A in Draw: every visible, unlocked layer (inside an entered group: its layers). */
+export function selectAllLayers(): void {
+  selectIds(selectableIds(selectionLevel()), 'Nothing to select here.');
+}
+
+/** Selects the layers that are not selected, at the same level. */
+export function invertSelection(): void {
+  selectIds(invertIds(selectionLevel(), getState().selectedIds), 'Everything is selected already.');
+}
+
+/** Selects every layer with the same fill colour (or the same stroke colour and width) as the selection, at the playhead. */
+export function selectSame(what: 'fill' | 'stroke'): void {
+  const s = getState();
+  const inside = insideGroupOf(s);
+  const scope = (inside ? findNode(s.project.nodes, inside)?.children : s.project.nodes) ?? [];
+  const refs = s.selectedIds.map((id) => findNode(s.project.nodes, id)).filter((n): n is SceneNode => !!n);
+  if (!refs.length) { showToast('Select a layer first.'); return; }
+  selectIds(sameLookIds(scope, refs, s.time, what), what === 'fill' ? 'The selection has no fill.' : 'The selection has no stroke.');
+}
+
+// ---------- Copy / Paste style ----------
+
+let styleClipboard: LayerStyle | null = null;
+
+/** Remembers the look of the first selected layer (⌥⌘C). */
+export function copyStyle(): void {
+  const s = getState();
+  const n = s.selectedIds.length ? findNode(s.project.nodes, s.selectedIds[0]) : null;
+  const st = n ? styleOf(n, s.time) : null;
+  if (!st) { showToast('Select a layer to copy its style.'); return; }
+  styleClipboard = st;
+  showToast('Style copied. Select other layers and paste it with ⌥⌘V.');
+}
+
+export const hasCopiedStyle = (): boolean => !!styleClipboard;
+
+/** Gives the selected layers the copied look (⌥⌘V), at the playhead. One undo step. */
+export function pasteStyle(): void {
+  const style = styleClipboard;
+  const ids = getState().selectedIds;
+  if (!style) { showToast('Copy a style first (⌥⌘C).'); return; }
+  if (!ids.length) { showToast('Select the layers to paste the style on.'); return; }
+  const t = getState().time;
+  edit((p) => {
+    for (const n of topSelectedOf(p.nodes, new Set(ids))) if (!n.locked) applyStyle(n, style, t);
+  });
+}
+
 export function swapFillStroke(): void {
   const ids = getState().selectedIds;
   if (!ids.length) return;

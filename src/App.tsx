@@ -7,7 +7,7 @@ const pickTool = (id: ToolId) => { if (toolShown(id)) setTool(id); };
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
 import { useEffect } from 'react';
-import { leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
+import { copyStyle, pasteStyle, selectAllLayers, leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
 import { getState, insideGroupOf, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
 import { Canvas } from './ui/Canvas';
 import { LayersPanel } from './ui/LayersPanel';
@@ -94,7 +94,10 @@ export function App() {
       }
       if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveProjectFile(); return; }
       if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); setUi({ exportOpen: true, playing: false }); return; }
-      if (mod && e.key.toLowerCase() === 'a' && !isTyping(e.target)) { e.preventDefault(); selectAllKeys(); return; }
+      // ⌘A follows the view: Draw (and stills) selects every layer, Animate every keyframe.
+      if (mod && e.key.toLowerCase() === 'a' && !e.altKey && !isTyping(e.target)) { e.preventDefault(); if (phaseOf(getState()) === 'draw') selectAllLayers(); else selectAllKeys(); return; }
+      // ⌥⌘C / ⌥⌘V: copy and paste the look of a layer (before ⌘C / ⌘V, which go through the browser's events).
+      if (mod && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV') && !isTyping(e.target)) { e.preventDefault(); if (e.code === 'KeyC') copyStyle(); else pasteStyle(); return; }
       // ⌘C / ⌘V go through the browser's copy and paste events (below), so layers can travel between tabs.
       if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && !isTyping(e.target)) return;
       if (mod && e.key.toLowerCase() === 'd' && !isTyping(e.target)) { e.preventDefault(); duplicateSelection(); return; }

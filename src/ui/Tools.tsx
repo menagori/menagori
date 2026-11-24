@@ -8,7 +8,7 @@ import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { chainNow, flipBend, makeRig } from '../state/pose';
 import { hasRig } from './PoseOverlay';
-import { alignSelection, distributeSelection } from './measure';
+import { alignSelection, distributeSelection, flipSelection, turnSelection } from './measure';
 import type { AlignMode, AlignTarget } from './measure';
 import type { PathPoint, SceneNode } from '../core/types';
 import type { ShapeKind } from '../core/shapes';
@@ -562,6 +562,13 @@ function AlignOptions() {
           <option value="selection">Selection</option>
         </select>
       </label>
+      <span className="opt-divider" aria-hidden="true" />
+      <div className="opt-align opt-turn" role="group" aria-label="Turn and flip">
+        <button type="button" className="icon-btn small" aria-label="Turn left 90°" title="Turn left 90° (a quarter turn back)" onClick={() => turnSelection(-90)}><Icon d={ICONS.turnLeft} size={16} /></button>
+        <button type="button" className="icon-btn small" aria-label="Turn right 90°" title="Turn right 90° (a quarter turn)" onClick={() => turnSelection(90)}><Icon d={ICONS.turnRight} size={16} /></button>
+        <button type="button" className="icon-btn small" aria-label="Flip horizontal" title="Flip horizontal: mirror left and right (⇧H)" onClick={() => flipSelection('h')}><Icon d={ICONS.flipH} size={16} /></button>
+        <button type="button" className="icon-btn small" aria-label="Flip vertical" title="Flip vertical: mirror top and bottom (⇧V)" onClick={() => flipSelection('v')}><Icon d={ICONS.flipV} size={16} /></button>
+      </div>
     </>
   );
 }
