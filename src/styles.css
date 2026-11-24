@@ -906,3 +906,12 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .erase-trail polyline { stroke: rgba(220, 38, 38, 0.28); }
 .erase-trail circle { fill: rgba(220, 38, 38, 0.28); }
 .erase-cursor { fill: rgba(255, 255, 255, 0.15); stroke: rgba(28, 25, 23, 0.7); pointer-events: none; }
+
+/* Drawing area (tool D): marching ants, the rest dimmed while drawing, the ring being drawn */
+.draw-area .area-dim { fill: rgba(28, 25, 23, 0.1); pointer-events: none; }
+.draw-area .area-ants-under { fill: none; stroke: #fff; pointer-events: none; }
+.draw-area .area-ants { fill: none; stroke: #1c1917; pointer-events: none; }
+.draw-area.off .area-ants { stroke: #a8a29e; }
+.area-draft path { fill: rgba(13, 148, 136, 0.08); stroke: #0d9488; pointer-events: none; }
+.area-draft.sub path { fill: rgba(220, 38, 38, 0.08); stroke: #dc2626; }
+.area-draft circle { fill: #fff; stroke: #0d9488; pointer-events: none; }

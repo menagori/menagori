@@ -44,6 +44,7 @@ export function parseProject(text: string): Project {
     // Older files have no mode: they open as they were (animated when anything in them moves).
     mode: p.mode === 'still' || p.mode === 'animated' ? p.mode : hasAnimation(p as Project) ? 'animated' : 'still',
     ...(Array.isArray(p.assistants) ? { assistants: p.assistants.filter(isAssistant) } : {}),
+    ...(p.drawArea && Array.isArray(p.drawArea.add) ? { drawArea: { add: rings(p.drawArea.add), sub: rings(p.drawArea.sub), ...(p.drawArea.outside ? { outside: true } : {}), ...(p.drawArea.off ? { off: true } : {}) } } : {}),
     ...(p.mirror && isVec(p.mirror.a) && isVec(p.mirror.b) ? { mirror: { a: p.mirror.a, b: p.mirror.b, copies: Math.max(1, Math.min(12, Math.round(Number(p.mirror.copies) || 1))), ...(p.mirror.off ? { off: true } : {}) } } : {}),
     ...(Array.isArray(p.guides) ? { guides: p.guides.filter((g) => g && (g.axis === 'x' || g.axis === 'y') && Number.isFinite(g.pos)) } : {}),
     ...(Array.isArray(p.references)
@@ -63,6 +64,11 @@ export function parseProject(text: string): Project {
 }
 
 const isVec = (v: unknown): boolean => !!v && typeof v === 'object' && Number.isFinite((v as { x: number }).x) && Number.isFinite((v as { y: number }).y);
+/** Rings of points (a drawing area's), dropping anything that isn't one. */
+function rings(v: unknown): { x: number; y: number }[][] {
+  return Array.isArray(v) ? v.filter((r) => Array.isArray(r) && r.length >= 3 && r.every(isVec)) : [];
+}
+
 function isAssistant(a: unknown): boolean {
   const o = a as { id?: unknown; kind?: unknown; a?: unknown; b?: unknown } | null;
   return !!o && typeof o.id === 'string' && (o.kind === 'line' || o.kind === 'circle' || o.kind === 'parallel' || o.kind === 'concentric' || o.kind === 'vanishing') && isVec(o.a) && isVec(o.b);

@@ -161,6 +161,7 @@ export function App() {
         case 'l': case 'L': pickTool('lowpoly'); break;
         case 'j': case 'J': pickTool('pose'); break;
         case 'q': case 'Q': pickTool('polish'); break;
+        case 'd': case 'D': pickTool('area'); break;
         case '\\': toggleTimelineCollapsed(); break;
         // [ and ]: start and end of the play range at the playhead.
         case '[': setPlayRangeEdge('from'); break;

@@ -45,7 +45,7 @@ import { NodeView, SceneContent } from './SceneSvg';
 import { OnionSkins } from './OnionSkins';
 import { ToolOptionsBar } from './Tools';
 import { applyBuilder, computeBuilder } from './builder';
-import { addDrawn, eraseSweep, setMirror, setToolOptions } from '../state/actions';
+import { addDrawn, eraseSweep, setDrawArea, setMirror, setToolOptions } from '../state/actions';
 import type { BuilderState } from './builder';
 import { keptRegions } from '../core/combine';
 import { ringsToD } from '../core/arrangement';
@@ -138,6 +138,17 @@ export function Canvas() {
   };
 
   /** Zooms so the artboard point under (cx, cy) — canvas pixels — stays put. */
+  /** A finished area ring: added, cut out, or replacing the area (too small: ignored). */
+  const finishArea = (d: { pts: Vec[]; op: 'add' | 'sub' | 'replace' }) => {
+    setAreaDraft(null);
+    setAreaHover(null);
+    const pts = d.pts;
+    let a2 = 0;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a2 += p.x * q.y - q.x * p.y; }
+    if (pts.length < 3 || Math.abs(a2 / 2) * scale * scale < 64) return;
+    setDrawArea({ [d.op]: pts });
+  };
+
   const zoomTo = (z: number, cx?: number, cy?: number) => {
     const v = viewRef.current;
     const zoom = Math.min(32, Math.max(0.05, z));
@@ -164,6 +175,11 @@ export function Canvas() {
   // Erase: what the eraser has gone over so far (artboard), and where it is hovering.
   const [eraseTrail, setEraseTrail] = useState<{ pts: Vec[]; r: number } | null>(null);
   const [eraseHover, setEraseHover] = useState<Vec | null>(null);
+  // Drawing area tool: the ring being drawn (free hand or polygon corners), what it does, and the pointer.
+  const [areaDraft, setAreaDraft] = useState<{ pts: Vec[]; op: 'add' | 'sub' | 'replace'; poly: boolean } | null>(null);
+  const areaDraftRef = useRef(areaDraft);
+  areaDraftRef.current = areaDraft;
+  const [areaHover, setAreaHover] = useState<Vec | null>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   useFitOnScreen(zoomMenuRef, zoomMenu);
   const spaceRef = useRef({ held: false, panned: false });
@@ -682,6 +698,13 @@ export function Canvas() {
         }
         return;
       }
+      // Drawing area, polygon: Enter closes, Backspace takes the last corner back, Esc cancels.
+      const ad = areaDraftRef.current;
+      if (ad?.poly) {
+        if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); finishArea(ad); return; }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setAreaDraft(null); return; }
+        if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopImmediatePropagation(); setAreaDraft(ad.pts.length > 1 ? { ...ad, pts: ad.pts.slice(0, -1) } : null); return; }
+      }
       {
         const s = getState();
         if (s.tool === 'assistant' && s.selectedAssistant) {
@@ -789,6 +812,38 @@ export function Canvas() {
         }
         addDrawn(makeShape(o.shape, p, q, o, `${SHAPE_LABELS[o.shape]} ${nextLayerNumber()}`), 8 / scale);
         setTool('select');
+      };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      return;
+    }
+
+    if (tool === 'area') {
+      const p = toArt(e.clientX, e.clientY);
+      const op = e.altKey ? 'sub' : e.shiftKey ? 'add' : 'replace';
+      if ((getState().toolOptions.areaMode ?? 'free') === 'polygon') {
+        // Polygon: each click a corner; a click on the first corner closes it.
+        const d = areaDraftRef.current;
+        if (!d) { setAreaDraft({ pts: [p], op, poly: true }); return; }
+        const f = d.pts[0];
+        if (d.pts.length >= 3 && Math.hypot(p.x - f.x, p.y - f.y) * scale < 9) { finishArea(d); return; }
+        setAreaDraft({ ...d, pts: [...d.pts, p] });
+        return;
+      }
+      // Free hand: drag round it; it closes when you let go.
+      const pts = [p];
+      setAreaDraft({ pts: [...pts], op, poly: false });
+      try { wrap.setPointerCapture(e.pointerId); } catch { /* gone */ }
+      const move = (ev: PointerEvent) => {
+        const q = toArt(ev.clientX, ev.clientY), last = pts[pts.length - 1];
+        if (Math.hypot(q.x - last.x, q.y - last.y) * scale < 2) return;
+        pts.push(q);
+        setAreaDraft({ pts: [...pts], op, poly: false });
+      };
+      const up = () => {
+        wrap.removeEventListener('pointermove', move);
+        wrap.removeEventListener('pointerup', up);
+        finishArea({ pts, op });
       };
       wrap.addEventListener('pointermove', move);
       wrap.addEventListener('pointerup', up);
@@ -1304,6 +1359,7 @@ export function Canvas() {
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (tool === 'area' && areaDraftRef.current?.poly) setAreaHover(toArt(e.clientX, e.clientY));
     // Erase: a circle the size of the eraser follows the pointer.
     if (tool === 'pencil' && toolOptions.pencilErase && e.buttons === 0) setEraseHover(toArt(e.clientX, e.clientY));
     else if (eraseHover) setEraseHover(null);
@@ -1616,6 +1672,32 @@ export function Canvas() {
 
   // ---------- Draft previews (in artboard units) ----------
   const px = 1 / scale; // one screen pixel in artboard units
+  // Drawing area: marching ants round it, the rest dimmed while a drawing tool is in use (only then),
+  // and a clip path so the drawing preview shows only what will be kept. Editor only.
+  const area = project.drawArea;
+  const ringsD = (rs: Vec[][]) => rs.filter((r) => r.length >= 2).map((r) => `M${r.map((p) => `${p.x} ${p.y}`).join('L')}Z`).join('');
+  const areaD = area ? ringsD([...area.add, ...area.sub]) : '';
+  const areaOn = !!area && !area.off && area.add.length > 0;
+  const BIG = 'M-100000 -100000H100000V100000H-100000Z';
+  const areaClip = areaOn && (tool === 'pencil' || tool === 'pen' || tool === 'shape');
+  const areaView = (
+    <>
+      {areaOn && <defs><clipPath id="kf-area-clip"><path d={area!.outside ? BIG + areaD : areaD} clipRule="evenodd" /></clipPath></defs>}
+      {area && (!area.off || tool === 'area') && (
+        <g className={`draw-area${area.off ? ' off' : ''}`} aria-hidden="true">
+          {areaOn && (areaClip || tool === 'area') && <path className="area-dim" d={area.outside ? areaD : BIG + areaD} fillRule="evenodd" />}
+          <path className="area-ants-under" d={areaD} strokeWidth={1.5 / scale} />
+          <path className="area-ants" d={areaD} strokeWidth={1.5 / scale} strokeDasharray={`${4 / scale} ${4 / scale}`} />
+        </g>
+      )}
+      {areaDraft && (
+        <g className={`area-draft ${areaDraft.op}`} aria-hidden="true">
+          <path d={`M${areaDraft.pts.map((p) => `${p.x} ${p.y}`).join('L')}${areaDraft.poly && areaHover ? `L${areaHover.x} ${areaHover.y}` : ''}${areaDraft.poly ? '' : 'Z'}`} strokeWidth={1.5 / scale} strokeDasharray={`${4 / scale} ${3 / scale}`} />
+          {areaDraft.poly && areaDraft.pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={(i === 0 ? 5 : 3.5) / scale} strokeWidth={1.2 / scale} />)}
+        </g>
+      )}
+    </>
+  );
   let draftView: React.ReactNode = null;
   if (draft?.kind === 'shape') {
     const o = toolOptions;
@@ -1708,6 +1790,8 @@ export function Canvas() {
         }
       }}
       onDoubleClick={(e) => {
+        const ad = areaDraftRef.current;
+        if (tool === 'area' && ad?.poly) { finishArea({ ...ad, pts: ad.pts.slice(0, -1) }); return; }
         if (draftRef.current?.kind === 'pen') { finishPen(false); return; }
         // Point select: double-click on a segment of the selected path adds a point there.
         if (tool === 'direct' && addPointUnder(e.clientX, e.clientY)) return;
@@ -1773,6 +1857,7 @@ export function Canvas() {
         aria-label={`Artboard of ${project.name}`}
       >
         <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+        {areaView}
         {eraseTrail && (
           <g className="erase-trail" aria-hidden="true">
             {eraseTrail.pts.length > 1
@@ -1806,7 +1891,8 @@ export function Canvas() {
             <rect x={0} y={0} width={project.width} height={project.height} fill="url(#kf-grid)" />
           </g>
         )}
-        {draftView}
+        {/* While drawing, the preview shows only what will be kept (inside the drawing area). */}
+        {areaClip ? <g clipPath="url(#kf-area-clip)">{draftView}</g> : draftView}
       </svg>
       {canvasPrefs.showAssistants !== false || tool === 'assistant' ? (
         <AssistantsLayer

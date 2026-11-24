@@ -119,6 +119,7 @@ limit) stays visible as `.opt-editing` text.
 | M | Shape builder: drag across regions, or the one-click combine buttons in its bar (see below) | `ui/builder.ts`, `core/arrangement.ts`, `core/combine.ts` |
 | L | Low-poly | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
 | Q | Polish: lasso + clean-up scripts, see [polish.md](polish.md) | `PolishOverlay.tsx`, `state/polish.ts`, `core/polish/` |
+| D | Drawing area: a lasso (free hand or polygon) the Pencil, Pen, Shapes and Erase stay inside, see *Erase and Mirror* below | `Canvas.tsx`, `core/drawArea.ts` |
 | J | Pose (skeleton, IK, joint limits) | `PoseOverlay.tsx`, `state/pose.ts`, see [rigging.md](rigging.md) |
 | K | Drawing assistants (ruler, parallel, circle, concentric, vanishing point), see below | `AssistantsLayer.tsx`, `core/assistants.ts` |
 
@@ -332,6 +333,24 @@ and decimal text fields in 0.1. A new number field should set its limits and ste
   `addDrawn(node, near)`, which adds `core/mirror.ts` `mirrorDrawing` results in one edit (`near`:
   the Pencil's Close within, else 8 screen px). Hidden with **Show** (assistants) or `off`.
   `MirrorChip` (Pencil, Pen, Shapes bars) toggles `off`.
+
+- **Drawing area** (tool D, `project.drawArea = { add, sub, outside?, off? }` on the artboard,
+  editor only, read by `parseProject`; `setDrawArea`, `activeArea` in `state/actions.ts`).
+  `Canvas.tsx`: free hand collects a ring while dragging; polygon (`toolOptions.areaMode`) adds a
+  corner per click and closes on the first corner (9 screen px), a double-click or Enter
+  (Backspace / Esc in the canvas key handler); Shift / Alt at the start add / cut out, otherwise
+  the ring replaces the area; tiny rings are ignored (`finishArea`). Drawn in the artboard SVG
+  (`areaView`): marching ants, the rest dimmed while the Pencil, Pen, Shapes or the tool itself
+  is in use, and `#kf-area-clip` round `draftView` so the preview shows only what is kept.
+  `core/drawArea.ts`: `inArea` (in an add ring and not a sub ring; `outside` turns it round),
+  `clipLine` (erase's `cutLine`, so kept stretches are exact), `clipFill` (regions of the outline
+  and the area rings whose inside point is in the area), `clipToArea` for a freshly drawn layer.
+  `addDrawn` cuts to the area first, then mirrors (copies are not cut); `eraseSweep` passes the
+  area to `eraseAlong` (only regions / samples in it go). Overlapping add rings draw their
+  overlap as a hole in the ants and clip (even-odd) but still count as inside for the tools.
+  Continuing an existing Pencil drawing is not limited (only new layers are cut).
+- `polish/geometry.ts piece` fixed while building this: two cuts on one segment found the second
+  by `a.t / b.t`, wrong because a segment's t is not even along it; it now finds it by place.
 
 ## Text: typing on the canvas, along a path
 

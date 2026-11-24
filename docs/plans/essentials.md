@@ -1,6 +1,6 @@
 # Plan: everyday essentials
 
-Status: **Phases 1–5 built** (2026-11-24). Phase 5 (Erase, Mirror): see [editor-ui.md](../editor-ui.md) → Erase and Mirror. Decided while building: the mirror is stored as `project.mirror`, not as an `Assistant` (it appears in the Assistant tool's kinds, but snapping, numbering and the active slot stay as they were); round a centre turns copies (no reflections); erased lines lose their width profile; text and mask layers are not erased; a pen's eraser end erases with the Pencil or the Pen. Phase 4: Phase 4 (text): see [editor-ui.md](../editor-ui.md) → Text and [rendering-and-export.md](../rendering-and-export.md) → Text along a path. Decided while building: text stays one line (Enter finishes, as the model has one line); letters are placed one by one (per-letter x / y / rotate) instead of SVG `<textPath>`, so every renderer agrees and Lottie can do it (a text layer per letter); the text follows its path and moving the text layer itself does not take it off; text along a path is edited in Properties, not on the canvas; Esc keeps what was typed (like Enter). Phase 3: Phase 3 (animatable gradients): see [architecture.md](../architecture.md) → Gradient fills, [rendering-and-export.md](../rendering-and-export.md) and [editor-ui.md](../editor-ui.md) → Gradient fills. Decided while building: the gradient is a text value of a new `fillGradient` property (not an object), so keys, copy, storage, spreading and Optimize work unchanged and nothing that expects outlines from object values is touched; one kind per layer (switching Linear ⇄ Radial changes every key); in Draw with *Whole animation* a gradient edit is set on every key (like a colour), not per part; gradients on text are not offered; Width / Height animation does not move the gradient line; effects that animate the fill colour are not greyed out (they change the fallback colour only). Phase 2: Phase 2 (combine buttons, Grow / shrink): see [editor-ui.md](../editor-ui.md) → Combine and Grow / shrink. Decided while building: Grow / shrink is a small floating panel (opened from the Shape section chip or the right-click menu) so it also works with several layers selected, which have no Shape section; it previews by really applying (one undo step); a shrink in place that splits a shape makes separate layers; with sharp corners a shrink leaves a small mitred bump where a neck was (as other editors do). Phase 1: see [editor-ui.md](../editor-ui.md) → Select tool bar, selection and style. Decided while building: the copied style stays in memory in the tab (not on the system clipboard); right-click with nothing selected shows a short canvas menu (Paste, Select all) instead of a list of greyed-out items; no Copy style tip (the *two shapes selected* tip already fires then), a step in *Resize, rotate and duplicate* instead; no turn buttons in the tablet pen bar (no room; the Select bar works in tablet mode).
+Status: **Phases 1–6 built** (2026-11-24). Phase 6 (Drawing area): see [editor-ui.md](../editor-ui.md) → Erase and Mirror. Decided while building: dragging the area to move it is left out (draw it again; Shift / Alt add and cut out); continuing an existing Pencil drawing is not limited, only new layers are cut; overlapping add rings show their overlap as a hole in the ants and preview clip (even-odd) but count as inside for the tools. Phase 5: Phase 5 (Erase, Mirror): see [editor-ui.md](../editor-ui.md) → Erase and Mirror. Decided while building: the mirror is stored as `project.mirror`, not as an `Assistant` (it appears in the Assistant tool's kinds, but snapping, numbering and the active slot stay as they were); round a centre turns copies (no reflections); erased lines lose their width profile; text and mask layers are not erased; a pen's eraser end erases with the Pencil or the Pen. Phase 4: Phase 4 (text): see [editor-ui.md](../editor-ui.md) → Text and [rendering-and-export.md](../rendering-and-export.md) → Text along a path. Decided while building: text stays one line (Enter finishes, as the model has one line); letters are placed one by one (per-letter x / y / rotate) instead of SVG `<textPath>`, so every renderer agrees and Lottie can do it (a text layer per letter); the text follows its path and moving the text layer itself does not take it off; text along a path is edited in Properties, not on the canvas; Esc keeps what was typed (like Enter). Phase 3: Phase 3 (animatable gradients): see [architecture.md](../architecture.md) → Gradient fills, [rendering-and-export.md](../rendering-and-export.md) and [editor-ui.md](../editor-ui.md) → Gradient fills. Decided while building: the gradient is a text value of a new `fillGradient` property (not an object), so keys, copy, storage, spreading and Optimize work unchanged and nothing that expects outlines from object values is touched; one kind per layer (switching Linear ⇄ Radial changes every key); in Draw with *Whole animation* a gradient edit is set on every key (like a colour), not per part; gradients on text are not offered; Width / Height animation does not move the gradient line; effects that animate the fill colour are not greyed out (they change the fallback colour only). Phase 2: Phase 2 (combine buttons, Grow / shrink): see [editor-ui.md](../editor-ui.md) → Combine and Grow / shrink. Decided while building: Grow / shrink is a small floating panel (opened from the Shape section chip or the right-click menu) so it also works with several layers selected, which have no Shape section; it previews by really applying (one undo step); a shrink in place that splits a shape makes separate layers; with sharp corners a shrink leaves a small mitred bump where a neck was (as other editors do). Phase 1: see [editor-ui.md](../editor-ui.md) → Select tool bar, selection and style. Decided while building: the copied style stays in memory in the tab (not on the system clipboard); right-click with nothing selected shows a short canvas menu (Paste, Select all) instead of a list of greyed-out items; no Copy style tip (the *two shapes selected* tip already fires then), a step in *Resize, rotate and duplicate* instead; no turn buttons in the tablet pen bar (no room; the Select bar works in tablet mode).
 
 The basic operations people expect from any vector or animation editor, added without making
 the editor feel busier. When a phase ships, move what it built into the area docs
@@ -18,6 +18,7 @@ Decisions made with the owner:
 | One-click combine | **Only in the Shape builder bar**; add it to the right-click menu later only if people miss it |
 | Mirror assistant | Works **alongside** the active assistant (it does not take the active slot) |
 | Repeat | Makes **plain copies** in a group (not a live repeat); undo and repeat again to change it |
+| Drawing area | **A tool of its own** (key D), not an Assistant kind: it works too differently. Cut to the area: filled shapes too; mirror copies not cut; an *Outside* option; obeyed by Pencil, Pen, Shapes and Erase; built before Repeat |
 | Phase order | As below: quick wins first, then combine, gradients, text, eraser and mirror, drawing area, repeat, blend / shadow / slant |
 
 ## The placement rule
@@ -30,7 +31,8 @@ feature goes into a place that already exists and already shows only when it app
 | Select tool bar (`AlignOptions` in `Tools.tsx`) | Select tool, something selected | Flip and turn buttons, as a second small icon group after Align |
 | Shape builder bar (`case 'builder'` in `ToolOptionsBar`) | Shape builder (M) | The one-click combine buttons (the shape builder's "presets") |
 | Pencil bar | Pencil (N) | An **Erase** chip (the pen's eraser end switches to it by itself) |
-| Assistant picker (K) | Assistant tool | New kinds: **Mirror**; **Area** (the drawing area: Free hand / Polygon) |
+| Assistant picker (K) | Assistant tool | A new kind: **Mirror** |
+| Toolbar | Always | **One new tool: Drawing area (D)**, the owner's call (see Phase 6) |
 | Pencil, Pen and Shapes bars | Those tools | The mirror chip; an **Area** chip (on / off) when there is a drawing area |
 | Fill section → colour field | A layer is selected | **Solid / Linear / Radial** choice inside the colour popup |
 | Shape section action row (Close shape, Simplify, Outline stroke) | A path is selected | **Grow / shrink** |
@@ -215,15 +217,15 @@ next to the original. Drawn by `AssistantsLayer` with a dashed line, never expor
 
 Lessons: one step each in *Pencil and grid* (Erase) and *Drawing assistants* (Mirror).
 
-## Phase 6: drawing area (a lasso that limits the drawing tools)
+## Phase 6: drawing area (a lasso that limits the drawing tools) (built)
 
 Asked for after Phase 5. Like a selection in a paint program: draw an area once, and the drawing
 tools only work inside it, so a stroke can't go over the edge.
 
-**Where:** a new kind in the Assistant tool (K), **Area**, next to Mirror. It is the same sort
-of thing as the assistants (an editor-only guide that changes what the drawing tools do), so it
-needs no new tool button. Its bar: **Free hand | Polygon**, *Outside* (protect the area instead:
-tools work everywhere except inside it), **On**, **Clear area**.
+**Where:** a tool of its own, **Drawing area (D)** (the owner's call: it is a kind of
+assistant, but it works too differently to sit with them). Its bar: **Free hand | Polygon**,
+*Outside* (protect the area instead: tools work everywhere except inside it), **On**, **Clear
+area**.
 - **Free hand:** drag a lasso; it closes by itself when you let go.
 - **Polygon:** click corner points; click the first point, double-click or press Enter to close;
   Backspace removes the last point, Esc cancels.
@@ -260,16 +262,7 @@ an SVG clip path, so drawing stays as smooth as without an area.
 Lessons: two steps at the end of *Drawing assistants* (draw an area, then draw across its edge);
 a tip the first time an area is made.
 
-### Questions for the owner (Phase 6)
-
-| Question | Recommendation | Alternative |
-|---|---|---|
-| Where it lives | A kind in the Assistant tool (K), with an Area chip in the drawing tools' bars | A tool of its own (a new toolbar button) |
-| A filled shape drawn partly outside | Cut to the area | Not drawn at all |
-| Mirror copies | Not cut (the area limits where you draw; the mirror repeats it) | Cut to the area too |
-| *Outside* (protect the area) | Yes, one checkbox | Inside only |
-| Which tools obey it | Pencil, Pen, Shapes, Erase | Also Width, Extend / Shorten, Low-poly |
-| Phase order | Before Repeat (it is about drawing, like Phase 5) | After the last phase |
+Decided with the owner: a tool of its own; the other questions as recommended (cut filled shapes to the area, mirror copies not cut, *Outside* included, Pencil / Pen / Shapes / Erase obey it, before Repeat).
 
 ## Phase 7: repeat
 

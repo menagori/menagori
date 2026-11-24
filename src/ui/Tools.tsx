@@ -25,7 +25,7 @@ import type { AssistantKind } from '../core/types';
 import { COMBINE_HELPERS, Icon, ICONS, PENCIL_HELPERS } from './Icon';
 import { COMBINE_LABELS, combineSelection } from './builder';
 import { keepOnScreen } from './fitOnScreen';
-import { setMirror } from '../state/actions';
+import { setDrawArea, setMirror } from '../state/actions';
 import { ColorInput } from './ColorInput';
 import type { CombineOp } from '../core/combine';
 
@@ -61,6 +61,7 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] =
   { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
   { id: 'polish', label: 'Polish', key: 'Q', icon: ICONS.toolPolish },
+  { id: 'area', label: 'Drawing area', key: 'D', icon: ICONS.toolArea },
 ];
 
 const ASSIST_KINDS: { id: AssistantKind | 'mirror'; label: string; tip: string; hint: string }[] = [
@@ -301,6 +302,7 @@ export function ToolOptionsBar() {
           <NumberOption label="Corner radius" value={o.penRadius} min={0} max={999} onChange={(v) => setToolOptions({ penRadius: v })} />
           <AssistPicker />
           <MirrorChip />
+          <AreaChip />
           <Hint>Click: rounded corner · Drag: Bézier handles · Click the first point to close · Enter to finish · On the selected path: click an end to continue it, a line to add a point, a point to remove it</Hint>
         </>
       );
@@ -334,6 +336,7 @@ export function ToolOptionsBar() {
         body = (
           <>
             {eraseChip}
+            <AreaChip />
             <NumberOption label="Size" value={o.eraseSize ?? 20} min={2} max={200} onChange={(v) => setToolOptions({ eraseSize: Math.round(v) })} suffix="px" title="How wide the eraser is on the screen (pressing harder with a pen makes it bigger)" />
             <Hint>Drag over anything to rub it out: lines lose the part you went over, filled shapes get it cut out (they can split in two or get a hole) · One undo step per stroke · Locked and hidden layers are left alone</Hint>
           </>
@@ -385,6 +388,7 @@ export function ToolOptionsBar() {
           </button>
           <AssistPicker />
           <MirrorChip />
+          <AreaChip />
           {editingShape && node ? (
             <>
               <span className="opt-divider" aria-hidden="true" />
@@ -514,6 +518,27 @@ export function ToolOptionsBar() {
       );
       break;
     }
+    case 'area': {
+      const a = project.drawArea;
+      const poly = (o.areaMode ?? 'free') === 'polygon';
+      body = (
+        <>
+          <div className="seg" role="group" aria-label="How to draw the area">
+            <button type="button" className={!poly ? 'on' : ''} aria-pressed={!poly} title="Drag round where the drawing tools may draw" onClick={() => setToolOptions({ areaMode: 'free' })}>Free hand</button>
+            <button type="button" className={poly ? 'on' : ''} aria-pressed={poly} title="Click the corners of the area" onClick={() => setToolOptions({ areaMode: 'polygon' })}>Polygon</button>
+          </div>
+          <label className="opt" title="Protect the area instead: the tools work everywhere except inside it">
+            <input type="checkbox" id="area-outside" checked={!!a?.outside} disabled={!a} onChange={(e) => setDrawArea({ outside: e.target.checked })} /> Outside
+          </label>
+          {a && <button type="button" className={`btn-chip${!a.off ? ' on' : ''}`} aria-pressed={!a.off} title={a.off ? 'Off: the tools work everywhere (the area is kept)' : 'On: the Pencil, Pen, Shapes and Erase only work in the area'} onClick={() => setDrawArea({ off: !a.off })}>{a.off ? 'Off' : 'On'}</button>}
+          <button type="button" className="btn-chip" disabled={!a} onClick={() => setDrawArea(null)}>Clear area</button>
+          <Hint>{poly
+            ? 'Click the corners · click the first one, double-click or press Enter to close · ⌫ removes the last corner · Esc cancels · Shift when you start: add another piece · Alt: cut a piece out'
+            : 'Drag round where the tools may draw · Shift: add another piece · Alt: cut a piece out'} · Then the Pencil, Pen, Shapes and Erase only work inside it (never exported)</Hint>
+        </>
+      );
+      break;
+    }
     case 'builder':
       body = <><CombineButtons /><Hint>Or by hand: drag across regions to join them into one shape · Alt-drag to remove regions · Click a region to split it off</Hint></>;
       break;
@@ -541,6 +566,7 @@ export function ToolOptionsBar() {
             </>
           )}
           <MirrorChip />
+          <AreaChip />
           <Hint>{o.shape === 'logo' ? 'Drag to draw the Velori logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</Hint>
         </>
       );
@@ -660,6 +686,20 @@ function MirrorChip() {
       title={`Mirror ${m.off ? 'off' : 'on'}: ${m.copies >= 2 ? `${m.copies} copies round a centre` : 'a mirrored copy across the line'} (place it with the Assistant tool, K)`}
       onClick={() => setMirror({ off: !m.off })}>
       <Icon d={ICONS.flipH} size={16} />
+    </button>
+  );
+}
+
+/** Pencil, Pen and Shapes: the drawing area on / off, when there is one. */
+function AreaChip() {
+  const { project } = useEditor();
+  const a = project.drawArea;
+  if (!a) return null;
+  return (
+    <button type="button" id="area-chip" className={`btn-chip icon-chip${!a.off ? ' on' : ''}`} aria-pressed={!a.off} aria-label="Drawing area"
+      title={`Drawing area ${a.off ? 'off' : 'on'}: ${a.outside ? 'the tools work only outside it' : 'the tools work only inside it'} (the Drawing area tool, D, changes it)`}
+      onClick={() => setDrawArea({ off: !a.off })}>
+      <Icon d={ICONS.toolArea} size={16} />
     </button>
   );
 }

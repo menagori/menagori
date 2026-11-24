@@ -350,7 +350,7 @@ const LESSON_LIST: Lesson[] = [
     title: 'Extend and shorten lines',
     summary: 'Grow a line to the next thing it meets, or cut it back to the last crossing.',
     minutes: 1,
-    next: 'polish',
+    next: 'area',
     steps: [
       { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Extend / Shorten**${quick(s)} (key **E**).`, target: tool('Extend / Shorten'), done: (s) => s.tool === 'extend' },
       { text: 'Point at the end of a line: a dashed line shows how far it would grow (to the next line or shape, a ruler, or the artboard edge). Click to extend it.', target: 'svg.artboard', done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start) },
@@ -360,6 +360,19 @@ const LESSON_LIST: Lesson[] = [
         done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start),
       },
       { text: 'Click again to go one crossing further. Each click is one undo step, and it changes the drawing only, not the animation. Press **Next**.', target: 'svg.artboard' },
+    ],
+  },
+  {
+    id: 'area',
+    title: 'Drawing area',
+    summary: 'Draw a lasso once, and the Pencil, Pen, Shapes and Erase only work inside it.',
+    minutes: 2,
+    next: 'polish',
+    steps: [
+      { text: (s) => `Pick the **Drawing area** tool${quick(s)} (key **D**).`, target: tool('Drawing area'), done: (s) => s.tool === 'area' },
+      { text: 'Drag round a part of the artboard. Marching ants show the area; **Polygon** above the canvas clicks corners instead.', target: 'svg.artboard', done: (s) => !!s.project.drawArea },
+      { text: (s) => `Now draw with the **Pencil**${s.tabletMode ? '' : ' (N)'} right across the edge of the area: only the part inside is kept, and the preview shows it while you draw.`, target: 'svg.artboard', done: (s, c) => s.tool === 'pencil' && addedSince(s, c.start).length > 0 },
+      { text: 'Shapes and **Erase** obey it too. In the Drawing area tool, **Shift**-drag adds another piece, **Alt**-drag cuts one out, **Outside** protects the area instead, and **On** / the area chip in the Pencil bar turns it off. It is never exported. Press **Next**.', target: 'svg.artboard' },
     ],
   },
   {
@@ -785,6 +798,7 @@ export const TIPS: Tip[] = [
   { id: 'draw-view', lesson: 'views', text: 'You are in Draw: changes to animated layers follow your choice (whole animation or this moment). Want a quick tour of Draw and Animate?', when: (s, p) => phaseOf(s) === 'draw' && phaseOf(p) === 'animate' },
   { id: 'polish', lesson: 'polish', text: 'Lasso part of your drawing and tidy it with one click: close corners, remove doubled lines, straighten, smooth. Want a quick tour?', when: (s, p) => s.tool === 'polish' && p.tool !== 'polish' },
   { id: 'assistant', lesson: 'assistants', text: 'Rulers, circles, parallel lines, concentric circles and vanishing points that Pencil strokes snap to (keys 1–9 pick one). Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
+  { id: 'area', lesson: 'area', text: 'The Drawing area limits the Pencil, Pen, Shapes and Erase to a lasso you draw. A two-minute tour?', when: (s, p) => s.tool === 'area' && p.tool !== 'area' },
   { id: 'extend', lesson: 'extend', text: 'Extend grows a line to the next crossing; Shorten cuts it back (Alt switches). A one-minute tour?', when: (s, p) => s.tool === 'extend' && p.tool !== 'extend' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
   { id: 'two', lesson: 'morph', text: 'Two shapes selected: you can morph one into the other.', when: (s, p) => s.selectedIds.length === 2 && p.selectedIds.length !== 2 },

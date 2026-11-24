@@ -20,7 +20,7 @@ import type { KeyRef } from '../core/multiKey';
 import type { Assistant, AssistantKind, Project, Vec } from '../core/types';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly' | 'pose' | 'polish';
+export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area';
 
 export interface ToolOptions extends ShapeOptions {
   shape: ShapeKind;
@@ -39,6 +39,8 @@ export interface ToolOptions extends ShapeOptions {
   pencilPressure: boolean;
   /** Pencil: a stroke that ends this near its start (screen pixels) is closed; 0 never closes. Read with pencilCloseDist(). */
   pencilClose?: number;
+  /** Drawing area tool: drag a free-hand lasso, or click a polygon's corners. */
+  areaMode?: 'free' | 'polygon';
   /** Pencil: Erase instead of drawing (a pen's eraser end erases too). */
   pencilErase?: boolean;
   /** Eraser size in screen pixels (its diameter; pen pressure makes it up to 1.5× bigger). */

@@ -38,7 +38,7 @@ import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../cor
 import { autoHandles, pathKeyTimes } from '../core/motion';
 import { cloneWithNewIds, layersFromClipboardText, layersToClipboardText, shiftPosition } from '../core/transformGeom';
 import { applyShift } from '../core/shift';
-import type { Mirror, Vec, AnimClip, Project, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
+import type { DrawArea, Mirror, Vec, AnimClip, Project, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
 import { newId } from '../core/ids';
 import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
 import { outlineStroke } from '../core/outlineStroke';
@@ -52,6 +52,7 @@ import { applyStyle, styleOf } from '../core/style';
 import { offsetOutline, tidyRing } from '../core/combine';
 import { eraseAlong } from '../core/erase';
 import { mirrorDrawing } from '../core/mirror';
+import { clipToArea, hasArea } from '../core/drawArea';
 import { pointsToD } from '../core/pathPoints';
 import type { LayerStyle } from '../core/style';
 import { activeAssistantOf, beginGesture, edit, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
@@ -1432,6 +1433,33 @@ export function cutSelection(): void {
 
 const paints = (c: string | undefined) => !!c && c !== 'none' && c !== 'transparent';
 
+// ---------- Drawing area ----------
+
+/**
+ * Changes the drawing area: add a ring to it (or cut one out of it), set Outside / Off, or with
+ * null clear it. Every change is one undo step.
+ */
+export function setDrawArea(change: { add?: Vec[]; sub?: Vec[]; replace?: Vec[]; outside?: boolean; off?: boolean } | null): void {
+  edit((p) => {
+    if (!change) { delete p.drawArea; return; }
+    const cur: DrawArea = p.drawArea ?? { add: [], sub: [] };
+    const ring = (r: Vec[]) => r.map(rv);
+    const next: DrawArea = {
+      add: change.replace ? [ring(change.replace)] : change.add ? [...cur.add, ring(change.add)] : cur.add,
+      sub: change.replace ? [] : change.sub ? [...cur.sub, ring(change.sub)] : cur.sub,
+      ...((change.outside ?? cur.outside) ? { outside: true } : {}),
+      ...((change.off ?? (change.replace || change.add ? false : cur.off)) ? { off: true } : {}),
+    };
+    if (!next.add.length) delete p.drawArea; else p.drawArea = next;
+  });
+}
+
+/** The drawing area the tools obey right now (none while it is off or empty). */
+export function activeArea(s = getState()): DrawArea | null {
+  const a = s.project.drawArea;
+  return a && !a.off && hasArea(a) ? a : null;
+}
+
 // ---------- Mirror drawing ----------
 
 /** Sets (or with null removes) the mirror. history false while dragging (after beginGesture). */
@@ -1458,9 +1486,13 @@ export function activeMirror(s = getState()): Mirror | null {
  * with its copy (artboard units).
  */
 export function addDrawn(node: SceneNode, near: number): void {
+  // The drawing area first (only what is in it stays), then the mirror (its copies are not cut).
+  const area = activeArea();
+  const kept = area ? clipToArea(node, area, () => newId()) : [node];
+  if (!kept.length) { showToast('That was outside the drawing area (the Drawing area tool, D, changes it).'); return; }
   const m = activeMirror();
-  if (!m) { addNode(node); return; }
-  const nodes = mirrorDrawing(node, m, () => newId(), near);
+  if (!m && kept.length === 1) { addNode(kept[0]); return; }
+  const nodes = m ? kept.flatMap((k) => mirrorDrawing(k, m, () => newId(), near)) : kept;
   const inside = insideGroupOf();
   edit((p) => { addInto(p, inside, nodes, getState().time); });
   setUi({ selectedId: nodes[0].id, selectedKeys: [] });
@@ -1476,7 +1508,7 @@ export function addDrawn(node: SceneNode, near: number): void {
 export function eraseSweep(sweep: Vec[], r: number): void {
   const s = getState();
   const nodes = structuredClone(s.project.nodes);
-  const report = eraseAlong(nodes, sweep, r, s.time, () => newId(), insideGroupOf(s));
+  const report = eraseAlong(nodes, sweep, r, s.time, () => newId(), insideGroupOf(s), activeArea(s));
   if (!report.changed) return;
   edit((p) => { p.nodes = nodes; });
   const sel = s.selectedIds.filter((id) => findNode(nodes, id));

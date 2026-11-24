@@ -357,6 +357,8 @@ export interface Project {
    * across the line a–b; 2…12: that many copies in all, turned round the centre a. Editor only.
    */
   mirror?: Mirror;
+  /** The drawing area (see DrawArea). */
+  drawArea?: DrawArea;
   /** Named parts of the timeline (idle, jump…), each exported as its own animation. */
   clips?: AnimClip[];
   /** Hide the hairlines between shapes that touch (a thin outline in each shape's fill colour). */
@@ -390,6 +392,19 @@ export interface Assistant {
   kind: AssistantKind;
   a: Vec;
   b: Vec;
+}
+
+/**
+ * The drawing area (Drawing area tool, core/drawArea.ts): Pencil, Pen, Shapes and Erase only work
+ * inside it (or, with `outside`, only outside it). On the artboard; editor only, never exported.
+ */
+export interface DrawArea {
+  /** Rings that make up the area… */
+  add: Vec[][];
+  /** …and rings cut out of it. */
+  sub: Vec[][];
+  outside?: boolean;
+  off?: boolean;
 }
 
 export interface Mirror {

@@ -231,7 +231,9 @@ export function piece(pts: PathPoint[], a: { seg: number; t: number }, b: { seg:
   else if (b.t <= 1e-6) ib = b.seg;
   else { work = insertPointAt(work, b.seg, b.t); ib = b.seg + 1; }
   let ia: number;
-  const at = a.seg === b.seg && b.t > 1e-6 && b.t < 1 - 1e-6 ? a.t / b.t : a.t;
+  // Same segment, b split off first: find a again on what is left by its place (a segment's t
+  // is not even along it, so a.t / b.t would be off, most of all on straight segments).
+  const at = a.seg === b.seg && b.t > 1e-6 && b.t < 1 - 1e-6 ? paramOf(work, a.seg, cubicAt(segmentCubic(pts, a.seg), a.t)) : a.t;
   if (at >= 1 - 1e-6) ia = a.seg + 1;
   else if (at <= 1e-6) ia = a.seg;
   else { work = insertPointAt(work, a.seg, at); ia = a.seg + 1; ib++; }
@@ -240,3 +242,17 @@ export function piece(pts: PathPoint[], a: { seg: number; t: number }, b: { seg:
   return out;
 }
 
+
+/** The t on segment `seg` nearest to point p (coarse search, then refined). */
+function paramOf(pts: PathPoint[], seg: number, p: Vec): number {
+  const c = segmentCubic(pts, seg);
+  const d2 = (t: number) => { const q = cubicAt(c, t); return (q.x - p.x) ** 2 + (q.y - p.y) ** 2; };
+  let best = 0, bd = Infinity;
+  for (let k = 0; k <= 64; k++) { const v = d2(k / 64); if (v < bd) { bd = v; best = k / 64; } }
+  let lo = Math.max(0, best - 1 / 64), hi = Math.min(1, best + 1 / 64);
+  for (let i = 0; i < 40; i++) {
+    const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3;
+    if (d2(m1) < d2(m2)) hi = m2; else lo = m1;
+  }
+  return (lo + hi) / 2;
+}

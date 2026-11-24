@@ -9,7 +9,8 @@
 //   was cut is rebuilt from lines and arcs, like shape builder results.
 // Only layers the sweep touches change. Work happens at time t (the playhead).
 
-import { buildRegions, mergeRegions } from './arrangement';
+import { buildRegions, interiorPoint, mergeRegions } from './arrangement';
+import type { Region } from './arrangement';
 import { ringsToPieces, tidyRing } from './combine';
 import type { Mat2D } from './drawList';
 import { resolveProps } from './interpolate';
@@ -19,6 +20,8 @@ import { outlineStroke } from './outlineStroke';
 import { pointsToD } from './pathPoints';
 import { piece, sampleShape, unroll } from './polish/geometry';
 import { ensureEditablePoints } from './shapes';
+import { areaRings, inArea } from './drawArea';
+import type { DrawArea } from './types';
 import type { PathPoint, SceneNode, ShapeValue, Vec } from './types';
 
 const apply = (m: Mat2D, p: Vec): Vec => ({ x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] });
@@ -41,12 +44,20 @@ function distToSweep(p: Vec, sweep: Vec[]): number {
  * A line with the stretches within `r` of the sweep taken out: the pieces left (open paths),
  * or null when the sweep missed it. An empty list: all of it went.
  */
-export function eraseLine(shape: ShapeValue, sweep: Vec[], r: number): ShapeValue[] | null {
+export function eraseLine(shape: ShapeValue, sweep: Vec[], r: number, limit?: (p: Vec) => boolean): ShapeValue[] | null {
+  return cutLine(shape, (p) => distToSweep(p, sweep) < r && (!limit || limit(p)), Math.max(0.2, Math.min(1, r / 4)), Math.min(0.5, r / 2));
+}
+
+/**
+ * A line with the stretches where `gone` says yes taken out: the pieces left, each keeping its
+ * exact points and curves (null: nothing went; empty: all of it went). `step`: how finely the
+ * line is checked; pieces shorter than `minLength` are dropped.
+ */
+export function cutLine(shape: ShapeValue, isGone: (p: Vec) => boolean, step: number, minLength = 0.5): ShapeValue[] | null {
   const pts = unroll(shape);
   if (pts.length < 2) return null;
-  const step = Math.max(0.2, Math.min(1, r / 4));
   const S = sampleShape({ points: pts, closed: false }, step);
-  const gone = S.map((q) => distToSweep(q.p, sweep) < r);
+  const gone = S.map((q) => isGone(q.p));
   if (!gone.some(Boolean)) return null;
   // Runs of samples that stay.
   const runs: [number, number][] = [];
@@ -73,7 +84,7 @@ export function eraseLine(shape: ShapeValue, sweep: Vec[], r: number): ShapeValu
     if (last[last.length - 1].in) joint.in = last[last.length - 1].in;
     pieces = [[...last.slice(0, -1), joint, ...first.slice(1)], ...pieces.slice(1, -1)];
   }
-  const long = (p: PathPoint[]) => p.slice(1).reduce((t, q, k) => t + Math.hypot(q.x - p[k].x, q.y - p[k].y), 0) > Math.min(0.5, r / 2);
+  const long = (p: PathPoint[]) => p.slice(1).reduce((t, q, k) => t + Math.hypot(q.x - p[k].x, q.y - p[k].y), 0) > minLength;
   return pieces.filter(long).map((p) => ({ points: p.map((q) => ({ ...q, x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 })), closed: false }));
 }
 
@@ -92,14 +103,17 @@ function sweepPolygon(sweep: Vec[], r: number): Vec[] {
  * A filled outline with the sweep cut out: the pieces left (outside ring, then holes), or null
  * when the sweep missed it. An empty list: all of it went.
  */
-export function eraseFill(shape: ShapeValue, sweep: Vec[], r: number): Vec[][][] | null {
+export function eraseFill(shape: ShapeValue, sweep: Vec[], r: number, limit?: { rings: Vec[][]; inside: (p: Vec) => boolean }): Vec[][][] | null {
   const ring = sampleShape(shape, Math.max(0.25, Math.min(1, r / 6))).map((q) => q.p);
   if (ring.length < 3) return null;
   const cut = sweepPolygon(sweep, r);
   if (cut.length < 3) return null;
-  const regions = buildRegions([{ id: 's', ring }, { id: 'e', ring: cut }], 0.05);
-  if (!regions.some((g) => g.members.includes('s') && g.members.includes('e'))) return null;
-  const left = regions.filter((g) => g.members.length === 1 && g.members[0] === 's');
+  // A drawing area (limit): its edges cut regions too, and only what is inside it can go.
+  const extra = (limit?.rings ?? []).filter((g) => g.length >= 3).map((g, i) => ({ id: `a${i}`, ring: g }));
+  const regions = buildRegions([{ id: 's', ring }, { id: 'e', ring: cut }, ...extra], 0.05);
+  const goes = (g: Region) => g.members.includes('s') && g.members.includes('e') && (!limit || (() => { const p = interiorPoint(g.rings[0], g.rings.slice(1)); return !!p && limit.inside(p); })());
+  if (!regions.some(goes)) return null;
+  const left = regions.filter((g) => g.members.includes('s') && !goes(g));
   return left.length ? ringsToPieces(mergeRegions(left)) : [];
 }
 
@@ -118,7 +132,7 @@ export interface EraseReport { changed: number; removed: number; added: string[]
  * `root` (in place) at time t. `scope`: only inside this group (an entered group), else everywhere.
  * Hidden and locked layers, text and mask layers are left alone. `newId` names the extra pieces.
  */
-export function eraseAlong(root: SceneNode[], sweep: Vec[], r: number, t: number, newId: () => string, scope?: string | null): EraseReport {
+export function eraseAlong(root: SceneNode[], sweep: Vec[], r: number, t: number, newId: () => string, scope?: string | null, area?: DrawArea | null): EraseReport {
   const report: EraseReport = { changed: 0, removed: 0, added: [] };
   if (!sweep.length || !(r > 0)) return report;
   const masks = new Set<string>();
@@ -130,7 +144,7 @@ export function eraseAlong(root: SceneNode[], sweep: Vec[], r: number, t: number
       if (n.hidden || n.locked) continue;
       if (n.type === 'group') { visit(n.children ?? [], inScope || n.id === scope); continue; }
       if (!inScope || n.type === 'text' || masks.has(n.id)) continue;
-      const out = eraseNode(root, n, sweep, r, t, newId);
+      const out = eraseNode(root, n, sweep, r, t, newId, area ?? null);
       if (!out) continue;
       report.changed++;
       if (!out.length) { list.splice(i, 1); i--; report.removed++; continue; }
@@ -144,10 +158,12 @@ export function eraseAlong(root: SceneNode[], sweep: Vec[], r: number, t: number
 }
 
 /** One layer erased: null when untouched; [] when rubbed out; else the layer and any extra pieces. */
-function eraseNode(root: SceneNode[], n: SceneNode, sweepArt: Vec[], rArt: number, t: number, newId: () => string): SceneNode[] | null {
+function eraseNode(root: SceneNode[], n: SceneNode, sweepArt: Vec[], rArt: number, t: number, newId: () => string, area: DrawArea | null): SceneNode[] | null {
   const m = insideMatrix(root, n.id, t);
   if (!m) return null;
   const inv = invert(m);
+  // A drawing area (on the artboard): only what is in it can be erased.
+  const limit = area ? { inside: (q: Vec) => inArea(area, apply(m, q)), rings: areaRings(area).map((g) => g.map((q) => apply(inv, q))) } : undefined;
   const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
   const sweep = sweepArt.map((p) => apply(inv, p));
   const p = resolveProps(n, t);
@@ -179,13 +195,13 @@ function eraseNode(root: SceneNode[], n: SceneNode, sweepArt: Vec[], rArt: numbe
   });
 
   if (filled) {
-    const pieces = eraseFill(shape, sweep, r);
+    const pieces = eraseFill(shape, sweep, r, limit);
     if (!pieces) return null;
     return place(pieces.map((rings) => ({
       geom: rings.length === 1 ? { points: tidyRing(rings[0]), closed: true } : { d: rings.map((g) => pointsToD(tidyRing(g), true)).join(' ') },
     })));
   }
-  const lines = eraseLine(shape, sweep, r);
+  const lines = eraseLine(shape, sweep, r, limit?.inside);
   if (!lines) return null;
   return place(lines.map((s) => ({ geom: { points: s.points, closed: false } })));
 }
