@@ -14,6 +14,7 @@ import { setToolOptions } from '../state/actions';
 import { activeLasso, polishPreview, polishScope, polishSetting, polishTargets, runPolish } from '../state/polish';
 import { artboardEl } from './measure';
 import { Icon, ICONS } from './Icon';
+import { useFitOnScreen } from './fitOnScreen';
 
 /** How long a preview may take before it is skipped (ms): short for a lasso, longer for the whole drawing. */
 const PREVIEW_BUDGET = { lasso: 8, selection: 80, all: 80 };
@@ -69,6 +70,8 @@ export function PolishOverlay() {
   const [open, setOpen] = useState<string | null>(null);
   const shown = hover ?? open;
   const slow = useRef(new Set<string>());
+  const menuRef = useRef<HTMLDivElement>(null);
+  useFitOnScreen(menuRef, polishMenu);
 
   // Preview of the hovered (else the open) script, only when it is quick; slow ones are
   // remembered for this lasso.
@@ -165,7 +168,7 @@ export function PolishOverlay() {
         </g>
       </svg>
       {menuAt && createPortal(
-        <div className="polish-menu" style={menuAt} role="menu" aria-label="Polish scripts" onPointerDown={(e) => e.stopPropagation()} onMouseLeave={() => setHover(null)}>
+        <div ref={menuRef} className="polish-menu" style={menuAt} role="menu" aria-label="Polish scripts" onPointerDown={(e) => e.stopPropagation()} onMouseLeave={() => setHover(null)}>
           <div className="polish-menu-head">
             <b>{scope === 'lasso' ? 'Polish what’s inside' : scope === 'selection' ? 'Polish the selection' : 'Polish the whole drawing'}</b>
             <button type="button" className="icon-btn small" aria-label="Close" onClick={() => setUi({ polishMenu: false })}><Icon d={ICONS.close} size={14} /></button>

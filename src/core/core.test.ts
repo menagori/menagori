@@ -193,3 +193,15 @@ test('projects saved as Keyfox (before the rename) open as Velori projects', () 
   assert.equal(withCurrentFormat(old).format, 'velori');
   assert.throws(() => parseProject(JSON.stringify({ ...old, format: 'other' })), /not a Velori project/);
 });
+
+test('colours to hue / saturation / value and back', async () => {
+  const { hexToHsv, hsvToHex } = await import('./color');
+  assert.deepEqual(hexToHsv('#ff0000'), { h: 0, s: 1, v: 1 });
+  assert.equal(hsvToHex(120, 1, 1), '#00ff00');
+  assert.equal(hsvToHex(240, 0.5, 0.5), '#404080');
+  for (const c of ['#123456', '#abcdef', '#ff8800', '#000000', '#ffffff', '#7f7f7f']) {
+    const { h, s, v } = hexToHsv(c)!;
+    assert.equal(hsvToHex(h, s, v), c);
+  }
+  assert.equal(hexToHsv('none'), null);
+});

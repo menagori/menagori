@@ -22,6 +22,7 @@ import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillSt
 import { beginGesture, rememberColor, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
+import { ColorInput } from './ColorInput';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
 import { CurveEditor } from './CurveEditor';
@@ -231,13 +232,7 @@ function ColorField({ node, def, value, time, ids: idsIn, mixed }: { node: Scene
       <label htmlFor={id} className={`field${animated ? ' animated' : ''}`}>
         <span className="field-label">{def.short}</span>
         <span className={`swatch${mixed ? ' is-mixed' : value === 'none' ? ' is-none' : ''}`} style={mixed || value === 'none' ? undefined : { background: value }} title={mixed ? 'The selected layers have different colours' : undefined}>
-          <input
-            type="color"
-            aria-label={`${def.short} colour picker`}
-            value={hex6}
-            onChange={(e) => setProp(ids, def.prop, e.target.value)}
-            onBlur={(e) => rememberColor(e.target.value)}
-          />
+          <ColorInput className="swatch-hit" label={def.short} value={mixed ? hex6 : value} onChange={(c) => setProp(ids, def.prop, c)} />
         </span>
         <input
           id={id}
@@ -455,7 +450,7 @@ function ArtboardSection() {
       <div className="field-row wide" style={{ marginTop: 8 }}>
         <label className="field" htmlFor="artboard-bg">
           <span className="field-label">Background</span>
-          <input id="artboard-bg-pick" type="color" aria-label="Background colour picker" value={/^#[0-9a-f]{6}$/i.test(project.background) ? project.background : '#ffffff'} onChange={(e) => setBackground(e.target.value)} />
+          <ColorInput id="artboard-bg-pick" label="Background" value={/^#[0-9a-f]{6}$/i.test(project.background) ? project.background : '#ffffff'} onChange={(c) => setBackground(c)} />
           <input id="artboard-bg" value={bg} onChange={(e) => setBg(e.target.value)} onBlur={() => { if (/^#[0-9a-f]{6}$/i.test(bg.trim())) setBackground(bg.trim().toLowerCase()); else setBg(project.background); }} onKeyDown={enter} />
         </label>
       </div>
@@ -1208,7 +1203,7 @@ function ColorsSection({ ids }: { ids?: string[] }) {
           <span className="swatch" style={{ background: picked }} aria-hidden="true" />
           <span className="muted" aria-hidden="true">→</span>
           <span className="swatch" style={{ background: to }}>
-            <input type="color" aria-label="New colour" value={/^#[0-9a-f]{6}/i.test(to) ? to.slice(0, 7) : '#000000'} onChange={(e) => { setTo(e.target.value); setDraft(e.target.value); }} />
+            <ColorInput className="swatch-hit" label="New colour" value={/^#[0-9a-f]{6}/i.test(to) ? to.slice(0, 7) : '#000000'} onChange={(c) => { setTo(c); setDraft(c); }} />
           </span>
           <input className="replace-hex" aria-label="New colour value" value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => { const v = draft.trim().toLowerCase(); if (/^#([0-9a-f]{3,8})$/.test(v)) setTo(v); else setDraft(to); }} onKeyDown={(e) => { if (e.key === 'Enter') { const v = draft.trim().toLowerCase(); if (/^#([0-9a-f]{3,8})$/.test(v)) setTo(v); (e.target as HTMLInputElement).blur(); } }} />
           <button type="button" className="btn small primary" disabled={to === picked} onClick={replace}>Replace {u.uses > 1 ? `all ${u.uses}` : ''}</button>
@@ -1349,7 +1344,7 @@ function MotionLinesFields({ node }: { node: SceneNode }) {
             <span className="field-label">Colour</span>
             {ml.color
               ? <>
-                  <input type="color" aria-label="Line colour" value={ml.color} onChange={(e) => set({ color: e.target.value })} />
+                  <ColorInput label="Line colour" value={ml.color} onChange={(c) => set({ color: c })} />
                   <button type="button" className="btn-chip small" onClick={() => set({ color: undefined })}>Layer colour</button>
                 </>
               : <>
@@ -1502,7 +1497,7 @@ function PouchPaint({ id, label, value, fallback, onChange }: { id: string; labe
       <label className="field" htmlFor={id}>
         <span className="field-label">{label}</span>
         <span className={`swatch${none ? ' is-none' : ''}`} style={none ? undefined : { background: value }}>
-          <input type="color" aria-label={`${label} colour picker`} value={hex6} onChange={(e) => onChange(e.target.value.toLowerCase())} />
+          <ColorInput className="swatch-hit" label={label} value={hex6} onChange={(c) => onChange(c.toLowerCase())} />
         </span>
         <input id={id} value={draft} placeholder="none" onChange={(e) => setDraft(e.target.value)} onBlur={() => { const v = draft.trim().toLowerCase(); if (!v || v === 'none') { if (!none) onChange('none'); } else if (/^#[0-9a-f]{3}([0-9a-f]{3})?$/.test(v)) { if (v !== value) onChange(v); } else setDraft(none ? '' : value); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
       </label>

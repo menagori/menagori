@@ -3,6 +3,7 @@ import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { addAnimation, makeStill, sendToFoxPack, setToolOptions, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
 import { canRedo, canUndo, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
+import { useFitOnScreen } from './fitOnScreen';
 import { Toolbar } from './Tools';
 import { LESSONS } from '../learn/lessons';
 import { setMenuOpen as openLessons, useLearn } from '../learn/learnStore';
@@ -102,6 +103,8 @@ export function TopBar() {
 function ScopeQuestion() {
   const { scopeAsk, toolOptions } = useEditor();
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useFitOnScreen(boxRef, scopeAsk && at);
   useLayoutEffect(() => {
     if (!scopeAsk) { setAt(null); return; }
     const r = document.querySelector('.phase-switch')?.getBoundingClientRect();
@@ -117,7 +120,7 @@ function ScopeQuestion() {
   const now = toolOptions.drawScope ?? 'whole';
   const pick = (drawScope: 'whole' | 'key') => { setToolOptions({ drawScope }); setUi({ scopeAsk: false }); };
   return (
-    <div className="scope-ask" role="dialog" aria-label="How drawing changes animated layers" style={{ left: at.x, top: at.y }}>
+    <div ref={boxRef} className="scope-ask" role="dialog" aria-label="How drawing changes animated layers" style={{ left: at.x, top: at.y }}>
       <p>When you change an animated layer while drawing, change…</p>
       <button type="button" className={`choice${now === 'whole' ? ' on' : ''}`} autoFocus={now === 'whole'} onClick={() => pick('whole')}>
         <b>The whole animation</b>Every keyframe changes alike; no keyframes are added.
@@ -141,6 +144,8 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
   const left = LESSONS.length - learn.done.length;
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useFitOnScreen(listRef, open);
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
@@ -178,7 +183,7 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
         {left > 0 && <span className="learn-count app-menu-count" aria-label={`${left} lessons to go`}>{left}</span>}
       </button>
       {open && (
-        <div className="ctx-menu app-menu-list" role="menu" aria-label="Velori menu" onKeyDown={arrows}>
+        <div ref={listRef} className="ctx-menu app-menu-list" role="menu" aria-label="Velori menu" onKeyDown={arrows}>
           <button type="button" role="menuitem" className="learn-btn" onClick={pick(() => openLessons(true))} title="Hands-on lessons">
             <span>Learn</span>{left > 0 && <span className="learn-count">{left}</span>}
           </button>

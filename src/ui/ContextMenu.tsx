@@ -2,13 +2,14 @@
 
 import { makeRig } from '../state/pose';
 import { bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { findNode, walk } from '../core/tree';
 import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch, copyStyle, pasteStyle, hasCopiedStyle, invertSelection, selectAllLayers, selectSame } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths, turnSelection } from './measure';
 import { Icon, ICONS } from './Icon';
 import { openGrow } from './GrowPanel';
+import { useFitOnScreen } from './fitOnScreen';
 
 type Btn = { label: string; text?: string; icon?: string; run: () => void; off?: boolean };
 /** A menu line, a separator, or a compact row of small buttons (keeps the menu short). */
@@ -17,12 +18,8 @@ type Item = { label: string; keys?: string; run: () => void; off?: boolean } | {
 export function ContextMenu() {
   const { contextMenu, selectedIds, project } = useEditor();
   const ref = useRef<HTMLDivElement>(null);
-  // Keep the whole menu on screen, measured once it is drawn (it scrolls if the window is shorter).
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || !contextMenu) return;
-    el.style.top = `${Math.max(8, Math.min(contextMenu.y, window.innerHeight - el.offsetHeight - 8))}px`;
-  });
+  // Keep the whole menu on screen (it scrolls if the window is shorter).
+  useFitOnScreen(ref, contextMenu);
   useEffect(() => {
     if (!contextMenu) return;
     const close = () => setUi({ contextMenu: null });

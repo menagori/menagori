@@ -8,6 +8,8 @@ import { addGuide, clearGuides, editReference, moveGuide, removeGuide, setToolOp
 import { setGuidePhysics } from '../state/physics';
 import { beginGesture, getState, setCanvasPrefs, showToast, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
+import { aboveButton, useFitOnScreen } from './fitOnScreen';
+import { createPortal } from 'react-dom';
 
 export const RULER = 20;
 
@@ -191,9 +193,11 @@ export function ViewMenu() {
   const { canvasPrefs: p, toolOptions, project } = useEditor();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useFitOnScreen(menuRef, open);
   useEffect(() => {
     if (!open) return;
-    const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('pointerdown', close, true);
     window.addEventListener('keydown', esc);
@@ -214,8 +218,8 @@ export function ViewMenu() {
         <Icon d={ICONS.grid} size={16} />
         {p.snap && <span className="view-snap-dot" aria-hidden="true" />}
       </button>
-      {open && (
-        <div className="view-menu" role="menu" aria-label="View">
+      {open && createPortal(
+        <div ref={menuRef} className="view-menu" role="menu" aria-label="View" style={aboveButton(ref.current?.querySelector('.view-btn') ?? null)}>
           {check('Rulers and guides', p.rulers, (v) => setCanvasPrefs({ rulers: v }), '⇧R')}
           {check('Grid', p.grid, (v) => setCanvasPrefs({ grid: v }), "⌘'")}
           <label className="vm-row sub">
@@ -250,7 +254,8 @@ export function ViewMenu() {
             <input type="number" min={1} max={30} value={p.onionStep} aria-label="Onion frames apart" onChange={(e) => { const v = parseInt(e.target.value, 10); if (v >= 1 && v <= 30) setCanvasPrefs({ onionStep: v }); }} />
           </label>
           <button type="button" className="vm-action" disabled={!project.guides?.length} onClick={() => { clearGuides(); setOpen(false); }}>Remove all guides</button>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

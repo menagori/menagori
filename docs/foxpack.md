@@ -95,3 +95,6 @@ the browser, and render them to MP4 / WebM quickly.
   renderer support, checked on the parity page (a few edge pixels always differ).
 - Per-frame Velori features (pouch skins, smears) run inside FoxPack too, once per instance and
   echo: they must be cached (see [rendering-and-export.md](rendering-and-export.md)).
+- Colour fields use Velori's colour picker (`ui/ColorPicker.tsx`, through `FpColor` in
+  `foxpack/main.tsx`: a drag is one undo step), never the browser's `<input type="color">`.
+  Popups use `ui/fitOnScreen.ts` so they stay inside the window (see [editor-ui.md](editor-ui.md)).

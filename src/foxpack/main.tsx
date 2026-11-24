@@ -1,6 +1,7 @@
 // FoxPack: the scene editor. Scenes are built from Velori projects (assets with named clips),
 // previewed with the WebGL renderer, and (next) rendered to video.
 
+import { ColorPicker } from '../ui/ColorPicker';
 import '../state/legacyNames';
 import { isStill } from '../core/projectMode';
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -770,7 +771,7 @@ function LookPanel() {
       <Section title="Fog">
         <div className="fp-grid">
           <LookField p="fog" label="Amount" title="How much of the fog colour the farthest layers take (0–1)" />
-          <label className="fp-field"><span>Colour</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(fogColor) ? fogColor : '#ffffff'} onChange={(e) => editScene((s) => { s.look = { base: {}, tracks: {}, ...s.look, fogColor: e.target.value }; })} /></label>
+          <label className="fp-field"><span>Colour</span><FpColor label="Fog colour" value={/^#[0-9a-f]{6}$/i.test(fogColor) ? fogColor : '#ffffff'} onChange={(c) => editScene((s) => { s.look = { base: {}, tracks: {}, ...s.look, fogColor: c }; })} /></label>
           <LookField p="fogNear" label="From" step={0.1} title="Depth where fog starts (nearer layers are clear)" />
           <LookField p="fogFar" label="To" step={0.1} title="Depth where it reaches its full amount" />
         </div>
@@ -1178,7 +1179,7 @@ function ScenePanel() {
         </label>
         <NumField label="Length" value={scene.duration} step={0.5} onChange={(v) => set((s) => { s.duration = Math.max(0.1, v); })} />
         <NumField label="Steps/s" value={scene.step ?? 0} onChange={(v) => set((s) => { if (v > 0) s.step = Math.round(v); else delete s.step; })} title="Motion of everything in steps (e.g. 8); 0 = smooth. A 30 fps video then still looks choppy on purpose." />
-        <label className="fp-field"><span>Background</span><input type="color" value={/^#[0-9a-f]{6}$/i.test(scene.background) ? scene.background : '#ffffff'} onChange={(e) => set((s) => { s.background = e.target.value; })} /></label>
+        <label className="fp-field"><span>Background</span><FpColor label="Background" value={/^#[0-9a-f]{6}$/i.test(scene.background) ? scene.background : '#ffffff'} onChange={(c) => set((s) => { s.background = c; })} /></label>
       </div>
     </Section>
   );
@@ -1466,3 +1467,8 @@ function FoxPack() {
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><FoxPack /></StrictMode>);
+
+/** A colour field: Velori's colour picker; a drag in it is one undo step. */
+function FpColor({ label, value, onChange }: { label: string; value: string; onChange: (c: string) => void }) {
+  return <ColorPicker label={label} value={value} onChange={(c) => onChange(c)} onDragStart={beginGesture} onDragEnd={() => endGesture()} />;
+}

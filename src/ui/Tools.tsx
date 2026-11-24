@@ -24,6 +24,8 @@ import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, 
 import type { AssistantKind } from '../core/types';
 import { COMBINE_HELPERS, Icon, ICONS, PENCIL_HELPERS } from './Icon';
 import { COMBINE_LABELS, combineSelection } from './builder';
+import { keepOnScreen } from './fitOnScreen';
+import { ColorInput } from './ColorInput';
 import type { CombineOp } from '../core/combine';
 
 export const SHAPE_ICONS: Record<ShapeKind, string> = {
@@ -132,7 +134,7 @@ function Hint({ children }: { children: React.ReactNode }) {
   return (
     <span ref={ref} className="opt-info" tabIndex={0} role="button" aria-label="How to use this tool" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
       ⓘ
-      {at && createPortal(<span className="opt-info-pop" role="tooltip" style={{ left: at.x, top: at.y }}>{children}</span>, document.body)}
+      {at && createPortal(<span ref={keepOnScreen} className="opt-info-pop" role="tooltip" style={{ left: at.x, top: at.y }}>{children}</span>, document.body)}
     </span>
   );
 }
@@ -427,7 +429,7 @@ export function ToolOptionsBar() {
       body = (
         <>
           <label className="opt" title="Colour of new faces when they are not coloured from a reference image">
-            Colour <input type="color" value={o.lpColor ?? '#4ade80'} onChange={(e) => setToolOptions({ lpColor: e.target.value })} />
+            Colour <ColorInput label="New faces" value={o.lpColor ?? '#4ade80'} onChange={(c) => setToolOptions({ lpColor: c })} />
           </label>
           <label className="opt" title="Colour each face with the average colour of the reference image under it (updates as points move; faces you recolour by hand keep their colour)">
             <input type="checkbox" checked={o.lpFromRef !== false} onChange={(e) => setToolOptions({ lpFromRef: e.target.checked })} /> Colours from reference

@@ -8,7 +8,8 @@ import { colorAt } from '../core/gradient';
 import type { Gradient } from '../core/gradient';
 import type { SceneNode } from '../core/types';
 import { gradientOf, setFillGradient, setFillKind } from '../state/gradient';
-import { beginGesture, rememberColor, setUi } from '../state/store';
+import { beginGesture, setUi } from '../state/store';
+import { ColorInput } from './ColorInput';
 
 /** CSS for a strip showing the gradient's colours left to right. */
 export function gradientCss(g: Gradient): string {
@@ -93,8 +94,7 @@ export function GradientEditor({ node, time, keyButton }: { node: SceneNode; tim
           <div className="field-row wide grad-stop-row">
             <label className="field" htmlFor="grad-stop-color" title="The chosen stop's colour (pick a stop on the bar above)">
               <span className="swatch" style={{ background: stop.color }}>
-                <input type="color" id="grad-stop-color" aria-label="Stop colour" value={stop.color}
-                  onPointerDown={() => beginGesture()} onChange={(e) => setStop({ color: e.target.value.toLowerCase() }, false)} onBlur={(e) => rememberColor(e.target.value)} />
+                <ColorInput className="swatch-hit" id="grad-stop-color" label="Stop" value={stop.color} onChange={(c) => setStop({ color: c.toLowerCase() })} />
               </span>
               <span className="field-text">{stop.color}</span>
             </label>

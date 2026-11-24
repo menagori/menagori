@@ -58,3 +58,27 @@ const NAMED: Record<string, string> = {
   pink: '#ffc0cb', brown: '#a52a2a', cyan: '#00ffff', magenta: '#ff00ff', navy: '#000080',
   teal: '#008080', silver: '#c0c0c0', lime: '#00ff00', maroon: '#800000', olive: '#808000',
 };
+
+/** Hue 0..360, saturation and value 0..1 → #rrggbb. */
+export function hsvToHex(h: number, s: number, v: number): string {
+  const hh = ((h % 360) + 360) % 360 / 60;
+  const c = v * s, x = c * (1 - Math.abs((hh % 2) - 1)), m = v - c;
+  const [r, g, b] = hh < 1 ? [c, x, 0] : hh < 2 ? [x, c, 0] : hh < 3 ? [0, c, x] : hh < 4 ? [0, x, c] : hh < 5 ? [x, 0, c] : [c, 0, x];
+  const to = (u: number) => Math.round(Math.max(0, Math.min(1, u + m)) * 255).toString(16).padStart(2, '0');
+  return `#${to(r)}${to(g)}${to(b)}`;
+}
+
+/** A colour → hue 0..360, saturation and value 0..1 (null when it is not a colour). Greys get hue 0. */
+export function hexToHsv(hex: string): { h: number; s: number; v: number } | null {
+  const c = parseHex(hex);
+  if (!c) return null;
+  const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d > 1e-9) {
+    if (max === r) h = 60 * (((g - b) / d) % 6);
+    else if (max === g) h = 60 * ((b - r) / d + 2);
+    else h = 60 * ((r - g) / d + 4);
+  }
+  return { h: (h + 360) % 360, s: max > 0 ? d / max : 0, v: max };
+}

@@ -309,6 +309,28 @@ live (not after the field commits): registered fields pass them (`FieldDef.step`
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
 and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
+## Popups and the colour picker
+
+- **Every popup stays on screen**: `ui/fitOnScreen.ts`. `useFitOnScreen(ref, open)` (after each
+  render and on resize) or the `keepOnScreen` ref callback (popups that never change while open)
+  move a popup inside `visibleBounds` (the window, cut down by every ancestor that clips) and,
+  if it is still too tall, give it a smaller height so it scrolls. Used by the right-click menu,
+  the app menu, the Draw scope question, tool hints, the Polish menu, the Grow / shrink panel,
+  the colour picker, and the View and Zoom menus. **A new popup must use it.**
+- Popups inside the canvas (View, Zoom) are put on the page itself (`createPortal` to
+  `document.body`, placed with `aboveButton(button)`), because the canvas clips what sticks out:
+  a short window used to cut the View menu off.
+- **Colour picker** (`ui/ColorPicker.tsx` + `ui/colorPicker.css`, no editor state, so FoxPack
+  uses it too): a button (`swatch-hit` fills a `.swatch`; `swatch-btn` is its own swatch) that
+  opens a panel with a saturation / brightness square, a hue strip (both work with the arrow
+  keys; Shift: bigger steps), the hex code, an eyedropper where the browser has one, recent
+  colours and a palette. Esc or a press outside closes it. It is the same in every browser (the
+  browser's own picker differed a lot). Velori uses it through `ui/ColorInput.tsx`: a drag in
+  the square or strip is one undo step (`beginGesture`, then the live changes under
+  `holdHistory`), a single pick is its own step, and picked colours go into the recent colours.
+  FoxPack's `FpColor` does the same with its own `beginGesture` / `endGesture`. Don't add
+  `<input type="color">`: use `ColorInput` (Velori) or `ColorPicker` (FoxPack).
+
 ## UI rules
 
 - Plain, short wording; tooltips say what a setting does and what its extremes look like.

@@ -7,7 +7,9 @@ import { buildSnapper } from './snapping';
 import { RefImages, RulersAndGuides, ViewMenu, startRefDrag, startRefResize } from './CanvasAids';
 import { MotionPathOverlay } from './MotionPathOverlay';
 import { WidthToolOverlay } from './WidthToolOverlay';
+import { createPortal } from 'react-dom';
 import { GradientOverlay } from './GradientOverlay';
+import { aboveButton, useFitOnScreen } from './fitOnScreen';
 import { ExtendToolOverlay } from './ExtendToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
@@ -157,6 +159,8 @@ export function Canvas() {
     zoomTo(next);
   };
   const [zoomMenu, setZoomMenu] = useState(false);
+  const zoomMenuRef = useRef<HTMLDivElement>(null);
+  useFitOnScreen(zoomMenuRef, zoomMenu);
   const spaceRef = useRef({ held: false, panned: false });
   const [handCursor, setHandCursor] = useState(false);
   const [builder, setBuilder] = useState<BuilderState | null>(null);
@@ -1915,14 +1919,15 @@ export function Canvas() {
         <button type="button" className="zoom-value" aria-haspopup="menu" aria-expanded={zoomMenu} title="Zoom options" onClick={() => setZoomMenu(!zoomMenu)}>{Math.round(scale * 100)}%</button>
         <button type="button" aria-label="Zoom in (⌘+)" title="Zoom in (⌘+)" onClick={() => zoomStep(1)}>+</button>
       </div>
-      {zoomMenu && (
-        <div className="zoom-menu" role="menu">
+      {zoomMenu && createPortal(
+        <div ref={zoomMenuRef} className="zoom-menu" role="menu" style={aboveButton(wrapRef.current?.querySelector('.zoom-control') ?? null)}>
           <button type="button" role="menuitem" onClick={() => { fitView(); setZoomMenu(false); }}>Fit to window <kbd>⌘0</kbd></button>
           {[0.5, 1, 2, 4].map((z) => (
             <button key={z} type="button" role="menuitem" onClick={() => { zoomTo(z); setZoomMenu(false); }}>{z * 100}%{z === 1 && <kbd>⌘1</kbd>}</button>
           ))}
           <p className="zoom-hint">Pinch or ⌘ + scroll to zoom · Scroll or Space + drag to pan</p>
-        </div>
+        </div>,
+        document.body,
       )}
     </main>
   );

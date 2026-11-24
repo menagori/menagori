@@ -1,7 +1,8 @@
 // Grow / shrink outline: a small panel with a live preview (opened from Properties → Shape or the
 // right-click menu). Apply keeps the result as one undo step; Cancel puts everything back.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useFitOnScreen } from './fitOnScreen';
 import { growFinish, growPreview } from '../state/actions';
 import type { GrowOptions } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
@@ -35,12 +36,7 @@ function GrowBody({ x, y }: { x: number; y: number }) {
   }, []);
 
   // Keep it on screen.
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.left = `${Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8))}px`;
-    el.style.top = `${Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8))}px`;
-  }, [x, y]);
+  useFitOnScreen(ref, true);
 
   const setDistance = (v: number) => {
     const d = Math.max(-500, Math.min(500, Math.round(v * 10) / 10));
