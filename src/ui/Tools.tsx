@@ -15,7 +15,7 @@ import type { ShapeKind } from '../core/shapes';
 import { SHAPE_LABELS } from '../core/shapes';
 import { findNode } from '../core/tree';
 import { mergeFlat } from '../core/mesh';
-import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, simplifySelection, clearAssistants, editShape, removeAssistant, pickAssistant, toggleAssistSnap, MAX_ASSISTANTS, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
+import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, clearAssistants, editShape, removeAssistant, pickAssistant, toggleAssistSnap, MAX_ASSISTANTS, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
@@ -269,37 +269,40 @@ export function ToolOptionsBar() {
           <button type="button" id="circles-chip" className={`btn-chip${circlesOn ? ' on' : ''}`} aria-pressed={circlesOn}
             title={`Circles ${circlesOn ? 'on' : 'off'}: arcs and rounded corners of the selected path show as circles; drag a circle to move it, its knob to resize it, and the outline follows`}
             onClick={() => setToolOptions({ showCircles: !circlesOn })}>Circles</button>
-          <span className="opt-divider" aria-hidden="true" />
-          <NumberOption
-            label="Point radius"
-            value={shared}
-            min={0}
-            max={999}
-            onChange={(v) => node && sel.length && editShape(node.id, (sh) => {
-              for (const i of sel) {
-                const p = sh.points[i];
-                if (!p) continue;
-                p.radius = v > 0 ? v : undefined;
-                if (v > 0) { delete p.in; delete p.out; }
-              }
-            })}
-          />
-          {node?.type === 'path' && sel.length > 0 && (
+          <button type="button" id="join-points" className={`btn-chip icon-chip${o.joinPoints !== false ? ' on' : ''}`} aria-pressed={o.joinPoints !== false} aria-label="Move joined points together"
+            title={`Move joined points together ${o.joinPoints !== false ? 'on' : 'off'}: points of other shapes on the same spot (ringed) move along, so neighbouring shapes stay joined. Drag a point onto another shape's point to join them; turn this off to pull one away.`}
+            onClick={() => setToolOptions({ joinPoints: o.joinPoints === false })}>
+            <Icon d={ICONS.joined} size={16} />
+          </button>
+          {/* What a selected point can change: only while points are selected. */}
+          {sel.length > 0 && (
+            <>
+              <span className="opt-divider" aria-hidden="true" />
+              <NumberOption
+                label="Point radius"
+                value={shared}
+                min={0}
+                max={999}
+                onChange={(v) => node && sel.length && editShape(node.id, (sh) => {
+                  for (const i of sel) {
+                    const p = sh.points[i];
+                    if (!p) continue;
+                    p.radius = v > 0 ? v : undefined;
+                    if (v > 0) { delete p.in; delete p.out; }
+                  }
+                })}
+              />
+            </>
+          )}
+          {/* Height is for FoxPack's lighting of low-poly faces: only there (or once a point has one). */}
+          {node?.type === 'path' && sel.length > 0 && (node.autoFill !== undefined || !!node.meshRole || (pts ?? []).some((q) => q.z)) && (
             <span title="How far the point stands out of the picture: FoxPack's light shades the faces from it (not drawn in Velori). Joined points of other shapes get it too.">
               <NumberOption label="Height" value={Math.round(sharedZ * 10) / 10} min={-999} max={999} onChange={(v) => setPointHeight(v || undefined)} />
             </span>
           )}
-          <PinOption node={node} pts={pts} sel={sel} time={time} />
-          <button type="button" className="btn-chip" disabled={sel.length !== 1} title="Cut the path at the selected point: a closed path opens there, an open path becomes two layers" onClick={cutPathAtPoint}>Cut at point</button>
-          <label className="opt" title="Points of other shapes on the same spot (ringed) move along: neighbouring shapes stay joined. Drag a point onto another shape's point to join them; turn this off to pull one away.">
-            <input id="join-points" type="checkbox" checked={o.joinPoints !== false} onChange={(e) => setToolOptions({ joinPoints: e.target.checked })} /> Move joined points together
-          </label>
-          <span className="opt-divider" aria-hidden="true" />
-          <button type="button" className="btn-chip" disabled={!pts} title="Rebuild this path from straight lines and circular arcs only (same rules as the Pencil's Lines & arcs)" onClick={simplifySelection}>Simplify to lines &amp; arcs</button>
-          <label className="opt" title="How far the result may stray from the path: more is tidier, with fewer points">
-            Tidiness
-            <input type="range" min={0} max={100} value={o.smoothing} onChange={(e) => setToolOptions({ smoothing: parseInt(e.target.value, 10) })} />
-          </label>
+          {/* Morph pins only mean something on a morphing outline. */}
+          {sel.length > 0 && !!node?.tracks.shape?.length && <PinOption node={node} pts={pts} sel={sel} time={time} />}
+          {sel.length === 1 && <button type="button" className="btn-chip" title="Cut the path at the selected point: a closed path opens there, an open path becomes two layers" onClick={cutPathAtPoint}>Cut at point</button>}
           {sel.length > 0 && <span className="opt-editing">{sel.length} point{sel.length > 1 ? 's' : ''}</span>}
           <Hint>{sel.length ? 'Alt-drag a point for Bézier handles · double-click to make it a corner' : 'Click a shape, then click or Shift-click its points · Double-click a line to add a point · ⌫ deletes points'}</Hint>
         </>

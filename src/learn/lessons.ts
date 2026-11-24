@@ -678,7 +678,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'You need shapes that share a corner: open **examples/13-low-poly-joints**, or draw two triangles with the **Pen** so a corner of the second lands on a corner of the first (points snap). Then press **Next**.', target: 'svg.artboard' },
       { text: (s) => `Pick **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one of the shapes.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && sel(s)?.type === 'path' },
       { text: 'Points with a dashed **ring** are shared with another shape. Drag one: every shape that meets there follows, so they stay joined.', target: '.joint-ring', done: (s, c) => changedLayers(s, c.start) >= 2 },
-      { text: 'To pull one shape away, turn off **Move joined points together** in the bar above the canvas and drag the point.', target: '#join-points', done: (s) => s.toolOptions.joinPoints === false, optional: true },
+      { text: 'To pull one shape away, turn off **Move joined points together** (the chain-link chip in the bar above the canvas) and drag the point.', target: '#join-points', done: (s) => s.toolOptions.joinPoints === false, optional: true },
       { text: 'Turn **Move joined points together** back on.', target: '#join-points', done: (s) => s.toolOptions.joinPoints !== false },
       nothingSelected,
       { text: 'See thin lines between touching shapes? Under **Artboard**, tick **Hide seams between touching shapes**.', target: '[data-sec="p-artboard"]', done: (s) => !!s.project.seams, optional: true },

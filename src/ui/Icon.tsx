@@ -75,6 +75,7 @@ export const ICONS = {
   flipV: 'M3 12h18M6 9h12V3zM6 15h12v6z',
   eraser: 'M20 20H8.5l-4.6-4.6a2 2 0 0 1 0-2.8l9.2-9.2a2 2 0 0 1 2.8 0l4.6 4.6a2 2 0 0 1 0 2.8L13 20M8.5 8.5l7 7',
   toolArea: 'M7 4.5c3-1.5 9-1.5 12 1.5s1 8-3 9.5-9 1-11-2S4 6 7 4.5zM6 16l-2 4M4.5 20.5h3',
+  joined: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
   combineJoin: 'M3 7h6V3h12v12h-6v4H3z',
   combineCut: 'M3 7h6v8h6v4H3z',
   combineOverlap: 'M9 7h6v8H9z',

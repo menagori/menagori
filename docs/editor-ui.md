@@ -310,6 +310,15 @@ live (not after the field commits): registered fields pass them (`FieldDef.step`
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
 and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
+## Point select bar
+
+`case 'direct'` in `Tools.tsx`: **Points | Extend / Shorten** (`PointMode`), **Circles**, the
+joined-points chip (`#join-points`, `toolOptions.joinPoints`), then only while points are
+selected: Point radius, Height (low-poly faces, or points that have one), Morph pin (morphing
+outlines: `tracks.shape`), Cut at point (one point). Simplify is not in
+the bar (Properties → Shape, the right-click menu, or Polish → Lines & arcs with its own
+Tidiness): the bar was too crowded.
+
 ## Circles (Point select)
 
 - `toolOptions.showCircles` (`#circles-chip` in the Point select bar). `ui/CircleEditOverlay.tsx`

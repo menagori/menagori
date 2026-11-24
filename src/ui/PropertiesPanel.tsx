@@ -959,7 +959,7 @@ function ShapeRow({ node, time }: { node: SceneNode; time: number }) {
         {node.type === 'path' && !!node.geom.points && (!node.geom.closed || !!node.tracks.shape?.some((k) => !(k.value as ShapeValue).closed)) && (
           <button type="button" className="btn-chip small" title="Join the last point to the first, so it can be filled, smeared and merged like any shape" onClick={closeSelection}>Close shape</button>
         )}
-        <button type="button" className="btn-chip small" title="Rebuild this path from straight lines and circular arcs only. Tidiness is set in the Point select or Pencil options." onClick={simplifySelection}>Simplify</button>
+        <button type="button" className="btn-chip small" title="Rebuild this path from straight lines and circular arcs only (as tidy as the Pencil's Lines & arcs). For a part of a drawing, or to set how tidy, use the Polish tool's Lines & arcs." onClick={simplifySelection}>Simplify</button>
         <button type="button" className="btn-chip small" disabled={node.base.stroke === 'none' && !node.tracks.stroke?.length} title="Turn the stroke into a filled shape you can edit (as it looks at the playhead)" onClick={outlineStrokeSelection}>Outline stroke</button>
         {node.type !== 'text' && <button type="button" className="btn-chip small" id="grow-shrink" title="Make the outline bigger or smaller all round by a distance: sticker outlines, cut margins, thinner shapes" onClick={(e) => openGrow(e.currentTarget)}>Grow / shrink…</button>}
       </div>
