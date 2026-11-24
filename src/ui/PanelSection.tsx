@@ -8,9 +8,9 @@ import { Icon, ICONS } from './Icon';
 
 const KEY = 'velori.ui.panel.v1';
 /** The order sections come in until you change it (most used first). */
-export const DEFAULT_ORDER = ['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'joint', 'effects', 'colors', 'p-animation', 'p-clips', 'p-artboard', 'p-shortcuts'];
+export const DEFAULT_ORDER = ['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'shadow', 'timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'joint', 'bend', 'heights', 'pouch', 'effects', 'colors', 'p-animation', 'p-clips', 'p-artboard', 'p-shortcuts'];
 /** Sections that start folded. */
-const DEFAULT_FOLDED = new Set(['timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'effects', 'p-shortcuts']);
+const DEFAULT_FOLDED = new Set(['timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'effects', 'p-shortcuts', 'shadow']);
 
 interface Prefs { folded: Record<string, boolean>; order: string[] }
 let prefs: Prefs = { folded: {}, order: [] };
@@ -71,7 +71,9 @@ export function Sec(props: SecProps) {
 function SecBody({ id, title, summary, actions, info, defaultOpen, children }: SecProps) {
   const p = usePrefs();
   const open = !(p.folded[id] ?? (defaultOpen ? false : DEFAULT_FOLDED.has(id)));
-  const order = fullOrder(p).indexOf(id);
+  // A section not in the list goes after the known ones (not before them all).
+  const known = fullOrder(p).indexOf(id);
+  const order = known >= 0 ? known : 500;
   const toggle = () => setPrefs({ ...prefs, folded: { ...prefs.folded, [id]: open } });
 
   /** Shown sections of this panel, top to bottom. */

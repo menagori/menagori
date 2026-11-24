@@ -1804,7 +1804,7 @@ export function setPivotLocal(id: string, local: { x: number; y: number }, histo
     const n = findNode(p.nodes, id);
     if (!n) return;
     const props = resolveProps(n, t);
-    movePivot(n, local, props.rotation, props.scale, props.stretch, props.stretchAngle);
+    movePivot(n, local, props.rotation, props.scale, props.stretch, props.stretchAngle, props.skew);
   }, { history });
 }
 
@@ -1814,7 +1814,7 @@ export function setPivotInParent(id: string, at: { x: number; y: number }): void
   const n = findNode(s.project.nodes, id);
   if (!n) return;
   const props = resolveProps(n, s.time);
-  setPivotLocal(id, parentToLocal(n, at, props.x, props.y, props.rotation, props.scale, props.stretch, props.stretchAngle));
+  setPivotLocal(id, parentToLocal(n, at, props.x, props.y, props.rotation, props.scale, props.stretch, props.stretchAngle, props.skew));
 }
 
 /**

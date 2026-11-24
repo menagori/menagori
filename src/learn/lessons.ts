@@ -432,6 +432,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Drag the **square ends** on the canvas to aim it (Shift: 45° steps). Drag the line itself to move it.', target: '.grad-layer', done: (s, c) => !!sel(s) && resolveProps(sel(s)!, s.time).fillGradient !== (byId(c.start, s.selectedId) ? resolveProps(byId(c.start, s.selectedId)!, s.time).fillGradient : undefined) },
       { text: 'Click the **colour bar** to add a stop, then pick its colour below it. Drag a stop down off the bar to remove it.', target: '.grad-bar', done: (s, c) => { const n = (st: EditorState) => (sel(st) ? (resolveProps(sel(st)!, st.time).fillGradient ?? '').split('|').length : 0); return n(s) > n(c.start); } },
       { text: '**Radial** blends out from a centre instead (drag the centre and the edge). To animate a gradient, key it with the ◇ next to **Paint**, move the playhead and change it: stops, colours and the line all blend. Press **Next**.', target: '#fill-kind' },
+      { text: 'More looks: **Opacity → Blend** mixes a layer with what is behind it (Multiply darkens like ink, Screen lightens like light), **Shadow and blur** gives it a soft drop shadow or blurs it (animate Blur to bring things into focus), and **Transform → Slant** leans it over. Press **Next**.', target: '[data-sec="opacity"]' },
     ],
   },
   {

@@ -109,6 +109,36 @@ void main() {
   o = col;
 }`;
 
+// Blend modes: the layer (u_src, premultiplied, × u_alpha) mixed with what is behind it (u_dst),
+// as CSS mix-blend-mode does (separable modes; result = src over dst with B(cb, cs) where both are).
+const BLEND_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_src; uniform sampler2D u_dst; uniform float u_alpha; uniform int u_mode;
+out vec4 o;
+float dodge(float b, float s) { return b <= 0.0 ? 0.0 : s >= 1.0 ? 1.0 : min(1.0, b / (1.0 - s)); }
+float burn(float b, float s) { return b >= 1.0 ? 1.0 : s <= 0.0 ? 0.0 : 1.0 - min(1.0, (1.0 - b) / s); }
+float hard(float b, float s) { return s <= 0.5 ? 2.0 * b * s : 1.0 - 2.0 * (1.0 - b) * (1.0 - s); }
+vec3 mixed(vec3 b, vec3 s) {
+  if (u_mode == 1) return b * s;
+  if (u_mode == 2) return b + s - b * s;
+  if (u_mode == 3) return vec3(hard(s.r, b.r), hard(s.g, b.g), hard(s.b, b.b));
+  if (u_mode == 4) return min(b, s);
+  if (u_mode == 5) return max(b, s);
+  if (u_mode == 6) return vec3(dodge(b.r, s.r), dodge(b.g, s.g), dodge(b.b, s.b));
+  if (u_mode == 7) return vec3(burn(b.r, s.r), burn(b.g, s.g), burn(b.b, s.b));
+  if (u_mode == 8) return abs(b - s);
+  return s;
+}
+void main() {
+  ivec2 c = ivec2(gl_FragCoord.xy);
+  vec4 s = texelFetch(u_src, c, 0) * u_alpha;
+  vec4 d = texelFetch(u_dst, c, 0);
+  vec3 cs = s.a > 0.0 ? s.rgb / s.a : vec3(0.0);
+  vec3 cb = d.a > 0.0 ? d.rgb / d.a : vec3(0.0);
+  o = vec4(s.rgb * (1.0 - d.a) + d.rgb * (1.0 - s.a) + s.a * d.a * mixed(cb, cs), s.a + d.a * (1.0 - s.a));
+}`;
+const BLEND_MODES: Record<string, number> = { multiply: 1, screen: 2, overlay: 3, darken: 4, lighten: 5, 'color-dodge': 6, 'color-burn': 7, difference: 8 };
+
 // Averages each block of n × n pixels of the big picture into one (box filter).
 const DOWN_FS = `#version 300 es
 precision highp float;
@@ -198,6 +228,7 @@ export class GLRenderer {
   readonly gl: WebGL2RenderingContext;
   private solid: WebGLProgram;
   private gradProg: WebGLProgram;
+  private blendProg: WebGLProgram;
   private batchProg: WebGLProgram;
   private batchVao: WebGLVertexArrayObject;
   private batchBuf: WebGLBuffer;
@@ -245,6 +276,7 @@ export class GLRenderer {
     this.samples = Math.min(opts.samples ?? 4, gl.getParameter(gl.MAX_SAMPLES) as number);
     this.solid = program(gl, SOLID_VS, SOLID_FS);
     this.gradProg = program(gl, GRAD_VS, GRAD_FS);
+    this.blendProg = program(gl, QUAD_VS, BLEND_FS);
     this.batchProg = program(gl, BATCH_VS, BATCH_FS);
     this.quad = program(gl, QUAD_VS, QUAD_FS);
     this.down = program(gl, QUAD_VS, DOWN_FS);
@@ -363,9 +395,12 @@ export class GLRenderer {
       case 'layer': {
         const d = this.depthLayers?.get(it.id);
         if (d !== undefined) { this.depthLayer(it, m, alpha, into, d); return; }
+        // A drop shadow first (under the layer), then the layer, mixed in with its blend mode if it has one.
+        if (it.shadow) this.drawShadow(it, m, alpha, into);
         const lm = mulMat(m, layerMatrix(it));
         const a = Math.max(0, Math.min(1, it.opacity));
         if (a <= 0) return;
+        if (it.blend && BLEND_MODES[it.blend]) { this.blendLayer(into, (t) => this.items(it.body, lm, 1, t), alpha * a, BLEND_MODES[it.blend]); return; }
         if (a >= 0.9999 || plain(it.body)) this.items(it.body, lm, alpha * a, into);
         else this.offscreen(into, (t) => this.items(it.body, lm, 1, t), alpha * a);
         return;
@@ -566,6 +601,59 @@ export class GLRenderer {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([x0, y0, x1, y0, x1, y1, x0, y0, x1, y1, x0, y1]), gl.STREAM_DRAW);
     gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.STENCIL_TEST);
+  }
+
+  /**
+   * A layer's drop shadow: the layer drawn in the shadow colour (the tint stack at full strength),
+   * moved by the offset in its parent's coordinates, blurred, and blended in under it.
+   */
+  private drawShadow(it: DrawLayer, m: Mat2D, alpha: number, into: Target): void {
+    const s = it.shadow!;
+    const c = paintColor(s.color);
+    if (!c || s.opacity <= 0) return;
+    const sm = mulMat(m, [1, 0, 0, 1, s.x, s.y]);
+    const t = this.layerTarget();
+    this.drawInto(t, () => {
+      this.tints.push({ color: [c[0], c[1], c[2], 1], amount: 1 });
+      this.items([{ ...it, shadow: undefined, blend: undefined }], sm, 1, t);
+      this.tints.pop();
+    });
+    const px = s.blur * (Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1);
+    const tex = px >= 0.3 ? this.blurTexture(t.tex, px / 2) : t.tex;
+    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, into.fb);
+    this.blend(tex, alpha * s.opacity * c[3], null, false, false);
+    this.depth--;
+  }
+
+  /** A layer with a blend mode: drawn on its own, then mixed with what is behind it (read from `into`). */
+  private blendLayer(into: Target, draw: (t: Target) => void, alpha: number, mode: number): void {
+    const t = this.layerTarget();
+    this.drawInto(t, () => draw(t));
+    const gl = this.gl;
+    // What is behind it so far, into `into`'s texture.
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, into.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into.rfb);
+    gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, into.fb);
+    gl.viewport(0, 0, this.w, this.h);
+    gl.disable(gl.BLEND);
+    const P = this.blendProg;
+    gl.useProgram(P);
+    gl.bindVertexArray(this.quadVao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t.tex);
+    gl.uniform1i(this.uniform(P, 'u_src'), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, into.tex);
+    gl.uniform1i(this.uniform(P, 'u_dst'), 1);
+    gl.uniform1f(this.uniform(P, 'u_alpha'), alpha);
+    gl.uniform1i(this.uniform(P, 'u_mode'), mode);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(this.vao);
+    gl.enable(gl.BLEND);
+    this.stats.calls++;
+    this.depth--;
   }
 
   /** Switches to the gradient program for the cover quad: its line, stops (tinted, shaded) and opacity. */

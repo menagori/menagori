@@ -98,3 +98,4 @@ the browser, and render them to MP4 / WebM quickly.
 - Colour fields use Velori's colour picker (`ui/ColorPicker.tsx`, through `FpColor` in
   `foxpack/main.tsx`: a drag is one undo step), never the browser's `<input type="color">`.
   Popups use `ui/fitOnScreen.ts` so they stay inside the window (see [editor-ui.md](editor-ui.md)).
+- Drop shadows (`drawShadow`) and blend modes (`blendLayer`, reading the backdrop from the target's resolve) are Velori layer features drawn by the renderer; check them on the parity page (example 26).

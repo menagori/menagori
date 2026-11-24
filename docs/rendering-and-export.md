@@ -42,6 +42,23 @@ layer-coordinate position (up to 16 stops, tinted and shaded per stop). Gradient
 merged into one path (`mergeShapes.eligible`). Checked: FoxPack parity 0.00–0.01 % on example 24;
 the paused animated SVG and lottie-web frames match `staticSvg` (≤ 0.14 % edge pixels).
 
+**Blur, shadows, blend modes, slant.** Slant (`skew`, animatable) is part of the layer matrix
+everywhere: `layerLinear` / `layerAffine` / `layerTransformSvg` take it (stretch · rotate ·
+skewX · scale round the pivot); the animated SVG has a `skew` part in its transform chain
+(`skewX(…deg)`, transform-origin at the pivot); Lottie writes it as `sk` (the opposite sign).
+Blur (`blur`, animatable, px in the layer's own units) wraps the layer's content in a `blur` draw
+item (spread = radius / 2 everywhere): SVG `feGaussianBlur` (`blurFilterSvg`; animated:
+`splineSmil` on `stdDeviation`), FoxPack's existing blur pass. A drop shadow (`node.shadow`,
+fixed) and a blend mode (`node.blend`) ride on the `DrawLayer`: SVG puts them on wrappers outside
+the layer's transform (`layerExtras`: `feDropShadow`, then `mix-blend-mode`), so the shadow's
+offset is in the parent's coordinates; FoxPack draws the shadow first (`drawShadow`: the layer in
+the shadow colour through the tint stack at full strength, offset, blurred, blended in) and a
+blended layer offscreen, then mixes it with the backdrop resolved from the target (`blendLayer`,
+`BLEND_FS`, the CSS separable formulas). Filters use a big `userSpaceOnUse` area (a line's box
+has no height). Lottie leaves blur, shadow and blend out (`exportCheck` says so). None of these
+layers are merged. Checked on example 26: FoxPack parity 0.03 %, paused animated SVG ≤ 0.7 %,
+lottie-web (slant only) ≤ 0.8 %.
+
 **Text along a path** (`core/textPath.ts`): `lettersAlong(root, node, t)` places each letter on
 the path layer's outline as drawn at t (`outlineShape`, the path's and the text's matrices from
 `insideMatrix`, so moves, morphs and groups count), centred on its spot and turned with it,

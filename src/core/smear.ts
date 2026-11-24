@@ -62,7 +62,7 @@ function attrMatrix(s: string | undefined): Mat {
 /** The layer's own transform at time t (as the renderers draw it). */
 function nodeMatrix(n: SceneNode, t: number): Mat {
   const p = resolveProps(n, t);
-  const m: Mat = layerAffine(p.x, p.y, n.anchor, p.rotation, p.scale, p.stretch, p.stretchAngle);
+  const m: Mat = layerAffine(p.x, p.y, n.anchor, p.rotation, p.scale, p.stretch, p.stretchAngle, p.skew);
   return n.geom.transform ? mul(m, attrMatrix(n.geom.transform)) : m;
 }
 

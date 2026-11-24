@@ -5,6 +5,7 @@ import { gradientId, gradientSvg, parseGradient, stopPositions, withStopsAt } fr
 import type { Gradient } from './gradient';
 import { lettersAlong } from './textPath';
 import type { LettersAlong } from './textPath';
+import type { BlendMode, LayerShadow } from './types';
 import { layerTransformSvg, stretchCss, stretchScales, stretchSvg } from './stretch';
 import { EASING_BEZIERS } from './easing';
 import { bakeMotion, resolveProps } from './interpolate';
@@ -108,8 +109,12 @@ function drawItemSvg(it: DrawItem): string {
   switch (it.kind) {
     case 'fade': return `<g opacity="${n(it.opacity)}">${drawItemsSvg(it.body)}</g>`;
     case 'masked': return maskedMarkup(it.id, it.invert, drawItemsSvg(it.body), drawItemsSvg(it.mask));
-    // FoxPack-only effects (Velori never makes them): drawn plain in SVG.
-    case 'tint': case 'blur': return drawItemsSvg(it.body);
+    // Tint is FoxPack's own (fog): drawn plain in SVG.
+    case 'tint': return drawItemsSvg(it.body);
+    case 'blur': {
+      const id = gradientId(`blur${n(it.radius)}`, 'kfb-');
+      return `<defs>${blurFilterSvg(id, it.radius)}</defs><g filter="url(#${id})">${drawItemsSvg(it.body)}</g>`;
+    }
     case 'shape': return shapeEl(it.node, it.props, '', undefined, it.t);
     case 'text': {
       const { node, props: p } = it;
@@ -123,12 +128,38 @@ function drawItemSvg(it: DrawItem): string {
     }
     case 'layer': {
       const a = it.anchor;
-      const transform = layerTransformSvg(it.x, it.y, a, it.rotation, it.scale, it.stretch, it.stretchAngle, n);
+      const transform = layerTransformSvg(it.x, it.y, a, it.rotation, it.scale, it.stretch, it.stretchAngle, n, it.skew);
       const inner = drawItemsSvg(it.body);
       const wrapped = it.geomTransform ? `<g transform="${esc(it.geomTransform)}">${inner}</g>` : inner;
-      return `<g transform="${transform}"${it.opacity < 0.9999 ? attr('opacity', n(it.opacity)) : ''}>${wrapped}</g>`;
+      return layerExtras(`<g transform="${transform}"${it.opacity < 0.9999 ? attr('opacity', n(it.opacity)) : ''}>${wrapped}</g>`, it.shadow, it.blend);
     }
   }
+}
+
+// ---------- Blur, shadows, blend modes ----------
+
+/** Filters cover a big area in the user space they are used in (a line's box has no height). */
+const FILTER_AREA = 'filterUnits="userSpaceOnUse" x="-20000" y="-20000" width="40000" height="40000" color-interpolation-filters="sRGB"';
+
+/** A blur filter: the layer softened by `radius` (its spread is radius / 2, as FoxPack's). `anim`: SMIL inside it. */
+export function blurFilterSvg(id: string, radius: number, anim = ''): string {
+  return `<filter id="${id}" ${FILTER_AREA}><feGaussianBlur stdDeviation="${n(Math.max(0, radius) / 2)}">${anim}</feGaussianBlur></filter>`;
+}
+
+/** A drop shadow filter (offset in the user space it is used in). */
+export function shadowFilterSvg(id: string, s: LayerShadow): string {
+  return `<filter id="${id}" ${FILTER_AREA}><feDropShadow dx="${n(s.x)}" dy="${n(s.y)}" stdDeviation="${n(Math.max(0, s.blur) / 2)}" flood-color="${esc(s.color)}" flood-opacity="${n(Math.max(0, Math.min(1, s.opacity)))}"/></filter>`;
+}
+
+/** A layer's markup with its shadow (a wrapper outside its transform) and blend mode around it. */
+export function layerExtras(markup: string, shadow?: LayerShadow, blend?: BlendMode, ns = ''): string {
+  let out = markup;
+  if (shadow && shadow.opacity > 0) {
+    const id = gradientId(`shadow${JSON.stringify(shadow)}`, `${ns}kfs-`);
+    out = `<defs>${shadowFilterSvg(id, shadow)}</defs><g filter="url(#${id})">${out}</g>`;
+  }
+  if (blend) out = `<g style="mix-blend-mode:${blend}">${out}</g>`;
+  return out;
 }
 
 /** One frame of the animation as a standalone SVG document. */
@@ -324,6 +355,8 @@ function transformAt(parts: { prop: PropName; keys: Keyframe[] }[], i: number): 
   else if (y != null) out.push(`translateY(${n(y)}px)`);
   if (st != null) out.push(stretchCss(st, v('stretchAngle') ?? 0, n));
   if (r != null) out.push(`rotate(${n(r)}deg)`);
+  const sk = v('skew');
+  if (sk != null) out.push(`skewX(${n(Math.max(-80, Math.min(80, sk)))}deg)`);
   if (sc != null) out.push(`scale(${n(sc)})`);
   return `transform:${out.join(' ')}`;
 }
@@ -453,13 +486,20 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
     inner = (gradDef ? `<defs>${gradDef.markup}</defs>` : '') + shapeEl(node, b, css0, paint, 0, smil);
   }
   if (node.geom.transform) inner = `<g transform="${esc(node.geom.transform)}">${inner}</g>`;
+  // Blur: the content softened (SMIL on the filter when it is keyed).
+  if (has('blur') ? track('blur').some((k) => Number(k.value) > 0.01) : (b.blur ?? 0) > 0.01) {
+    const id = `${ctx.ns}${ctx.idp}b-${node.id}`;
+    const anim = has('blur') ? splineSmil('stdDeviation', track('blur'), (i) => n(Math.max(0, Number(track('blur')[i].value)) / 2), ctx) : '';
+    inner = `<defs>${blurFilterSvg(id, has('blur') ? Number(track('blur')[0].value) : b.blur ?? 0, anim)}</defs><g filter="url(#${id})">${inner}</g>`;
+  }
+  const extras = (markup: string) => layerExtras(markup, node.shadow, node.blend, `${ctx.ns}${ctx.idp}`);
 
   // Transform, outermost first: X · Y · rotation · scale. Animated parts that follow each other
   // and share their timing become one wrapper with one @keyframes block; static parts are plain
   // transform attributes; default values are left out.
   type Part = { kind: 'anim'; parts: { prop: PropName; keys: Keyframe[] }[] } | { kind: 'static'; transform: string };
   const items: Part[] = [];
-  const order: PropName[] = ['x', 'y', 'stretch', 'rotation', 'scale'];
+  const order: PropName[] = ['x', 'y', 'stretch', 'rotation', 'skew', 'scale'];
   // Stretch (with its direction) is one part, sampled when either is animated.
   const stretchParts = has('stretch') || has('stretchAngle') ? stretchStops(node, ctx.fps, ctx.duration) : null;
   const staticOf = (p: PropName): string | null => {
@@ -467,6 +507,7 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
     if (p === 'y') return b.y !== 0 ? `translate(0 ${n(b.y)})` : null;
     if (p === 'stretch') { const st = stretchSvg(b.stretch, b.stretchAngle, n); return st ? `translate(${n(a.x)} ${n(a.y)}) ${st} translate(${n(-a.x)} ${n(-a.y)})` : null; }
     if (p === 'rotation') return b.rotation !== 0 ? `rotate(${n(b.rotation)} ${n(a.x)} ${n(a.y)})` : null;
+    if (p === 'skew') return b.skew ? `translate(${n(a.x)} ${n(a.y)}) skewX(${n(Math.max(-80, Math.min(80, b.skew)))}) translate(${n(-a.x)} ${n(-a.y)})` : null;
     return b.scale !== 1 ? `translate(${n(a.x)} ${n(a.y)}) scale(${n(b.scale)}) translate(${n(-a.x)} ${n(-a.y)})` : null;
   };
   for (const p of order) {
@@ -495,7 +536,7 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
     if (it.kind === 'static') {
       out = `<g transform="${it.transform}"${extraAnims.length ? attr('class', animClass(ctx, extraAnims)) : ''}${op}>${out}</g>`;
     } else {
-      const turns = it.parts.some((q) => q.prop === 'rotation' || q.prop === 'scale' || q.prop === 'stretch');
+      const turns = it.parts.some((q) => q.prop === 'rotation' || q.prop === 'scale' || q.prop === 'stretch' || q.prop === 'skew');
       const origin = turns ? `;transform-box:view-box;transform-origin:${n(a.x)}px ${n(a.y)}px` : '';
       const name = keyframesName(ctx, keyframesBody(it.parts[0].keys, (i) => transformAt(it.parts, i), ctx.duration));
       out = `<g class="${animClass(ctx, [name, ...extraAnims], origin)}"${op}>${out}</g>`;
@@ -506,12 +547,12 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
     if (expanded.autoOrient) out = `<g transform="translate(${n(-a.x)} ${n(-a.y)})">${out}</g>`;
     const op = items.length ? '' : staticOpacity;
     const cls = !items.length && opacityAnim.length ? attr('class', animClass(ctx, opacityAnim)) : '';
-    return `<g${cls}${op}>${motion}${out}</g>`;
+    return extras(`<g${cls}${op}>${motion}${out}</g>`);
   }
   if (!items.length && (opacityAnim.length || staticOpacity)) {
     out = `<g${opacityAnim.length ? attr('class', animClass(ctx, opacityAnim)) : ''}${staticOpacity}>${out}</g>`;
   }
-  return out;
+  return extras(out);
 }
 
 /** Text: colours animate on the <text>; a reveal animates each letter's visibility. */
@@ -910,6 +951,12 @@ export function exportCheck(project: Project, format: ExportFormat): string[] {
     if (vector && custom.length) notes.push(`Text uses ${custom.join(', ')}. People without that font installed will see a similar fallback font.`);
     if (format === 'lottie') notes.push('Lottie players set text themselves, so letters may sit slightly differently. Turn text into shapes first if it must match exactly.');
     if (!vector && custom.length) notes.push(`Text is drawn with ${custom.join(', ')} if it is installed on this computer, otherwise a fallback font.`);
+  }
+  if (format === 'lottie') {
+    let fx = false;
+    const look = (nodes: SceneNode[]) => nodes.forEach((nd) => { if (nd.blend || nd.shadow || nd.base.blur || nd.tracks.blur?.length) fx = true; if (nd.children) look(nd.children); });
+    look(project.nodes);
+    if (fx) notes.push('Blur, shadows and blend modes are left out of Lottie (players draw those differently or not at all). They are in every other format.');
   }
   if (format === 'gif') notes.push('GIF has at most 256 colours and no partial transparency; soft gradients may band slightly.');
   if (format === 'webp') notes.push('Animated WebP plays in all current browsers and most apps; a few older ones show only the first frame.');

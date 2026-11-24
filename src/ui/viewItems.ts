@@ -22,7 +22,7 @@ export const TIME_ONLY_SECTIONS: ReadonlySet<string> = new Set([
 /** Properties sections, as listed in Settings (id → name). */
 export const SECTION_LABELS: Record<string, string> = {
   text: 'Text', transform: 'Transform', shape: 'Shape', fill: 'Fill', stroke: 'Stroke', appearance: 'Appearance',
-  opacity: 'Opacity', mask: 'Mask', colors: 'Colours', heights: 'Heights', pouch: 'Pouch',
+  opacity: 'Opacity', shadow: 'Shadow and blur', mask: 'Mask', colors: 'Colours', heights: 'Heights', pouch: 'Pouch',
   timing: 'Timing', motion: 'Motion path', morph: 'Morph', smear: 'Smear', physics: 'Physics', joint: 'Joint', bend: 'Bend',
   effects: 'Applied effects', 'p-animation': 'Animation (project)', 'p-clips': 'Clips (project)',
   'p-artboard': 'Artboard (project)', 'p-shortcuts': 'Shortcuts (project)',
@@ -42,8 +42,8 @@ export interface ViewPrefs { preset: PresetId; hidden: Record<ViewName, string[]
 export const toolKey = (id: ToolId) => `tool:${id === 'extend' ? 'direct' : id}`;
 export const secKey = (id: string) => `sec:${id}`;
 
-const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'width', 'shape', 'text', 'builder', 'assistant', 'lowpoly', 'pose', 'polish'];
-const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'shape', 'text', 'builder', 'polish']);
+const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'width', 'shape', 'text', 'builder', 'assistant', 'lowpoly', 'pose', 'polish', 'area'];
+const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'shape', 'text', 'builder', 'polish', 'area']);
 const SIMPLE_SECTIONS = new Set(['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'colors', 'p-artboard', 'p-shortcuts']);
 
 /** The presets: what each view hides. Use in FoxPack is off in Draw in all of them. */

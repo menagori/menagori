@@ -45,6 +45,8 @@ function eligible(n: SceneNode, masks: Set<string>): boolean {
   if (n.type === 'path' && !n.geom.points?.length) return false; // raw imported data: left alone for now
   // Gradients sit in the layer's own coordinates: not merged.
   if (n.base.fillGradient || t.fillGradient?.length) return false;
+  // Nor are slants, blurs, shadows and blend modes.
+  if (n.base.skew || t.skew?.length || n.base.blur || t.blur?.length || n.shadow || n.blend) return false;
   if (n.type === 'rect' && (n.geom.rx ?? 0) !== (n.geom.ry ?? n.geom.rx ?? 0)) return false;
   return true;
 }

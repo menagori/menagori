@@ -10,9 +10,9 @@ import { expandStrokeAlign, strokeStyleAttrs } from '../core/strokes';
 import { expandWidthStroke, hasWidthProfile } from '../core/widthStroke';
 import { resolveProps } from '../core/interpolate';
 import { pointsToD } from '../core/pathPoints';
-import { gradientSvg } from '../core/gradient';
+import { gradientId, gradientSvg } from '../core/gradient';
 import { lettersAlong } from '../core/textPath';
-import { paintGradient } from '../core/svgExport';
+import { blurFilterSvg, paintGradient, shadowFilterSvg } from '../core/svgExport';
 import { morphDAt } from '../core/morph';
 import type { Project, SceneNode } from '../core/types';
 
@@ -128,7 +128,7 @@ function MaskOutlines({ nodes, time, ids }: { nodes: SceneNode[]; time: number; 
 function ParentFrame({ node, time, children }: { node: SceneNode; time: number; children: ReactNode }) {
   const p = resolveProps(node, time);
   const a = node.anchor;
-  return <g transform={layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle)}>{node.geom.transform ? <g transform={node.geom.transform}>{children}</g> : children}</g>;
+  return <g transform={layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle, String, p.skew)}>{node.geom.transform ? <g transform={node.geom.transform}>{children}</g> : children}</g>;
 }
 
 export function NodeView({ node: original, time, ghost, outline, prefix = '', fps = 30 }: { node: SceneNode; time: number; ghost?: boolean; outline?: boolean; prefix?: string; fps?: number }) {
@@ -138,7 +138,7 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
   const expanded = node !== original;
   const p = resolveProps(node, time);
   const a = node.anchor;
-  const transform = layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle);
+  const transform = layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle, String, p.skew);
   const g = drawnGeom(node, p);
 
   // A gradient fill: defined next to the shape (the same gradient always gets the same id).
@@ -228,10 +228,21 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
     }
   }
 
-  return (
+  // Blur softens what is inside the layer; a shadow and a blend mode go round it (the shadow's
+  // offset in the parent's coordinates, as in every export).
+  const blur = !outline && (p.blur ?? 0) > 0.01 ? p.blur! : 0;
+  const blurId = blur ? gradientId(`blur${Math.round(blur * 100) / 100}`, 'kfb-') : '';
+  const content = g.transform ? <g transform={g.transform}>{inner}</g> : inner;
+  const layer = (
     <g data-node-id={ghost ? undefined : node.id} data-locked={original.locked && !ghost ? '' : undefined} pointerEvents={original.locked && !ghost ? 'none' : undefined} transform={transform} opacity={outline ? 1 : p.opacity}>
       {gradDefs}
-      {g.transform ? <g transform={g.transform}>{inner}</g> : inner}
+      {blur ? <><defs dangerouslySetInnerHTML={{ __html: blurFilterSvg(blurId, blur) }} /><g filter={`url(#${blurId})`}>{content}</g></> : content}
     </g>
   );
+  const shadow = !outline && node.shadow && node.shadow.opacity > 0 ? node.shadow : null;
+  const blend = !outline ? node.blend : undefined;
+  if (!shadow && !blend) return layer;
+  const shadowId = shadow ? gradientId(`shadow${JSON.stringify(shadow)}`, 'kfs-') : '';
+  const shadowed = shadow ? <><defs dangerouslySetInnerHTML={{ __html: shadowFilterSvg(shadowId, shadow) }} /><g filter={`url(#${shadowId})`}>{layer}</g></> : layer;
+  return blend ? <g style={{ mixBlendMode: blend }}>{shadowed}</g> : shadowed;
 }

@@ -32,17 +32,20 @@ export function stretchLinear(s: number | undefined, angle: number | undefined):
   return [m11, m12, m12, m22];
 }
 
-/** Linear part of a layer's transform: stretch · rotate(rotation) · scale(scale). */
-export function layerLinear(rotation: number, scale: number, s?: number, angle?: number): [number, number, number, number] {
+/** Linear part of a layer's transform: stretch · rotate(rotation) · skewX(skew) · scale(scale). */
+export function layerLinear(rotation: number, scale: number, s?: number, angle?: number, skew?: number): [number, number, number, number] {
   const r = (rotation * Math.PI) / 180, c = Math.cos(r) * scale, si = Math.sin(r) * scale;
-  if (noStretch(s)) return [c, si, -si, c];
+  // rotate · skewX: the second column gains tan(k) of the first.
+  const k = skew ? Math.tan((Math.max(-80, Math.min(80, skew)) * Math.PI) / 180) : 0;
+  const m: [number, number, number, number] = [c, si, -si + k * c, c + k * si];
+  if (noStretch(s)) return m;
   const [a, b, cc, d] = stretchLinear(s, angle);
-  return [a * c + cc * si, b * c + d * si, -a * si + cc * c, -b * si + d * c];
+  return [a * m[0] + cc * m[1], b * m[0] + d * m[1], a * m[2] + cc * m[3], b * m[2] + d * m[3]];
 }
 
 /** The full layer matrix [a, b, c, d, e, f]: pivot `anchor`, position (x, y). */
-export function layerAffine(x: number, y: number, anchor: { x: number; y: number }, rotation: number, scale: number, s?: number, angle?: number): [number, number, number, number, number, number] {
-  const [a, b, c, d] = layerLinear(rotation, scale, s, angle);
+export function layerAffine(x: number, y: number, anchor: { x: number; y: number }, rotation: number, scale: number, s?: number, angle?: number, skew?: number): [number, number, number, number, number, number] {
+  const [a, b, c, d] = layerLinear(rotation, scale, s, angle, skew);
   return [a, b, c, d, x + anchor.x - (a * anchor.x + c * anchor.y), y + anchor.y - (b * anchor.x + d * anchor.y)];
 }
 
@@ -65,9 +68,10 @@ export function stretchCss(s: number | undefined, angle: number | undefined, fmt
 }
 
 /** A layer's whole transform attribute, as the editor canvas and the still SVG write it. */
-export function layerTransformSvg(x: number, y: number, anchor: { x: number; y: number }, rotation: number, scale: number, s?: number, angle?: number, fmt: (v: number) => string = String): string {
+export function layerTransformSvg(x: number, y: number, anchor: { x: number; y: number }, rotation: number, scale: number, s?: number, angle?: number, fmt: (v: number) => string = String, skew?: number): string {
   const st = stretchSvg(s, angle, fmt);
-  return `translate(${fmt(x)} ${fmt(y)}) translate(${fmt(anchor.x)} ${fmt(anchor.y)})${st ? ` ${st}` : ''} rotate(${fmt(rotation)}) scale(${fmt(scale)}) translate(${fmt(-anchor.x)} ${fmt(-anchor.y)})`;
+  const sk = skew ? ` skewX(${fmt(Math.max(-80, Math.min(80, skew)))})` : '';
+  return `translate(${fmt(x)} ${fmt(y)}) translate(${fmt(anchor.x)} ${fmt(anchor.y)})${st ? ` ${st}` : ''} rotate(${fmt(rotation)})${sk} scale(${fmt(scale)}) translate(${fmt(-anchor.x)} ${fmt(-anchor.y)})`;
 }
 
 /**

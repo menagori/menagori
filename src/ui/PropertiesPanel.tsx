@@ -10,7 +10,7 @@ import { inputView } from '../core/generators';
 import { EASINGS } from '../core/easing';
 import { ownProps, resolveProps } from '../core/interpolate';
 import { findNode, walk } from '../core/tree';
-import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeValue } from '../core/types';
+import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeValue, BlendMode, LayerShadow } from '../core/types';
 import { PROP_LABELS } from '../core/types';
 import { hasSize, sizeAnimated } from '../core/size';
 import { canMaskDraw } from '../core/widthStroke';
@@ -70,6 +70,46 @@ const APPEARANCE: FieldDef[] = [
   { prop: 'draw', short: 'Draw', kind: 'pct', min: 0, max: 100 },
   { prop: 'reveal', short: 'Text reveal', kind: 'pct', min: 0, max: 100 },
 ];
+
+/** Slant (skew) along the layer's own x, round its pivot. */
+const SLANT: FieldDef = { prop: 'skew', short: 'Slant', kind: 'deg', min: -80, max: 80, tip: 'Leans the layer over (like italic letters), round its pivot: 0 = upright, ±80° the most. Drag to change' };
+const BLUR: FieldDef = { prop: 'blur', short: 'Blur', kind: 'num', min: 0, max: 500, step: 0.5, tip: 'How soft the whole layer is, in px: 0 = sharp. Animate it to bring things into focus. Drag to change' };
+const BLEND_CHOICES: [BlendMode | '', string][] = [['', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['color-dodge', 'Colour dodge'], ['color-burn', 'Colour burn'], ['difference', 'Difference']];
+
+/** Shadow and blur: the layer's blur (animatable) and a drop shadow (fixed). */
+function ShadowSection({ node, time }: { node: SceneNode; time: number }) {
+  const blur = (ownProps(node, time).blur ?? 0) as number;
+  const sh = node.shadow;
+  const set = (patch: Partial<LayerShadow>) => editNode(node.id, (n) => { if (n.shadow) n.shadow = { ...n.shadow, ...patch }; });
+  const summary = [blur > 0.01 ? `blur ${Math.round(blur * 10) / 10}` : '', sh ? 'shadow' : ''].filter(Boolean).join(' · ') || 'off';
+  return (
+    <Sec id="shadow" title="Shadow and blur" summary={summary}>
+      <div className="stack">
+        <NumberField node={node} def={BLUR} value={blur} time={time} wide />
+        <label className="check" title="A soft shadow under the whole layer; its offset doesn't turn with the layer, so the light stays on one side">
+          <input type="checkbox" id="shadow-on" checked={!!sh} onChange={(e) => editNode(node.id, (n) => { if (e.target.checked) n.shadow = { color: '#000000', x: 4, y: 6, blur: 12, opacity: 0.35 }; else delete n.shadow; })} /> Drop shadow
+        </label>
+        {sh && (
+          <>
+            <div className="field-row wide">
+              <label className="field" htmlFor="shadow-color">
+                <span className="field-label">Colour</span>
+                <span className="swatch" style={{ background: sh.color }}><ColorInput className="swatch-hit" id="shadow-color" label="Shadow" value={sh.color} onChange={(c) => set({ color: c })} /></span>
+                <span className="field-text">{sh.color}</span>
+              </label>
+            </div>
+            <div className="grid-2">
+              <SmallNumber id="shadow-x" label="X" value={sh.x} min={-500} max={500} onCommit={(v) => set({ x: v })} />
+              <SmallNumber id="shadow-y" label="Y" value={sh.y} min={-500} max={500} onCommit={(v) => set({ y: v })} />
+              <SmallNumber id="shadow-blur" label="Softness" value={sh.blur} min={0} max={500} onCommit={(v) => set({ blur: v })} />
+              <SmallNumber id="shadow-opacity" label="Opacity %" value={Math.round(sh.opacity * 100)} min={0} max={100} onCommit={(v) => set({ opacity: v / 100 })} />
+            </div>
+          </>
+        )}
+      </div>
+    </Sec>
+  );
+}
 
 /** Text along a path: where it starts, in % of the path's length (animatable). */
 const TEXT_START: FieldDef = { prop: 'textStart', short: 'Start %', kind: 'num', min: -100, max: 200, tip: 'Where along the path the text sits, in % of its length (0 = its start, 100 = its end). Animate it to slide the text along. Drag to change' };
@@ -353,6 +393,7 @@ export function PropertiesPanel() {
         </div>
         <div className="stack stretch-rows">
           {STRETCH.map((def) => <NumberField key={def.prop} node={node} def={def} value={(p[def.prop] as number | undefined) ?? 0} time={time} wide />)}
+          <NumberField node={node} def={SLANT} value={p.skew ?? 0} time={time} wide />
         </div>
         <PivotRow node={node} x={p.x} y={p.y} />
       </Sec>
@@ -380,9 +421,21 @@ export function PropertiesPanel() {
       )}
 
       <Sec id="opacity" title="Opacity" summary={`${Math.round(p.opacity * 100)}%`}>
-        <div className="stack">{fieldsFor(['opacity'])}</div>
+        <div className="stack">
+          {fieldsFor(['opacity'])}
+          <div className="field-row wide">
+            <label className="field" htmlFor="f-blend" title="How the layer mixes with what is behind it: Multiply darkens (like ink), Screen lightens (like light), Overlay adds contrast, Difference turns colours round">
+              <span className="field-label">Blend</span>
+              <select id="f-blend" value={node.blend ?? ''} onChange={(e) => { const v = e.target.value as BlendMode | ''; editNode(node.id, (n) => { if (v) n.blend = v; else delete n.blend; }); }}>
+                {BLEND_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+              </select>
+            </label>
+            <span className="key-btn" aria-hidden="true" />
+          </div>
+        </div>
         {isGroup && <p className="note">Colours and drawing are set on the shapes inside the group.</p>}
       </Sec>
+      <ShadowSection node={node} time={time} />
 
       <TimingSection ids={[node.id]} />
       <MotionSection node={node} />

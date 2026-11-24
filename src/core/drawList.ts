@@ -11,7 +11,7 @@ import { parseTransformList } from './importAnim';
 import { ECHO_FADE, echoCount, echoTime, trailNodesAt, trailSource } from './smear';
 import { expandStrokeAlign } from './strokes';
 import { expandWidthStroke, hasWidthProfile } from './widthStroke';
-import type { BaseProps, Project, SceneNode, Vec } from './types';
+import type { BaseProps, BlendMode, LayerShadow, Project, SceneNode, Vec } from './types';
 import { pouchField, pouchSkin } from './pouch';
 import type { PouchShape } from './pouch';
 import { shapeOutline } from './drawGeometry';
@@ -31,6 +31,12 @@ export interface DrawLayer {
   /** Squash and stretch (core/stretch.ts); missing = none. */
   stretch?: number;
   stretchAngle?: number;
+  /** Slant, degrees; missing = none. */
+  skew?: number;
+  /** How it mixes with what is behind it; missing = normal. */
+  blend?: BlendMode;
+  /** A drop shadow under it (offset in the parent's coordinates). */
+  shadow?: LayerShadow;
   anchor: Vec;
   /** Static transform kept from an imported SVG, applied inside the animated one. */
   geomTransform?: string;
@@ -114,9 +120,14 @@ function layerItem(original: SceneNode, t: number, fps: number): DrawLayer | nul
     body = [{ kind: 'text', node, props: p, ...(along ? { along } : {}) }];
   }
   else body = [{ kind: 'shape', node, props: p, t }];
+  // Blur: the whole layer softened (radius in its own units; renderers use radius / 2 as the spread).
+  if ((p.blur ?? 0) > 0.01) body = [{ kind: 'blur', radius: p.blur!, body }];
   return {
     kind: 'layer', id: node.id, x: p.x, y: p.y, rotation: p.rotation, scale: p.scale, anchor: node.anchor,
     ...(p.stretch ? { stretch: p.stretch, stretchAngle: p.stretchAngle ?? 0 } : {}),
+    ...(p.skew ? { skew: p.skew } : {}),
+    ...(node.blend ? { blend: node.blend } : {}),
+    ...(node.shadow && node.shadow.opacity > 0 ? { shadow: node.shadow } : {}),
     ...(node.geom.transform ? { geomTransform: node.geom.transform } : {}),
     opacity: p.opacity, body,
   };
@@ -148,7 +159,7 @@ export function transformAttrMatrix(s: string): Mat2D {
 
 /** A layer's transform as a matrix (its contents' coordinates → its parent's). */
 export function layerMatrix(l: DrawLayer): Mat2D {
-  const m: Mat2D = layerAffine(l.x, l.y, l.anchor, l.rotation, l.scale, l.stretch, l.stretchAngle);
+  const m: Mat2D = layerAffine(l.x, l.y, l.anchor, l.rotation, l.scale, l.stretch, l.stretchAngle, l.skew);
   return l.geomTransform ? mulMat(m, transformAttrMatrix(l.geomTransform)) : m;
 }
 

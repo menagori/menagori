@@ -274,9 +274,9 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
 
 ## Properties panel (`ui/PropertiesPanel.tsx`)
 
-Transform has X / Y / R / S, then Stretch and Direction (one per row), then the pivot.
+Transform has X / Y / R / S, then Stretch, Direction and Slant (one per row), then the pivot. Opacity has a Blend row (`node.blend`). **Shadow and blur** (`ShadowSection`, folded by default, hidden in *Simple drawing*): Blur (animatable) and a Drop shadow (`node.shadow`: colour, X, Y, softness, opacity).
 Sections (`<Sec id=…>`, foldable with a one-line summary, reorderable, layout remembered:
-`PanelSection.tsx`). For layers: Transform, Shape, Morph, Motion path, Appearance / Fill /
+`PanelSection.tsx`). **A new section id goes into `DEFAULT_ORDER`** (and `SECTION_LABELS` in `viewItems.ts`); one that is missing sorts after the known ones (it used to jump to the top: Heights did). For layers: Transform, Shape, Morph, Motion path, Appearance / Fill /
 Stroke / Opacity, Text, Mask, Smear, Physics, Joint (groups in a rig), Timing, Applied effects, Bend, Heights, Pouch. With nothing
 selected: Artboard, Animation, Clips, Shortcuts, Colours, Reference images.
 

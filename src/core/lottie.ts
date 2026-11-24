@@ -247,13 +247,15 @@ function layerTrs(slot: LayerSlot, withOpacity = true): LayerTrs {
   const a = vector(L.map((l) => [l.anchor.x, l.anchor.y]), 3, undefined, TOL.px);
   const sc = vector(L.map((l) => [l.scale * 100, l.scale * 100]), 3, undefined, TOL.pct);
   const stretched = L.some((l) => l.stretch);
+  // Slant: Lottie's skew goes between the turn and the scale, as Velori's (its sign the other way).
+  const sk = L.some((l) => l.skew) ? { sk: scalar(L.map((l) => -(l.skew ?? 0)), 3, undefined, TOL.deg) } : {};
   let out: LayerTrs;
-  if (!stretched) out = { inner: { a, p, s: sc, r: scalar(L.map((l) => l.rotation), 3, undefined, TOL.deg), ...(withOpacity ? { o } : {}) } };
+  if (!stretched) out = { inner: { a, p, s: sc, r: scalar(L.map((l) => l.rotation), 3, undefined, TOL.deg), ...sk, ...(withOpacity ? { o } : {}) } };
   else {
     const st = L.map((l) => Math.max(1e-3, 1 + (l.stretch ?? 0)));
     out = {
       outer: { p, r: scalar(L.map((l) => l.stretchAngle ?? 0), 3, undefined, TOL.deg), s: vector(st.map((v) => [v * 100, 100 / v]), 3, undefined, TOL.pct), ...(withOpacity ? { o } : {}) },
-      inner: { a, s: sc, r: scalar(L.map((l) => l.rotation - (l.stretchAngle ?? 0)), 3, undefined, TOL.deg) },
+      inner: { a, s: sc, r: scalar(L.map((l) => l.rotation - (l.stretchAngle ?? 0)), 3, undefined, TOL.deg), ...sk },
     };
   }
   const gt = L[0]?.geomTransform;

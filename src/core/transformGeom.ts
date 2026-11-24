@@ -117,10 +117,10 @@ function scaleSizeKeys(node: SceneNode, m: Mat): void {
  * `m` is in the layer's own coordinates.
  */
 export function followAnchor(node: SceneNode, m: Mat): void {
-  if (node.geom.transform || node.tracks.rotation?.length || node.tracks.scale?.length || node.tracks.stretch?.length || node.tracks.stretchAngle?.length) return;
+  if (node.geom.transform || node.tracks.rotation?.length || node.tracks.scale?.length || node.tracks.stretch?.length || node.tracks.stretchAngle?.length || node.tracks.skew?.length) return;
   const a = node.anchor;
   const a2 = apply(m, a);
-  const [la, lb, lc, ld] = layerLinear(node.base.rotation, node.base.scale, node.base.stretch, node.base.stretchAngle);
+  const [la, lb, lc, ld] = layerLinear(node.base.rotation, node.base.scale, node.base.stretch, node.base.stretchAngle, node.base.skew);
   // On screen: x + (I − L)·a + L·q (L = stretch · turn · scale). Changing a to a2 needs x to change by −(I − L)(a2 − a).
   const dx = a2.x - a.x, dy = a2.y - a.y;
   const ox = dx - (la * dx + lc * dy);
@@ -232,9 +232,9 @@ export function pivotInParent(node: SceneNode, x: number, y: number): Vec {
  * A point in the parent's coordinates, in the layer's own coordinates, for the layer as it is
  * with position (x, y), rotation (degrees) and scale.
  */
-export function parentToLocal(node: SceneNode, p: Vec, x: number, y: number, rotation: number, scale: number, stretch?: number, stretchAngle?: number): Vec {
+export function parentToLocal(node: SceneNode, p: Vec, x: number, y: number, rotation: number, scale: number, stretch?: number, stretchAngle?: number, skew?: number): Vec {
   const a = node.anchor;
-  const [la, lb, lc, ld] = layerLinear(rotation, scale || 1, stretch, stretchAngle);
+  const [la, lb, lc, ld] = layerLinear(rotation, scale || 1, stretch, stretchAngle, skew);
   const det = la * ld - lb * lc || 1e-12;
   const dx = p.x - x - a.x, dy = p.y - y - a.y;
   return { x: a.x + (ld * dx - lc * dy) / det, y: a.y + (-lb * dx + la * dy) / det };
@@ -246,9 +246,9 @@ export function parentToLocal(node: SceneNode, p: Vec, x: number, y: number, rot
  * keyframe, shifts by the same amount; at moments with other rotation or scale the layer now
  * turns around the new pivot, which is the point.
  */
-export function movePivot(node: SceneNode, a2: Vec, rotation: number, scale: number, stretch?: number, stretchAngle?: number): void {
+export function movePivot(node: SceneNode, a2: Vec, rotation: number, scale: number, stretch?: number, stretchAngle?: number, skew?: number): void {
   const a = node.anchor;
-  const [la, lb, lc, ld] = layerLinear(rotation, scale, stretch, stretchAngle);
+  const [la, lb, lc, ld] = layerLinear(rotation, scale, stretch, stretchAngle, skew);
   // On screen: x + (I − L)·a + L·q. Changing a to a2 needs x to change by −(I − L)(a2 − a).
   const dx = a2.x - a.x, dy = a2.y - a.y;
   const ox = -(dx - (la * dx + lc * dy));

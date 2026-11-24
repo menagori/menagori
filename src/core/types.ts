@@ -10,6 +10,8 @@ export type PropName =
   | 'fill'
   | 'fillGradient'
   | 'textStart'
+  | 'blur'
+  | 'skew'
   | 'stroke'
   | 'strokeWidth'
   | 'draw'
@@ -84,6 +86,10 @@ export interface BaseProps {
   fillOpacity: number;
   /** Text along a path: where it starts, in % of the path's length (missing = 0). */
   textStart?: number;
+  /** Blur: how soft the whole layer is, in px (its own units; missing = 0). */
+  blur?: number;
+  /** Slant, degrees (a skew along the layer's own x, round its pivot; missing = 0). */
+  skew?: number;
   /**
    * Gradient fill (core/gradient.ts), in the layer's own coordinates; empty or missing = the plain
    * fill colour. Painted only while the fill is on; `fill` stays as its fallback colour.
@@ -227,6 +233,23 @@ export interface SceneNode {
   driven?: Partial<Record<PropName, DrivenProp>>;
   /** A rig's bone (a group): how its joint may turn and how IK treats it (core/rig.ts, core/ik.ts). */
   joint?: JointSettings;
+  /** How the layer mixes with what is behind it (missing = normal). */
+  blend?: BlendMode;
+  /** A drop shadow under the whole layer (offset in its parent's coordinates, so light comes from one side). */
+  shadow?: LayerShadow;
+}
+
+export type BlendMode = 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'color-dodge' | 'color-burn' | 'difference';
+
+export interface LayerShadow {
+  color: string;
+  /** Offset, px (parent coordinates). */
+  x: number;
+  y: number;
+  /** Softness, px (0 = a hard edge). */
+  blur: number;
+  /** 0..1 */
+  opacity: number;
 }
 
 /** A bone's joint. Angles are the group's own Rotation values (as in Properties). */
@@ -445,7 +468,7 @@ export interface RefImage {
   locked: boolean;
 }
 
-export const NUMERIC_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal', 'dashOffset', 'width', 'height', 'stretch', 'stretchAngle', 'textStart'];
+export const NUMERIC_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale', 'opacity', 'strokeWidth', 'draw', 'fillOpacity', 'reveal', 'dashOffset', 'width', 'height', 'stretch', 'stretchAngle', 'textStart', 'blur', 'skew'];
 /** Squash and stretch (core/stretch.ts). */
 export const STRETCH_PROPS: PropName[] = ['stretch', 'stretchAngle'];
 /** Size properties: rectangles and ellipses only. They grow and shrink around the pivot. */
@@ -467,6 +490,8 @@ export const PROP_LABELS: Record<PropName, string> = {
   fill: 'Fill',
   fillGradient: 'Gradient',
   textStart: 'Start along path',
+  blur: 'Blur',
+  skew: 'Slant',
   stroke: 'Stroke',
   strokeWidth: 'Stroke width',
   draw: 'Draw',
