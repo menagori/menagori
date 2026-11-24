@@ -106,3 +106,45 @@ test('a source without a stroke style or width profile clears them on the target
 test('an empty group has no style', () => {
   assert.equal(styleOf(emptyGroup('g', { x: 0, y: 0 }), 0), null);
 });
+
+test('copy style: only the chosen parts go across', () => {
+  const src = sq('src', { fill: '#123456', stroke: '#abcdef', strokeWidth: 5, opacity: 0.5 });
+  src.strokeStyle = { dash: [4, 2] };
+  const n = sq('n', { fill: '#000000', stroke: '#000000', strokeWidth: 1, opacity: 1 });
+  applyStyle(n, styleOf(src, 0)!, 0, ['fill']);
+  const p = resolveProps(n, 0);
+  assert.equal(p.fill, '#123456');
+  assert.equal(p.stroke, '#000000');
+  assert.equal(p.strokeWidth, 1);
+  assert.equal(p.opacity, 1);
+  assert.equal(n.strokeStyle, undefined);
+  applyStyle(n, styleOf(src, 0)!, 0, ['stroke']);
+  assert.equal(resolveProps(n, 0).stroke, '#abcdef');
+  assert.equal(resolveProps(n, 0).strokeWidth, 5);
+  assert.deepEqual(n.strokeStyle, { dash: [4, 2] });
+});
+
+test('copy style: effects (blend, shadow, blur) only when chosen, and none by default', () => {
+  const src = sq('src', {});
+  src.blend = 'multiply';
+  src.shadow = { color: '#000000', x: 4, y: 6, blur: 8, opacity: 0.4 };
+  src.base.blur = 3;
+  const a = sq('a', {}), b = sq('b', {});
+  applyStyle(a, styleOf(src, 0)!, 0);
+  assert.equal(a.blend, undefined);
+  assert.equal(a.shadow, undefined);
+  assert.equal(resolveProps(a, 0).blur ?? 0, 0);
+  applyStyle(b, styleOf(src, 0)!, 0, ['effects']);
+  assert.equal(b.blend, 'multiply');
+  assert.deepEqual(b.shadow, src.shadow);
+  assert.notEqual(b.shadow, src.shadow);
+  assert.equal(resolveProps(b, 0).blur, 3);
+  // A source without effects clears them, and does not write a blur of 0 on a layer without one.
+  const plain = sq('plain', {});
+  applyStyle(b, styleOf(plain, 0)!, 0, ['effects']);
+  assert.equal(b.blend, undefined);
+  assert.equal(b.shadow, undefined);
+  const c = sq('c', {});
+  applyStyle(c, styleOf(plain, 0)!, 0, ['effects']);
+  assert.equal(c.base.blur, undefined);
+});

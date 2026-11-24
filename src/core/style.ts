@@ -5,7 +5,7 @@ import { setPropValue, shapeAt } from './keyframes';
 import { formatGradient, mapGradient, parseGradient, uniformGradient } from './gradient';
 import { ensureEditablePoints } from './shapes';
 import { parseHex } from './color';
-import type { PropName, SceneNode, StrokeStyle, WidthPoint } from './types';
+import type { BlendMode, LayerShadow, PropName, SceneNode, StrokeStyle, WidthPoint } from './types';
 
 export interface LayerStyle {
   /** Gradient fill, with its points as fractions of the source layer's box (so it fits any layer). */
@@ -17,10 +17,32 @@ export interface LayerStyle {
   opacity: number;
   strokeStyle?: StrokeStyle;
   widthProfile?: WidthPoint[];
+  /** Effects: blend mode, drop shadow, blur. */
+  blend?: BlendMode;
+  shadow?: LayerShadow;
+  blur: number;
 }
 
-/** The animatable part of a style: pasted at the playhead, so animated ones get a key there. */
-const PROPS = ['fill', 'fillOpacity', 'stroke', 'strokeWidth', 'opacity'] as const satisfies readonly PropName[];
+/** What a style paste carries (the Style tool's chips; ⌥⌘V uses the same choice). */
+export type StylePart = 'fill' | 'stroke' | 'width' | 'opacity' | 'effects';
+export const STYLE_PARTS: { id: StylePart; label: string; tip: string }[] = [
+  { id: 'fill', label: 'Fill', tip: 'Fill colour, its opacity and gradient' },
+  { id: 'stroke', label: 'Stroke', tip: 'Stroke colour, width and style (dashes, line ends, corners)' },
+  { id: 'width', label: 'Width profile', tip: 'How the line\'s width changes along it (from the Width tool)' },
+  { id: 'opacity', label: 'Opacity', tip: 'How see-through the whole layer is' },
+  { id: 'effects', label: 'Effects', tip: 'Blend mode, drop shadow and blur' },
+];
+/** Carried unless chosen otherwise: everything but the effects. */
+export const DEFAULT_STYLE_PARTS: StylePart[] = ['fill', 'stroke', 'width', 'opacity'];
+
+/** The animatable part of a style, by part: pasted at the playhead, so animated ones get a key there. */
+const PROPS: Record<StylePart, readonly PropName[]> = {
+  fill: ['fill', 'fillOpacity'],
+  stroke: ['stroke', 'strokeWidth'],
+  width: [],
+  opacity: ['opacity'],
+  effects: ['blur'],
+};
 
 function firstLeaf(n: SceneNode): SceneNode | null {
   if (n.type !== 'group') return n;
@@ -37,33 +59,49 @@ export function styleOf(node: SceneNode, t: number): LayerStyle | null {
   const grad = p.fillGradient && box ? mapGradient(p.fillGradient, (q) => ({ x: (q.x - box.x) / box.w, y: (q.y - box.y) / box.h })) : undefined;
   return {
     ...(grad ? { fillGradient: grad } : {}),
-    fill: p.fill, fillOpacity: p.fillOpacity, stroke: p.stroke, strokeWidth: p.strokeWidth, opacity: p.opacity,
+    fill: p.fill, fillOpacity: p.fillOpacity, stroke: p.stroke, strokeWidth: p.strokeWidth, opacity: p.opacity, blur: p.blur ?? 0,
     ...(n.strokeStyle ? { strokeStyle: structuredClone(n.strokeStyle) } : {}),
     ...(n.widthProfile?.length && n.type !== 'text' ? { widthProfile: structuredClone(n.widthProfile) } : {}),
+    ...(n.blend ? { blend: n.blend } : {}),
+    ...(n.shadow ? { shadow: structuredClone(n.shadow) } : {}),
   };
 }
 
 /**
- * Gives a layer (a group: every layer inside it) a copied look at time t. Colours, widths and
- * opacity are set at the playhead (a key where they are animated); stroke style and width
- * profile are static and replaced. Text never gets a width profile.
+ * Gives a layer (a group: every layer inside it) the chosen `parts` of a copied look at time t.
+ * Colours, widths, opacity and blur are set at the playhead (a key where they are animated);
+ * stroke style, width profile, blend and shadow are static and replaced. Text never gets a width
+ * profile.
  */
-export function applyStyle(node: SceneNode, style: LayerStyle, t: number): void {
-  if (node.type === 'group') { for (const c of node.children ?? []) applyStyle(c, style, t); return; }
-  for (const prop of PROPS) {
-    if (resolveProps(node, t)[prop] !== style[prop]) setPropValue(node, prop, t, style[prop]);
+export function applyStyle(node: SceneNode, style: LayerStyle, t: number, parts: readonly StylePart[] = DEFAULT_STYLE_PARTS): void {
+  if (node.type === 'group') { for (const c of node.children ?? []) applyStyle(c, style, t, parts); return; }
+  const on = new Set(parts);
+  for (const part of on) {
+    for (const prop of PROPS[part]) {
+      const v = style[prop as keyof LayerStyle] as number | string | undefined;
+      const now = resolveProps(node, t)[prop] ?? (prop === 'blur' ? 0 : undefined);
+      if (v !== undefined && now !== v) setPropValue(node, prop, t, v);
+    }
   }
-  // The gradient, fitted to this layer's box. None: removed (or a plain key, when it is animated).
-  const box = node.type === 'text' ? null : outlineBox(node, t);
-  const grad = style.fillGradient && box ? mapGradient(style.fillGradient, (q) => ({ x: box.x + q.x * box.w, y: box.y + q.y * box.h })) : '';
-  if (node.tracks.fillGradient?.length) {
-    const g = grad || formatSolid(node, style.fill, t);
-    if (g) setPropValue(node, 'fillGradient', t, g);
-  } else if (grad) node.base.fillGradient = grad;
-  else delete node.base.fillGradient;
-  if (style.strokeStyle) node.strokeStyle = structuredClone(style.strokeStyle);
-  else delete node.strokeStyle;
-  if (node.type === 'text') return;
+  if (on.has('fill')) {
+    // The gradient, fitted to this layer's box. None: removed (or a plain key, when it is animated).
+    const box = node.type === 'text' ? null : outlineBox(node, t);
+    const grad = style.fillGradient && box ? mapGradient(style.fillGradient, (q) => ({ x: box.x + q.x * box.w, y: box.y + q.y * box.h })) : '';
+    if (node.tracks.fillGradient?.length) {
+      const g = grad || formatSolid(node, style.fill, t);
+      if (g) setPropValue(node, 'fillGradient', t, g);
+    } else if (grad) node.base.fillGradient = grad;
+    else delete node.base.fillGradient;
+  }
+  if (on.has('stroke')) {
+    if (style.strokeStyle) node.strokeStyle = structuredClone(style.strokeStyle);
+    else delete node.strokeStyle;
+  }
+  if (on.has('effects')) {
+    if (style.blend) node.blend = style.blend; else delete node.blend;
+    if (style.shadow) node.shadow = structuredClone(style.shadow); else delete node.shadow;
+  }
+  if (node.type === 'text' || !on.has('width')) return;
   if (style.widthProfile?.length) node.widthProfile = structuredClone(style.widthProfile);
   else { delete node.widthProfile; delete node.widthDraw; }
 }

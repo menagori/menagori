@@ -1,4 +1,6 @@
 import { POLISH_SCRIPTS, polishScript } from '../core/polish';
+import { DEFAULT_STYLE_PARTS, STYLE_PARTS } from '../core/style';
+import type { StylePart } from '../core/style';
 import { PolishSettings } from './PolishOverlay';
 import { runPolish } from '../state/polish';
 import { isStill } from '../core/projectMode';
@@ -56,10 +58,12 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string; mode
   { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen },
   { id: 'extend', label: 'Extend / Shorten', key: 'E', icon: ICONS.toolExtend, modeOf: 'direct' },
   { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil },
+  { id: 'erase', label: 'Erase', key: 'X', icon: ICONS.eraser },
   { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth },
   { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect },
   { id: 'text', label: 'Text', key: 'T', icon: ICONS.text },
   { id: 'builder', label: 'Shape builder', key: 'M', icon: ICONS.toolBuilder },
+  { id: 'style', label: 'Style', key: 'I', icon: ICONS.toolStyle },
   { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly },
   { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
@@ -346,24 +350,14 @@ export function ToolOptionsBar() {
     }
     case 'pencil': {
       const onGrid = pencilOnGrid({ toolOptions: o, canvasPrefs });
+      // Erase is a tool of its own (X); this chip switches to it.
       const eraseChip = (
-        <button type="button" id="pencil-erase" className={`btn-chip${o.pencilErase ? ' on' : ''}`} aria-pressed={!!o.pencilErase}
-          title={`Erase ${o.pencilErase ? 'on' : 'off'}: drag over lines and shapes to rub them out (a pen's eraser end does this too)`}
-          onClick={() => setToolOptions({ pencilErase: !o.pencilErase })}>
+        <button type="button" id="pencil-erase" className="btn-chip" aria-pressed={false}
+          title="Erase (X): drag over lines and shapes to rub them out (a pen's eraser end does this too)"
+          onClick={() => setTool('erase')}>
           <Icon d={ICONS.eraser} size={15} /> Erase
         </button>
       );
-      if (o.pencilErase) {
-        body = (
-          <>
-            {eraseChip}
-            <AreaChip />
-            <NumberOption label="Size" value={o.eraseSize ?? 20} min={2} max={200} onChange={(v) => setToolOptions({ eraseSize: Math.round(v) })} suffix="px" title="How wide the eraser is on the screen (pressing harder with a pen makes it bigger)" />
-            <Hint>Drag over anything to rub it out: lines lose the part you went over, filled shapes get it cut out (they can split in two or get a hole) · One undo step per stroke · Locked and hidden layers are left alone</Hint>
-          </>
-        );
-        break;
-      }
       body = (
         <>
           {eraseChip}
@@ -420,6 +414,38 @@ export function ToolOptionsBar() {
           ) : (
             <Hint>While drawing: Space adds a point · ⌫ removes the last · Esc cancels · End where you started to close it (Alt: the opposite)</Hint>
           )}
+        </>
+      );
+      break;
+    }
+    case 'erase': {
+      body = (
+        <>
+          <button type="button" id="erase-off" className="btn-chip on" aria-pressed title="Back to the Pencil (N)" onClick={() => setTool('pencil')}>
+            <Icon d={ICONS.eraser} size={15} /> Erase
+          </button>
+          <AreaChip />
+          <NumberOption label="Size" value={o.eraseSize ?? 20} min={2} max={200} onChange={(v) => setToolOptions({ eraseSize: Math.round(v) })} suffix="px" title="How wide the eraser is on the screen (pressing harder with a pen makes it bigger)" />
+          <Hint>Drag over anything to rub it out: lines lose the part you went over, filled shapes get it cut out (they can split in two or get a hole) · One undo step per stroke · Locked and hidden layers are left alone</Hint>
+        </>
+      );
+      break;
+    }
+    case 'style': {
+      const parts = new Set(o.styleParts ?? DEFAULT_STYLE_PARTS);
+      const toggle = (id: StylePart) => {
+        const next = STYLE_PARTS.map((p) => p.id).filter((x) => (x === id ? !parts.has(x) : parts.has(x)));
+        setToolOptions({ styleParts: next });
+      };
+      body = (
+        <>
+          <span>Take</span>
+          <div className="seg" role="group" aria-label="What the style carries">
+            {STYLE_PARTS.map((p) => (
+              <button key={p.id} type="button" className={parts.has(p.id) ? 'on' : ''} aria-pressed={parts.has(p.id)} title={`${p.tip} (also for ⌥⌘V)`} onClick={() => toggle(p.id)}>{p.label}</button>
+            ))}
+          </div>
+          <Hint>{getState().selectedIds.length ? 'Click a shape: the selected layers take its style' : 'Select the layers to change (⌘-click or Shift-click here), then click the shape whose style they should take'}</Hint>
         </>
       );
       break;

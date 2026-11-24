@@ -1,6 +1,7 @@
 // A small store: one state object, immutable project snapshots, undo/redo.
 // Projects are small, so every edit clones the project and mutates the clone.
 
+import type { StylePart } from '../core/style';
 import type { CombineOp } from '../core/combine';
 import { withCurrentFormat } from '../core/projectFile';
 import { findNode } from '../core/tree';
@@ -20,7 +21,7 @@ import type { KeyRef } from '../core/multiKey';
 import type { Assistant, AssistantKind, Project, Vec } from '../core/types';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'width' | 'shape' | 'text' | 'builder' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area';
+export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area';
 
 export interface ToolOptions extends ShapeOptions {
   shape: ShapeKind;
@@ -43,8 +44,8 @@ export interface ToolOptions extends ShapeOptions {
   showCircles?: boolean;
   /** Drawing area tool: drag a free-hand lasso, or click a polygon's corners. */
   areaMode?: 'free' | 'polygon';
-  /** Pencil: Erase instead of drawing (a pen's eraser end erases too). */
-  pencilErase?: boolean;
+  /** Style tool and ⌥⌘V: what a style paste carries (default: everything but effects). */
+  styleParts?: StylePart[];
   /** Eraser size in screen pixels (its diameter; pen pressure makes it up to 1.5× bigger). */
   eraseSize?: number;
   /** Assistant tool: what a drag makes. */

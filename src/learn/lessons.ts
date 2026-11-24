@@ -144,7 +144,7 @@ const LESSON_LIST: Lesson[] = [
       { text: (s) => `Duplicate the layer with ${kp(s, '**⌘D**', '**Duplicate** in the pen bar')}. The copy keeps its animation and effects.`, target: (s) => (s.tabletMode ? '.pen-bar button[aria-label="Duplicate"]' : '.layer-list'), done: (s, c) => allNodes(s).length > allNodes(c.start).length },
       { text: (s) => (s.tabletMode ? 'Copy and Paste in the pen bar work the same way. Press **Next**.' : '**⌘C** and **⌘V** copy and paste layers, even into another project or browser tab; **⇧⌘V** pastes them exactly where they were. Try it, then press **Next**.') },
       { text: (s) => `Many copies at once: **Repeat…** (right-click a layer${s.tabletMode ? '' : ', or **⇧⌘D**'}) makes a grid, a ring round a centre or a row along a path, with a live preview; on an animated project each copy can start a little later. Press **Next**.` },
-      { text: (s) => (s.tabletMode ? 'To give other layers the same colours and stroke, right-click a layer in the **Layers** panel: **Copy style**, then select the others and **Paste style**. Press **Next**.' : 'To give other layers the same colours and stroke: **⌥⌘C** copies a layer\'s style, **⌥⌘V** pastes it on the selected layers (also in the right-click menu). Press **Next**.') },
+      { text: (s) => (s.tabletMode ? 'To give other layers the same colours and stroke, right-click a layer in the **Layers** panel: **Copy style**, then select the others and **Paste style**. Press **Next**.' : 'To give other layers the same colours and stroke: select them, pick the **Style** tool (**I**) and click the shape whose look they should take. **⌥⌘C** / **⌥⌘V** (copy and paste style, also in the right-click menu) do the same. Press **Next**.') },
     ],
   },
   {
@@ -319,8 +319,8 @@ const LESSON_LIST: Lesson[] = [
         text: (s) => `While the pen is still down: ${kp(s, '**Space** drops a corner where you are, **Backspace** removes the last one', 'the **lower button** drops a corner where you are, the **upper button** removes the last one')}. Try it in one stroke, then press **Next**.`,
         target: 'svg.artboard',
       },
-      { text: (s) => `Turn on **Erase** in the bar${s.tabletMode ? ' (or turn the pen round: its eraser end erases)' : ''} and drag over a line: the part you went over goes.`, target: '#pencil-erase', done: (s, c) => s.toolOptions.pencilErase === true && JSON.stringify(s.project.nodes) !== JSON.stringify(c.start.project.nodes) },
-      { text: 'Erase works on filled shapes too: rub across one and it splits, or dab in the middle for a hole. Each stroke is one undo step. Turn **Erase** off to draw again, then press **Next**.', target: '#pencil-erase' },
+      { text: (s) => `Click **Erase** in the bar${s.tabletMode ? ' (or turn the pen round: its eraser end erases)' : ' (or press **X**)'} and drag over a line: the part you went over goes.`, target: (s) => (s.tool === 'erase' ? 'svg.artboard' : '#pencil-erase'), done: (s, c) => s.tool === 'erase' && JSON.stringify(s.project.nodes) !== JSON.stringify(c.start.project.nodes) },
+      { text: (s) => `Erase works on filled shapes too: rub across one and it splits, or dab in the middle for a hole. Each stroke is one undo step. Click **Erase** again${s.tabletMode ? '' : ' (or press **N**)'} to draw with the Pencil, then press **Next**.`, target: '.tool-options' },
     ],
   },
   {
@@ -794,6 +794,7 @@ export interface Tip {
 
 export const TIPS: Tip[] = [
   { id: 'pen', lesson: 'pen', text: 'First time with the Pen?', when: (s, p) => s.tool === 'pen' && p.tool !== 'pen' },
+  { id: 'style', lesson: 'transform', text: 'Style tool: select the layers to change first, then click the shape whose look they should take. The chips choose what is taken.', when: (s, p) => s.tool === 'style' && p.tool !== 'style' },
   { id: 'pencil', lesson: 'pencil', text: 'The Pencil has a few tricks: grid snapping and dropping corners mid-stroke.', when: (s, p) => s.tool === 'pencil' && p.tool !== 'pencil' },
   { id: 'direct', lesson: 'pen', text: 'Point select edits single points: radius, handles and morph pins. Drag a segment to bend it into an arc; arcs stay round when you move their points. Ringed points are shared with another shape and move together.', when: (s, p) => s.tool === 'direct' && p.tool !== 'direct' },
   { id: 'joints', lesson: 'joints', text: 'Two shapes share a point now: it moves both. Want the tour of joined points?', when: (s, p) => s.projectId === p.projectId && s.tool === 'direct' && sharedPoint(s) && !sharedPoint(p) },

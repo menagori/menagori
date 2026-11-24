@@ -160,6 +160,8 @@ export function App() {
         case 'p': case 'P': pickTool('pen'); break;
         case 'e': case 'E': pickTool('extend'); break;
         case 'n': case 'N': pickTool('pencil'); break;
+        case 'x': case 'X': pickTool('erase'); break;
+        case 'i': case 'I': pickTool('style'); break;
         case 'r': case 'R': pickTool('shape'); break;
         case 'k': case 'K': pickTool('assistant'); break;
         case 't': case 'T': pickTool('text'); break;

@@ -139,6 +139,8 @@ limit) stays visible as `.opt-editing` text.
 | P | Pen | `Canvas.tsx`, `PenUi.tsx` |
 | E | Extend / Shorten (a mode of Point select: `TOOLS` entry with `modeOf: 'direct'`, no toolbar button; `PointMode` in both bars switches; its visibility follows Point select through `toolKey`): click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
 | N | Pencil (smooth curves, points with radius, Lines & arcs, snap to grid, pressure, close within). See *Pencil* below | `core/curveFit.ts`, `core/lineArcFit.ts`, `core/pathPoints.pencilToPath` / `gridPath` |
+| X | Erase (`tool: 'erase'`), see *Erase and Mirror* below | `Canvas.tsx`, `core/erase.ts` |
+| I | Style: an eyedropper for looks, see *Copy / Paste style* below | `Canvas.tsx` (`tool === 'style'`), `styleFromLayer` in `state/actions.ts` |
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
 | R | Shapes (rect, ellipse, polygon, star, line, arrow, Velori logo) | `core/shapes.ts` |
 | T | Text | `Canvas.tsx`, Text section |
@@ -171,6 +173,16 @@ limit) stays visible as `.opt-editing` text.
   replaced or removed; text never gets a profile; removing a profile also drops `widthDraw`).
   The copied style lives in memory in this tab (`styleClipboard`), not on the system clipboard.
   A group's style is its first drawn layer's; pasting on a group styles everything inside.
+  Effects (blend, shadow, blur) are part of the style too. **Parts** (`StylePart`: fill, stroke,
+  width, opacity, effects; `applyStyle(node, style, t, parts)`): what a paste carries, chosen by
+  the Style tool's chips (`toolOptions.styleParts`, default `DEFAULT_STYLE_PARTS`: everything but
+  effects, so ⌥⌘V behaves as before); ⌥⌘V uses the same choice.
+- **Style tool (I)**: a click (in `onPointerDown`, before the Select logic) calls
+  `styleFromLayer(leafId)`: the style of the very shape under the pointer (not its outer group)
+  goes to `styleClipboard` and, when other layers are selected, onto them in one `edit`. The
+  selection stays, so clicking another shape tries another look. ⌘ / Shift-click toggles the
+  selection (`resolveClick`, like Select); a click on empty canvas does nothing (a near miss must
+  not drop the selection). Cursor: an eyedropper (`.canvas.style-tool`).
 - **Right-click** (`ContextMenu.tsx`): with nothing selected, only *Paste*, *Paste in place* and *Select all*
   (`aria-label` *Canvas menu*); otherwise the layer menu. To keep that menu short, related
   actions share one compact row (`{ row, buttons }` items, `.ctx-row`): *Style* (Copy, Paste),
@@ -391,10 +403,10 @@ Tidiness): the bar was too crowded.
 
 ## Erase and Mirror
 
-- **Erase** (`toolOptions.pencilErase`, `eraseSize`; the `#pencil-erase` chip; the Pencil bar
-  shows only Size while it is on): `Canvas.tsx` collects the sweep in artboard coordinates (radius
+- **Erase** (`tool: 'erase'`, key X; `toolOptions.eraseSize`; the Pencil bar's `#pencil-erase`
+  chip switches to the tool, the Erase bar's `#erase-off` chip back to the Pencil): `Canvas.tsx` collects the sweep in artboard coordinates (radius
   = Size / 2 screen px, × 0.5–1.5 with pen pressure; a pen's eraser end, button 5 / buttons 32,
-  erases with the Pencil or the Pen whatever the chip says, so it gets past the "main button
+  erases with the Pencil, the Pen or the Erase tool, so it gets past the "main button
   only" check), shows it as a red band (`.erase-trail`) and a size circle while hovering, and on
   release calls `eraseSweep` (`state/actions.ts`): `core/erase.ts` `eraseAlong` on a copy of the
   tree (each layer in its own coordinates through `insideMatrix`), then one edit only when

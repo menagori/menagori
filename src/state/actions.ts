@@ -52,7 +52,7 @@ import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
 import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
 import { invertIds, sameLookIds, selectableIds } from '../core/selection';
-import { applyStyle, styleOf } from '../core/style';
+import { applyStyle, DEFAULT_STYLE_PARTS, styleOf } from '../core/style';
 import { offsetOutline, tidyRing } from '../core/combine';
 import { eraseAlong } from '../core/erase';
 import { mirrorDrawing } from '../core/mirror';
@@ -60,7 +60,7 @@ import { buildRepeat, pathPolyline, repeatPlacements } from '../core/repeat';
 import type { RepeatOptions } from '../core/repeat';
 import { clipToArea, hasArea } from '../core/drawArea';
 import { pointsToD } from '../core/pathPoints';
-import type { LayerStyle } from '../core/style';
+import type { LayerStyle, StylePart } from '../core/style';
 import { activeAssistantOf, beginGesture, edit, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import type { ToolId, ToolOptions } from './store';
@@ -1243,6 +1243,28 @@ export function copyStyle(): void {
 
 export const hasCopiedStyle = (): boolean => !!styleClipboard;
 
+/** What a style paste carries: the Style tool's chips (shared with ⌥⌘V). */
+const styleParts = (): StylePart[] => getState().toolOptions.styleParts ?? DEFAULT_STYLE_PARTS;
+
+/**
+ * Style tool: takes the look of layer `id` (the shape clicked) and, when other layers are
+ * selected, gives it to them at once (one undo step). It is also kept for ⌥⌘V.
+ */
+export function styleFromLayer(id: string): void {
+  const s = getState();
+  const src = findNode(s.project.nodes, id);
+  const st = src ? styleOf(src, s.time) : null;
+  if (!st) { showToast('That layer has no look to take.'); return; }
+  styleClipboard = st;
+  const ids = s.selectedIds.filter((x) => x !== id);
+  if (!ids.length) { showToast('Style picked. Select the layers to change (⌘-click), then click a shape again, or paste it with ⌥⌘V.'); return; }
+  const parts = styleParts();
+  if (!parts.length) { showToast('Turn on at least one of Fill, Stroke, Width profile, Opacity or Effects in the bar.'); return; }
+  edit((p) => {
+    for (const n of topSelectedOf(p.nodes, new Set(ids))) if (!n.locked) applyStyle(n, st, s.time, parts);
+  });
+}
+
 /** Gives the selected layers the copied look (⌥⌘V), at the playhead. One undo step. */
 export function pasteStyle(): void {
   const style = styleClipboard;
@@ -1251,7 +1273,7 @@ export function pasteStyle(): void {
   if (!ids.length) { showToast('Select the layers to paste the style on.'); return; }
   const t = getState().time;
   edit((p) => {
-    for (const n of topSelectedOf(p.nodes, new Set(ids))) if (!n.locked) applyStyle(n, style, t);
+    for (const n of topSelectedOf(p.nodes, new Set(ids))) if (!n.locked) applyStyle(n, style, t, styleParts());
   });
 }
 

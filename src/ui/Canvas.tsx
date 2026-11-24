@@ -47,7 +47,7 @@ import { NodeView, SceneContent } from './SceneSvg';
 import { OnionSkins } from './OnionSkins';
 import { ToolOptionsBar } from './Tools';
 import { applyBuilder, computeBuilder } from './builder';
-import { addDrawn, eraseSweep, setDrawArea, setMirror, setToolOptions } from '../state/actions';
+import { addDrawn, eraseSweep, setDrawArea, setMirror, setToolOptions, styleFromLayer } from '../state/actions';
 import type { BuilderState } from './builder';
 import { keptRegions } from '../core/combine';
 import { ringsToD } from '../core/arrangement';
@@ -757,9 +757,10 @@ export function Canvas() {
       wrapEl.addEventListener('pointerup', up);
       return;
     }
-    // A pen's eraser end (button 5) erases with the Pencil or the Pen.
+    // A pen's eraser end (button 5) erases with the Pencil, the Pen or the Erase tool.
     const penEraser = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0);
-    if (e.button !== 0 && !(penEraser && (tool === 'pencil' || tool === 'pen'))) return;
+    const eraserEnd = penEraser && (tool === 'pencil' || tool === 'pen' || tool === 'erase');
+    if (e.button !== 0 && !eraserEnd) return;
     setZoomMenu(false);
     // No text selection or native dragging while drawing and moving things.
     e.preventDefault();
@@ -977,8 +978,8 @@ export function Canvas() {
       return;
     }
 
-    // Erase: Pencil with Erase on, or a pen's eraser end (on the Pencil or the Pen).
-    if ((tool === 'pencil' && getState().toolOptions.pencilErase) || (penEraser && (tool === 'pencil' || tool === 'pen'))) {
+    // Erase: the Erase tool, or a pen's eraser end (on the Pencil or the Pen).
+    if (tool === 'erase' || eraserEnd) {
       const size = getState().toolOptions.eraseSize ?? 20;
       const radius = (pressure: number) => ((size / 2) * (e.pointerType === 'pen' && pressure > 0 ? 0.5 + pressure : 1)) / scale;
       const pts: Vec[] = [toArt(e.clientX, e.clientY)];
@@ -1239,6 +1240,14 @@ export function Canvas() {
     const target = (e.target as Element).closest?.('svg.artboard [data-node-id]');
     let id = target?.getAttribute('data-node-id') ?? null;
 
+    // Style tool, like an eyedropper: a click on a shape gives the selected layers its look (taken
+    // from that very shape, not its group). ⌘ / Shift-click selects instead; empty canvas: nothing.
+    if (tool === 'style') {
+      if (additive) { if (id) selectNode(resolveClick(id), true); }
+      else if (id) styleFromLayer(id);
+      return;
+    }
+
     if (tool === 'direct') {
       // On a segment of the selected path (not on a point): drag to bend it.
       {
@@ -1363,7 +1372,7 @@ export function Canvas() {
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (tool === 'area' && areaDraftRef.current?.poly) setAreaHover(toArt(e.clientX, e.clientY));
     // Erase: a circle the size of the eraser follows the pointer.
-    if (tool === 'pencil' && toolOptions.pencilErase && e.buttons === 0) setEraseHover(toArt(e.clientX, e.clientY));
+    if (tool === 'erase' && e.buttons === 0) setEraseHover(toArt(e.clientX, e.clientY));
     else if (eraseHover) setEraseHover(null);
     const d = draftRef.current;
     if ((tool === 'pen' || tool === 'pencil') && e.buttons === 0) {
@@ -1767,13 +1776,13 @@ export function Canvas() {
   }
   const onionView = <OnionSkins project={project} time={time} />;
 
-  const drawing = tool === 'pen' || tool === 'pencil' || tool === 'shape' || tool === 'text' || tool === 'assistant';
+  const drawing = tool === 'pen' || tool === 'pencil' || tool === 'erase' || tool === 'shape' || tool === 'text' || tool === 'assistant';
   const artStyle = { left: ox, top: oy, ...(rot ? { transform: `rotate(${rot}deg)`, transformOrigin: `${size.w / 2 - ox}px ${size.h / 2 - oy}px` } : {}) };
   const showUnion = tool === 'select' && unionBox;
 
   return (
     <main
-      className={`canvas${drawing ? ' drawing' : ''}${handCursor ? ' panning' : ''}${canvasPrefs.rulers && !rot ? ' with-rulers' : ''}`}
+      className={`canvas${drawing ? ' drawing' : ''}${tool === 'style' ? ' style-tool' : ''}${handCursor ? ' panning' : ''}${canvasPrefs.rulers && !rot ? ' with-rulers' : ''}`}
       ref={wrapRef}
       aria-label="Canvas"
       onPointerDown={onPointerDown}
@@ -1862,7 +1871,7 @@ export function Canvas() {
               : <circle cx={eraseTrail.pts[0].x} cy={eraseTrail.pts[0].y} r={eraseTrail.r} />}
           </g>
         )}
-        {!eraseTrail && eraseHover && tool === 'pencil' && toolOptions.pencilErase && (
+        {!eraseTrail && eraseHover && tool === 'erase' && (
           <circle className="erase-cursor" cx={eraseHover.x} cy={eraseHover.y} r={(toolOptions.eraseSize ?? 20) / 2 / scale} strokeWidth={1 / scale} aria-hidden="true" />
         )}
         {tool === 'builder' && builder && (

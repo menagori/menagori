@@ -125,6 +125,8 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .artboard { position: absolute; display: block; background: #fff; border-radius: 3px; box-shadow: 0 1px 2px rgba(28, 25, 23, 0.06), 0 8px 24px rgba(28, 25, 23, 0.06); touch-action: none; }
 .selection-label { position: absolute; white-space: nowrap; padding: 2px 6px; border-radius: 4px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; pointer-events: none; }
 .canvas.drawing, .canvas.drawing .artboard { cursor: crosshair; }
+/* Style tool: an eyedropper; its tip (bottom left) is the hot spot. */
+.canvas.style-tool, .canvas.style-tool .artboard, .canvas.style-tool .artboard * { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 6l4 4M12 8l4 4-7.5 7.5H5v-3.5zM15 5l1.5-1.5a2.1 2.1 0 0 1 3 3L18 8' stroke='white' stroke-width='4'/%3E%3Cpath d='M14 6l4 4M12 8l4 4-7.5 7.5H5v-3.5zM15 5l1.5-1.5a2.1 2.1 0 0 1 3 3L18 8' stroke='%231c1917' stroke-width='1.8'/%3E%3C/svg%3E") 5 19, copy; }
 .overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .sel-box { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .sel-outline { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 2; }

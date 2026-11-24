@@ -1,6 +1,13 @@
 # Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions
 
-Status: **Phase 1 built** (2026-11-24); phases 2–6 planned. Decisions below are agreed with the
+Status: **Phases 1–2 built** (2026-11-24); phases 3–6 planned. Phase 2: see
+[editor-ui.md](../editor-ui.md) → Copy / Paste style, Style tool, and Erase and Mirror. Decided while
+building phase 2: the Style chips are Fill, Stroke, Width profile, Opacity and Effects (Effects =
+blend, shadow, blur, now part of a copied style; off by default so ⌥⌘V behaves as before), and
+⌥⌘V follows the same chips; the Style tool takes the look of the exact shape clicked (not its
+group); a click on empty canvas does nothing; no hover preview and no swatch of the picked style
+in the bar (left out for now); the Erase bar has no *Lines only / Everything* choice (left out:
+Erase already treats lines and filled shapes each the right way). Decisions below are agreed with the
 owner (see *Decided with the owner* at the end). Phase 1: see [editor-ui.md](../editor-ui.md) →
 Copy, paste and files coming in. Decided while building: *every* paste (not only in place) keeps
 layers where they were on the artboard when they land in another group or project; several
@@ -64,7 +71,7 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
 - Docs: editor-ui (Select tool bar / shortcuts), README shortcuts, a step in the *Import* lesson
   (drop an SVG on the canvas) if one exists, else a tip the first time a file is dropped.
 
-### Phase 2: Erase and Style tools
+### Phase 2: Erase and Style tools (built)
 
 - **Erase (X):** a `tool: 'erase'` using the existing erase code path from the Pencil; the
   Pencil bar's chip becomes a switch to the tool. Bar: size, *Lines only* / *Everything*
