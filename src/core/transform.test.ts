@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, cloneWithNewIds, conjugate, followAnchor, inv, layersFromClipboardText, layersToClipboardText, mul, scaleAbout, transformGeometry } from './transformGeom';
+import { apply, clipboardLayers, cloneWithNewIds, conjugate, followAnchor, inv, layersFromClipboardText, layersToClipboardText, mul, scaleAbout, transformGeometry } from './transformGeom';
 import type { Mat } from './transformGeom';
 import { makeShape, pathNode } from './shapes';
 import { rectPoints } from './pathPoints';
@@ -126,4 +126,17 @@ test('pivot: moving it keeps the layer in place, rotated and scaled, keyframes i
   assert.ok(Math.hypot(p.x - shoulderOnArtboard.x, p.y - shoulderOnArtboard.y) < 0.01, 'the pivot is at the shoulder');
   // Position keys moved by the same amount as the base position.
   assert.ok(Math.abs((n.tracks.x![1].value as number) - (80 + n.base.x - shift)) < 1e-6);
+});
+
+test('clipboard text carries each layer\'s parent matrix (and reads text without one)', () => {
+  const n = pathNode('L', [{ x: 0, y: 0 }, { x: 1, y: 1 }], false, { fill: 'none', stroke: '#000', strokeWidth: 1 });
+  const m: [number, number, number, number, number, number] = [0, 1, -1, 0, 10, 20];
+  const back = clipboardLayers(layersToClipboardText([n], [m]));
+  assert.deepEqual(back?.parents, [m]);
+  assert.equal(back?.nodes[0].id, n.id);
+  assert.equal(clipboardLayers(layersToClipboardText([n]))?.parents, undefined);
+  // A wrong count or a bad matrix is ignored (the layers still paste).
+  const bad = JSON.stringify({ 'velori-layers': 1, nodes: [n], parents: [[1, 2, 3]] });
+  assert.equal(clipboardLayers(bad)?.parents, undefined);
+  assert.equal(clipboardLayers(bad)?.nodes.length, 1);
 });

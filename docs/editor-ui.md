@@ -85,6 +85,32 @@ limit) stays visible as `.opt-editing` text.
   `addNode` (Pen, Pencil, Shapes, Text), SVG import, new low-poly meshes, shape builder results
   and paste with nothing selected (paste next to a selection keeps going next to it).
 
+## Copy, paste and files coming in
+
+- **Copied layers carry where they were**: `copySelectedLayers` stores each layer's parent matrix
+  (`rigSpace.parentMatrix` at the playhead) with it, in the tab's clipboard and in the clipboard
+  text (`layersToClipboardText(nodes, parents)`, read back by `clipboardLayers`; text without
+  them still pastes as before). `pasteLayers(text, { inPlace })` moves each copy from that parent
+  into where it lands (`core/groups.moveBetween`: next to the selection, else into the entered
+  group, else on top), so it looks the same on the artboard. Next to its original (still in the
+  project) it is offset by `PASTE_OFFSET` on the artboard, unless in place. `moveBetween` moves
+  position keys too when the two places only differ by a move; otherwise only the base position,
+  turn and size change (as `placeInside`, which is built on it).
+- **⇧⌘V** sets a flag on keydown that the following `paste` event reads (browsers fire `paste`
+  for ⇧⌘V too), so paste in place also takes layers from other tabs. *Paste in place* is in both
+  right-click menus (`pasteInPlace`). Not in the pen bar (no room).
+- **Paste order** (`App.tsx` `onPaste`): copied keyframes; Velori layer text; then files on the
+  clipboard (pictures, SVG files) and SVG markup (`ui/fileDrop.looksLikeSvg`); only then the
+  layers last copied in this tab, so something copied in another app since wins.
+- **Drop and paste of files** (`ui/fileDrop.ts`, `handleFiles(files, at?)`): SVG → `importSvgFile`
+  (centred on the point with `core/placement.centreOn`), pictures (PNG, JPEG, WebP, GIF, AVIF,
+  BMP) → `addReferenceImage`, a `.json` project → `openProjectFile` (the open project is saved to
+  Projects first, so nothing is asked). Several files cascade from the point (`dropSpot`). The
+  canvas drops at the pointer; `useFileDrop` (in `App`) takes drops anywhere else in the window
+  (it skips drops a component already handled: `defaultPrevented`) and places them in the middle
+  of the view (`viewCentre`); while files are dragged over the window `.app` has `file-over` and
+  the canvas shows a dashed frame.
+
 ## View settings (`ui/viewItems.ts`, `ui/SettingsDialog.tsx`)
 
 - Velori menu → **Settings…** (`EditorState.settingsOpen`): per device (`localStorage`
@@ -145,7 +171,7 @@ limit) stays visible as `.opt-editing` text.
   replaced or removed; text never gets a profile; removing a profile also drops `widthDraw`).
   The copied style lives in memory in this tab (`styleClipboard`), not on the system clipboard.
   A group's style is its first drawn layer's; pasting on a group styles everything inside.
-- **Right-click** (`ContextMenu.tsx`): with nothing selected, only *Paste* and *Select all*
+- **Right-click** (`ContextMenu.tsx`): with nothing selected, only *Paste*, *Paste in place* and *Select all*
   (`aria-label` *Canvas menu*); otherwise the layer menu. To keep that menu short, related
   actions share one compact row (`{ row, buttons }` items, `.ctx-row`): *Style* (Copy, Paste),
   *Turn, flip* (four icons) and, at the end, *Select* (Same fill, Same stroke, Invert). The menu

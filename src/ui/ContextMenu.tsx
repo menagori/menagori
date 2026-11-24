@@ -4,7 +4,7 @@ import { makeRig } from '../state/pose';
 import { bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
 import { useEffect, useRef } from 'react';
 import { findNode, walk } from '../core/tree';
-import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch, copyStyle, pasteStyle, hasCopiedStyle, invertSelection, selectAllLayers, selectSame } from '../state/actions';
+import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, pasteInPlace, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch, copyStyle, pasteStyle, hasCopiedStyle, invertSelection, selectAllLayers, selectSame } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths, turnSelection } from './measure';
 import { Icon, ICONS } from './Icon';
@@ -56,6 +56,7 @@ export function ContextMenu() {
     { label: 'Cut', keys: '⌘X', run: cutSelection, off: none },
     { label: 'Copy', keys: '⌘C', run: copySelection, off: none },
     { label: 'Paste', keys: '⌘V', run: pasteLast },
+    { label: 'Paste in place', keys: '⇧⌘V', run: pasteInPlace },
     { row: 'Style', buttons: [
       { label: 'Copy style (⌥⌘C): its colours, stroke and opacity', text: 'Copy', run: copyStyle, off: none },
       { label: 'Paste style (⌥⌘V) on the selected layers', text: 'Paste', run: pasteStyle, off: none || !hasCopiedStyle() },
@@ -102,7 +103,7 @@ export function ContextMenu() {
   ];
   // Nothing selected (right-click on empty canvas): only what makes sense then.
   const shown: Item[] = none
-    ? [{ label: 'Paste', keys: '⌘V', run: pasteLast }, { label: 'Select all', keys: '⌘A', run: selectAllLayers }]
+    ? [{ label: 'Paste', keys: '⌘V', run: pasteLast }, { label: 'Paste in place', keys: '⇧⌘V', run: pasteInPlace }, { label: 'Select all', keys: '⌘A', run: selectAllLayers }]
     : items;
   // Keep the menu on screen.
   const W = 270;

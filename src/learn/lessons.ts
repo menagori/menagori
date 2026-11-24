@@ -142,7 +142,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'The buttons in the bar above the canvas give it a **quarter turn** or **flip** it (⇧H left-right, ⇧V upside down). Try one.', target: '.opt-turn', optional: true, done: (s, c) => !!sel(s) && !same([sel(s)!.base.rotation, sel(s)!.tracks.rotation, sel(s)!.geom], [byId(c.start, s.selectedId)?.base.rotation, byId(c.start, s.selectedId)?.tracks.rotation, byId(c.start, s.selectedId)?.geom]) },
       { text: 'Squash it: in **Properties → Transform**, set **Stretch** to **-30**. It flattens and gets wider, keeping its area. **Direction** says which way (90 = up and down), and it stays that way when the layer turns.', target: '#f-stretch', optional: true, done: (s, c) => !!sel(s) && ((sel(s)!.base.stretch ?? 0) !== (byId(c.start, s.selectedId)?.base.stretch ?? 0) || (sel(s)!.tracks.stretch?.length ?? 0) !== (byId(c.start, s.selectedId)?.tracks.stretch?.length ?? 0)) },
       { text: (s) => `Duplicate the layer with ${kp(s, '**⌘D**', '**Duplicate** in the pen bar')}. The copy keeps its animation and effects.`, target: (s) => (s.tabletMode ? '.pen-bar button[aria-label="Duplicate"]' : '.layer-list'), done: (s, c) => allNodes(s).length > allNodes(c.start).length },
-      { text: (s) => (s.tabletMode ? 'Copy and Paste in the pen bar work the same way. Press **Next**.' : '**⌘C** and **⌘V** copy and paste layers, even into another project or browser tab. Try it, then press **Next**.') },
+      { text: (s) => (s.tabletMode ? 'Copy and Paste in the pen bar work the same way. Press **Next**.' : '**⌘C** and **⌘V** copy and paste layers, even into another project or browser tab; **⇧⌘V** pastes them exactly where they were. Try it, then press **Next**.') },
       { text: (s) => `Many copies at once: **Repeat…** (right-click a layer${s.tabletMode ? '' : ', or **⇧⌘D**'}) makes a grid, a ring round a centre or a row along a path, with a live preview; on an animated project each copy can start a little later. Press **Next**.` },
       { text: (s) => (s.tabletMode ? 'To give other layers the same colours and stroke, right-click a layer in the **Layers** panel: **Copy style**, then select the others and **Paste style**. Press **Next**.' : 'To give other layers the same colours and stroke: **⌥⌘C** copies a layer\'s style, **⌥⌘V** pastes it on the selected layers (also in the right-click menu). Press **Next**.') },
     ],
@@ -575,7 +575,7 @@ const LESSON_LIST: Lesson[] = [
       { text: (s) => `Turn on the **Grid** in View${s.tabletMode ? '' : " (or ⌘')"}. Its size is in the same menu; things snap to it too.`, target: '.view-btn', done: (s) => s.canvasPrefs.grid },
       { text: 'Guides move when you drag them (Select tool), and go away when you drag them back onto a ruler.', target: '.guide-hit', done: (s, c) => !same(s.project.guides, c.start.project.guides), optional: true },
       {
-        text: 'Add a **reference image** to trace: click an empty spot to see the project settings, then **Add image…** under Reference images. Dropping a PNG or JPG on the canvas works too.',
+        text: 'Add a **reference image** to trace: click an empty spot to see the project settings, then **Add image…** under Reference images. Dropping a PNG or JPG on the canvas, or pasting a screenshot with **⌘V**, works too.',
         target: '.panel.right',
         done: (s, c) => (s.project.references?.length ?? 0) > (c.start.project.references?.length ?? 0),
         optional: true,

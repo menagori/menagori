@@ -6,6 +6,7 @@ import { newId } from './ids';
 import { layerLinear } from './stretch';
 import { ensureEditablePoints } from './shapes';
 import type { EffectClip, Keyframe, PathPoint, SceneNode, ShapeValue, Vec } from './types';
+import type { Mat2D } from './drawList';
 
 /** Affine matrix [a, b, c, d, e, f]: x' = a·x + c·y + e, y' = b·x + d·y + f (same as SVG / DOMMatrix). */
 export type Mat = [number, number, number, number, number, number];
@@ -177,21 +178,31 @@ export function cloneWithNewIds(node: SceneNode): SceneNode {
 /** Clipboard text for layers, so they can be pasted into another project or browser tab. */
 export const LAYERS_MIME_TAG = 'velori-layers';
 
-export function layersToClipboardText(nodes: SceneNode[]): string {
-  return JSON.stringify({ [LAYERS_MIME_TAG]: 1, nodes });
+/**
+ * `parents`: each layer's parent coordinates → artboard when it was copied, so a paste can put it
+ * back in the same place on the artboard even inside another group (or another project).
+ */
+export function layersToClipboardText(nodes: SceneNode[], parents?: Mat2D[]): string {
+  return JSON.stringify(parents ? { [LAYERS_MIME_TAG]: 1, nodes, parents } : { [LAYERS_MIME_TAG]: 1, nodes });
 }
 
-export function layersFromClipboardText(text: string): SceneNode[] | null {
+/** Layers from clipboard text, with their parents' matrices when the text has them (one per layer). */
+export function clipboardLayers(text: string): { nodes: SceneNode[]; parents?: Mat2D[] } | null {
   if (!text || text[0] !== '{' || !text.includes(LAYERS_MIME_TAG)) return null;
   try {
     const data = JSON.parse(text);
     if (!data || data[LAYERS_MIME_TAG] !== 1 || !Array.isArray(data.nodes)) return null;
     const ok = (n: SceneNode): boolean => !!n && typeof n.id === 'string' && typeof n.type === 'string' && !!n.base && !!n.geom && !!n.tracks && (!n.children || n.children.every(ok));
-    return data.nodes.every(ok) ? (data.nodes as SceneNode[]) : null;
+    if (!data.nodes.every(ok)) return null;
+    const isMat = (m: unknown): m is Mat2D => Array.isArray(m) && m.length === 6 && m.every((v) => typeof v === 'number' && Number.isFinite(v));
+    const parents = Array.isArray(data.parents) && data.parents.length === data.nodes.length && data.parents.every(isMat) ? (data.parents as Mat2D[]) : undefined;
+    return { nodes: data.nodes as SceneNode[], parents };
   } catch {
     return null;
   }
 }
+
+export const layersFromClipboardText = (text: string): SceneNode[] | null => clipboardLayers(text)?.nodes ?? null;
 
 /**
  * Mirrors a layer in its parent's coordinates about the line x = c ('h', left-right) or y = c

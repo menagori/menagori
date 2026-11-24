@@ -1,7 +1,14 @@
 # Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions
 
-Status: **planned, nothing built** (2026-11-24). Decisions below are agreed with the owner (see
-*Decided with the owner* at the end).
+Status: **Phase 1 built** (2026-11-24); phases 2–6 planned. Decisions below are agreed with the
+owner (see *Decided with the owner* at the end). Phase 1: see [editor-ui.md](../editor-ui.md) →
+Copy, paste and files coming in. Decided while building: *every* paste (not only in place) keeps
+layers where they were on the artboard when they land in another group or project; several
+dropped files cascade from the drop point (their sizes aren't known before import) instead of a
+row; a dropped `.velori.json` opens without asking (the open project is saved to Projects first,
+so nothing is lost; to add another project's layers, copy and paste them across tabs); Paste in
+place is not in the pen bar (no room; it is in the right-click menu); a picture or SVG copied in
+another app wins over layers copied earlier in the tab.
 
 ## What exists today (starting points)
 
@@ -40,7 +47,7 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
 
 ## Phases
 
-### Phase 1: paste in place, drop and paste
+### Phase 1: paste in place, drop and paste (built)
 
 - `pasteLayers(text, { inPlace })`: no offset; when the target parent differs from the source
   parent, keep the world position (store each copied node's world matrix in the clipboard text;

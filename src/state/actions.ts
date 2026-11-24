@@ -1,4 +1,8 @@
-import { addInto, chainTo, emptyGroup } from '../core/groups';
+import { addInto, chainTo, emptyGroup, moveBetween } from '../core/groups';
+import { parentMatrix } from '../core/rigSpace';
+import { centreOn } from '../core/placement';
+import { IDENTITY, mulMat } from '../core/drawList';
+import type { Mat2D } from '../core/drawList';
 import { flattenAt, isStill } from '../core/projectMode';
 import { optimizeProject, reportEmpty } from '../core/optimize';
 import { extractPouch } from '../core/pouchExtract';
@@ -36,7 +40,7 @@ import { emptyProject, sampleProject } from '../core/sample';
 import { FILE_EXTENSION, parseProject, serializeProject } from '../core/projectFile';
 import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../core/tree';
 import { autoHandles, pathKeyTimes } from '../core/motion';
-import { cloneWithNewIds, layersFromClipboardText, layersToClipboardText, shiftPosition } from '../core/transformGeom';
+import { clipboardLayers, cloneWithNewIds, layersToClipboardText, shiftPosition } from '../core/transformGeom';
 import { applyShift } from '../core/shift';
 import type { DrawArea, Mirror, Vec, AnimClip, Project, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
 import { newId } from '../core/ids';
@@ -685,11 +689,20 @@ export async function openProjectFile(file: File): Promise<void> {
   }
 }
 
-export async function importSvgFile(file: File): Promise<void> {
+/** Imports an SVG file; `at`: where its middle goes on the artboard (else where the file puts it). */
+export async function importSvgFile(file: File, at?: Vec): Promise<void> {
+  let text: string;
+  try { text = await file.text(); } catch { showToast(`Could not read ${file.name}.`, 'error'); return; }
+  importSvgText(text, file.name, at);
+}
+
+/** Imports SVG markup (a file's text, or SVG pasted from another app); `at` as in importSvgFile. */
+export function importSvgText(text: string, fileName: string, at?: Vec): void {
   try {
     const { width, height, duration: projectDuration } = getState().project;
-    const { node, skipped, duration, notes } = importSvg(await file.text(), width, height, projectDuration);
-    node.name = file.name.replace(/\.svg$/i, '') || 'imported';
+    const { node, skipped, duration, notes } = importSvg(text, width, height, projectDuration);
+    node.name = fileName.replace(/\.svg$/i, '') || 'imported';
+    if (at) centreOn([node], getState().time, at);
     const longer = duration > projectDuration + 1e-6;
     const inside = insideGroupOf();
     edit((p) => {
@@ -698,7 +711,7 @@ export async function importSvgFile(file: File): Promise<void> {
       if (longer) p.duration = Math.round(duration * 1000) / 1000;
     });
     setUi({ selectedId: node.id, selectedIds: [node.id], selectedKeys: [] });
-    const parts = [duration ? `Imported ${file.name} with its animation${longer ? ` (the project is now ${Math.round(duration * 100) / 100} s long)` : ''}` : `Imported ${file.name}`];
+    const parts = [duration ? `Imported ${fileName} with its animation${longer ? ` (the project is now ${Math.round(duration * 100) / 100} s long)` : ''}` : `Imported ${fileName}`];
     if (notes.length) parts.push(`Not brought in exactly: ${notes.join(', ')}`);
     if (skipped.length) parts.push(`Not supported yet, skipped: ${skipped.join(', ')}`);
     showToast(parts.join('. '));
@@ -800,36 +813,50 @@ export function duplicateSelection(): void {
 
 const copyName = (name: string) => (/ copy( \d+)?$/.test(name) ? name.replace(/ copy( (\d+))?$/, (_m, _a, n) => ` copy ${n ? Number(n) + 1 : 2}`) : `${name} copy`);
 
-let layerClipboard: SceneNode[] = [];
+/** The layers copied last in this tab, with each one's parent coordinates → artboard then. */
+let layerClipboard: { nodes: SceneNode[]; parents: Mat2D[] } | null = null;
 
 /** Copies the selected layers; returns the clipboard text (for other tabs / projects), or null. */
 export function copySelectedLayers(): string | null {
   const nodes = topSelected();
   if (!nodes.length) return null;
-  layerClipboard = structuredClone(nodes);
+  const s = getState();
+  layerClipboard = { nodes: structuredClone(nodes), parents: nodes.map((n) => parentMatrix(s.project.nodes, n.id, s.time)) };
   lastCopyKind = 'layers';
   showToast(`Copied ${nodes.length} layer${nodes.length === 1 ? '' : 's'}.`);
-  return layersToClipboardText(layerClipboard);
+  return layersToClipboardText(layerClipboard.nodes, layerClipboard.parents);
 }
 
-/** Pastes layers (from clipboard text, or the last layers copied in this tab) above the selection. */
-export function pasteLayers(text?: string): boolean {
-  const nodes = (text ? layersFromClipboardText(text) : null) ?? (layerClipboard.length ? layerClipboard : null);
-  if (!nodes) return false;
+/**
+ * Pastes layers (from clipboard text, or the last layers copied in this tab) above the selection,
+ * or into the group you are in. They show where they were on the artboard, even in another group
+ * or project; next to their originals they are offset so the copy is visible, unless `inPlace`.
+ */
+export function pasteLayers(text?: string, opts: { inPlace?: boolean } = {}): boolean {
+  const clip = (text ? clipboardLayers(text) : null) ?? layerClipboard;
+  if (!clip?.nodes.length) return false;
   const s = getState();
   const after = s.selectedIds.length ? s.selectedIds[s.selectedIds.length - 1] : null;
+  const inside = insideGroupOf();
   const made: string[] = [];
   edit((p) => {
-    const added = nodes.map((n) => {
-      const c = cloneWithNewIds(n);
-      // Pasting next to the originals: offset so the copy is visible.
-      if (findNode(p.nodes, n.id)) shiftPosition(c, PASTE_OFFSET, PASTE_OFFSET);
+    // Where they go: next to the selection (in its parent), else into the open group, else on top.
+    const g = !after && inside ? findNode(p.nodes, inside) : null;
+    const group = g?.type === 'group' ? g : null;
+    const into = after ? parentMatrix(p.nodes, after, s.time) : group ? (insideMatrix(p.nodes, group.id, s.time) ?? IDENTITY) : IDENTITY;
+    const added = clip.nodes.map((n, i) => {
+      // Text from before parents were stored: as it always was (in the parent it lands in; on
+      // the artboard when it goes into a group).
+      const from = clip.parents?.[i] ?? (after ? into : IDENTITY);
+      // Next to the originals: offset on the artboard so the copy is visible.
+      const offset = !opts.inPlace && !!findNode(p.nodes, n.id);
+      const c = moveBetween(cloneWithNewIds(n), offset ? mulMat([1, 0, 0, 1, PASTE_OFFSET, PASTE_OFFSET], from) : from, into);
       made.push(c.id);
       return c;
     });
-    // Next to the selection; with nothing selected, into the group you are in (or on top).
     if (after) insertAfter(p.nodes, after, added);
-    else addInto(p, insideGroupOf(), added, s.time);
+    else if (group) group.children = [...(group.children ?? []), ...added];
+    else p.nodes.push(...added);
   });
   setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedKeys: [] });
   return true;
@@ -841,6 +868,11 @@ export const KEYS_CLIPBOARD_TEXT = '{"velori-keyframes":1}';
 /** Copy for buttons (pen bar): keyframes if any are selected, else layers. */
 export function copySelection(): void {
   if (!copySelectedKeys()) copySelectedLayers();
+}
+
+/** Paste in place for menus: the layers copied last, exactly where they were. */
+export function pasteInPlace(): void {
+  if (!pasteLayers(undefined, { inPlace: true })) showToast('Copy layers first, then Paste in place puts them exactly where they were.');
 }
 
 /** Paste for buttons (pen bar): whatever was copied last in this tab. */

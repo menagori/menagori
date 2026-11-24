@@ -35,7 +35,8 @@ import type { AssistedPoint } from '../core/assistants';
 import { AssistantsLayer } from './AssistantsLayer';
 import type { PressurePoint } from '../core/widthStroke';
 import { dragThreshold } from './dragGuard';
-import { enterGroup, leaveGroup, setPivotLocal, addAssistant, addNode, addReferenceImage, removeAssistant, updateAssistant, editNode, editShape, importSvgFile, nextLayerNumber, selectNode, setTool, togglePlay } from '../state/actions';
+import { enterGroup, leaveGroup, setPivotLocal, addAssistant, addNode, removeAssistant, updateAssistant, editNode, editShape, nextLayerNumber, selectNode, setTool, togglePlay } from '../state/actions';
+import { handleFiles } from './fileDrop';
 import { shapeAt, withShapeAt } from '../core/keyframes';
 import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
 import { joinProfiles, shapeLength } from '../core/widthStroke';
@@ -1783,12 +1784,7 @@ export function Canvas() {
         const files = Array.from(e.dataTransfer.files);
         if (!files.length) return;
         e.preventDefault();
-        const at = toArt(e.clientX, e.clientY);
-        for (const f of files) {
-          if (f.type === 'image/svg+xml' || /\.svg$/i.test(f.name)) importSvgFile(f);
-          else if (/^image\/(png|jpeg|webp|gif)$/.test(f.type)) addReferenceImage(f, at);
-          else showToast(`${f.name}: drop SVG files to import them, or PNG/JPG to add a reference image.`, 'error');
-        }
+        void handleFiles(files, toArt(e.clientX, e.clientY));
       }}
       onDoubleClick={(e) => {
         const ad = areaDraftRef.current;

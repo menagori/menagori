@@ -5,7 +5,9 @@
 import type { Project, SceneNode, Vec } from './types';
 import { defaultBase } from './types';
 import { layerAffine } from './stretch';
-import { mulMat } from './drawList';
+import { IDENTITY, mulMat } from './drawList';
+import type { Mat2D } from './drawList';
+import { shiftPosition } from './transformGeom';
 import { insideMatrix, invert } from './meshGroup';
 import { findNode } from './tree';
 import { newId } from './ids';
@@ -22,15 +24,33 @@ export function emptyGroup(name: string, anchor: Vec): SceneNode {
 
 /**
  * The layer `node` (whose position, turn and size are on the artboard) with its own transform
- * changed so that, inside group `groupId`, it shows in the same place at time t. Its outline and
- * keys are not touched. Exact when the group only moves, turns and scales evenly (stretched
- * groups come close). Returns the node itself when the group is not found.
+ * changed so that, inside group `groupId`, it shows in the same place at time t. Its outline is
+ * not touched. Exact when the group only moves, turns and scales evenly (stretched groups come
+ * close). Returns the node itself when the group is not found.
  */
 export function placeInside(node: SceneNode, project: Project, groupId: string, t: number): SceneNode {
   const M = insideMatrix(project.nodes, groupId, t);
-  if (!M) return node;
+  return M ? moveBetween(node, IDENTITY, M) : node;
+}
+
+/**
+ * The layer `node`, now placed in the coordinates `from` (its parent's → artboard), moved into
+ * the coordinates `to` so it shows in the same place. When the two only differ by a move (the
+ * usual case) its position keys move with it, so an animation stays where it was; otherwise
+ * only its base position, turn and size change (exact for even scale, close for stretch).
+ * Returns a new node (the original is not changed); the same node when nothing changes.
+ */
+export function moveBetween(node: SceneNode, from: Mat2D, to: Mat2D): SceneNode {
+  const D = mulMat(invert(to), from);
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+  if (near(D[0], 1) && near(D[1], 0) && near(D[2], 0) && near(D[3], 1)) {
+    if (near(D[4], 0) && near(D[5], 0)) return node;
+    const out: SceneNode = { ...node, base: { ...node.base }, tracks: { ...node.tracks } };
+    shiftPosition(out, D[4], D[5]);
+    return out;
+  }
   const b = node.base;
-  const A = mulMat(invert(M), layerAffine(b.x, b.y, node.anchor, b.rotation, b.scale));
+  const A = mulMat(D, layerAffine(b.x, b.y, node.anchor, b.rotation, b.scale));
   const scale = Math.sqrt(Math.abs(A[0] * A[3] - A[1] * A[2]));
   const rotation = (Math.atan2(A[1], A[0]) * 180) / Math.PI;
   // layerAffine(x, y, …) is layerAffine(0, 0, …) moved by (x, y).

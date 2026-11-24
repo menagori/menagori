@@ -1,4 +1,5 @@
 import { isStill } from './core/projectMode';
+import { layersFromClipboardText } from './core/transformGeom';
 import { toolKey, toolShown, useShown, useStill } from './ui/viewItems';
 import type { ToolId } from './state/store';
 
@@ -18,6 +19,7 @@ import { Timeline } from './ui/Timeline';
 import { QuickMenu, useTabletButtons } from './ui/PenUi';
 import { TabletSlider } from './ui/TabletSlider';
 import { installDragGuard } from './ui/dragGuard';
+import { handleFiles, looksLikeSvg, pasteSvgText, useFileDrop } from './ui/fileDrop';
 import { LearnLayer } from './learn/LearnLayer';
 import { TopBar } from './ui/TopBar';
 import { ExportDialog } from './ui/ExportDialog';
@@ -68,8 +70,10 @@ export function App() {
     return () => cancelAnimationFrame(raf);
   }, [playing]);
 
+  useFileDrop();
   // Keyboard shortcuts.
   useEffect(() => {
+    let pasteInPlaceAt = -Infinity;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') {
@@ -100,6 +104,8 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'a' && !e.altKey && !isTyping(e.target)) { e.preventDefault(); if (phaseOf(getState()) === 'draw') selectAllLayers(); else selectAllKeys(); return; }
       // ⌥⌘C / ⌥⌘V: copy and paste the look of a layer (before ⌘C / ⌘V, which go through the browser's events).
       if (mod && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV') && !isTyping(e.target)) { e.preventDefault(); if (e.code === 'KeyC') copyStyle(); else pasteStyle(); return; }
+      // ⇧⌘V pastes in place: the paste event (below) comes right after this key.
+      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v' && !isTyping(e.target)) { pasteInPlaceAt = performance.now(); return; }
       // ⌘C / ⌘V go through the browser's copy and paste events (below), so layers can travel between tabs.
       if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && !isTyping(e.target)) return;
       if (mod && e.key.toLowerCase() === 'd' && !isTyping(e.target)) { e.preventDefault(); if (e.shiftKey) openRepeat(); else duplicateSelection(); return; }
@@ -194,9 +200,18 @@ export function App() {
     const onPaste = (e: ClipboardEvent) => {
       if (isTyping(e.target) || isTyping(document.activeElement) || getState().exportOpen) return;
       const text = e.clipboardData?.getData('text/plain') ?? '';
+      const inPlace = performance.now() - pasteInPlaceAt < 1000;
+      pasteInPlaceAt = -Infinity;
       e.preventDefault();
       if (text === KEYS_CLIPBOARD_TEXT) { pasteKeysAtPlayhead(); return; }
-      if (pasteLayers(text)) return;
+      // Layers copied in Velori (this tab or another).
+      if (layersFromClipboardText(text) && pasteLayers(text, { inPlace })) return;
+      // From other apps: a picture or SVG file (a screenshot, a copied file), or SVG markup. These
+      // come before the layers last copied in this tab: what was copied last elsewhere wins.
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (files.length) { void handleFiles(files); return; }
+      if (looksLikeSvg(text)) { pasteSvgText(text); return; }
+      if (pasteLayers(undefined, { inPlace })) return;
       pasteKeysAtPlayhead();
     };
     window.addEventListener('keydown', onKey);

@@ -435,6 +435,8 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 
 /* Zoom */
 .canvas.panning, .canvas.panning * { cursor: grab !important; }
+/* Files dragged over the window (ui/fileDrop.ts): the canvas shows where they will go. */
+.app.file-over .canvas::after { content: 'Drop to add: SVG as layers, pictures as reference images'; position: absolute; inset: 8px; z-index: 20; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 18px; border: 2px dashed var(--accent); border-radius: 12px; background: rgba(234, 88, 12, 0.05); color: var(--accent-text); font-size: 13px; font-weight: 600; pointer-events: none; }
 .canvas.panning:active, .canvas.panning:active * { cursor: grabbing !important; }
 .zoom-control { position: absolute; bottom: 14px; right: 16px; display: flex; align-items: center; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 2px; z-index: 4; }
 .zoom-control button { height: 28px; min-width: 28px; border: 0; background: transparent; border-radius: 6px; color: var(--text-2); font-size: 15px; }
