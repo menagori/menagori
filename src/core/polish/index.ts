@@ -8,11 +8,12 @@ import { linesArcs, smooth } from './refitScripts';
 import { hatchFills, plotOrder, removeHidden, singleStrokeText } from './plotScripts';
 import { arcsToRadiusScript, radiusToArcsScript } from './arcScripts';
 import { outlineStrokes } from './outlineScripts';
+import { snapAngles } from './angleScripts';
 import { addBridges, cutoutText } from './cutScripts';
 
 export const POLISH_SCRIPTS: PolishScript[] = [
   closeCorners, meetAtPoint, joinEnds, removeDuplicates, cleanUp,
-  smooth, linesArcs, straighten, removeBeziers, roundCorners, sharpenCorners, radiusToArcsScript, arcsToRadiusScript, outlineStrokes,
+  smooth, linesArcs, straighten, snapAngles, removeBeziers, roundCorners, sharpenCorners, radiusToArcsScript, arcsToRadiusScript, outlineStrokes,
   // For plotters:
   hatchFills, removeHidden, singleStrokeText, plotOrder,
   // For cutters:

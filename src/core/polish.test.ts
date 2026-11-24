@@ -18,7 +18,7 @@ const run = (id: string, targets: PolishTarget[], values: Record<string, number 
 const near = (a: Vec, b: Vec, eps = 0.05) => Math.hypot(a.x - b.x, a.y - b.y) <= eps;
 
 test('polish: every script has a name, a tip and settings with defaults in range', () => {
-  assert.equal(POLISH_SCRIPTS.length, 20);
+  assert.equal(POLISH_SCRIPTS.length, 21);
   for (const s of POLISH_SCRIPTS) {
     assert.ok(s.name && s.tip, s.id);
     for (const st of s.settings) if (st.kind === 'number') assert.ok(st.default >= st.min && st.default <= st.max, `${s.id}.${st.key}`);
@@ -225,6 +225,33 @@ test('Straighten, Smooth, Lines & arcs and Clean up', () => {
   const r = run('cleanup', [stroke('speck', [P(0, 0), P(1, 1)]), stroke('dbl', [P(0, 10), P(50, 10), P(50.2, 10), P(100, 10)])]);
   assert.deepEqual(r.removed, ['speck']);
   assert.equal(r.changed[0].shape.points.length, 3);
+});
+
+test('Snap to angles: lines turn to the nearest allowed direction and stay joined', () => {
+  const dirOf = (a: Vec, b: Vec) => ((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI + 360) % 180;
+  const offStep = (d: number, step: number) => Math.min(d % step, step - (d % step), Math.abs(180 - d));
+  // A wonky zigzag at step 30: every line ends on 0, 30, 60, 90, 120 or 150 and the points stay joined.
+  const zig = stroke('z', [P(0, 0), P(50, 27), P(95, 5), P(120, 70), P(190, 66)]);
+  const z = run('angles', [zig], { step: 30 }).changed[0].shape.points;
+  assert.equal(z.length, 5);
+  for (let i = 0; i < 4; i++) assert.ok(offStep(dirOf(z[i], z[i + 1]), 30) < 1e-4, `segment ${i}: ${dirOf(z[i], z[i + 1])}`);
+  assert.ok(z.every((p, i) => Math.hypot(p.x - zig.shape.points[i].x, p.y - zig.shape.points[i].y) < 20), 'points move only a little');
+  // A skewed quadrilateral at step 90 becomes a rectangle (closed, all four sides).
+  const quad = stroke('q', [P(0, 0), P(100, 4), P(103, 60), P(-2, 57)], true);
+  const q = run('angles', [quad], { step: 90 }).changed[0].shape.points;
+  for (let i = 0; i < 4; i++) assert.ok(offStep(dirOf(q[i], q[(i + 1) % 4]), 90) < 1e-4);
+  // Only within: a line 20° off is left alone at 10°.
+  assert.equal(run('angles', [stroke('l', [P(0, 0), P(100, 36)])], { step: 90, within: 10 }).changed.length, 0);
+  // A triangle can't be level and upright without losing a side: left as it is, and said so.
+  const tri = run('angles', [stroke('t', [P(0, 0), P(100, 10), P(40, 90)], true)], { step: 90 });
+  assert.equal(tri.changed.length, 0);
+  assert.match(tri.note ?? '', /left as it is/);
+  // With a lasso, the part outside does not move.
+  const long = stroke('m', [P(0, 0), P(100, 0), P(200, 20), P(300, 20)]);
+  const m = run('angles', [long], { step: 90 }, box(150, -50, 400, 100)).changed[0].shape.points;
+  assert.ok(near(m[0], { x: 0, y: 0 }) && near(m[1], { x: 100, y: 0 }));
+  const last = m[m.length - 1], prev = m[m.length - 2];
+  assert.ok(Math.abs(last.y - prev.y) < 1e-6, 'the line inside is level');
 });
 
 test('polish: a 500-stroke sketch runs in reasonable time', () => {

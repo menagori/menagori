@@ -15,6 +15,7 @@ the cutter scripts (Cutout text, Add bridges) and the tidy-ups are also what the
 | `core/polish/pointScripts.ts` | Round corners, Sharpen corners, Remove Béziers, Straighten, Clean up |
 | `core/polish/refitScripts.ts` | Smooth (`curveFit.fitCurves`), Lines & arcs (`lineArcFit.fitLinesAndArcs`); the redrawn stretch keeps its two end points so it joins the rest |
 | `core/polish/arcScripts.ts` | Radius to arcs (`radiusToArcs`), Arcs to radius (`arcsToRadius`): swap the two ways of drawing a rounded corner without changing the picture (both read `pathPoints.corners`, the renderer's own corner geometry) |
+| `core/polish/angleScripts.ts` | Snap to angles (`snapDirection`; a least-squares solve with `solveSparse`, a sparse symmetric elimination in path order) |
 | `core/polish/outlineScripts.ts` | Outline strokes (`outlineStroke` from `core/outlineStroke.ts`, the same as the *Outline stroke* command) |
 | `core/polish/endScripts.ts` | Close corners, Meet at one point, Join ends |
 | `core/polish/duplicates.ts` | Remove duplicates |
@@ -59,6 +60,7 @@ editor; mm in the plot export, via `PolishInput.size`), `choice` (e.g. the font)
 | Smooth | Each stretch inside is redrawn with the pencil's curve fit | Smoothing 50 |
 | Lines & arcs | Each stretch inside is redrawn with lines and arcs | Tidiness 50 |
 | Straighten | Curves inside that bulge less than *Within* lose their handles; points between two straight segments within *Within* of the line past them go; *Level and upright*: lines within 4° of level or upright are made exactly so (the later point moves) | 3 px, on |
+| Snap to angles | Straight segments inside turn to the nearest allowed direction: multiples of *Every* from level (lines have no way round, so 0–180°; 90 = level and upright, 30 = 0°, 30° … 150°). Only lines within *Only within* of one. Each snapped segment a→b is a constraint n·(b − a) = 0; the points move as little as possible (least squares, δ = Aᵀλ with (A Aᵀ + 1e-9 I) λ = −A p) so all hold at once: joined lines stay joined, a skewed box becomes a rectangle. Handles move with their point; curves are not snapped but follow their end points. Points on a segment outside the lasso stay put. A shape that would lose a side (a segment under a quarter of its length or turned round, e.g. a triangle at 90°, a circle drawn as a polygon) is left as it was; the note says how many | Every 45°, Only within 45° |
 | Remove Béziers | Curved segments inside lose their handles (*Only nearly straight*: only those within *Within*) | off, 3 px |
 | Round corners | Points inside without handles whose corner angle is below *Only sharper than* get `radius` | 8 px, 150° |
 | Sharpen corners | Points inside lose radius and handles | — |

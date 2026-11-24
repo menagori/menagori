@@ -390,7 +390,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Drag a lasso around the lines to tidy. Only what is inside changes.', target: 'svg.artboard', done: (s) => !!s.polishLasso },
       { text: 'A menu of scripts opens by the lasso. Hover one to see what it would do (red goes, green comes), click its name for its settings, then press **Run** on **Close corners** or **Remove duplicates**.', target: '.polish-menu', done: (s, c) => !!s.polishLast && (s.polishLast !== c.start.polishLast || !same(s.project.nodes, c.start.project.nodes)) },
       { text: 'The lasso stays, so you can run more: **Run again** in the bar repeats the last script, **Scripts…** opens the menu. Shift-drag adds to the lasso, Alt-drag takes away, Esc lets go. Pick a script under **Script** in the bar to run it on every lasso straight away. Press **Next**.', target: '.tool-options' },
-      { text: 'No lasso needed: **Selection** or **Whole drawing** at the left of the bar runs scripts on those (hover one in the menu to preview it). The menu’s **For plotters** scripts get a drawing ready for a pen plotter, **For cutters** for a laser or vinyl cutter. Press **Finish**.', target: '.tool-options .seg' },
+      { text: 'No lasso needed: **Selection** or **Whole drawing** at the left of the bar runs scripts on those (hover one in the menu to preview it). **Snap to angles** turns lines to set directions (every 90° for level and upright, 30° for 0°, 30°, 60°…). The menu’s **For plotters** scripts get a drawing ready for a pen plotter, **For cutters** for a laser or vinyl cutter. Press **Finish**.', target: '.tool-options .seg' },
     ],
   },
   {
