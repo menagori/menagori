@@ -19,7 +19,7 @@ Decisions made with the owner:
 | Mirror assistant | Works **alongside** the active assistant (it does not take the active slot) |
 | Repeat | Makes **plain copies** in a group (not a live repeat); undo and repeat again to change it |
 | Drawing area | **A tool of its own** (key D), not an Assistant kind: it works too differently. Cut to the area: filled shapes too; mirror copies not cut; an *Outside* option; obeyed by Pencil, Pen, Shapes and Erase; built before Repeat |
-| Phase order | As below: quick wins first, then combine, gradients, text, eraser and mirror, drawing area, repeat, blend / shadow / slant |
+| Phase order | As below: quick wins first, then combine, gradients, text, eraser and mirror, drawing area, repeat, the circle editor for arcs and rounded corners, blend / shadow / slant |
 
 ## The placement rule
 
@@ -33,6 +33,7 @@ feature goes into a place that already exists and already shows only when it app
 | Pencil bar | Pencil (N) | An **Erase** chip (the pen's eraser end switches to it by itself) |
 | Assistant picker (K) | Assistant tool | A new kind: **Mirror** |
 | Toolbar | Always | **One new tool: Drawing area (D)**, the owner's call (see Phase 6) |
+| Point select bar | Point select (A), a path selected | A **Circles** chip: the circle editor for arcs and rounded corners (Phase 8) |
 | Pencil, Pen and Shapes bars | Those tools | The mirror chip; an **Area** chip (on / off) when there is a drawing area |
 | Fill section → colour field | A layer is selected | **Solid / Linear / Radial** choice inside the colour popup |
 | Shape section action row (Close shape, Simplify, Outline stroke) | A path is selected | **Grow / shrink** |
@@ -274,7 +275,67 @@ copies (each copy's keys shifted by its delay, `core/shift.ts`), so everything s
 keyframes. Not live after applying: undo and repeat again. Pure layout in `core/repeat.ts` with
 tests.
 
-## Phase 8: blend, shadow and blur, slant
+## Phase 8: circle editor for arcs and rounded corners
+
+Asked for after Phase 7. Round parts of an outline are hard to change through points and handles.
+Show each one as the circle it is part of, and let the circle be moved and resized; the outline
+follows.
+
+**What gets a circle** (on the selected path, at the playhead):
+- every **arc**: a segment whose handles describe a circular arc (`core/arcEdit.ts`
+  `segmentArc`; neighbouring arcs on the same circle are one, `arcRun`), as Lines & arcs,
+  Simplify, the shape builder, circles and imported `A` commands make them;
+- every **rounded corner**: a point with a `radius` (its fillet circle, touching both sides);
+- every **sharp corner** gets a small circle of radius 0 at the corner, so it can be rounded by
+  dragging (see below).
+
+**Where:** in Point select (A), a **Circles** chip in its bar turns them on (remembered; a hint
+says what they do). They are drawn over the path in their own overlay (`CircleEditOverlay`),
+light and dashed, the one under the pointer stronger, with its radius shown.
+
+**Handles on each circle:**
+- **Move**: drag the circle (its middle or its dashed line). Its radius stays.
+- **Resize**: drag the round knob on its rim (or its rim). Its centre stays where it can.
+- Shift: radius in whole pixels and the move straight across, down or at 45°; ⌘/Ctrl: no
+  snapping. The centre snaps to points, guides and the grid like other points.
+- Double-click a corner's circle: back to a sharp corner (radius 0).
+
+**How the outline follows:**
+- **Rounded corner, resize:** sets the point's `radius` (clamped so it fits between its
+  neighbours; it shows the largest that fits when it is clamped). Dragging out from a sharp
+  corner's small circle rounds it.
+- **Rounded corner, move:** the corner point moves so that its fillet circle ends up where it is
+  dragged (the two sides turn round their other ends; the radius stays).
+- **Arc, resize:** the arc stays tangent to the lines or curves it runs smoothly into: its ends
+  slide along them as the circle grows or shrinks (a slot's round end grows the slot's width
+  with it). An end that meets its neighbour at a corner stays where it is and the arc keeps its
+  centre line instead.
+- **Arc, move:** the arc moves as a whole; the segments next to it follow their joined ends (a
+  straight line stretches and turns, a curve keeps its far handle), so nothing comes apart.
+- Several arcs on one circle (a full circle made of arcs, a pill's two ends drawn as one circle
+  each) move and resize together.
+- Each drag is one undo step and edits the playhead like other point edits: a shape key when the
+  outline is animated, spread by *Whole animation* in Draw when the point counts allow.
+
+**Core** (pure, tested): `core/circleEdit.ts`: `circlesOf(shape)` (the arcs and corners with
+their circles), `resizeCircle`, `moveCircle`, `roundCorner`, built on `arcEdit` (`arcCenter`,
+`arcHandles`, `reshapeArcs`) so arcs stay exact arcs and export as they do now.
+
+Lessons: a step in *Pen and points* (turn on Circles, drag a circle's knob); README and
+[editor-ui.md](../editor-ui.md).
+
+### Questions for the owner (Phase 8)
+
+| Question | Recommendation | Alternative |
+|---|---|---|
+| Where it lives | A **Circles** chip in Point select (A) | A tool of its own |
+| Circles shown | Arcs and rounded corners, plus a small circle on sharp corners to round them | Only arcs and rounded corners that are already there |
+| Resizing an arc | It stays tangent to what it runs smoothly into (its ends slide along) | The centre stays put and the ends move straight out |
+| Moving an arc | The neighbouring segments follow (nothing comes apart) | The arc alone moves (its ends come loose) |
+| Moving a rounded corner's circle | The corner point moves so the circle ends up where dragged | Only resizing for corners |
+| Phase order | Before blend / shadow / slant | After them |
+
+## Phase 9: blend, shadow and blur, slant
 
 **Blend** row in the Opacity section: Normal, Multiply, Screen, Overlay, Darken, Lighten, Colour
 dodge, Colour burn, Difference (the set that canvas 2D, SVG `mix-blend-mode` and Lottie `bm`
@@ -292,7 +353,7 @@ matrix path gets it (draw list, `SceneSvg`, animated SVG, Lottie `sk`, FoxPack).
 then reads skews instead of listing them as unsupported. On the canvas: ⌘-drag a side handle
 slants.
 
-## Phase 9: sweep
+## Phase 10: sweep
 
 Every lesson's first step on a still and an animated project; README feature list, shortcuts
 and examples table; Settings items for every new section and option; parity page for examples
