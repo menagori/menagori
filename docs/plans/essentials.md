@@ -18,7 +18,7 @@ Decisions made with the owner:
 | One-click combine | **Only in the Shape builder bar**; add it to the right-click menu later only if people miss it |
 | Mirror assistant | Works **alongside** the active assistant (it does not take the active slot) |
 | Repeat | Makes **plain copies** in a group (not a live repeat); undo and repeat again to change it |
-| Phase order | As below: quick wins first, then combine, gradients, text, eraser and mirror, repeat, blend / shadow / slant |
+| Phase order | As below: quick wins first, then combine, gradients, text, eraser and mirror, drawing area, repeat, blend / shadow / slant |
 
 ## The placement rule
 
@@ -30,7 +30,8 @@ feature goes into a place that already exists and already shows only when it app
 | Select tool bar (`AlignOptions` in `Tools.tsx`) | Select tool, something selected | Flip and turn buttons, as a second small icon group after Align |
 | Shape builder bar (`case 'builder'` in `ToolOptionsBar`) | Shape builder (M) | The one-click combine buttons (the shape builder's "presets") |
 | Pencil bar | Pencil (N) | An **Erase** chip (the pen's eraser end switches to it by itself) |
-| Assistant picker (K) | Assistant tool | A new kind: **Mirror** |
+| Assistant picker (K) | Assistant tool | New kinds: **Mirror**; **Area** (the drawing area: Free hand / Polygon) |
+| Pencil, Pen and Shapes bars | Those tools | The mirror chip; an **Area** chip (on / off) when there is a drawing area |
 | Fill section → colour field | A layer is selected | **Solid / Linear / Radial** choice inside the colour popup |
 | Shape section action row (Close shape, Simplify, Outline stroke) | A path is selected | **Grow / shrink** |
 | Opacity section | A layer is selected | One **Blend** row (dropdown) |
@@ -214,7 +215,63 @@ next to the original. Drawn by `AssistantsLayer` with a dashed line, never expor
 
 Lessons: one step each in *Pencil and grid* (Erase) and *Drawing assistants* (Mirror).
 
-## Phase 6: repeat
+## Phase 6: drawing area (a lasso that limits the drawing tools)
+
+Asked for after Phase 5. Like a selection in a paint program: draw an area once, and the drawing
+tools only work inside it, so a stroke can't go over the edge.
+
+**Where:** a new kind in the Assistant tool (K), **Area**, next to Mirror. It is the same sort
+of thing as the assistants (an editor-only guide that changes what the drawing tools do), so it
+needs no new tool button. Its bar: **Free hand | Polygon**, *Outside* (protect the area instead:
+tools work everywhere except inside it), **On**, **Clear area**.
+- **Free hand:** drag a lasso; it closes by itself when you let go.
+- **Polygon:** click corner points; click the first point, double-click or press Enter to close;
+  Backspace removes the last point, Esc cancels.
+- In both, Shift adds another piece to the area and Alt cuts a piece out of it (as the Polish
+  lasso does), so an area can have several parts and holes.
+- Drag the area to move it; with the Assistant tool, its points can be dragged like other
+  assistants' dots.
+
+**On the canvas:** marching ants round the area; outside it is dimmed a little while a drawing
+tool is in use (only then, so it doesn't get in the way of anything else). Never exported.
+
+**Model:** `project.drawArea = { add: Vec[][], sub: Vec[][], outside?: boolean, off?: boolean }`
+on the artboard (the polish `Lasso` shape plus two flags), editor only like `assistants` and
+`mirror`, saved with the project (added to `parseProject`).
+
+**What it does to each tool** (pure functions in `core/drawArea.ts`, with tests; the clipping is
+done once, when the stroke or shape is finished):
+- **Pencil and Pen:** the finished line is cut at the area's edge and only the parts inside are
+  kept (a stroke that leaves and comes back becomes several layers). Uses the same exact cutting
+  as Erase (`piece`), so curves inside are untouched. While drawing, the preview is clipped to the
+  area, so what you see is what you get. Continuing an existing drawing keeps the added stretch up
+  to the edge.
+- **Shapes and closed, filled drawings:** cut to the area (Keep overlap with the area), so a
+  rectangle dragged half outside comes out as the part inside.
+- **Erase:** only rubs out inside the area (the swept band is cut to it first).
+- **Mirror together with an area:** the drawing is cut to the area first, then mirrored; the
+  copies are not cut (recommended; see the questions below).
+- Tools it does not affect in v1: Select, Point select, Extend / Shorten, Width, Polish (has its
+  own lasso), Low-poly, Shape builder.
+
+**Performance:** cutting happens on release only; the dimmed outside and the clipped preview are
+an SVG clip path, so drawing stays as smooth as without an area.
+
+Lessons: two steps at the end of *Drawing assistants* (draw an area, then draw across its edge);
+a tip the first time an area is made.
+
+### Questions for the owner (Phase 6)
+
+| Question | Recommendation | Alternative |
+|---|---|---|
+| Where it lives | A kind in the Assistant tool (K), with an Area chip in the drawing tools' bars | A tool of its own (a new toolbar button) |
+| A filled shape drawn partly outside | Cut to the area | Not drawn at all |
+| Mirror copies | Not cut (the area limits where you draw; the mirror repeats it) | Cut to the area too |
+| *Outside* (protect the area) | Yes, one checkbox | Inside only |
+| Which tools obey it | Pencil, Pen, Shapes, Erase | Also Width, Extend / Shorten, Low-poly |
+| Phase order | Before Repeat (it is about drawing, like Phase 5) | After the last phase |
+
+## Phase 7: repeat
 
 **Repeat…** in the layer right-click menu, right under Duplicate, and ⇧⌘D. A popover with a live
 preview: **Grid** (columns, rows, gap), **Around a centre** (count, angle, turn the copies) or
@@ -224,7 +281,7 @@ copies (each copy's keys shifted by its delay, `core/shift.ts`), so everything s
 keyframes. Not live after applying: undo and repeat again. Pure layout in `core/repeat.ts` with
 tests.
 
-## Phase 7: blend, shadow and blur, slant
+## Phase 8: blend, shadow and blur, slant
 
 **Blend** row in the Opacity section: Normal, Multiply, Screen, Overlay, Darken, Lighten, Colour
 dodge, Colour burn, Difference (the set that canvas 2D, SVG `mix-blend-mode` and Lottie `bm`
@@ -242,7 +299,7 @@ matrix path gets it (draw list, `SceneSvg`, animated SVG, Lottie `sk`, FoxPack).
 then reads skews instead of listing them as unsupported. On the canvas: ⌘-drag a side handle
 slants.
 
-## Phase 8: sweep
+## Phase 9: sweep
 
 Every lesson's first step on a still and an animated project; README feature list, shortcuts
 and examples table; Settings items for every new section and option; parity page for examples
