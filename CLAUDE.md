@@ -64,6 +64,7 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 - [docs/physics.md](docs/physics.md): physical layers, solid guides, the planck.js engine, simulation and baking, squash, the editor UI.
 - [docs/plans/physics-and-ik.md](docs/plans/physics-and-ik.md): the plan for Stretch, generators, physics, IK, constraints and rigging (phases, decisions, status).
 - [docs/plans/essentials.md](docs/plans/essentials.md): the plan for everyday essentials (flip/turn buttons, ⌘A, select same, copy style, one-click combine, grow/shrink, gradients, text on canvas and on a path, eraser, mirror assistant, drawing area (lasso that limits the drawing tools), repeat, circle editor for arcs and rounded corners, blend/shadow/blur, slant) and where each goes in the UI.
+- [docs/plans/workflow-and-history.md](docs/plans/workflow-and-history.md): the plan for paste in place, file drop and paste, the Erase and Style tools, polish groups, recipes and custom scripts, the History panel and project versions (phases, decisions, status).
 - [docs/plans/draw-animate-polish-groups.md](docs/plans/draw-animate-polish-groups.md): the plan for still projects, Draw / Animate views, view settings, the polish lasso and its scripts, empty groups and Enter group (phases, decisions, status).
 
 ## Rules that matter everywhere

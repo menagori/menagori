@@ -1,0 +1,182 @@
+# Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions
+
+Status: **planned, nothing built** (2026-11-24). Decisions below are agreed with the owner (see
+*Decided with the owner* at the end).
+
+## What exists today (starting points)
+
+| Area | Today | Code |
+|---|---|---|
+| Copy / paste layers | ⌘V pastes above the selection, **offset by `PASTE_OFFSET`** when the originals are still in the project; ⌘D duplicates with the same offset | `pasteLayers`, `duplicateSelection` in `state/actions.ts` |
+| Dropping files | On the canvas only: `.svg` → `importSvgFile` (into the open group, **not at the drop point**), PNG / JPEG / WebP / GIF → `addReferenceImage` at the drop point; anything else a toast. A drop elsewhere in the window is not handled | `Canvas.tsx` `onDrop` |
+| Pasting from the system clipboard | Text only (Velori layers or keys); a copied image or SVG markup does nothing | `App.tsx` `onPaste` |
+| Copy style | An action: ⌥⌘C / ⌥⌘V and the right-click menu; the style stays in memory in the tab | `copyStyle`, `pasteStyle` in `state/actions.ts` |
+| Erase | An **Erase chip in the Pencil bar** (a pen's eraser end switches to it); erases lines and filled shapes | essentials plan, phase 5 |
+| Polish menu | A fixed list; sections "For plotters" / "For cutters" come from hard-coded sets (`PLOTTER_SCRIPTS`, `CUTTER_SCRIPTS`); `polishLast` remembers the last script | `ui/PolishOverlay.tsx`, `state/polish.ts` |
+| Running scripts in a row | `runPolishChain(steps)` runs scripts one after another on the whole drawing as **one undo step** (used by the plot wizard) | `state/polish.ts` |
+| Undo | `past` / `future` arrays of whole `Project` snapshots, `HISTORY_LIMIT = 200`, **no names on the steps**, lost on reload; ~130 `edit(` calls | `state/store.ts` |
+| Library | IndexedDB `projects` + `projectMeta` (name, updated, thumb); one copy per project, overwritten by autosave | `state/library.ts`, `state/imageStore.ts` |
+
+Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing area).
+
+## Decisions (recommended)
+
+| Topic | Recommendation |
+|---|---|
+| Paste in place | **⇧⌘V** pastes at exactly the copied position (world position kept even when pasted into another group or project). ⌘V and ⌘D keep their offset (that is how you see a copy appear). Also in the right-click menu and the pen bar's long-press on Paste |
+| Duplicate in place | Not a new command: ⌘C then ⇧⌘V does it. (Alt-drag to duplicate where you drop does not exist yet: a small add-on to phase 1 if wanted) |
+| Drop target | The **whole window** accepts drops (no more browser opening the file and leaving the app); the canvas places things at the drop point, elsewhere at the view centre |
+| SVG drop / paste | Import **placed at the drop point** (its box centred there); several files land side by side. SVG markup pasted as text (from Figma, Illustrator, a code editor) imports the same way |
+| Raster drop / paste | A reference image, as now; add AVIF and BMP; a copied image on the clipboard (screenshot) pastes as a reference image at the view centre |
+| `.velori.json` dropped | Asks: *Open as a project* / *Add its layers here* |
+| Erase | Its own tool, **X** (rub out), in the toolbar after Pencil; the Pencil bar keeps a small Erase chip that just switches tool. A pen's eraser end still erases with any drawing tool |
+| Copy style | A **Style tool, I**, working like a colour eyedropper: select the shapes to change, then with the Style tool **click the shape whose style they should take**; the selected shapes get it at once (one undo step) and stay selected, so another click tries another look. With nothing selected, a click only picks the style (for ⌥⌘V). Chips in the bar choose what is carried: Fill, Stroke, Width profile, Effects (blend / shadow / blur). The ⌥⌘C / ⌥⌘V actions stay and share the same stored style |
+| Action history | A **History panel** (a tab beside Layers, plus ⌥⌘Z opens it): one row per undo step with a plain name ("Moved Circle", "Polish: Join ends", "Pasted 3 layers"), click a row to jump there (undo / redo several steps). Steps get names by `edit(fn, { label })`; without a label a cheap diff names it ("Changed Star", "Changed 4 layers") |
+| History across reloads | No: undo history stays in memory (snapshots are large). Versions cover "go back to yesterday" |
+| File history | **Versions**, stored per project in IndexedDB: automatic snapshots plus named ones you save. Linear, no branches. Restoring is one undo step, or *Open as a copy* |
+| Polish groups | Groups become data: built-in groups (Tidy up, Lines, For plotters, For cutters) are the defaults; you can rename, reorder, move scripts between groups, hide scripts, add groups. Stored app-wide (not in the project), with *Reset to default* |
+| Recipes | A recipe is a named list of steps `{ script, settings }` that runs as one undo step on the lasso, selection or whole drawing. Made three ways: **Record** (runs while recording become steps), **from History** (select polish rows → *Make recipe*), or by hand (add steps in the recipe editor). Recipes show in the menu like scripts, in any group |
+| Custom scripts | Last phase and only after a sandbox spike passes (see phase 6). Your own scripts run with a warning on first use; imported ones show their code and ask before the first run |
+
+## Phases
+
+### Phase 1: paste in place, drop and paste
+
+- `pasteLayers(text, { inPlace })`: no offset; when the target parent differs from the source
+  parent, keep the world position (store each copied node's world matrix in the clipboard text;
+  on paste compensate with the new parent's inverse). Same for pasting into another project.
+- Shortcut ⇧⌘V in `App.tsx` (the paste event gives no modifier: set a flag on the keydown
+  before it), right-click menu item *Paste in place*.
+- Drop: move the handler from `Canvas.tsx` to a window-level hook (`ui/useFileDrop.ts`) with a
+  drop highlight; `importSvgFile(file, at?)` centres the imported node's box on `at`. Several
+  files: lay them out in a row from `at`.
+- Paste: `onPaste` also reads `clipboardData.files` / `items` (images → reference image) and
+  text starting with `<svg` or `<?xml` (→ the SVG import, a `importSvgText` split out of
+  `importSvgFile`).
+- Core: the placement helper (box centring, row layout) in core with tests.
+- Docs: editor-ui (Select tool bar / shortcuts), README shortcuts, a step in the *Import* lesson
+  (drop an SVG on the canvas) if one exists, else a tip the first time a file is dropped.
+
+### Phase 2: Erase and Style tools
+
+- **Erase (X):** a `tool: 'erase'` using the existing erase code path from the Pencil; the
+  Pencil bar's chip becomes a switch to the tool. Bar: size, *Lines only* / *Everything*
+  (filled shapes). The pen's eraser end keeps working from any drawing tool. Lesson steps that
+  talk about the Erase chip are updated (`src/learn/lessons.ts`).
+- **Style (I):** `tool: 'style'`, an eyedropper. A click on a layer copies its style
+  (`copyStyle`) and, when layers are selected, gives it to them in the same step (one undo step);
+  the click does not change the selection (clicking a selected layer does nothing). Hover shows
+  a preview of the selected shapes in the hovered shape's style. What is carried is chosen by
+  chips; the pure "apply these parts of a style" goes in core with tests (it already exists in
+  part for `pasteStyle`: split it out). Animated layers follow the Draw / Animate scope rules
+  like `pasteStyle` does. Selecting other shapes still works with ⌘-click / Shift-click while
+  in the tool, or by switching to Select (V).
+- Docs: editor-ui (tools), README, lessons: a step in the drawing lesson for Erase, a tip for
+  the Style tool the first time Copy style is used from the menu.
+
+### Phase 3: action history (foundation for recording)
+
+- `EditOptions.label?: string` and `EditOptions.meta?` (e.g. `{ kind: 'polish', steps: [...] }`).
+  `past` / `future` become `{ project, label, meta, at }`. `beginGesture(label?)` likewise.
+- Labels for the common actions first (move, scale, rotate, paste, duplicate, delete, style,
+  polish, import, keys); the diff fallback (`core/historyLabel.ts`, tested) names the rest by
+  which layers changed and whether keys, shape or style changed.
+- History panel (`ui/HistoryPanel.tsx`): newest at the top, the current step marked, future steps
+  greyed; click jumps; *Clear history* (with a confirm). Performance: the diff runs lazily for the
+  visible rows only and is cached per step.
+- Docs: architecture (store and undo: the step record), editor-ui (panel), README.
+
+### Phase 4: polish groups and recipes
+
+- **Layout data:** `PolishLayout = { groups: { id, name, items: (scriptId | recipeId)[], collapsed }[], hidden: string[] }`
+  in app settings (localStorage, next to the other UI prefs). The built-in default replaces
+  `PLOTTER_SCRIPTS` / `CUTTER_SCRIPTS` (the plot wizard keeps its own fixed script list).
+  Scripts not in any group (new built-in ones after an update) land in their default group.
+- **Edit mode** in the menu header (*Edit list*): drag rows between groups, rename and add
+  groups, an eye per row to hide it, *Reset*. Hidden scripts are still listed (dimmed) in edit
+  mode so they can be brought back.
+- **Recipes:** `PolishRecipe = { id, name, steps: { script, values }[] }`, stored app-wide in
+  IndexedDB (`polishRecipes`). `runPolishChain` grows a `lasso` / scope argument so recipes run
+  on the lasso or selection like single scripts; ids that a step removed are simply missing for
+  the next step (targets are collected again each step, as today). Preview on hover runs the
+  chain on a copy, through the existing slow-script ("Run to see") path when it takes too long.
+- **Record:** a ● Record button in the menu header; while on, each `runPolish` also appends its
+  `{ script, values }` to the draft recipe (a counter shows on the button); Stop asks for a name.
+- **From history:** history rows carry `meta.kind = 'polish'`; select consecutive rows → *Make
+  recipe*.
+- **Share:** export / import a recipe as `.velori-recipe.json` (only script ids and settings, no
+  code: safe to share). Unknown script ids (a newer version, a custom script you don't have)
+  are listed and skipped.
+- Docs: polish.md (groups, recipes, record), README, lessons: a step in the Polish lesson for
+  Record, a tip for *Edit list*.
+
+### Phase 5: versions (file history)
+
+- IndexedDB store `versions` (bump the DB version in `imageStore.ts`): `{ projectId, id, at,
+  name?, auto, project, thumb }`. Reference images are already stored once by id; deleting a
+  project or a version must not delete an image another version still uses (count uses before
+  deleting).
+- **Automatic:** when a project is opened (if changed since the last version), every 10 minutes
+  of editing with changes, and before big one-shot changes (Polish on the whole drawing, import,
+  Bake physics, Optimize, recipe runs). **Named:** *Save version…* (⌥⌘S) with a name.
+- **Keeping:** named versions forever; automatic ones: all from the last day, then one per day
+  for 30 days, then none; a size cap per project with the oldest automatic ones dropped first.
+  Pruning runs after a save, sliced with `await` breaks.
+- **UI:** a *Versions* list in the Projects dialog and from the title menu: thumbnail, time,
+  name; *Restore* (replaces the open project as one undo step, after saving the current state
+  as an automatic version) or *Open as a copy*. A side-by-side thumbnail compare.
+- **In the project file:** *Save project file* includes the versions (an optional `versions`
+  array in the `.velori.json`, each a full project; `core/projectFile.ts` reads files without
+  it as before). A choice in the save dialog leaves them out for a small file; opening a file
+  with versions puts them back in the library. Examples and showcases are saved without.
+- Docs: architecture (library and autosave), README, a tip the first time a version is restored.
+
+### Phase 6: custom polish scripts (only if the sandbox holds)
+
+A custom script is the same contract as a built-in one: settings (`SettingSpec[]`, so the menu
+draws its controls) and `run(input) → result`, written in JavaScript.
+
+**Safety:** the code must not reach the page, the project library, other tabs or the network,
+and must not freeze the editor.
+- Run it in a **Web Worker** made from a blob, so it is off the main thread and can be
+  **terminated** on a time limit (e.g. 3 s for a run, 300 ms for a hover preview).
+- **Network:** the app's Content-Security-Policy (`connect-src 'self'`, no remote
+  `script-src`) also covers blob workers; the worker's prelude removes `fetch`,
+  `XMLHttpRequest`, `WebSocket`, `EventSource`, `importScripts`, `indexedDB` and `caches` from
+  the global scope and its prototype before the user code runs. The spike must show these can
+  not be got back (e.g. through `Object.getPrototypeOf(self)` or a nested worker); if they can,
+  fall back to a sandboxed `<iframe sandbox="allow-scripts">` (opaque origin, its own CSP
+  `default-src 'none'`) that hosts the worker.
+- **Data in / out:** only structured-clone data crosses (`PolishInput` in, `PolishResult` out);
+  the result is validated in core (`core/polish/validate.ts`, tested): known ids only, finite
+  numbers, point counts under a cap; anything else is rejected with a plain message.
+- Helpers (`core/polish/geometry.ts`) are bundled into the worker as an API object, so scripts
+  are short.
+- **Editor:** a small code editor dialog (textarea with line numbers; no new heavy dependency)
+  with *Test on the lasso* (preview) and errors with line numbers. Scripts are stored app-wide in
+  IndexedDB, can be put in groups and used in recipes.
+- **Sharing:** `.velori-script.json`; on import show the code and *This runs code you got from
+  someone else* before the first run.
+- Not run during export or by the plot wizard unless picked there.
+
+Spike before building (a day): worker + prelude, try the known ways out, measure the round
+trip for a 5,000-point drawing (the structured clone of targets must not make hover previews
+sluggish).
+
+## Docs, lessons, README per phase
+
+Every phase updates its area doc (editor-ui, polish, architecture), README (features,
+shortcuts) and lessons as listed above, and this plan's status line.
+
+## Decided with the owner (2026-11-24)
+
+1. Shortcuts: **X** Erase, **I** Style, **⇧⌘V** Paste in place.
+2. The Style tool works like a colour eyedropper: the **selected** shapes take the style of the
+   shape you click (no drag-to-apply).
+3. ⌘D (and ⌘V next to the originals) keep their offset.
+4. History is a **tab beside Layers**.
+5. Versions: all from the last day, one per day for 30 days, a size cap per project; versions
+   **are included** in the saved project file (with a choice to leave them out).
+6. Polish groups, layout and recipes are stored **for the whole app**, not in the project.
+7. Custom scripts: imported scripts are allowed; showing the code and a warning before the first
+   run is enough.
