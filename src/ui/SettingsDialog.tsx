@@ -27,7 +27,7 @@ export function SettingsDialog() {
   if (!settingsOpen) return null;
 
   const groups: { title: string; rows: Row[] }[] = [
-    { title: 'Tools', rows: TOOLS.map((t) => ({ key: toolKey(t.id), label: `${t.label} (${t.key})`, needsTime: TIME_ONLY_TOOLS.has(t.id), locked: t.id === 'select' })) },
+    { title: 'Tools', rows: TOOLS.filter((t) => !t.modeOf).map((t) => ({ key: toolKey(t.id), label: `${t.label} (${t.key})`, needsTime: TIME_ONLY_TOOLS.has(t.id), locked: t.id === 'select' })) },
     { title: 'Properties sections', rows: Object.entries(SECTION_LABELS).map(([id, label]) => ({ key: secKey(id), label, needsTime: TIME_ONLY_SECTIONS.has(id) })) },
     { title: 'Other', rows: OTHER_ITEMS.map((o) => ({ key: o.key, label: o.label, needsTime: o.needsTime, tip: o.tip })) },
   ];

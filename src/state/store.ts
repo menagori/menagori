@@ -39,6 +39,8 @@ export interface ToolOptions extends ShapeOptions {
   pencilPressure: boolean;
   /** Pencil: a stroke that ends this near its start (screen pixels) is closed; 0 never closes. Read with pencilCloseDist(). */
   pencilClose?: number;
+  /** Point select: arcs and rounded corners of the selected path shown as circles to move and resize. */
+  showCircles?: boolean;
   /** Drawing area tool: drag a free-hand lasso, or click a polygon's corners. */
   areaMode?: 'free' | 'polygon';
   /** Pencil: Erase instead of drawing (a pen's eraser end erases too). */

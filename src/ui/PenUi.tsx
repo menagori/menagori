@@ -115,7 +115,7 @@ export function QuickMenu() {
 
   const still = isStill(getState().project);
   const items: MenuItem[] = [
-    ...TOOLS.filter((t) => toolShown(t.id)).map((t) => ({
+    ...TOOLS.filter((t) => !t.modeOf && toolShown(t.id)).map((t) => ({
       id: t.id,
       label: t.label,
       icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon,

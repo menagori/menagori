@@ -38,7 +38,8 @@ export type ViewName = 'draw' | 'animate';
 export type PresetId = 'everything' | 'simple' | 'animator' | 'custom';
 export interface ViewPrefs { preset: PresetId; hidden: Record<ViewName, string[]> }
 
-export const toolKey = (id: ToolId) => `tool:${id}`;
+/** Extend / Shorten is a mode of Point select: it is shown (and its key works) when Point select is. */
+export const toolKey = (id: ToolId) => `tool:${id === 'extend' ? 'direct' : id}`;
 export const secKey = (id: string) => `sec:${id}`;
 
 const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'width', 'shape', 'text', 'builder', 'assistant', 'lowpoly', 'pose', 'polish'];

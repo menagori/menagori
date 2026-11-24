@@ -297,6 +297,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Drag a point to reshape the path. Double-click a point to switch it between corner and smooth.', target: 'svg.artboard', done: (s, c) => !!sel(s) && !same(sel(s)!.geom.points, byId(c.start, s.selectedId)?.geom.points) },
       { text: 'Double-click on a line between two points to **add a point** there. Select a point and press **Backspace** to remove it.', target: 'svg.artboard', done: (s, c) => (sel(s)?.geom.points?.length ?? 0) > (byId(c.start, s.selectedId)?.geom.points?.length ?? 0) },
       { text: 'With the **Pen** (or the **Pencil**), start at an end of the selected path to **continue** it; finish on its other end to close it. The Pen also adds a point when you click a line, and removes one when you click a point. Hold **Alt** to start a separate path instead. Press **Next**.', target: 'svg.artboard' },
+      { text: 'Round parts are easier as circles: in **Point select**, turn on **Circles** in its bar. Arcs and rounded corners of the selected path show as circles: drag one to move it, drag its knob to resize it, and the outline follows. (Rounded corners come from **Point radius**; arcs from the Pencil\'s **Lines & arcs** or Simplify.) Press **Next**.', target: '#circles-chip' },
     ],
   },
   {
@@ -353,7 +354,7 @@ const LESSON_LIST: Lesson[] = [
     minutes: 1,
     next: 'area',
     steps: [
-      { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Extend / Shorten**${quick(s)} (key **E**).`, target: tool('Extend / Shorten'), done: (s) => s.tool === 'extend' },
+      { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Point select**${quick(s)} and **Extend / Shorten** in its bar (or press **E**).`, target: tool('Point select'), done: (s) => s.tool === 'extend' },
       { text: 'Point at the end of a line: a dashed line shows how far it would grow (to the next line or shape, a ruler, or the artboard edge). Click to extend it.', target: 'svg.artboard', done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start) },
       {
         text: (s) => `Pick **Shorten** above the canvas (or hold **Alt**${s.tabletMode ? ', or press the upper pen button' : ''}) and click the end of a line that crosses something: the red part goes, back to the nearest crossing.`,

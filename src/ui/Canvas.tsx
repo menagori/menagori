@@ -10,6 +10,7 @@ import { WidthToolOverlay } from './WidthToolOverlay';
 import { createPortal } from 'react-dom';
 import { GradientOverlay } from './GradientOverlay';
 import { TextEditOverlay } from './TextEditOverlay';
+import { CircleEditOverlay } from './CircleEditOverlay';
 import { aboveButton, portalEvents, useFitOnScreen } from './fitOnScreen';
 import { ExtendToolOverlay } from './ExtendToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
@@ -1919,6 +1920,7 @@ export function Canvas() {
       <WidthToolOverlay canvasEl={() => wrapRef.current} />
       <GradientOverlay canvasEl={() => wrapRef.current} />
       <TextEditOverlay canvasEl={() => wrapRef.current} />
+      <CircleEditOverlay canvasEl={() => wrapRef.current} />
       <ExtendToolOverlay />
       <PolishOverlay />
       <LowPolyOverlay canvasEl={() => wrapRef.current} />

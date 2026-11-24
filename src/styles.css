@@ -918,3 +918,14 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .area-draft path { fill: rgba(13, 148, 136, 0.08); stroke: #0d9488; pointer-events: none; }
 .area-draft.sub path { fill: rgba(220, 38, 38, 0.08); stroke: #dc2626; }
 .area-draft circle { fill: #fff; stroke: #0d9488; pointer-events: none; }
+
+/* Point select → Circles (CircleEditOverlay) */
+.circle-layer { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.circle-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.circle-ring { fill: none; stroke: #0d9488; stroke-width: 1; stroke-dasharray: 5 4; opacity: 0.75; pointer-events: none; }
+.circle-item.on .circle-ring { stroke-width: 1.6; stroke-dasharray: none; opacity: 1; }
+.circle-hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; cursor: move; }
+.circle-centre { fill: #0d9488; stroke: #fff; stroke-width: 1.5; pointer-events: all; cursor: move; }
+.circle-spoke { stroke: #0d9488; stroke-width: 1; opacity: 0.5; pointer-events: none; }
+.circle-knob { fill: #fff; stroke: #0d9488; stroke-width: 1.5; pointer-events: all; cursor: nwse-resize; }
+.circle-label { font: 600 11px Inter, system-ui, sans-serif; fill: #0f766e; paint-order: stroke; stroke: #fff; stroke-width: 3; pointer-events: none; }

@@ -47,11 +47,12 @@ function profileIcon(points: WidthPoint[]): string {
   return `M${top.join('L')}L${bottom.join('L')}Z`;
 }
 
-export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] = [
+/** `modeOf`: not a button of its own, a mode of that tool (its bar switches to it; its key still works). */
+export const TOOLS: { id: ToolId; label: string; key: string; icon: string; modeOf?: ToolId }[] = [
   { id: 'select', label: 'Select', key: 'V', icon: ICONS.toolSelect },
   { id: 'direct', label: 'Point select', key: 'A', icon: ICONS.toolDirect },
   { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen },
-  { id: 'extend', label: 'Extend / Shorten', key: 'E', icon: ICONS.toolExtend },
+  { id: 'extend', label: 'Extend / Shorten', key: 'E', icon: ICONS.toolExtend, modeOf: 'direct' },
   { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil },
   { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth },
   { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect },
@@ -150,19 +151,22 @@ export function Toolbar() {
   const lesson = !!useLearn().active;
   return (
     <nav className="toolbar" aria-label="Tools">
-      {TOOLS.filter((t) => itemShown(toolKey(t.id), s, prefs, lesson)).map((t) => (
+      {TOOLS.filter((t) => !t.modeOf && itemShown(toolKey(t.id), s, prefs, lesson)).map((t) => {
+        const on = tool === t.id || TOOLS.some((m) => m.modeOf === t.id && m.id === tool);
+        return (
         <button
           key={t.id}
           type="button"
-          className={`tool-btn${tool === t.id ? ' on' : ''}`}
+          className={`tool-btn${on ? ' on' : ''}`}
           aria-label={`${t.label} (${t.key})`}
-          aria-pressed={tool === t.id}
+          aria-pressed={on}
           title={`${t.label} (${t.key})`}
           onClick={() => setTool(t.id)}
         >
           <Icon d={t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon} size={18} />
         </button>
-      ))}
+        );
+      })}
     </nav>
   );
 }
@@ -253,6 +257,7 @@ export function ToolOptionsBar() {
     }
     case 'direct': {
       const pts = node ? shapeAt(node, time)?.points : undefined;
+      const circlesOn = !!o.showCircles;
       const sel = pts ? selectedPoints.filter((i) => i < pts.length) : [];
       const radii = sel.map((i) => pts![i].radius ?? 0);
       const shared = radii.length && radii.every((r) => r === radii[0]) ? radii[0] : 0;
@@ -260,6 +265,11 @@ export function ToolOptionsBar() {
       const sharedZ = zs.length && zs.every((z) => z === zs[0]) ? zs[0] : 0;
       body = (
         <>
+          <PointMode />
+          <button type="button" id="circles-chip" className={`btn-chip${circlesOn ? ' on' : ''}`} aria-pressed={circlesOn}
+            title={`Circles ${circlesOn ? 'on' : 'off'}: arcs and rounded corners of the selected path show as circles; drag a circle to move it, its knob to resize it, and the outline follows`}
+            onClick={() => setToolOptions({ showCircles: !circlesOn })}>Circles</button>
+          <span className="opt-divider" aria-hidden="true" />
           <NumberOption
             label="Point radius"
             value={shared}
@@ -311,6 +321,8 @@ export function ToolOptionsBar() {
       const mode = o.extendMode ?? 'extend';
       body = (
         <>
+          <PointMode />
+          <span className="opt-divider" aria-hidden="true" />
           <div className="seg" role="group" aria-label="Extend or shorten">
             <button type="button" className={mode === 'extend' ? 'on' : ''} aria-pressed={mode === 'extend'} title="Click a line's end: it grows straight on to the next thing it meets" onClick={() => setToolOptions({ extendMode: 'extend' })}>Extend</button>
             <button type="button" className={mode === 'shorten' ? 'on' : ''} aria-pressed={mode === 'shorten'} title="Click a line's end: it is cut back to the nearest place something crosses it" onClick={() => setToolOptions({ extendMode: 'shorten' })}>Shorten</button>
@@ -573,7 +585,8 @@ export function ToolOptionsBar() {
       break;
   }
 
-  const title = tool === 'shape' ? SHAPE_LABELS[o.shape] : TOOLS.find((t) => t.id === tool)?.label;
+  const own = TOOLS.find((t) => t.id === tool);
+  const title = tool === 'shape' ? SHAPE_LABELS[o.shape] : own?.modeOf ? TOOLS.find((t) => t.id === own.modeOf)?.label : own?.label;
   return (
     <div className="tool-options" role="toolbar" aria-label="Tool options">
       <span className="opt-title">{title}</span>
@@ -701,5 +714,16 @@ function AreaChip() {
       onClick={() => setDrawArea({ off: !a.off })}>
       <Icon d={ICONS.toolArea} size={16} />
     </button>
+  );
+}
+
+/** Point select's two modes: editing points, and Extend / Shorten (key E) for lines' ends. */
+function PointMode() {
+  const { tool } = useEditor();
+  return (
+    <div className="seg" role="group" aria-label="Point select does">
+      <button type="button" id="mode-points" className={tool === 'direct' ? 'on' : ''} aria-pressed={tool === 'direct'} title="Move points and handles, bend segments (A)" onClick={() => setTool('direct')}>Points</button>
+      <button type="button" id="mode-extend" className={tool === 'extend' ? 'on' : ''} aria-pressed={tool === 'extend'} title="Click a line's end: grow it to the next thing it meets, or cut it back to the last crossing (E)" onClick={() => setTool('extend')}>Extend / Shorten</button>
+    </div>
   );
 }

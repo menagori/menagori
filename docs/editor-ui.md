@@ -111,7 +111,7 @@ limit) stays visible as `.opt-editing` text.
 | V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; Alt (or `toolOptions.moveWhole`, *Whole animation* in the bar; Alt reverses it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
 | A | Point select: points, handles, arcs, bend segments, morph pins, joints | `Canvas.tsx`, `core/arcEdit.ts`, `core/joints.ts` |
 | P | Pen | `Canvas.tsx`, `PenUi.tsx` |
-| E | Extend / Shorten: click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
+| E | Extend / Shorten (a mode of Point select: `TOOLS` entry with `modeOf: 'direct'`, no toolbar button; `PointMode` in both bars switches; its visibility follows Point select through `toolKey`): click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
 | N | Pencil (smooth curves, points with radius, Lines & arcs, snap to grid, pressure, close within). See *Pencil* below | `core/curveFit.ts`, `core/lineArcFit.ts`, `core/pathPoints.pencilToPath` / `gridPath` |
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
 | R | Shapes (rect, ellipse, polygon, star, line, arrow, Velori logo) | `core/shapes.ts` |
@@ -309,6 +309,22 @@ live (not after the field commits): registered fields pass them (`FieldDef.step`
 0.25 for stroke width); other fields give `min` / `max` / `step` attributes, or `data-min` …
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
 and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
+
+## Circles (Point select)
+
+- `toolOptions.showCircles` (`#circles-chip` in the Point select bar). `ui/CircleEditOverlay.tsx`
+  draws `core/circleEdit.ts` `circlesOf(shape)` for the selected path at the playhead: existing
+  arcs (`arcEdit` runs; a closed outline that is one circle is one item, `whole`) and rounded
+  corners (fillet circles from `corners()`; sharp corners get none). Screen mapping through the
+  path element's CTM. Dashed ring + centre dot (move), knob from `knobOf` (resize), radius label.
+  A drag starts `beginGesture`, then `editShape(…, false)` with `moveCircle` / `resizeCircle`
+  from the shape as it was when the drag began, so it is one undo step and keys the playhead.
+- `resizeCircle`: corner → `radius` (clamped to what fits: `max`); arc → if the segments before /
+  after are straight lines it is tangent to (`tangentLine`, within 3°), the new centre is found
+  on their offset lines (`centreBetween` for two, `centreLinePoint` for one, the other end kept);
+  otherwise (parallel lines, curves, corners) it grows round its centre. `layArc` re-lays the
+  same points on the new circle with arc handles. `moveCircle`: corner → moves the corner point
+  until its fillet centre is at the target (a few steps); arc → moves its points with handles.
 
 ## Repeat
 
