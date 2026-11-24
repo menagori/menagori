@@ -18,7 +18,7 @@ import { usedColors } from '../core/palette';
 import { LINE_DEFAULTS, trailBlock } from '../core/smear';
 import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
-import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
@@ -485,16 +485,21 @@ function ArtboardSection() {
     if (nw >= 16 && nh >= 16 && (nw !== project.width || nh !== project.height)) setArtboardSize(nw, nh, centred);
     else { setW(String(project.width)); setH(String(project.height)); }
   };
-  const preset = ARTBOARD_PRESETS.findIndex((pr) => pr.w === project.width && pr.h === project.height);
+  const preset = artboardPreset(project.width, project.height);
+  const landscape = preset >= 0 && ARTBOARD_PRESETS[preset].group === 'Paper' && project.width > project.height;
   const enter = (e: React.KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && (e.target as HTMLInputElement).blur();
   return (
     <Sec id="p-artboard" title="Artboard">
       <div className="field-row wide">
         <label className="field" htmlFor="artboard-preset">
           <span className="field-label">Size</span>
-          <select id="artboard-preset" value={preset} onChange={(e) => { const pr = ARTBOARD_PRESETS[parseInt(e.target.value, 10)]; if (pr) setArtboardSize(pr.w, pr.h, centred); }}>
+          <select id="artboard-preset" value={preset} title="Paper sizes are at 96 px per inch, so a plot at actual size comes out on that paper; ⇄ Rotate turns them landscape" onChange={(e) => { const pr = ARTBOARD_PRESETS[parseInt(e.target.value, 10)]; if (pr) setArtboardSize(landscape && pr.group === 'Paper' ? pr.h : pr.w, landscape && pr.group === 'Paper' ? pr.w : pr.h, centred); }}>
             <option value={-1}>Custom</option>
-            {ARTBOARD_PRESETS.map((pr, i) => <option key={pr.label} value={i}>{pr.label}</option>)}
+            {(['Video and screen', 'Social', 'Paper'] as const).map((grp) => (
+              <optgroup key={grp} label={grp}>
+                {ARTBOARD_PRESETS.map((pr, i) => (pr.group === grp ? <option key={pr.label} value={i}>{pr.label}{i === preset && landscape ? ' (landscape)' : ''}</option> : null))}
+              </optgroup>
+            ))}
           </select>
         </label>
       </div>

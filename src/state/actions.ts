@@ -1099,17 +1099,35 @@ export function setWidthProfile(points: WidthPoint[] | null, ids = getState().se
 
 // ---------- Artboard ----------
 
-export const ARTBOARD_PRESETS: { label: string; w: number; h: number }[] = [
-  { label: 'HD 1920 × 1080', w: 1920, h: 1080 },
-  { label: 'HD 1280 × 720', w: 1280, h: 720 },
-  { label: 'Wide 800 × 450', w: 800, h: 450 },
-  { label: 'Square 1080 × 1080', w: 1080, h: 1080 },
-  { label: 'Portrait 4:5 · 1080 × 1350', w: 1080, h: 1350 },
-  { label: 'Story 1080 × 1920', w: 1080, h: 1920 },
-  { label: 'Social card 1200 × 630', w: 1200, h: 630 },
-  { label: 'Icon 512 × 512', w: 512, h: 512 },
-  { label: 'Banner 728 × 90', w: 728, h: 90 },
+/** Paper in artboard pixels: 1 px = 1/96 inch, as the plot export's actual size (A4 plots on A4). */
+const mm = (v: number) => Math.round((v * 96) / 25.4);
+const inch = (v: number) => Math.round(v * 96);
+
+export const ARTBOARD_PRESETS: { label: string; w: number; h: number; group: 'Video and screen' | 'Social' | 'Paper' }[] = [
+  { label: 'HD 1920 × 1080', w: 1920, h: 1080, group: 'Video and screen' },
+  { label: 'HD 1280 × 720', w: 1280, h: 720, group: 'Video and screen' },
+  { label: '4K 3840 × 2160', w: 3840, h: 2160, group: 'Video and screen' },
+  { label: 'Wide 800 × 450', w: 800, h: 450, group: 'Video and screen' },
+  { label: 'Icon 512 × 512', w: 512, h: 512, group: 'Video and screen' },
+  { label: 'Banner 728 × 90', w: 728, h: 90, group: 'Video and screen' },
+  { label: 'Square 1080 × 1080', w: 1080, h: 1080, group: 'Social' },
+  { label: 'Portrait 4:5 · 1080 × 1350', w: 1080, h: 1350, group: 'Social' },
+  { label: 'Story 1080 × 1920', w: 1080, h: 1920, group: 'Social' },
+  { label: 'Social card 1200 × 630', w: 1200, h: 630, group: 'Social' },
+  { label: 'A3 · 297 × 420 mm', w: mm(297), h: mm(420), group: 'Paper' },
+  { label: 'A4 · 210 × 297 mm', w: mm(210), h: mm(297), group: 'Paper' },
+  { label: 'A5 · 148 × 210 mm', w: mm(148), h: mm(210), group: 'Paper' },
+  { label: 'A6 · 105 × 148 mm', w: mm(105), h: mm(148), group: 'Paper' },
+  { label: 'Letter · 8.5 × 11 in', w: inch(8.5), h: inch(11), group: 'Paper' },
+  { label: 'Legal · 8.5 × 14 in', w: inch(8.5), h: inch(14), group: 'Paper' },
+  { label: 'Tabloid · 11 × 17 in', w: inch(11), h: inch(17), group: 'Paper' },
 ];
+
+/** The preset an artboard size is (turned sideways counts: an A4 in landscape is still A4), or -1. */
+export function artboardPreset(w: number, h: number): number {
+  const i = ARTBOARD_PRESETS.findIndex((pr) => pr.w === w && pr.h === h);
+  return i >= 0 ? i : ARTBOARD_PRESETS.findIndex((pr) => pr.w === h && pr.h === w && pr.group === 'Paper');
+}
 
 /**
  * Changes the artboard size. With `keepCentred`, everything (layers, guides, reference images)
