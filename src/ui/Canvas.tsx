@@ -45,6 +45,7 @@ import { NodeView, SceneContent } from './SceneSvg';
 import { OnionSkins } from './OnionSkins';
 import { ToolOptionsBar } from './Tools';
 import { applyBuilder, computeBuilder } from './builder';
+import { addDrawn, eraseSweep, setMirror, setToolOptions } from '../state/actions';
 import type { BuilderState } from './builder';
 import { keptRegions } from '../core/combine';
 import { ringsToD } from '../core/arrangement';
@@ -160,6 +161,9 @@ export function Canvas() {
     zoomTo(next);
   };
   const [zoomMenu, setZoomMenu] = useState(false);
+  // Erase: what the eraser has gone over so far (artboard), and where it is hovering.
+  const [eraseTrail, setEraseTrail] = useState<{ pts: Vec[]; r: number } | null>(null);
+  const [eraseHover, setEraseHover] = useState<Vec | null>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   useFitOnScreen(zoomMenuRef, zoomMenu);
   const spaceRef = useRef({ held: false, panned: false });
@@ -581,7 +585,7 @@ export function Canvas() {
       return;
     }
     if (d.points.length < 2) return;
-    addNode(pathNode(`Path ${nextLayerNumber()}`, d.points, closed, { fill: 'none', stroke: LINE_STROKE, strokeWidth: 3 }));
+    addDrawn(pathNode(`Path ${nextLayerNumber()}`, d.points, closed, { fill: 'none', stroke: LINE_STROKE, strokeWidth: 3 }), 8 / scale);
   };
 
   /**
@@ -728,7 +732,9 @@ export function Canvas() {
       wrapEl.addEventListener('pointerup', up);
       return;
     }
-    if (e.button !== 0) return;
+    // A pen's eraser end (button 5) erases with the Pencil or the Pen.
+    const penEraser = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0);
+    if (e.button !== 0 && !(penEraser && (tool === 'pencil' || tool === 'pen'))) return;
     setZoomMenu(false);
     // No text selection or native dragging while drawing and moving things.
     e.preventDefault();
@@ -781,7 +787,7 @@ export function Canvas() {
           // A click without dragging makes a default-size shape.
           q = o.shape === 'line' || o.shape === 'arrow' ? { x: p.x + 120, y: p.y } : o.shape === 'logo' ? { x: p.x + LOGO_SIZE.w, y: p.y + LOGO_SIZE.h } : { x: p.x + 100, y: p.y + 100 };
         }
-        addNode(makeShape(o.shape, p, q, o, `${SHAPE_LABELS[o.shape]} ${nextLayerNumber()}`));
+        addDrawn(makeShape(o.shape, p, q, o, `${SHAPE_LABELS[o.shape]} ${nextLayerNumber()}`), 8 / scale);
         setTool('select');
       };
       wrap.addEventListener('pointermove', move);
@@ -791,6 +797,28 @@ export function Canvas() {
 
     if (tool === 'assistant') {
       const t = e.target as Element;
+      // The mirror: drag one of its points, or the whole line.
+      const mHandle = t.closest?.('[data-mirror-handle]');
+      const mBody = mHandle ? null : t.closest?.('[data-mirror]');
+      const m0 = getState().project.mirror;
+      if ((mHandle || mBody) && m0) {
+        wrap.setPointerCapture(e.pointerId);
+        setToolOptions({ assistKind: 'mirror' });
+        const which = mHandle?.getAttribute('data-mirror-handle') as 'a' | 'b' | undefined;
+        const start = toArt(e.clientX, e.clientY);
+        let began = false;
+        const move = (ev: PointerEvent) => {
+          if (!began && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < dragThreshold(e)) return;
+          if (!began) { beginGesture(); began = true; }
+          if (which) { setMirror({ [which]: snapArt(ev.clientX, ev.clientY, ev) }, false); return; }
+          const c = toArt(ev.clientX, ev.clientY);
+          setMirror({ a: { x: m0.a.x + c.x - start.x, y: m0.a.y + c.y - start.y }, b: { x: m0.b.x + c.x - start.x, y: m0.b.y + c.y - start.y } }, false);
+        };
+        const up = () => { wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); setGuides({}); };
+        wrap.addEventListener('pointermove', move);
+        wrap.addEventListener('pointerup', up);
+        return;
+      }
       const handle = t.closest?.('[data-assist-handle]');
       const body = handle ? null : t.closest?.('[data-assist-id]');
       wrap.setPointerCapture(e.pointerId);
@@ -817,8 +845,9 @@ export function Canvas() {
         wrap.addEventListener('pointerup', up);
         return;
       }
-      // Drag on empty canvas: a new ruler through two points, or a circle from its centre.
-      const kind = getState().toolOptions.assistKind ?? 'line';
+      // Drag on empty canvas: a new ruler through two points, or a circle from its centre (or the mirror line).
+      const pick = getState().toolOptions.assistKind ?? 'line';
+      const kind = pick === 'mirror' ? 'line' : pick;
       const a = snapArt(e.clientX, e.clientY, e);
       let b = a;
       setDraft({ kind: 'assist', as: { id: 'draft', kind, a, b } });
@@ -832,7 +861,8 @@ export function Canvas() {
         setDraft(null);
         setGuides({});
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) { setUi({ selectedAssistant: null }); return; }
-        addAssistant(kind, a, b);
+        if (pick === 'mirror') setMirror({ a, b, off: false });
+        else addAssistant(kind, a, b);
       };
       wrap.addEventListener('pointermove', move);
       wrap.addEventListener('pointerup', up);
@@ -887,6 +917,34 @@ export function Canvas() {
       setTool('select');
       if (hitNode?.geom.onPath) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('velori:edit-text')));
       else setUi({ textEdit: { id: editId, fresh } });
+      return;
+    }
+
+    // Erase: Pencil with Erase on, or a pen's eraser end (on the Pencil or the Pen).
+    if ((tool === 'pencil' && getState().toolOptions.pencilErase) || (penEraser && (tool === 'pencil' || tool === 'pen'))) {
+      const size = getState().toolOptions.eraseSize ?? 20;
+      const radius = (pressure: number) => ((size / 2) * (e.pointerType === 'pen' && pressure > 0 ? 0.5 + pressure : 1)) / scale;
+      const pts: Vec[] = [toArt(e.clientX, e.clientY)];
+      let r = radius(e.pressure);
+      setEraseTrail({ pts: [...pts], r });
+      try { wrap.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      const move = (ev: PointerEvent) => {
+        const q = toArt(ev.clientX, ev.clientY), last = pts[pts.length - 1];
+        if (Math.hypot(q.x - last.x, q.y - last.y) < 0.5 / scale) return;
+        pts.push(q);
+        r = Math.max(r, radius(ev.pressure));
+        setEraseTrail({ pts: [...pts], r });
+      };
+      const up = () => {
+        wrap.removeEventListener('pointermove', move);
+        wrap.removeEventListener('pointerup', up);
+        wrap.removeEventListener('pointercancel', up);
+        setEraseTrail(null);
+        eraseSweep(pts, r);
+      };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      wrap.addEventListener('pointercancel', up);
       return;
     }
 
@@ -1059,7 +1117,7 @@ export function Canvas() {
         }
         const node = pathNode(`Drawing ${nextLayerNumber()}`, res.points, res.closed, { fill: 'none', stroke: LINE_STROKE, strokeWidth: o.pencilWidth ?? 3 });
         if (prof) node.widthProfile = prof;
-        addNode(node);
+        addDrawn(node, pencilCloseDist(o) / scale || 8 / scale);
       };
       wrap.addEventListener('pointermove', move);
       wrap.addEventListener('pointerup', up);
@@ -1246,6 +1304,9 @@ export function Canvas() {
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Erase: a circle the size of the eraser follows the pointer.
+    if (tool === 'pencil' && toolOptions.pencilErase && e.buttons === 0) setEraseHover(toArt(e.clientX, e.clientY));
+    else if (eraseHover) setEraseHover(null);
     const d = draftRef.current;
     if ((tool === 'pen' || tool === 'pencil') && e.buttons === 0) {
       // On the selected path: show what a click (pen) or a stroke (pencil) would do there.
@@ -1712,6 +1773,16 @@ export function Canvas() {
         aria-label={`Artboard of ${project.name}`}
       >
         <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+        {eraseTrail && (
+          <g className="erase-trail" aria-hidden="true">
+            {eraseTrail.pts.length > 1
+              ? <polyline points={eraseTrail.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" strokeWidth={eraseTrail.r * 2} strokeLinecap="round" strokeLinejoin="round" />
+              : <circle cx={eraseTrail.pts[0].x} cy={eraseTrail.pts[0].y} r={eraseTrail.r} />}
+          </g>
+        )}
+        {!eraseTrail && eraseHover && tool === 'pencil' && toolOptions.pencilErase && (
+          <circle className="erase-cursor" cx={eraseHover.x} cy={eraseHover.y} r={(toolOptions.eraseSize ?? 20) / 2 / scale} strokeWidth={1 / scale} aria-hidden="true" />
+        )}
         {tool === 'builder' && builder && (
           <g className={`builder-regions${combineKept ? ' previewing' : ''}`}>
             {builder.regions.map((r, i) => (
@@ -1740,6 +1811,7 @@ export function Canvas() {
       {canvasPrefs.showAssistants !== false || tool === 'assistant' ? (
         <AssistantsLayer
           assistants={project.assistants ?? []}
+          mirror={project.mirror && (!project.mirror.off || tool === 'assistant') ? project.mirror : null}
           draft={draft?.kind === 'assist' ? draft.as : null}
           px={px}
           reach={(Math.hypot(size.w, size.h) * 2) / scale + Math.max(project.width, project.height) * 2}

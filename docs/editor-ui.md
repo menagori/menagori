@@ -309,6 +309,30 @@ live (not after the field commits): registered fields pass them (`FieldDef.step`
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
 and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
+## Erase and Mirror
+
+- **Erase** (`toolOptions.pencilErase`, `eraseSize`; the `#pencil-erase` chip; the Pencil bar
+  shows only Size while it is on): `Canvas.tsx` collects the sweep in artboard coordinates (radius
+  = Size / 2 screen px, × 0.5–1.5 with pen pressure; a pen's eraser end, button 5 / buttons 32,
+  erases with the Pencil or the Pen whatever the chip says, so it gets past the "main button
+  only" check), shows it as a red band (`.erase-trail`) and a size circle while hovering, and on
+  release calls `eraseSweep` (`state/actions.ts`): `core/erase.ts` `eraseAlong` on a copy of the
+  tree (each layer in its own coordinates through `insideMatrix`), then one edit only when
+  something changed. Lines: samples within the radius (plus half the stroke width) go, the kept
+  runs are cut out exactly with polish `piece` (a closed outline's two end runs are joined).
+  Filled shapes: `buildRegions` of the outline and the swept band (`outlineStroke`, round), the
+  regions only inside the shape kept (`ringsToPieces`, `tidyRing`). The first piece keeps the
+  layer (a shape key at the playhead when its outline is animated); the others are static copies.
+  Width profiles are dropped on erased lines. Entered group: only its layers.
+- **Mirror** (`project.mirror = { a, b, copies, off? }`, editor only, read by `parseProject`):
+  placed with the Assistant tool when its kind is *Mirror* (`toolOptions.assistKind`; not an
+  `Assistant`, so it never takes the active slot and works with any of them), drawn by
+  `AssistantsLayer` (`MirrorMark`: dashed teal line, or spokes round a centre; dots
+  `data-mirror-handle`, line `data-mirror`). New layers from the Pencil, Pen and Shapes go through
+  `addDrawn(node, near)`, which adds `core/mirror.ts` `mirrorDrawing` results in one edit (`near`:
+  the Pencil's Close within, else 8 screen px). Hidden with **Show** (assistants) or `off`.
+  `MirrorChip` (Pencil, Pen, Shapes bars) toggles `off`.
+
 ## Text: typing on the canvas, along a path
 
 - **Typing** (`ui/TextEditOverlay.tsx`, mounted in `Canvas.tsx`; `EditorState.textEdit = { id,

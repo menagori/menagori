@@ -25,6 +25,7 @@ import type { AssistantKind } from '../core/types';
 import { COMBINE_HELPERS, Icon, ICONS, PENCIL_HELPERS } from './Icon';
 import { COMBINE_LABELS, combineSelection } from './builder';
 import { keepOnScreen } from './fitOnScreen';
+import { setMirror } from '../state/actions';
 import { ColorInput } from './ColorInput';
 import type { CombineOp } from '../core/combine';
 
@@ -62,11 +63,12 @@ export const TOOLS: { id: ToolId; label: string; key: string; icon: string }[] =
   { id: 'polish', label: 'Polish', key: 'Q', icon: ICONS.toolPolish },
 ];
 
-const ASSIST_KINDS: { id: AssistantKind; label: string; tip: string; hint: string }[] = [
+const ASSIST_KINDS: { id: AssistantKind | 'mirror'; label: string; tip: string; hint: string }[] = [
   { id: 'line', label: 'Ruler', tip: 'An endless straight line: strokes that start near it follow it', hint: 'Drag from one point to another' },
   { id: 'parallel', label: 'Parallel', tip: 'A direction: every stroke runs parallel to it, wherever it starts', hint: 'Drag out a direction; every stroke runs parallel to it' },
   { id: 'circle', label: 'Circle', tip: 'A circle: strokes that start near it follow it', hint: 'Drag from the centre outwards' },
   { id: 'concentric', label: 'Concentric', tip: 'A centre: every stroke goes round it in a circle, wherever it starts', hint: 'Drag from the centre outwards; every stroke circles round it' },
+  { id: 'mirror', label: 'Mirror', tip: 'Mirror drawing: everything you draw also gets mirrored copies (across a line, or round a centre). It works together with the other assistants', hint: 'Drag out the mirror line (round a centre: from the centre outwards); drag its dots or the line to move it' },
   { id: 'vanishing', label: 'Vanishing point', tip: 'A point far away: every stroke heads straight towards it (or away), wherever it starts. Two on one horizon give two-point perspective', hint: 'Drag from the vanishing point along its horizon; every stroke runs towards the point' },
 ];
 
@@ -298,6 +300,7 @@ export function ToolOptionsBar() {
         <>
           <NumberOption label="Corner radius" value={o.penRadius} min={0} max={999} onChange={(v) => setToolOptions({ penRadius: v })} />
           <AssistPicker />
+          <MirrorChip />
           <Hint>Click: rounded corner · Drag: Bézier handles · Click the first point to close · Enter to finish · On the selected path: click an end to continue it, a line to add a point, a point to remove it</Hint>
         </>
       );
@@ -320,8 +323,27 @@ export function ToolOptionsBar() {
     }
     case 'pencil': {
       const onGrid = pencilOnGrid({ toolOptions: o, canvasPrefs });
+      const eraseChip = (
+        <button type="button" id="pencil-erase" className={`btn-chip${o.pencilErase ? ' on' : ''}`} aria-pressed={!!o.pencilErase}
+          title={`Erase ${o.pencilErase ? 'on' : 'off'}: drag over lines and shapes to rub them out (a pen's eraser end does this too)`}
+          onClick={() => setToolOptions({ pencilErase: !o.pencilErase })}>
+          <Icon d={ICONS.eraser} size={15} /> Erase
+        </button>
+      );
+      if (o.pencilErase) {
+        body = (
+          <>
+            {eraseChip}
+            <NumberOption label="Size" value={o.eraseSize ?? 20} min={2} max={200} onChange={(v) => setToolOptions({ eraseSize: Math.round(v) })} suffix="px" title="How wide the eraser is on the screen (pressing harder with a pen makes it bigger)" />
+            <Hint>Drag over anything to rub it out: lines lose the part you went over, filled shapes get it cut out (they can split in two or get a hole) · One undo step per stroke · Locked and hidden layers are left alone</Hint>
+          </>
+        );
+        break;
+      }
       body = (
         <>
+          {eraseChip}
+          <span className="opt-divider" aria-hidden="true" />
           <span>Output</span>
           <div className="seg" role="group" aria-label="Pencil output">
             <button type="button" className={`icon-seg${o.pencilMode === 'curves' && !o.pencilShapes ? ' on' : ''}`} aria-pressed={o.pencilMode === 'curves' && !o.pencilShapes} aria-label="Smooth curves" title="Smooth curves: fitted to your stroke, few points, sharp turns stay corners" onClick={() => setToolOptions({ pencilMode: 'curves', pencilShapes: false })}><Icon d={ICONS.pencilCurves} helper={PENCIL_HELPERS.curves} size={16} /></button>
@@ -362,6 +384,7 @@ export function ToolOptionsBar() {
             <Icon d={ICONS.gridSnap} size={16} />
           </button>
           <AssistPicker />
+          <MirrorChip />
           {editingShape && node ? (
             <>
               <span className="opt-divider" aria-hidden="true" />
@@ -480,7 +503,7 @@ export function ToolOptionsBar() {
               <button key={k.id} type="button" className={kind === k.id ? 'on' : ''} aria-pressed={kind === k.id} title={k.tip} onClick={() => setToolOptions({ assistKind: k.id })}>{k.label}</button>
             ))}
           </div>
-          <AssistPicker always />
+          {kind === 'mirror' ? <MirrorOptions /> : <AssistPicker always />}
           <button type="button" className={`btn-chip${canvasPrefs.showAssistants !== false ? ' on' : ''}`} aria-pressed={canvasPrefs.showAssistants !== false} title="Show assistants when using other tools (hidden ones don't snap)" onClick={() => setCanvasPrefs({ showAssistants: canvasPrefs.showAssistants === false })}>Show</button>
           <span className="opt-divider" aria-hidden="true" />
           <button type="button" className="btn-chip" disabled={!selectedAssistant} onClick={() => selectedAssistant && removeAssistant(selectedAssistant)}>Delete</button>
@@ -517,6 +540,7 @@ export function ToolOptionsBar() {
               <NumberOption label="Inner" value={Math.round(o.innerRatio * 100)} min={10} max={95} suffix="%" onChange={(v) => setToolOptions({ innerRatio: v / 100 })} />
             </>
           )}
+          <MirrorChip />
           <Hint>{o.shape === 'logo' ? 'Drag to draw the Velori logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</Hint>
         </>
       );
@@ -604,5 +628,38 @@ function CombineButtons() {
         </button>
       ))}
     </div>
+  );
+}
+
+/** Assistant tool, Mirror picked: across a line or round a centre (how many copies), on / off, remove. */
+function MirrorOptions() {
+  const { project } = useEditor();
+  const m = project.mirror;
+  if (!m) return <span className="opt-editing">Drag on the canvas to place the mirror</span>;
+  const round = m.copies >= 2;
+  return (
+    <>
+      <div className="seg" role="group" aria-label="Mirror">
+        <button type="button" className={!round ? 'on' : ''} aria-pressed={!round} title="Mirrored across the line, like a reflection" onClick={() => setMirror({ copies: 1 })}>Across a line</button>
+        <button type="button" className={round ? 'on' : ''} aria-pressed={round} title="Copies turned round the centre (the first dot), like a flower or a kaleidoscope" onClick={() => setMirror({ copies: round ? m.copies : 6 })}>Round a centre</button>
+      </div>
+      {round && <NumberOption label="Copies" value={m.copies} min={2} max={12} onChange={(v) => setMirror({ copies: Math.round(v) })} title="How many copies in all, evenly round the centre" />}
+      <button type="button" className={`btn-chip${!m.off ? ' on' : ''}`} aria-pressed={!m.off} title={m.off ? 'Mirror off: drawings are not copied (turn on to use it again)' : 'Mirror on: new drawings get mirrored copies'} onClick={() => setMirror({ off: !m.off })}>{m.off ? 'Off' : 'On'}</button>
+      <button type="button" className="btn-chip" onClick={() => setMirror(null)}>Remove mirror</button>
+    </>
+  );
+}
+
+/** Pencil, Pen and Shapes: the mirror on / off, when there is one. */
+function MirrorChip() {
+  const { project, canvasPrefs } = useEditor();
+  const m = project.mirror;
+  if (!m || canvasPrefs.showAssistants === false) return null;
+  return (
+    <button type="button" id="mirror-chip" className={`btn-chip icon-chip${!m.off ? ' on' : ''}`} aria-pressed={!m.off} aria-label="Mirror drawing"
+      title={`Mirror ${m.off ? 'off' : 'on'}: ${m.copies >= 2 ? `${m.copies} copies round a centre` : 'a mirrored copy across the line'} (place it with the Assistant tool, K)`}
+      onClick={() => setMirror({ off: !m.off })}>
+      <Icon d={ICONS.flipH} size={16} />
+    </button>
   );
 }

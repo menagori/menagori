@@ -5,13 +5,15 @@
 
 import type { CSSProperties } from 'react';
 import { isStraight, radiusOf } from '../core/assistants';
-import type { Assistant } from '../core/types';
+import type { Assistant, Mirror } from '../core/types';
 
 const COLOR = '#7c3aed';
 const ACTIVE = '#db2777';
 
 interface Props {
   assistants: Assistant[];
+  /** Mirror drawing (shown while it is on). */
+  mirror: Mirror | null;
   draft: Assistant | null;
   /** One screen pixel in artboard units. */
   px: number;
@@ -31,8 +33,8 @@ interface Props {
   viewBox: string;
 }
 
-export function AssistantsLayer({ assistants, draft, px, reach, editing, selectedId, activeId, following, preview, style, width, height, viewBox }: Props) {
-  if (!assistants.length && !draft) return null;
+export function AssistantsLayer({ assistants, mirror, draft, px, reach, editing, selectedId, activeId, following, preview, style, width, height, viewBox }: Props) {
+  if (!assistants.length && !draft && !mirror) return null;
   const shape = (as: Assistant, extra: { stroke: string; width: number; opacity: number; dash?: string; hit?: boolean }) => {
     const common = {
       fill: 'none',
@@ -134,6 +136,7 @@ export function AssistantsLayer({ assistants, draft, px, reach, editing, selecte
           </g>
         );
       })}
+      {mirror && <MirrorMark m={mirror} px={px} reach={reach} editing={editing} />}
       {preview && shape(preview, { stroke: ACTIVE, width: 1, opacity: 0.55, dash: `${3 * px} ${3 * px}` })}
       {following && shape(following, { stroke: ACTIVE, width: 1.8, opacity: 0.95 })}
       {draft && (
@@ -146,5 +149,51 @@ export function AssistantsLayer({ assistants, draft, px, reach, editing, selecte
         </g>
       )}
     </svg>
+  );
+}
+
+const MIRROR = '#0d9488';
+
+/**
+ * The mirror: across a line, a long dashed line with ◁▷ marks; round a centre, a spoked star
+ * (one spoke per copy). Its two points can be dragged in the Assistant tool.
+ */
+function MirrorMark({ m, px, reach, editing }: { m: Mirror; px: number; reach: number; editing: boolean }) {
+  const dx = m.b.x - m.a.x, dy = m.b.y - m.a.y, l = Math.hypot(dx, dy) || 1;
+  const ux = dx / l, uy = dy / l;
+  const hit = editing ? { 'data-mirror': '', style: { pointerEvents: 'stroke' as const, cursor: 'move' } } : {};
+  let body;
+  if (m.copies >= 2) {
+    const len = Math.max(l, 40 * px);
+    const spokes = Array.from({ length: m.copies }, (_, k) => {
+      const t = Math.atan2(uy, ux) + (k * 2 * Math.PI) / m.copies;
+      return { x: m.a.x + Math.cos(t) * len, y: m.a.y + Math.sin(t) * len };
+    });
+    body = (
+      <g fill="none" stroke={MIRROR}>
+        {spokes.map((q, k) => <line key={k} x1={m.a.x} y1={m.a.y} x2={q.x} y2={q.y} strokeWidth={1.2 * px} strokeOpacity={k === 0 ? 0.9 : 0.5} strokeDasharray={`${6 * px} ${4 * px}`} />)}
+        {editing && spokes.map((q, k) => <line key={`h${k}`} x1={m.a.x} y1={m.a.y} x2={q.x} y2={q.y} strokeWidth={12 * px} strokeOpacity={0} {...hit} />)}
+      </g>
+    );
+  } else {
+    const c = { x: (m.a.x + m.b.x) / 2, y: (m.a.y + m.b.y) / 2 };
+    const nx = -uy, ny = ux, s = 7 * px;
+    // Two small triangles facing each other across the line.
+    const tri = (k: 1 | -1) => `M${c.x + nx * k * 4 * px} ${c.y + ny * k * 4 * px}l${nx * k * s + ux * s * 0.7} ${ny * k * s + uy * s * 0.7}l${-ux * s * 1.4} ${-uy * s * 1.4}z`;
+    body = (
+      <g>
+        <line x1={m.a.x - ux * reach} y1={m.a.y - uy * reach} x2={m.a.x + ux * reach} y2={m.a.y + uy * reach} stroke={MIRROR} strokeWidth={1.4 * px} strokeOpacity={0.85} strokeDasharray={`${10 * px} ${5 * px}`} />
+        {editing && <line x1={m.a.x - ux * reach} y1={m.a.y - uy * reach} x2={m.a.x + ux * reach} y2={m.a.y + uy * reach} stroke="#000" strokeWidth={12 * px} strokeOpacity={0} {...hit} />}
+        <path d={tri(1) + tri(-1)} fill={MIRROR} fillOpacity={0.8} />
+      </g>
+    );
+  }
+  return (
+    <g className="mirror-mark">
+      {body}
+      {editing && (['a', 'b'] as const).map((w) => (
+        <circle key={w} data-mirror-handle={w} cx={m[w].x} cy={m[w].y} r={5.5 * px} fill={w === 'a' && m.copies >= 2 ? MIRROR : '#fff'} stroke={MIRROR} strokeWidth={1.5 * px} style={{ pointerEvents: 'all', cursor: 'grab' }} />
+      ))}
+    </g>
   );
 }

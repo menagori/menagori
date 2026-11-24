@@ -38,7 +38,7 @@ import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../cor
 import { autoHandles, pathKeyTimes } from '../core/motion';
 import { cloneWithNewIds, layersFromClipboardText, layersToClipboardText, shiftPosition } from '../core/transformGeom';
 import { applyShift } from '../core/shift';
-import type { Vec, AnimClip, Project, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
+import type { Mirror, Vec, AnimClip, Project, Assistant, Bezier, EasingName, PathPoint, PropName, PropValue, RefImage, SceneNode, ShapeValue, StrokeStyle, WidthPoint } from '../core/types';
 import { newId } from '../core/ids';
 import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
 import { outlineStroke } from '../core/outlineStroke';
@@ -50,6 +50,8 @@ import { resolveProps } from '../core/interpolate';
 import { invertIds, sameLookIds, selectableIds } from '../core/selection';
 import { applyStyle, styleOf } from '../core/style';
 import { offsetOutline, tidyRing } from '../core/combine';
+import { eraseAlong } from '../core/erase';
+import { mirrorDrawing } from '../core/mirror';
 import { pointsToD } from '../core/pathPoints';
 import type { LayerStyle } from '../core/style';
 import { activeAssistantOf, beginGesture, edit, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
@@ -1429,6 +1431,57 @@ export function cutSelection(): void {
 // ---------- Path tools ----------
 
 const paints = (c: string | undefined) => !!c && c !== 'none' && c !== 'transparent';
+
+// ---------- Mirror drawing ----------
+
+/** Sets (or with null removes) the mirror. history false while dragging (after beginGesture). */
+export function setMirror(m: Partial<Mirror> | null, history = true): void {
+  edit((p) => {
+    if (!m) { delete p.mirror; return; }
+    const cur = p.mirror ?? { a: { x: p.width / 2, y: 0 }, b: { x: p.width / 2, y: p.height }, copies: 1 };
+    const next: Mirror = { ...cur, ...m };
+    next.a = rv(next.a); next.b = rv(next.b);
+    if (!next.off) delete next.off;
+    p.mirror = next;
+  }, { history });
+}
+
+/** The mirror new drawings follow right now (none while it is off or assistants are hidden). */
+export function activeMirror(s = getState()): Mirror | null {
+  const m = s.project.mirror;
+  return m && !m.off && s.canvasPrefs.showAssistants !== false ? m : null;
+}
+
+/**
+ * Adds a layer a drawing tool made (Pencil, Pen, Shapes), with its mirrored copies when the
+ * mirror is on (one undo step). `near`: how close an end must be to the mirror line to join it
+ * with its copy (artboard units).
+ */
+export function addDrawn(node: SceneNode, near: number): void {
+  const m = activeMirror();
+  if (!m) { addNode(node); return; }
+  const nodes = mirrorDrawing(node, m, () => newId(), near);
+  const inside = insideGroupOf();
+  edit((p) => { addInto(p, inside, nodes, getState().time); });
+  setUi({ selectedId: nodes[0].id, selectedKeys: [] });
+}
+
+// ---------- Erase ----------
+
+/**
+ * Erase (Pencil → Erase, or a pen's eraser end): rubs out what the sweep went over (artboard
+ * points, radius r on the artboard), in every visible, unlocked layer (inside an entered group:
+ * only there), at the playhead. One undo step; nothing happens when it touched nothing.
+ */
+export function eraseSweep(sweep: Vec[], r: number): void {
+  const s = getState();
+  const nodes = structuredClone(s.project.nodes);
+  const report = eraseAlong(nodes, sweep, r, s.time, () => newId(), insideGroupOf(s));
+  if (!report.changed) return;
+  edit((p) => { p.nodes = nodes; });
+  const sel = s.selectedIds.filter((id) => findNode(nodes, id));
+  if (sel.length !== s.selectedIds.length) setUi({ selectedIds: sel, selectedId: sel[sel.length - 1] ?? null, selectedPoints: [] });
+}
 
 // ---------- Grow / shrink outline ----------
 

@@ -352,6 +352,11 @@ export interface Project {
   references?: RefImage[];
   /** Drawing assistants (snap guides for the pencil and pen). Shown only in the editor, never exported. */
   assistants?: Assistant[];
+  /**
+   * Mirror drawing (core/mirror.ts): new drawings also get mirrored copies. copies 1: mirrored
+   * across the line a–b; 2…12: that many copies in all, turned round the centre a. Editor only.
+   */
+  mirror?: Mirror;
   /** Named parts of the timeline (idle, jump…), each exported as its own animation. */
   clips?: AnimClip[];
   /** Hide the hairlines between shapes that touch (a thin outline in each shape's fill colour). */
@@ -385,6 +390,14 @@ export interface Assistant {
   kind: AssistantKind;
   a: Vec;
   b: Vec;
+}
+
+export interface Mirror {
+  a: Vec;
+  b: Vec;
+  copies: number;
+  /** Turned off for now (kept, so turning it on again puts it back where it was). */
+  off?: boolean;
 }
 
 export interface Guide {

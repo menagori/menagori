@@ -28,7 +28,7 @@ export interface ShapeOptions {
 export const SHAPE_FILL = '#f97316';
 export const LINE_STROKE = '#1c1917';
 
-function centerOf(points: PathPoint[]): Vec {
+export function centerOf(points: PathPoint[]): Vec {
   const b = pointsBBox(points);
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }

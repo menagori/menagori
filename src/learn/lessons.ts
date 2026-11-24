@@ -316,12 +316,14 @@ const LESSON_LIST: Lesson[] = [
         text: (s) => `While the pen is still down: ${kp(s, '**Space** drops a corner where you are, **Backspace** removes the last one', 'the **lower button** drops a corner where you are, the **upper button** removes the last one')}. Try it in one stroke, then press **Next**.`,
         target: 'svg.artboard',
       },
+      { text: (s) => `Turn on **Erase** in the bar${s.tabletMode ? ' (or turn the pen round: its eraser end erases)' : ''} and drag over a line: the part you went over goes.`, target: '#pencil-erase', done: (s, c) => s.toolOptions.pencilErase === true && JSON.stringify(s.project.nodes) !== JSON.stringify(c.start.project.nodes) },
+      { text: 'Erase works on filled shapes too: rub across one and it splits, or dab in the middle for a hole. Each stroke is one undo step. Turn **Erase** off to draw again, then press **Next**.', target: '#pencil-erase' },
     ],
   },
   {
     id: 'assistants',
     title: 'Drawing assistants',
-    summary: 'Rulers, circles, parallel lines, concentric circles and vanishing points that make Pencil strokes perfectly straight or round.',
+    summary: 'Rulers, circles, parallel lines, concentric circles and vanishing points that make Pencil strokes perfectly straight or round, and a mirror.',
     minutes: 3,
     next: 'extend',
     steps: [
@@ -339,6 +341,8 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Now draw with the **Pencil** anywhere: every stroke runs parallel to that direction, wherever it starts. **Concentric** works the same way with circles round one centre. Press **Next**.', target: 'svg.artboard' },
       { text: 'Pick **Vanishing point** and drag from the point along its horizon. Now every Pencil stroke heads straight for that point, wherever it starts: draw a road or the sides of a box in perspective. Put a second one on the same horizon for two-point perspective. Press **Next**.', target: '.tool-options' },
       { text: 'In the Assistant tool, drag the dots to adjust, drag the line to move it, and press **Backspace** to delete the selected one. **Show** above the canvas (or the View menu) hides them. They are never exported. Press **Next**.', target: '.tool-options' },
+      { text: 'One more: pick **Mirror** and drag out a line. Everything you draw now also gets a mirrored copy, together with the other assistants.', target: '.tool-options', done: (s) => !!s.project.mirror },
+      { text: 'Draw half of something with the **Pencil**, starting and ending on the mirror line: it closes into one whole shape (half a heart makes a heart). **Round a centre** makes a ring of copies instead; the mirror chip in the Pencil bar turns it on and off. Press **Next**.', target: 'svg.artboard' },
     ],
   },
   {

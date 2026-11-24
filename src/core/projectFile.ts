@@ -44,6 +44,7 @@ export function parseProject(text: string): Project {
     // Older files have no mode: they open as they were (animated when anything in them moves).
     mode: p.mode === 'still' || p.mode === 'animated' ? p.mode : hasAnimation(p as Project) ? 'animated' : 'still',
     ...(Array.isArray(p.assistants) ? { assistants: p.assistants.filter(isAssistant) } : {}),
+    ...(p.mirror && isVec(p.mirror.a) && isVec(p.mirror.b) ? { mirror: { a: p.mirror.a, b: p.mirror.b, copies: Math.max(1, Math.min(12, Math.round(Number(p.mirror.copies) || 1))), ...(p.mirror.off ? { off: true } : {}) } } : {}),
     ...(Array.isArray(p.guides) ? { guides: p.guides.filter((g) => g && (g.axis === 'x' || g.axis === 'y') && Number.isFinite(g.pos)) } : {}),
     ...(Array.isArray(p.references)
       ? { references: p.references.filter((r) => r && typeof r.src === 'string' && [r.x, r.y, r.width, r.height].every(Number.isFinite)) }

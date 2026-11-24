@@ -51,6 +51,7 @@ write keyframes.
 - Values at a time: `core/interpolate.ts` (`valueAt`, `resolveProps`) evaluates tracks with their
   easing; outlines blend through `core/morph.ts`; size tracks through `core/size.ts`; gradient
   fills through `core/gradient.ts` (`lerpGradient`).
+- `Project.mirror` (mirror drawing, editor only, like `assistants`): see [editor-ui.md](editor-ui.md) → Erase and Mirror.
 - **Text along a path**: `geom.onPath = { id, flip? }` names any layer with an outline; the
   animatable `textStart` (% of its length) says where. See `core/textPath.ts`.
 - **Gradient fills** (`fillGradient`, `core/gradient.ts`): a text value, so it keys, copies,
