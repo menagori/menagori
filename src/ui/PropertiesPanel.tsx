@@ -23,6 +23,7 @@ import { beginGesture, rememberColor, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
 import { ColorInput } from './ColorInput';
+import { WidthProfileEditor } from './WidthProfileEditor';
 import { pathCandidates } from '../core/textPath';
 import { Icon, ICONS } from './Icon';
 import { PanelLayoutReset, Sec } from './PanelSection';
@@ -991,14 +992,14 @@ function StrokeStyleFields({ node, time, width, dashOffset, multi, ids }: { node
   return (
     <div className="stroke-style">
       <div className="stroke-head">Stroke style{noStroke ? <span className="muted"> · give it a stroke colour to see it</span> : null}</div>
-      {!multi && !!node.widthProfile?.length && (
-        <div className="stroke-row">
+      {!multi && (
+        <div className="stroke-row wp-row">
           <span className="stroke-label">Width</span>
-          <span className="stroke-profile">Varies along the line ({node.widthProfile.length} points)</span>
-          <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => setWidthProfile(null, [node.id])}>Uniform</button>
+          <WidthProfileEditor id={node.id} profile={node.widthProfile} width={196} height={52} />
+          {!!node.widthProfile?.length && <button type="button" className="btn small" style={{ marginLeft: 0 }} title="The same width all along" onClick={() => setWidthProfile(null, [node.id])}>Uniform</button>}
         </div>
       )}
-      {!multi && !!node.widthProfile?.length && <p className="note">Edit it with the Width tool (W). While the width varies, dashes and inside / outside are not used.</p>}
+      {!multi && !!node.widthProfile?.length && <p className="note">Also on the canvas with the Width tool (W). While the width varies, dashes and inside / outside are not used.</p>}
       {!multi && canMaskDraw(node) && (
         <label className="check" style={{ marginTop: 6 }} title="Animated SVG: reveal the finished stroke through a moving mask instead of writing its outline for every frame. Much smaller; the tip is round while it draws.">
           <input type="checkbox" checked={node.widthDraw === 'mask'} onChange={(e) => editNode(node.id, (n) => { if (e.target.checked) n.widthDraw = 'mask'; else delete n.widthDraw; })} /> Light draw-on (much smaller SVG)

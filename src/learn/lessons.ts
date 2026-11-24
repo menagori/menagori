@@ -461,6 +461,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Hover over the line, then drag away from it in the middle: the line swells there and tapers back towards the ends.', target: 'svg.artboard', done: (s) => (sel(s)?.widthProfile?.length ?? 0) >= 3 },
       { text: 'Drag a ◆ along the line to move that width point. Double-click a ◆ to remove it.', target: '.width-point', done: (s, c) => !!sel(s) && !same(sel(s)!.widthProfile, byId(c.start, s.selectedId)?.widthProfile), optional: true },
       { text: 'Try the ready-made profiles in the bar above the canvas: tapered ends, a bulge, a pinch. **Uniform** makes it even again.', target: '.tool-options .seg[aria-label="Width profile"]', done: (s, c) => !!sel(s) && !same(sel(s)!.widthProfile, byId(c.start, s.selectedId)?.widthProfile), optional: true },
+      { text: 'The same width is also a graph, in the bar above and in **Properties → Stroke**: the line straightened out, start on the left. Drag a ◆ up or down, click the graph to add one, double-click one to remove it. Press **Next**.', target: '.tool-options .wp-graph' },
       { text: 'The varying width exports to every format, and Draw on still works with it. Press **Finish**.' },
     ],
   },

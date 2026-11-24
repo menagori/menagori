@@ -310,6 +310,17 @@ live (not after the field commits): registered fields pass them (`FieldDef.step`
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
 and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
+## Width graph
+
+`ui/WidthProfileEditor.tsx`, in the Width tool's bar (compact) and in Properties → Stroke
+(`StrokeStyleFields`, every single path / shape with a stroke style): the profile as the stroke
+straightened out (sampled with `widthAt`, so it is the same smooth curve the renderers draw),
+start on the left. ◆ on the top edge: drag along / up and down (down to the middle = 0; Shift:
+5 % and ×0.25 steps), press the graph to add a point there (already dragging), double-click to
+remove (a profile left all ×1 becomes Uniform). Edits through `setWidthProfile` under
+`beginGesture` + `holdHistory`, so a drag is one undo step. A uniform line shows two ◆ at ×1;
+dragging one makes a profile.
+
 ## Point select bar
 
 `case 'direct'` in `Tools.tsx`: **Points | Extend / Shorten** (`PointMode`), **Circles**, the
