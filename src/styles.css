@@ -76,6 +76,9 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .panel-head.with-border { border-top: 1px solid var(--border); margin-top: 4px; }
 /* Left panel tabs: Layers | History (they look like the panel headings). */
 .panel-tabs { display: flex; gap: 12px; }
+/* The tabs and the layer buttons don't fit on one line in the left panel: the buttons go under the tabs. */
+.panel.left > .panel-head:first-child { flex-wrap: wrap; row-gap: 6px; }
+.panel.left > .panel-head:first-child .layer-order { flex-basis: 100%; }
 .panel-tabs button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 11.5px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
 .panel-tabs button:hover { color: var(--text); }
 .panel-tabs button.on { color: var(--text-2); border-bottom-color: var(--accent); }
@@ -815,7 +818,7 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .span-bar.gen .gen-dot { position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #c2410c; opacity: .45; pointer-events: none; }
 
 /* Settings window */
-.settings-modal { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
+.settings-modal { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
 .settings-intro { margin: 0 0 12px; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
 .settings-presets { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .settings-table { overflow-y: auto; border-top: 1px solid var(--border, #e7e5e4); }
@@ -825,6 +828,13 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .settings-row:not(.head):hover { background: var(--muted-fill); }
 .settings-group { padding: 12px 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
 .settings-tag { margin-left: 8px; padding: 1px 6px; border-radius: 4px; background: var(--muted-fill); color: var(--text-2); font-size: 10.5px; }
+.settings-tabs { align-self: flex-start; margin-bottom: 12px; }
+/* Pen buttons: a tool column and four button columns of choices. */
+.pen-row { grid-template-columns: 1fr repeat(4, 132px); gap: 6px; padding: 2px 0; }
+.pen-row select { width: 100%; height: 26px; border: 1px solid var(--border); border-radius: 6px; padding: 0 4px; font-size: 12px; color: var(--text-3); background: var(--panel); }
+.pen-row select.own, .pen-row.all select { color: var(--text); font-weight: 600; }
+.pen-row.all { border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.settings-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
 
 /* Enter group: the entered group's row, and rows outside it */
 .layer-row.entered { box-shadow: inset 3px 0 0 var(--accent); }

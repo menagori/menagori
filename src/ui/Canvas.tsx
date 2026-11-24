@@ -37,6 +37,7 @@ import type { PressurePoint } from '../core/widthStroke';
 import { dragThreshold } from './dragGuard';
 import { enterGroup, leaveGroup, setPivotLocal, addAssistant, addNode, removeAssistant, updateAssistant, editNode, editShape, nextLayerNumber, selectNode, setTool, togglePlay } from '../state/actions';
 import { handleFiles } from './fileDrop';
+import { penButton, runPenAction } from './PenUi';
 import { shapeAt, withShapeAt } from '../core/keyframes';
 import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
 import { joinProfiles, shapeLength } from '../core/widthStroke';
@@ -629,6 +630,8 @@ export function Canvas() {
     zoomOut: () => zoomStep(-1),
     fit: fitView,
     zoomTo: (z: number) => zoomTo(z),
+    zoomLevel: () => viewRef.current.scale,
+    zoomAround: (z: number, x: number, y: number) => { const r = wrapRect(); zoomTo(z, x - r.left, y - r.top); },
     panBy,
     pencilMark: (kind: 'corner' | 'undo') => pencilMark(kind),
     penFinish: () => { if (draftRef.current?.kind !== 'pen') return false; finishPen(false); return true; },
@@ -757,9 +760,16 @@ export function Canvas() {
       wrapEl.addEventListener('pointerup', up);
       return;
     }
-    // A pen's eraser end (button 5) erases with the Pencil, the Pen or the Erase tool.
+    // A pen's eraser end (button 5): what it does is set per tool (Settings → Pen buttons; by
+    // default it erases with the Pencil, the Pen and Erase). Any other action runs as a click.
     const penEraser = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0);
-    const eraserEnd = penEraser && (tool === 'pencil' || tool === 'pen' || tool === 'erase');
+    const eraserDoes = penEraser ? penButton('eraser') : null;
+    if (eraserDoes && eraserDoes !== 'erase') {
+      e.preventDefault();
+      runPenAction(eraserDoes, { x: e.clientX, y: e.clientY });
+      return;
+    }
+    const eraserEnd = eraserDoes === 'erase';
     if (e.button !== 0 && !eraserEnd) return;
     setZoomMenu(false);
     // No text selection or native dragging while drawing and moving things.
@@ -767,6 +777,35 @@ export function Canvas() {
     (document.activeElement as HTMLElement | null)?.blur?.();
     const wrap = e.currentTarget;
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+
+    // Erase: the Erase tool, or a pen's eraser end where it is set to erase (before the tools'
+    // own handling, so it erases whatever tool is picked).
+    if (tool === 'erase' || eraserEnd) {
+      const size = getState().toolOptions.eraseSize ?? 20;
+      const radius = (pressure: number) => ((size / 2) * (e.pointerType === 'pen' && pressure > 0 ? 0.5 + pressure : 1)) / scale;
+      const pts: Vec[] = [toArt(e.clientX, e.clientY)];
+      let r = radius(e.pressure);
+      setEraseTrail({ pts: [...pts], r });
+      try { wrap.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      const move = (ev: PointerEvent) => {
+        const q = toArt(ev.clientX, ev.clientY), last = pts[pts.length - 1];
+        if (Math.hypot(q.x - last.x, q.y - last.y) < 0.5 / scale) return;
+        pts.push(q);
+        r = Math.max(r, radius(ev.pressure));
+        setEraseTrail({ pts: [...pts], r });
+      };
+      const up = () => {
+        wrap.removeEventListener('pointermove', move);
+        wrap.removeEventListener('pointerup', up);
+        wrap.removeEventListener('pointercancel', up);
+        setEraseTrail(null);
+        eraseSweep(pts, r);
+      };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+      wrap.addEventListener('pointercancel', up);
+      return;
+    }
 
     // The Low-poly tool takes the pointer in its own layer (LowPolyOverlay).
     if (tool === 'lowpoly') return;
@@ -975,34 +1014,6 @@ export function Canvas() {
       setTool('select');
       if (hitNode?.geom.onPath) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('velori:edit-text')));
       else setUi({ textEdit: { id: editId, fresh } });
-      return;
-    }
-
-    // Erase: the Erase tool, or a pen's eraser end (on the Pencil or the Pen).
-    if (tool === 'erase' || eraserEnd) {
-      const size = getState().toolOptions.eraseSize ?? 20;
-      const radius = (pressure: number) => ((size / 2) * (e.pointerType === 'pen' && pressure > 0 ? 0.5 + pressure : 1)) / scale;
-      const pts: Vec[] = [toArt(e.clientX, e.clientY)];
-      let r = radius(e.pressure);
-      setEraseTrail({ pts: [...pts], r });
-      try { wrap.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-      const move = (ev: PointerEvent) => {
-        const q = toArt(ev.clientX, ev.clientY), last = pts[pts.length - 1];
-        if (Math.hypot(q.x - last.x, q.y - last.y) < 0.5 / scale) return;
-        pts.push(q);
-        r = Math.max(r, radius(ev.pressure));
-        setEraseTrail({ pts: [...pts], r });
-      };
-      const up = () => {
-        wrap.removeEventListener('pointermove', move);
-        wrap.removeEventListener('pointerup', up);
-        wrap.removeEventListener('pointercancel', up);
-        setEraseTrail(null);
-        eraseSweep(pts, r);
-      };
-      wrap.addEventListener('pointermove', move);
-      wrap.addEventListener('pointerup', up);
-      wrap.addEventListener('pointercancel', up);
       return;
     }
 

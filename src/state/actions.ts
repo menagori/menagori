@@ -82,7 +82,8 @@ export function selectNode(id: string | null, additive = false): void {
 
 export function setTool(tool: ToolId): void {
   // Leaving the Polish tool lets go of its lasso.
-  setUi({ tool, selectedPoints: [], ...(tool !== 'polish' ? { polishLasso: null, polishMenu: false } : {}) });
+  const was = getState().tool;
+  setUi({ tool, selectedPoints: [], ...(was !== tool ? { prevTool: was } : {}), ...(tool !== 'polish' ? { polishLasso: null, polishMenu: false } : {}) });
 }
 
 export function setToolOptions(patch: Partial<ToolOptions>): void {

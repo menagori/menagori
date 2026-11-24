@@ -208,6 +208,8 @@ export interface EditorState {
   polishLasso: { add: Vec[][]; sub: Vec[][] } | null;
   polishMenu: boolean;
   polishLast: string | null;
+  /** The tool used before the current one (a pen button can switch back to it). */
+  prevTool: ToolId | null;
   /** The left panel's tab: the layer list or the History of undo steps. */
   leftTab: 'layers' | 'history';
 }
@@ -296,6 +298,7 @@ let state: EditorState = {
   polishMenu: false,
   polishLast: null,
   leftTab: 'layers',
+  prevTool: null,
 };
 state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
 

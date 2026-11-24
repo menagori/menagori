@@ -352,6 +352,20 @@ diamonds are the user's own keys (what dragging and editing change).
 
 ## Tablet mode
 
+**Pen buttons** (`core/penButtons.ts`, `ui/penButtonPrefs.ts`, Settings → *Pen buttons*): four
+slots (`upperClick`, `upperDrag`, `lowerClick`, `eraser`), an *All tools* row and per-tool
+overrides (`penAction(map, tool, slot)`: the tool's own, else All tools). `DEFAULT_PEN_BUTTONS`
+is the old fixed behaviour (Extend's upper click is `toolSwitch`; the eraser end erases only with
+the Pencil, the Pen and Erase), and the stored map starts as a copy of it, so default per-tool
+choices show in their rows. Saved per device (`velori.ui.penButtons.v1`, read with
+`readPenButtons`, which drops anything unknown). `PenUi.runPenAction` runs click actions;
+`startUpperButton` pans or zooms (×2 per 150 px up, round where the drag began) as set; the
+eraser end is checked first in `Canvas.onPointerDown`: *Erase* erases whatever tool is picked
+(except Low-poly, Pose and Polish, whose overlays take the pointer), any other action runs as a
+click. The mid-Pencil-stroke buttons (corner / take back) stay fixed. `prevTool` (set by
+`setTool`) is what *Previous tool* goes back to. The tablet lesson's button texts read the map
+(`quickButton`, `penDoes` in `learn/lessons.ts`).
+
 `PenUi.tsx` (side buttons, quick menu, pen bar with zoom/rotate sliders) and `TabletSlider.tsx`
 (a slider under any tapped number field). Fields that commit on blur get their value applied
 live during a slider drag (synthetic input + blur under `holdHistory`), and a drag is one undo

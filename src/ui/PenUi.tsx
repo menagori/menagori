@@ -1,8 +1,10 @@
 // Tablet mode: pen side buttons, the round quick menu and the floating pen bar.
-//   Lower side button (sent as a right-click)  -> quick menu (while drawing with the pencil: place a point)
-//   Upper side button (sent as a middle-click) -> click: undo (pen tool mid-path: remove the last point)
-//                                                 drag over the canvas: pan
-//                                                 pencil mid-stroke: remove the last placed point, never pan
+//   What the side buttons and the eraser end do is set per tool in Settings → Pen buttons
+//   (core/penButtons.ts; ui/penButtonPrefs.ts). By default:
+//   Lower side button (sent as a right-click)  -> quick menu
+//   Upper side button (sent as a middle-click) -> click: undo (pen tool mid-path: remove the last point;
+//                                                 Extend: switch Extend / Shorten); drag over the canvas: pan
+//   Pencil mid-stroke (fixed): lower places a point, upper removes the last placed point, never pans
 
 import { isStill } from '../core/projectMode';
 import { toolShown, useStill } from './viewItems';
@@ -12,20 +14,35 @@ import { findNode } from '../core/tree';
 import { shapeAt } from '../core/keyframes';
 import { canRedo, canUndo, getState, redo, setUi, showToast, undo, useEditor } from '../state/store';
 import { canvasCommands } from './canvasCommands';
+import { penAction } from '../core/penButtons';
+import type { PenAction, PenSlot } from '../core/penButtons';
+import { getPenButtons } from './penButtonPrefs';
+import { runPolish } from '../state/polish';
 import { Icon, ICONS } from './Icon';
 import { SHAPE_ICONS, TOOLS } from './Tools';
 
-/** Upper button: undo, or take back the last pen point while a path is being drawn; with the Extend tool, switch Extend / Shorten. */
+/** Undo, or take back the last pen point while a path is being drawn. */
 function penUndo() {
-  const s = getState();
-  if (s.tool === 'extend') {
-    const next = (s.toolOptions.extendMode ?? 'extend') === 'extend' ? 'shorten' : 'extend';
-    setToolOptions({ extendMode: next });
-    showToast(next === 'extend' ? 'Extend' : 'Shorten');
-    return;
-  }
-  if (s.tool === 'pen' && canvasCommands.penRemoveLast?.()) return;
+  if (getState().tool === 'pen' && canvasCommands.penRemoveLast?.()) return;
   undo();
+}
+
+/** The tool's own switch: Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run again. */
+function toolSwitch() {
+  const s = getState();
+  switch (s.tool) {
+    case 'extend': {
+      const next = (s.toolOptions.extendMode ?? 'extend') === 'extend' ? 'shorten' : 'extend';
+      setToolOptions({ extendMode: next });
+      showToast(next === 'extend' ? 'Extend' : 'Shorten');
+      return;
+    }
+    case 'pencil': setTool('erase'); return;
+    case 'erase': setTool('pencil'); return;
+    case 'pen': canvasCommands.penFinish?.(); return;
+    case 'polish': if (s.polishLast) runPolish(s.polishLast); return;
+    default: showToast('This tool has no switch of its own (Settings → Pen buttons).');
+  }
 }
 
 /** Delete whatever is selected: points (Point select), else keyframes, else the layer. */
@@ -34,17 +51,41 @@ function deleteSelection() {
   if (!deleteSelectedKeys()) deleteSelectedNode();
 }
 
-/** Upper button: a click undoes; a drag that starts over the canvas pans it. */
+/** What a pen button does with the current tool (Settings → Pen buttons). */
+export const penButton = (slot: PenSlot): PenAction => penAction(getPenButtons(), getState().tool, slot);
+
+/** Runs a pen button's click action (a side button, or the eraser end when it is not set to erase). */
+export function runPenAction(a: PenAction, at: { x: number; y: number }): void {
+  const s = getState();
+  if (a !== 'quickMenu' && s.quickMenu) setUi({ quickMenu: null });
+  switch (a) {
+    case 'undo': penUndo(); return;
+    case 'redo': redo(); return;
+    case 'toolSwitch': toolSwitch(); return;
+    case 'quickMenu': setUi({ quickMenu: s.quickMenu ? null : at }); return;
+    case 'previousTool': if (s.prevTool) setTool(s.prevTool); return;
+    case 'delete': deleteSelection(); return;
+    case 'fit': canvasCommands.fit?.(); return;
+    case 'play': togglePlay(); return;
+    default: // pan, zoom, erase and nothing are not clicks
+  }
+}
+
+/** Upper button: a click runs its click action; a drag that starts over the canvas pans or zooms (as set). */
 function startUpperButton(e: PointerEvent) {
   setUi({ quickMenu: null });
   const overCanvas = !!(e.target as Element | null)?.closest?.('.canvas');
+  const drag = penButton('upperDrag');
+  const z0 = canvasCommands.zoomLevel?.() ?? 1;
   let lx = e.clientX, ly = e.clientY;
-  let panned = false;
+  let dragged = false;
   const move = (ev: PointerEvent) => {
-    if (!overCanvas) return;
-    if (!panned && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
-    panned = true;
-    canvasCommands.panBy?.(ev.clientX - lx, ev.clientY - ly);
+    if (!overCanvas || drag === 'nothing') return;
+    if (!dragged && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 6) return;
+    dragged = true;
+    // Zoom: up zooms in, down out (doubling every 150 px), round the point where the drag began.
+    if (drag === 'zoom') canvasCommands.zoomAround?.(z0 * 2 ** ((e.clientY - ev.clientY) / 150), e.clientX, e.clientY);
+    else canvasCommands.panBy?.(ev.clientX - lx, ev.clientY - ly);
     lx = ev.clientX; ly = ev.clientY;
   };
   const end = (ev: PointerEvent) => {
@@ -52,7 +93,7 @@ function startUpperButton(e: PointerEvent) {
     window.removeEventListener('pointermove', move, true);
     window.removeEventListener('pointerup', end, true);
     window.removeEventListener('pointercancel', end, true);
-    if (!panned && ev.type === 'pointerup') penUndo();
+    if (!dragged && ev.type === 'pointerup') runPenAction(penButton('upperClick'), { x: e.clientX, y: e.clientY });
   };
   window.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', end, true);
@@ -70,11 +111,11 @@ export function useTabletButtons() {
       if (getState().exportOpen) return;
       e.preventDefault();
       e.stopPropagation();
-      // Mid pencil stroke both buttons only place / take back points.
+      // Mid pencil stroke both buttons only place / take back points (not settable).
       if (canvasCommands.pencilMark?.(e.button === 2 ? 'corner' : 'undo')) return;
       if (e.button === 1) { startUpperButton(e); return; }
       if (inMenu(e)) return;
-      setUi({ quickMenu: getState().quickMenu ? null : { x: e.clientX, y: e.clientY } });
+      runPenAction(penButton('lowerClick'), { x: e.clientX, y: e.clientY });
     };
     // Middle-click would start the browser's auto-scroll; right-click its context menu.
     const onMouseDown = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };

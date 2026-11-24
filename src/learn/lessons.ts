@@ -2,6 +2,9 @@
 // watches the editor state and the lesson moves on by itself when it is true. Steps without
 // `done` show a "Next" button (things Velori cannot see, like a file download).
 
+import { PEN_ACTIONS, penAction } from '../core/penButtons';
+import type { PenSlot } from '../core/penButtons';
+import { getPenButtons } from '../ui/penButtonPrefs';
 import { FOXPACK } from '../features';
 import { resolveProps } from '../core/interpolate';
 import type { EditorState } from '../state/store';
@@ -67,7 +70,15 @@ const drawable = (n: SceneNode) => n.type !== 'group' && n.type !== 'text';
 /** Short "keyboard or pen" wording. */
 const kp = (s: EditorState, keys: string, pen: string) => (s.tabletMode ? pen : keys);
 const tool = (label: string) => `.toolbar button[aria-label^="${label} ("]`;
-const quick = (s: EditorState) => (s.tabletMode ? ' (or the quick menu: lower pen button)' : '');
+/** Which pen button opens the quick menu with the tool in use (Settings → Pen buttons), in words, or null. */
+function quickButton(s: EditorState): string | null {
+  const names = { lowerClick: '**lower** side button', upperClick: '**upper** side button', eraser: 'eraser end' } as const;
+  const slot = (['lowerClick', 'upperClick', 'eraser'] as const).find((sl) => penAction(getPenButtons(), s.tool, sl) === 'quickMenu');
+  return slot ? names[slot] : null;
+}
+/** What a pen button does now, in words (Settings → Pen buttons). */
+const penDoes = (s: EditorState, slot: PenSlot) => PEN_ACTIONS[penAction(getPenButtons(), s.tool, slot)].label;
+const quick = (s: EditorState) => { const b = s.tabletMode ? quickButton(s) : null; return b ? ` (or the quick menu: the ${b.replace(/\*\*/g, '')})` : ''; };
 
 /** Two path layers have a point on the same spot (their position offsets counted). */
 const sharedPoint = (s: EditorState): boolean => {
@@ -602,9 +613,9 @@ const LESSON_LIST: Lesson[] = [
     minutes: 2,
     steps: [
       { text: 'Turn on **Tablet mode** with the tablet button in the top bar.', target: 'button[aria-label="Tablet mode"]', done: (s) => s.tabletMode },
-      { text: 'Hover over the canvas and press the **lower** side button: the quick menu opens at the pen tip.', target: 'svg.artboard', done: (s) => !!s.quickMenu },
+      { text: (s) => { const b = quickButton(s); return b ? `Hover over the canvas and press the ${b}: the quick menu opens at the pen tip.` : 'None of your pen buttons opens the quick menu (Settings → Pen buttons), so this step is skipped.'; }, target: 'svg.artboard', done: (s) => !!s.quickMenu || !quickButton(s) },
       { text: 'Pick a tool from the ring.', target: '.quick-menu', done: (s, c) => !s.quickMenu && s.tool !== c.start.tool },
-      { text: 'The **upper** side button: a click is undo, holding it and moving the pen pans the canvas. Draw something, then try both. Press **Next** when you have.', target: 'svg.artboard' },
+      { text: (s) => `The **upper** side button: a click does *${penDoes(s, 'upperClick')}*, holding it and moving the pen does *${penDoes(s, 'upperDrag')}*. Draw something, then try both. What every button does, for every tool, is up to you in **Settings → Pen buttons**. Press **Next** when you have.`, target: 'svg.artboard' },
       { text: 'Drag the **rotate** slider in the pen bar to turn the canvas, like turning paper. **Reset** turns it back. Rotating is only a view: exports are never rotated.', target: '.pen-bar input[aria-label="Rotate canvas"], .pen-bar-open', done: (s) => (s.viewRotation || 0) !== 0 },
       { text: 'The **pen bar** at the bottom left has big buttons and a zoom slider for everything else. Hide it with **×**; the small tablet button brings it back. Press **Next**.', target: '.pen-bar, .pen-bar-open' },
     ],

@@ -1,6 +1,13 @@
 # Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions, pen buttons
 
-Status: **Phases 1–3 built** (2026-11-24); phases 4–7 planned. Phase 3: see
+Status: **Phases 1–3 and 7 built** (2026-11-24); phases 4–6 planned. Phase 7: see
+[editor-ui.md](../editor-ui.md) → Tablet mode. Decided while building phase 7: *Hold for Select*
+and *Right-click menu* are left out (browsers don't report a barrel button held while the pen
+hovers reliably); Settings got two tabs (*What the views show*, *Pen buttons*); the defaults show
+as per-tool choices (Extend, and the eraser end on Pencil / Pen / Erase); the eraser end set to
+*Erase* works with every tool except Low-poly, Pose and Polish (their overlays take the pointer).
+Also fixed: the Layers / History tabs and the layer buttons no longer fit on one line, so the
+buttons sit under the tabs. Phase 3: see
 [architecture.md](../architecture.md) → Undo steps and [editor-ui.md](../editor-ui.md) → History
 tab. Decided while building phase 3: names are given with `nameNextStep(label)` before an action's
 `edit` (one line per action) where the action works in several places; a *Start* row jumps to
@@ -184,7 +191,7 @@ Spike before building (a day): worker + prelude, try the known ways out, measure
 trip for a 5,000-point drawing (the structured clone of targets must not make hover previews
 sluggish).
 
-### Phase 7: pen buttons per tool (Settings)
+### Phase 7: pen buttons per tool (Settings) (built)
 
 - **What can be set**, per button: *upper click*, *upper drag*, *lower click*, *eraser end*.
 - **Actions** (a short fixed list, plain words): Undo, Redo, Quick menu, Pan (drag), Zoom

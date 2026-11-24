@@ -7,6 +7,10 @@ export interface CanvasCommands {
   fit(): void;
   /** Zoom to a level (1 = 100%), keeping the middle of the canvas in place. */
   zoomTo(zoom: number): void;
+  /** The zoom now (1 = 100%). */
+  zoomLevel(): number;
+  /** Zoom to a level keeping the point under (clientX, clientY) in place. */
+  zoomAround(zoom: number, clientX: number, clientY: number): void;
   /** Pan the view by a screen distance. */
   panBy(dx: number, dy: number): void;
   /** Pencil, while a stroke is being drawn: place a point ('corner') or take back the last one ('undo'). False when no stroke is being drawn. */
