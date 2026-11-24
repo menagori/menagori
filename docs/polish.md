@@ -4,7 +4,8 @@ Run small clean-up scripts on part of a drawing (a lasso), the selection or the 
 with a preview. With a lasso only what it encloses changes; the rest of every path stays exactly
 as it was. The plotter scripts (Hatch fills, Remove hidden lines, Single-stroke text, Plot order),
 the cutter scripts (Cutout text, Add bridges) and the tidy-ups are also what the **plot export** runs on a copy (§ Plot export). Examples:
-`22-sketch-to-polish` (one of each mistake) and `23-still-illustration` (fills to hatch).
+`22-sketch-to-polish` (one of each mistake), `23-still-illustration` (fills to hatch) and
+`27-polish-scripts` (every script, before and after).
 
 ## Files
 
@@ -15,6 +16,7 @@ the cutter scripts (Cutout text, Add bridges) and the tidy-ups are also what the
 | `core/polish/pointScripts.ts` | Round corners, Sharpen corners, Remove Béziers, Straighten, Clean up |
 | `core/polish/refitScripts.ts` | Smooth (`curveFit.fitCurves`), Lines & arcs (`lineArcFit.fitLinesAndArcs`); the redrawn stretch keeps its two end points so it joins the rest |
 | `core/polish/arcScripts.ts` | Radius to arcs (`radiusToArcs`), Arcs to radius (`arcsToRadius`): swap the two ways of drawing a rounded corner without changing the picture (both read `pathPoints.corners`, the renderer's own corner geometry) |
+| `core/polish/mergeScripts.ts` | Merge points (seeded groups on a grid of cell Range) |
 | `core/polish/angleScripts.ts` | Snap to angles (`snapDirection`; a least-squares solve with `solveSparse`, a sparse symmetric elimination in path order) |
 | `core/polish/outlineScripts.ts` | Outline strokes (`outlineStroke` from `core/outlineStroke.ts`, the same as the *Outline stroke* command) |
 | `core/polish/endScripts.ts` | Close corners, Meet at one point, Join ends |
@@ -54,6 +56,7 @@ editor; mm in the plot export, via `PolishInput.size`), `choice` (e.g. the font)
 |---|---|---|
 | Close corners | Pairs of open ends inside, within *Gap*: both go to where their lines cross (`lineCross`), so neither line changes direction (ends may also be trimmed back). Left-over ends go onto the nearest line along their own direction (a T). *Join into one path*: a pair becomes one path (a line meeting itself is closed); each path joins once per run | Gap 12 px, Join off |
 | Meet at one point | Clusters of ends linked within *Gap* go to the point nearest all their lines (least squares on the lines' normals; the cluster's centre when nearly parallel or the point is more than 2 × Gap away) | Gap 12 px |
+| Merge points | Any points inside (corners, middle points, closed shapes; not only open ends like Meet at one point) within *Range* go to the middle of their group; handles move with them. Groups are seeded, not chained: the point with the most neighbours starts one and takes every free point within Range of it (nearest first), so a group is at most 2 × Range wide and a dense line is not pulled into one spot. *Same line too* off: at most one point per path in a group, so a line's own points never meet. On: neighbouring points of one path on the same spot become one (the first's way in, the last's way out, no radius); a path left with one point is removed | Range 6 px, Same line too off |
 | Join ends | Ends within *Gap* of paths with the same look (`styleKey`: fill, stroke, width, stroke style) become one path, at the midpoint; a path's own two ends close it. One join per path per run (the note says to run again) | Gap 2 px |
 | Remove duplicates | Strokes only (no fill). Samples every stroke every Distance/2; a sample is doubled when another stroke that wins (longer; equal: in front) runs within *Distance*, or the same stroke passed there earlier (at least max(Length, 4 × Distance) back along it). Doubled runs of at least *Length* are cut out (`piece` splits exactly with `insertPointAt`); all of it doubled → the layer is removed. Closed outlines are unrolled first; a kept stretch across the start is one piece. A spatial grid (cell 2 × Distance) keeps it from comparing everything with everything | Distance 3 px, Length 10 px |
 | Clean up | Strokes all inside and shorter than *Shorter than* (or with fewer than two points) are deleted; points within half a pixel of the one before are merged | 4 px |
@@ -108,6 +111,18 @@ colour index, every line a POLYLINE).
 
 Performance: the illustration example (10 hatched fills, about 750 lines before tidy-up) plans in
 about 0.3 s; the wizard re-plans 120 ms after each change.
+
+## Showcase (`27-polish-scripts`)
+
+`src/showcases/makeScriptsShowcase.ts` (`npm run showcases:scripts`) draws one panel per script in
+`POLISH_SCRIPTS` order: its name, settings that differ from the defaults, a small drawing and the
+same drawing after the real script ran on it (`collectTargets` → `run` → `applyResult`, turned
+back into layers). Marks show what the picture alone hides: red dots on line ends (Join ends),
+blue dots on points (Merge points, Remove Béziers, Radius ↔ arcs), thin red centre lines
+(Remove duplicates, Outline strokes, Remove hidden lines), dashed pen-up moves (Plot order; the
+first move, from the paper's corner, is left out). Panels, labels and marks are locked. **A new
+script needs a sample in `SAMPLES`**: the generator throws otherwise (`polish.test.ts` checks).
+Rerun it when a script changes.
 
 ## Behaviour and gotchas
 

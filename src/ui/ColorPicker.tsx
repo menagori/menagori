@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { hexToHsv, hsvToHex, parseHex } from '../core/color';
 import { portalEvents, useFitOnScreen } from './fitOnScreen';
 import './colorPicker.css';
+import { onTabletSlider } from './TabletSlider';
 
 export const PALETTE = [
   '#000000', '#44403c', '#a8a29e', '#ffffff', '#ef4444', '#f97316', '#f59e0b', '#eab308', '#84cc16',
@@ -80,7 +81,7 @@ function Panel({ value, label, onChange, onDragStart, onDragEnd, recent, at, tri
   // Esc closes (and does nothing else); a press outside (not on the button) closes.
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); onClose(); } };
-    const down = (e: PointerEvent) => { const t = e.target as Node; if (!ref.current?.contains(t) && !trigger.current?.contains(t)) onClose(); };
+    const down = (e: PointerEvent) => { if (onTabletSlider(e)) return; const t = e.target as Node; if (!ref.current?.contains(t) && !trigger.current?.contains(t)) onClose(); };
     window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', down, true);
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); };

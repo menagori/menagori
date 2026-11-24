@@ -9,10 +9,11 @@ import { hatchFills, plotOrder, removeHidden, singleStrokeText } from './plotScr
 import { arcsToRadiusScript, radiusToArcsScript } from './arcScripts';
 import { outlineStrokes } from './outlineScripts';
 import { snapAngles } from './angleScripts';
+import { mergePoints } from './mergeScripts';
 import { addBridges, cutoutText } from './cutScripts';
 
 export const POLISH_SCRIPTS: PolishScript[] = [
-  closeCorners, meetAtPoint, joinEnds, removeDuplicates, cleanUp,
+  closeCorners, meetAtPoint, mergePoints, joinEnds, removeDuplicates, cleanUp,
   smooth, linesArcs, straighten, snapAngles, removeBeziers, roundCorners, sharpenCorners, radiusToArcsScript, arcsToRadiusScript, outlineStrokes,
   // For plotters:
   hatchFills, removeHidden, singleStrokeText, plotOrder,

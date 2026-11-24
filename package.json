@@ -18,7 +18,8 @@
     "showcases:polish": "tsx src/showcases/makePolishShowcase.ts examples",
     "showcases:gradients": "tsx src/showcases/makeGradientShowcase.ts examples",
     "showcases:text": "tsx src/showcases/makeTextShowcase.ts examples",
-    "showcases:look": "tsx src/showcases/makeLookShowcase.ts examples"
+    "showcases:look": "tsx src/showcases/makeLookShowcase.ts examples",
+    "showcases:scripts": "tsx src/showcases/makeScriptsShowcase.ts examples"
   },
   "dependencies": {
     "planck": "1.5.1",

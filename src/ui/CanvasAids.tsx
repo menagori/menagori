@@ -10,6 +10,7 @@ import { beginGesture, getState, setCanvasPrefs, showToast, useEditor } from '..
 import { Icon, ICONS } from './Icon';
 import { aboveButton, portalEvents, useFitOnScreen } from './fitOnScreen';
 import { createPortal } from 'react-dom';
+import { onTabletSlider } from './TabletSlider';
 
 export const RULER = 20;
 
@@ -197,7 +198,7 @@ export function ViewMenu() {
   useFitOnScreen(menuRef, open);
   useEffect(() => {
     if (!open) return;
-    const close = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false); };
+    const close = (e: PointerEvent) => { if (onTabletSlider(e)) return; if (!ref.current?.contains(e.target as Node) && !menuRef.current?.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     window.addEventListener('pointerdown', close, true);
     window.addEventListener('keydown', esc);

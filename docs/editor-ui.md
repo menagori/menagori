@@ -308,7 +308,10 @@ step. Every value the slider makes is snapped to the target's `step` and clamped
 live (not after the field commits): registered fields pass them (`FieldDef.step`: 1 by default,
 0.25 for stroke width); other fields give `min` / `max` / `step` attributes, or `data-min` …
 on `inputMode="decimal"` text fields. Without a step, `type="number"` counts in whole numbers
-and decimal text fields in 0.1. A new number field should set its limits and step. `dragGuard.ts` ends drags whose pointer-up the browser lost.
+and decimal text fields in 0.1. A new number field should set its limits and step. The slider
+sits above every popup (`z-index: 100`; menus portalled to `<body>` use 90), and a popup that
+closes on a press outside must ignore presses on it: `if (onTabletSlider(e)) return;` in its
+`pointerdown` handler, or tapping − / + closes the popup that holds the field. `dragGuard.ts` ends drags whose pointer-up the browser lost.
 
 ## Width graph
 

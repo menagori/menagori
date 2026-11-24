@@ -129,7 +129,8 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .sel-box { fill: none; stroke: var(--accent); stroke-width: 1.5; }
 .sel-outline { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 3 2; }
 .sel-handle { fill: #fff; stroke: var(--accent); stroke-width: 1.5; }
-.tablet-slider { position: fixed; z-index: 90; display: flex; align-items: stretch; gap: 6px; padding: 6px; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 28px rgba(28, 25, 23, 0.18); touch-action: none; user-select: none; }
+/* Above every popup (menus at 90 are put at the end of <body>), below tooltips. */
+.tablet-slider { position: fixed; z-index: 100; display: flex; align-items: stretch; gap: 6px; padding: 6px; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 28px rgba(28, 25, 23, 0.18); touch-action: none; user-select: none; }
 .tablet-slider button { width: 40px; border: 1px solid var(--border); border-radius: 8px; background: var(--muted-fill); font-size: 18px; color: var(--text); }
 .tablet-slider .ts-track { flex: 1; height: 44px; border-radius: 8px; background: repeating-linear-gradient(90deg, var(--accent-tint) 0 2px, transparent 2px 12px), var(--surface-2, #fafaf9); border: 1px solid var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: ew-resize; touch-action: none; }
 .tablet-slider .ts-value { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }

@@ -6,6 +6,7 @@ import { useFitOnScreen } from './fitOnScreen';
 import { growFinish, growPreview } from '../state/actions';
 import type { GrowOptions } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
+import { onTabletSlider } from './TabletSlider';
 
 export function GrowPanel() {
   const { growOpen } = useEditor();
@@ -29,7 +30,7 @@ function GrowBody({ x, y }: { x: number; y: number }) {
       else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopImmediatePropagation(); growFinish(false); }
       else if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); growFinish(true); }
     };
-    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) growFinish(true); };
+    const onDown = (e: PointerEvent) => { if (onTabletSlider(e)) return; if (!ref.current?.contains(e.target as Node)) growFinish(true); };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onDown, true);
     return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true); };

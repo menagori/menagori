@@ -12,6 +12,7 @@ import { getState, setUi, useEditor } from '../state/store';
 import { useFitOnScreen } from './fitOnScreen';
 import { nodeEl, screenBox, union } from './measure';
 import type { Box } from './measure';
+import { onTabletSlider } from './TabletSlider';
 
 type Kind = RepeatOptions['kind'];
 
@@ -78,7 +79,7 @@ function RepeatBody({ x, y }: { x: number; y: number }) {
       else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.stopImmediatePropagation(); repeatFinish(false); }
       else if (e.key === 'Enter' && !(e.target instanceof HTMLSelectElement)) { e.preventDefault(); e.stopImmediatePropagation(); repeatFinish(true); }
     };
-    const onDown = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) repeatFinish(true); };
+    const onDown = (e: PointerEvent) => { if (onTabletSlider(e)) return; if (!ref.current?.contains(e.target as Node)) repeatFinish(true); };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('pointerdown', onDown, true);
     return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onDown, true); };

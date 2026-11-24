@@ -8,6 +8,7 @@ import { useFitOnScreen } from './fitOnScreen';
 import { Toolbar } from './Tools';
 import { LESSONS } from '../learn/lessons';
 import { setMenuOpen as openLessons, useLearn } from '../learn/learnStore';
+import { onTabletSlider } from './TabletSlider';
 
 export function TopBar() {
   const still = useStill();
@@ -112,7 +113,7 @@ function ScopeQuestion() {
     setAt(r ? { x: r.left, y: r.bottom + 8 } : { x: 16, y: 64 });
     const close = () => setUi({ scopeAsk: false });
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
-    const down = (e: PointerEvent) => { if (!(e.target as Element).closest?.('.scope-ask, .phase-switch')) close(); };
+    const down = (e: PointerEvent) => { if (onTabletSlider(e)) return; if (!(e.target as Element).closest?.('.scope-ask, .phase-switch')) close(); };
     window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', down, true);
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); };
@@ -149,7 +150,7 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
   useFitOnScreen(listRef, open);
   useEffect(() => {
     if (!open) return;
-    const down = (e: PointerEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
+    const down = (e: PointerEvent) => { if (onTabletSlider(e)) return; if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setOpen(false); } };
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);

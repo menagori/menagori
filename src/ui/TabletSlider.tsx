@@ -35,6 +35,12 @@ export function formatStep(v: number, q: number): string {
 
 const targets = new WeakMap<HTMLInputElement, SliderTarget>();
 
+/**
+ * True for a press on the slider. Popups that close on a press outside must ignore these: the
+ * slider changes a field inside them, so it counts as inside.
+ */
+export const onTabletSlider = (e: Event): boolean => !!(e.target as Element | null)?.closest?.('.tablet-slider');
+
 /** Number fields call this (as a ref) to tell the slider how to read and set their value. */
 export function sliderRef(t: SliderTarget) {
   return (el: HTMLInputElement | null) => { if (el) targets.set(el, t); };

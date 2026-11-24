@@ -18,7 +18,7 @@ const run = (id: string, targets: PolishTarget[], values: Record<string, number 
 const near = (a: Vec, b: Vec, eps = 0.05) => Math.hypot(a.x - b.x, a.y - b.y) <= eps;
 
 test('polish: every script has a name, a tip and settings with defaults in range', () => {
-  assert.equal(POLISH_SCRIPTS.length, 21);
+  assert.equal(POLISH_SCRIPTS.length, 22);
   for (const s of POLISH_SCRIPTS) {
     assert.ok(s.name && s.tip, s.id);
     for (const st of s.settings) if (st.kind === 'number') assert.ok(st.default >= st.min && st.default <= st.max, `${s.id}.${st.key}`);
@@ -254,6 +254,33 @@ test('Snap to angles: lines turn to the nearest allowed direction and stay joine
   assert.ok(Math.abs(last.y - prev.y) < 1e-6, 'the line inside is level');
 });
 
+test('Merge points: close points of different shapes go to one spot; a line\'s own points only with Same line too', () => {
+  // Two squares whose corners nearly touch, and a line passing by with a middle point near them.
+  const a = stroke('a', [P(0, 0), P(50, 0), P(50, 50), P(0, 50)], true);
+  const b = stroke('b', [P(53, 52), P(100, 52), P(100, 100), P(53, 100)], true);
+  const l = stroke('l', [P(0, 120), P(49, 49), P(0, 200)]);
+  const r = run('merge', [a, b, l], { range: 6 });
+  const A = r.changed.find((c) => c.id === 'a')!.shape.points, B = r.changed.find((c) => c.id === 'b')!.shape.points, L = r.changed.find((c) => c.id === 'l')!.shape.points;
+  assert.ok(near(A[2], B[0], 1e-9) && near(A[2], L[1], 1e-9), 'all three on one spot');
+  assert.ok(near(A[2], { x: 152 / 3, y: 151 / 3 }), JSON.stringify(A[2]));
+  assert.ok(near(A[0], { x: 0, y: 0 }) && near(B[2], { x: 100, y: 100 }), 'far points stay');
+  assert.equal(r.note, 'Merged 1 spot.');
+  // Far apart: nothing.
+  assert.equal(run('merge', [a, b], { range: 2 }).changed.length, 0);
+  // A line's own close points: left alone, unless Same line too (then they become one point).
+  const dense = stroke('d', [P(0, 0), P(2, 0), P(4, 0), P(40, 0)]);
+  assert.equal(run('merge', [dense], { range: 3 }).changed.length, 0);
+  const d = run('merge', [dense], { range: 3, same: true }).changed[0].shape.points;
+  assert.ok(d.length < 4 && near(d[d.length - 1], { x: 40, y: 0 }), JSON.stringify(d));
+  // Seeded, not chained: a long run of close points is not pulled into one spot.
+  const row = Array.from({ length: 20 }, (_, i) => stroke(`p${i}`, [P(i * 4, 0), P(i * 4, 30)]));
+  const spots = new Set(run('merge', row, { range: 5 }).changed.map((c) => `${c.shape.points[0].x.toFixed(2)}`));
+  assert.ok(spots.size >= 5, String(spots.size));
+  // Only inside the lasso.
+  const lassoed = run('merge', [a, b, l], { range: 6 }, box(-10, -10, 10, 10));
+  assert.equal(lassoed.changed.length, 0);
+});
+
 test('polish: a 500-stroke sketch runs in reasonable time', () => {
   const targets: PolishTarget[] = [];
   for (let i = 0; i < 500; i++) {
@@ -299,4 +326,15 @@ test('polish: the sketch example has something for every script to fix', () => {
   assert.ok(changes('straighten').includes('sill'));
   assert.ok(changes('sharpen').includes('window'));
   assert.ok(changes('nobezier').includes('window'));
+});
+
+test('polish: the scripts showcase has a before and after for every script', async () => {
+  const { scriptsShowcase } = await import('../showcases/makeScriptsShowcase');
+  const p = scriptsShowcase();
+  const cells = p.nodes.filter((n) => n.type === 'group');
+  assert.deepEqual(cells.map((c) => c.name), POLISH_SCRIPTS.map((s) => s.name));
+  for (const c of cells) {
+    const [before, after] = ['before', 'after'].map((k) => c.children!.find((n) => n.type === 'group' && n.name === k)!);
+    assert.ok(before.children!.length && after.children!.length, c.name);
+  }
 });
