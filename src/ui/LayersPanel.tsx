@@ -4,6 +4,7 @@ import { animatedProps } from '../core/interpolate';
 import { walk, flattenForPanel } from '../core/tree';
 import { enterGroup, leaveGroup, newGroup, toggleLocked, arrangeSelection, groupSelection, ungroupSelection, moveLayers, renameNode, selectNode, toggleHidden } from '../state/actions';
 import { EffectsPanel } from './EffectsPanel';
+import { HistoryPanel } from './HistoryPanel';
 import { insideGroupOf, setUi, useEditor } from '../state/store';
 import { chainTo } from '../core/groups';
 import { Icon, ICONS } from './Icon';
@@ -12,7 +13,7 @@ const TYPE_ICON = { group: ICONS.group, path: ICONS.path, ellipse: ICONS.ellipse
 
 export function LayersPanel() {
   const editor = useEditor();
-  const { project, selectedIds, collapsed } = editor;
+  const { project, selectedIds, collapsed, leftTab } = editor;
   const insideId = insideGroupOf(editor);
   const insideChain = insideId ? chainTo(project.nodes, insideId) : [];
   /** Rows outside the entered group (and not one of the groups around it) are dimmed. */
@@ -39,8 +40,11 @@ export function LayersPanel() {
   return (
     <aside className="panel left" aria-label="Layers and effects">
       <div className="panel-head">
-        <h2>Layers</h2>
-        <div className="layer-order" role="group" aria-label="Layer order">
+        <div className="panel-tabs" role="tablist" aria-label="Left panel">
+          <button type="button" role="tab" id="tab-layers" aria-selected={leftTab === 'layers'} className={leftTab === 'layers' ? 'on' : ''} onClick={() => setUi({ leftTab: 'layers' })}>Layers</button>
+          <button type="button" role="tab" id="tab-history" aria-selected={leftTab === 'history'} className={leftTab === 'history' ? 'on' : ''} title="Every change you made, by name: click one to go back to it (⌥⌘Z)" onClick={() => setUi({ leftTab: 'history' })}>History</button>
+        </div>
+        {leftTab === 'layers' && <div className="layer-order" role="group" aria-label="Layer order">
           <button type="button" className="mini-btn" title="New empty group, to draw into (⌘G with nothing selected)" aria-label="New group" onClick={newGroup}><Icon d="M3 7h6l2 2h10v10H3zM12 12v5M9.5 14.5h5" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!hasSel} title="Group the selected layers (⌘G)" aria-label="Group" onClick={groupSelection}><Icon d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h8v8H8z" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!selectedIds.some((id) => rows.find((r) => r.node.id === id)?.node.type === 'group')} title="Ungroup (⇧⌘G)" aria-label="Ungroup" onClick={ungroupSelection}><Icon d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9l6 6M15 9l-6 6" size={15} /></button>
@@ -49,9 +53,9 @@ export function LayersPanel() {
           <button type="button" className="mini-btn" disabled={!hasSel} title="Bring forward (⌘])" aria-label="Bring forward" onClick={() => arrangeSelection('forward')}><Icon d="M12 19V6M7 11l5-5 5 5" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!hasSel} title="Send backward (⌘[)" aria-label="Send backward" onClick={() => arrangeSelection('backward')}><Icon d="M12 5v13M7 13l5 5 5-5" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!hasSel} title="Send to back (⇧⌘[)" aria-label="Send to back" onClick={() => arrangeSelection('back')}><Icon d="M6 20h12M12 4v11M7 11l5 5 5-5" size={15} /></button>
-        </div>
+        </div>}
       </div>
-      {rows.length === 0 ? (
+      {leftTab === 'history' ? <HistoryPanel /> : rows.length === 0 ? (
         <p className="empty-note">No layers yet. Use <strong>Import SVG</strong> to bring in artwork.</p>
       ) : (
         <ul className="layer-list" role="tree" aria-label="Layers">
@@ -164,7 +168,7 @@ export function LayersPanel() {
         </ul>
       )}
 
-      {effectsShown && <EffectsPanel />}
+      {effectsShown && leftTab === 'layers' && <EffectsPanel />}
     </aside>
   );
 }

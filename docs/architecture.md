@@ -83,6 +83,16 @@ preferences, play state, tablet mode, recent colours, toasts…
 - Drags: call `beginGesture()` once at the start (one undo step), then `edit(…, { history: false })`
   on every move. `holdHistory(true)` suppresses undo steps from code that would add them (the
   tablet slider uses it to apply fields that commit through their own handlers).
+- **Undo steps** are `{ project, label?, meta?, at }` (`past`: the project before each change;
+  `future`: the project after each undone change). Name a step with `edit(fn, { label })`,
+  `beginGesture(label)` or, for an action that does some work first, `nameNextStep(label)` just
+  before its `edit` (it names the next step made in the same task and is forgotten at its end).
+  Unnamed steps are named in the History panel by comparing the two versions
+  (`core/historyLabel.describeChange`: "Moved Box", "Recoloured 3 layers", "Deleted Star, added
+  Copy"). `meta: { kind: 'polish', steps }` marks polish runs (script ids and settings) so they
+  can become recipes. `historyRows()` lists every step (done, then undone), `jumpToStep(n)` goes
+  to just after the first n, `clearHistory()` forgets them. History is not kept across reloads
+  (versions are for that). `HISTORY_LIMIT` steps are kept.
 - `setUi(patch)`: selection and other non-project state (no undo).
 - Draw / Animate (`phase`, `phaseOf`, `setPhase`, `editScope`) and how edits in Draw are spread
   to the whole animation: see [editor-ui.md](editor-ui.md) → Draw and Animate.

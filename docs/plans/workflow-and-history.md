@@ -1,6 +1,11 @@
-# Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions
+# Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions, pen buttons
 
-Status: **Phases 1–2 built** (2026-11-24); phases 3–6 planned. Phase 2: see
+Status: **Phases 1–3 built** (2026-11-24); phases 4–7 planned. Phase 3: see
+[architecture.md](../architecture.md) → Undo steps and [editor-ui.md](../editor-ui.md) → History
+tab. Decided while building phase 3: names are given with `nameNextStep(label)` before an action's
+`edit` (one line per action) where the action works in several places; a *Start* row jumps to
+before every step; the Effects panel hides while History is open; a tip, not a lesson step, the
+first time History opens. Phase 2: see
 [editor-ui.md](../editor-ui.md) → Copy / Paste style, Style tool, and Erase and Mirror. Decided while
 building phase 2: the Style chips are Fill, Stroke, Width profile, Opacity and Effects (Effects =
 blend, shadow, blur, now part of a copied style; off by default so ⌥⌘V behaves as before), and
@@ -29,6 +34,7 @@ another app wins over layers copied earlier in the tab.
 | Polish menu | A fixed list; sections "For plotters" / "For cutters" come from hard-coded sets (`PLOTTER_SCRIPTS`, `CUTTER_SCRIPTS`); `polishLast` remembers the last script | `ui/PolishOverlay.tsx`, `state/polish.ts` |
 | Running scripts in a row | `runPolishChain(steps)` runs scripts one after another on the whole drawing as **one undo step** (used by the plot wizard) | `state/polish.ts` |
 | Undo | `past` / `future` arrays of whole `Project` snapshots, `HISTORY_LIMIT = 200`, **no names on the steps**, lost on reload; ~130 `edit(` calls | `state/store.ts` |
+| Pen buttons (tablet mode) | Fixed: **upper** button click = undo (Pen: remove its last point; Extend: switch Extend ⇄ Shorten), upper drag over the canvas = pan; **lower** button = the round quick menu; mid Pencil stroke lower = place a corner, upper = remove the last point; the **eraser end** erases with the Pencil, the Pen and Erase | `useTabletButtons`, `startUpperButton`, `penUndo` in `ui/PenUi.tsx`; the eraser end in `Canvas.tsx` |
 | Library | IndexedDB `projects` + `projectMeta` (name, updated, thumb); one copy per project, overwritten by autosave | `state/library.ts`, `state/imageStore.ts` |
 
 Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing area).
@@ -50,6 +56,7 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
 | File history | **Versions**, stored per project in IndexedDB: automatic snapshots plus named ones you save. Linear, no branches. Restoring is one undo step, or *Open as a copy* |
 | Polish groups | Groups become data: built-in groups (Tidy up, Lines, For plotters, For cutters) are the defaults; you can rename, reorder, move scripts between groups, hide scripts, add groups. Stored app-wide (not in the project), with *Reset to default* |
 | Recipes | A recipe is a named list of steps `{ script, settings }` that runs as one undo step on the lasso, selection or whole drawing. Made three ways: **Record** (runs while recording become steps), **from History** (select polish rows → *Make recipe*), or by hand (add steps in the recipe editor). Recipes show in the menu like scripts, in any group |
+| Pen buttons | **Settings → Pen buttons**: what the upper button (click, and drag), the lower button and the eraser end do, as one *All tools* row plus a row per tool that can override it (*Same as all tools* by default). Stored per device (pens differ), with *Reset*. The defaults are exactly today's behaviour |
 | Custom scripts | Last phase and only after a sandbox spike passes (see phase 6). Your own scripts run with a warning on first use; imported ones show their code and ask before the first run |
 
 ## Phases
@@ -88,7 +95,7 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
 - Docs: editor-ui (tools), README, lessons: a step in the drawing lesson for Erase, a tip for
   the Style tool the first time Copy style is used from the menu.
 
-### Phase 3: action history (foundation for recording)
+### Phase 3: action history (foundation for recording) (built)
 
 - `EditOptions.label?: string` and `EditOptions.meta?` (e.g. `{ kind: 'polish', steps: [...] }`).
   `past` / `future` become `{ project, label, meta, at }`. `beginGesture(label?)` likewise.
@@ -177,6 +184,31 @@ Spike before building (a day): worker + prelude, try the known ways out, measure
 trip for a 5,000-point drawing (the structured clone of targets must not make hover previews
 sluggish).
 
+### Phase 7: pen buttons per tool (Settings)
+
+- **What can be set**, per button: *upper click*, *upper drag*, *lower click*, *eraser end*.
+- **Actions** (a short fixed list, plain words): Undo, Redo, Quick menu, Pan (drag), Zoom
+  (drag up / down), Erase (eraser end: erase with any tool, or *Nothing*), Switch to the Pencil
+  ⇄ Erase, Tool's own switch (Extend ⇄ Shorten, Pen: remove last point, Polish: run again),
+  Hold for Select (the Select tool while the button is down), Previous tool, Delete selection,
+  Right-click menu, Nothing. Drag slots offer only the drag actions (Pan, Zoom, Nothing).
+- **Model:** `core/penButtons.ts` (pure, tested): `PenButtonMap = { all: Slots, tools:
+  Partial<Record<ToolId, Partial<Slots>>> }`, `penAction(map, tool, slot)` resolves a tool's
+  own choice, else *All tools*, else the built-in default. The defaults reproduce today's
+  behaviour, including *Undo* meaning "the tool's own undo" (Pen point, Extend switch).
+- **Using it:** `useTabletButtons` and `startUpperButton` ask `penAction` instead of their fixed
+  branches; the eraser-end check in `Canvas.tsx` asks it too. Mid-Pencil-stroke corner / remove
+  point stays fixed (it is part of drawing a stroke, not a tool choice).
+- **Settings UI:** a *Pen buttons* section in `SettingsDialog.tsx`: a small table, rows = *All
+  tools* + each tool shown in the toolbar, columns = the four slots, each a select; a tool row's
+  choices start as *Same as all tools*. Stored in `localStorage` (`velori.ui.penButtons.v1`)
+  next to the view settings, with *Reset to default*. A note says the buttons only reach Velori
+  in tablet mode and when the pen's driver sends them as middle / right clicks (Wacom and others
+  can remap them first).
+- **Lessons:** the tablet lesson steps that say what a button does (`kp(…)` texts) read the
+  current mapping (`penAction`) so they stay true after a change; a tip in Settings the first
+  time a button is changed. Docs: editor-ui (tablet mode), README (tablet mode, Settings).
+
 ## Docs, lessons, README per phase
 
 Every phase updates its area doc (editor-ui, polish, architecture), README (features,
@@ -194,3 +226,6 @@ shortcuts) and lessons as listed above, and this plan's status line.
 6. Polish groups, layout and recipes are stored **for the whole app**, not in the project.
 7. Custom scripts: imported scripts are allowed; showing the code and a warning before the first
    run is enough.
+8. Pen buttons per tool live in Settings (added 2026-11-24; phase 7), stored per device; the
+   mid-Pencil-stroke buttons (corner / remove last point) stay fixed; phase 7 is built before
+   phase 4.

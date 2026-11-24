@@ -795,6 +795,7 @@ export interface Tip {
 export const TIPS: Tip[] = [
   { id: 'pen', lesson: 'pen', text: 'First time with the Pen?', when: (s, p) => s.tool === 'pen' && p.tool !== 'pen' },
   { id: 'style', lesson: 'transform', text: 'Style tool: select the layers to change first, then click the shape whose look they should take. The chips choose what is taken.', when: (s, p) => s.tool === 'style' && p.tool !== 'style' },
+  { id: 'history', lesson: 'basics', text: 'History lists every change by name. Click one to go back to just after it; later ones stay greyed until you change something new.', when: (s, p) => s.leftTab === 'history' && p.leftTab !== 'history' },
   { id: 'pencil', lesson: 'pencil', text: 'The Pencil has a few tricks: grid snapping and dropping corners mid-stroke.', when: (s, p) => s.tool === 'pencil' && p.tool !== 'pencil' },
   { id: 'direct', lesson: 'pen', text: 'Point select edits single points: radius, handles and morph pins. Drag a segment to bend it into an arc; arcs stay round when you move their points. Ringed points are shared with another shape and move together.', when: (s, p) => s.tool === 'direct' && p.tool !== 'direct' },
   { id: 'joints', lesson: 'joints', text: 'Two shapes share a point now: it moves both. Want the tour of joined points?', when: (s, p) => s.projectId === p.projectId && s.tool === 'direct' && sharedPoint(s) && !sharedPoint(p) },

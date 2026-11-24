@@ -74,6 +74,25 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .panel.right { width: 288px; border-left: 1px solid var(--border); }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 8px; }
 .panel-head.with-border { border-top: 1px solid var(--border); margin-top: 4px; }
+/* Left panel tabs: Layers | History (they look like the panel headings). */
+.panel-tabs { display: flex; gap: 12px; }
+.panel-tabs button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; background: none; font-size: 11.5px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
+.panel-tabs button:hover { color: var(--text); }
+.panel-tabs button.on { color: var(--text-2); border-bottom-color: var(--accent); }
+/* History tab (ui/HistoryPanel.tsx). */
+.history { display: flex; flex-direction: column; min-height: 0; }
+.history-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 16px 6px; font-size: 11.5px; color: var(--text-3); }
+.history-bar button { border: 1px solid var(--border); background: var(--panel); border-radius: 6px; padding: 2px 8px; font-size: 11.5px; color: var(--text-2); }
+.history-bar button:disabled { opacity: 0.4; }
+.history-list { list-style: none; margin: 0; padding: 0 8px 12px; }
+.history-row { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; text-align: left; font-size: 12.5px; color: var(--text); }
+.history-row:hover { background: var(--muted-fill); }
+.history-row.current { background: var(--accent-tint); box-shadow: inset 2px 0 0 var(--accent); }
+.history-row.undone { color: var(--text-3); }
+.history-row.undone .history-name { text-decoration: line-through; text-decoration-color: var(--border); }
+.history-row.start { color: var(--text-2); font-style: italic; }
+.history-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-time { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .panel h2, .section h2 { margin: 0; font-size: 11.5px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; }
 .hint { font-size: 12px; color: var(--text-3); }
 .empty-note { margin: 4px 16px 12px; color: var(--text-2); line-height: 1.5; }

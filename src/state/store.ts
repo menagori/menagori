@@ -208,6 +208,8 @@ export interface EditorState {
   polishLasso: { add: Vec[][]; sub: Vec[][] } | null;
   polishMenu: boolean;
   polishLast: string | null;
+  /** The left panel's tab: the layer list or the History of undo steps. */
+  leftTab: 'layers' | 'history';
 }
 
 const AUTOSAVE_KEY = 'velori.autosave.v1';
@@ -293,6 +295,7 @@ let state: EditorState = {
   polishLasso: null,
   polishMenu: false,
   polishLast: null,
+  leftTab: 'layers',
 };
 state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
 
@@ -306,8 +309,16 @@ export function activeAssistantOf(s: EditorState): Assistant | null {
   return s.project.assistants?.find((a) => a.id === s.activeAssistant) ?? null;
 }
 
-let past: Project[] = [];
-let future: Project[] = [];
+/**
+ * An undo step: the project before a change, the change's name (when the action gave one; the
+ * History panel names the others by comparing), what it was (polish runs, for recipes) and when.
+ * In `future`, `project` is the project after the change (what redo brings back).
+ */
+interface Step { project: Project; label?: string; meta?: StepMeta; at: number }
+/** What a step was, for features that reuse steps (a polish run can become a recipe step). */
+export type StepMeta = { kind: 'polish'; steps: { script: string; values: Record<string, number | boolean | string> }[] };
+let past: Step[] = [];
+let future: Step[] = [];
 const listeners = new Set<() => void>();
 let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -377,7 +388,7 @@ export async function hydrateReferences() {
   // Keep any edits made meanwhile; only swap in the image data.
   const merged = cur.map((r) => (r.src.startsWith('idb:') && ids.has(r.id) ? { ...r, src: filled.find((f) => f.id === r.id)!.src } : r));
   state = { ...state, project: { ...state.project, references: merged } };
-  past = past.map((p) => (p.references ? { ...p, references: p.references.map((r) => merged.find((m) => m.id === r.id && r.src.startsWith('idb:')) ?? r) } : p));
+  past = past.map((st) => { const p = st.project; return p.references ? { ...st, project: { ...p, references: p.references.map((r) => merged.find((m) => m.id === r.id && r.src.startsWith('idb:')) ?? r) } } : st; });
   emit();
 }
 setTimeout(() => { hydrateReferences().catch(() => {}); }, 0);
@@ -404,6 +415,9 @@ export function setUi(patch: Partial<EditorState>): void {
 export interface EditOptions {
   /** false = do not create an undo step (used while dragging; call beginGesture first). */
   history?: boolean;
+  /** The step's name in History ("Pasted 2 layers"); without one it is named by what changed. */
+  label?: string;
+  meta?: StepMeta;
 }
 
 /** Changes the project. The callback receives a fresh copy it may mutate. */
@@ -417,11 +431,7 @@ export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void
   toInputView(draft);
   fn(draft);
   fromInputView(draft);
-  if (opts.history !== false && !holding) {
-    past.push(state.project);
-    if (past.length > HISTORY_LIMIT) past.shift();
-    future = [];
-  }
+  if (opts.history !== false && !holding) pushStep({ project: state.project, label: opts.label ?? takeNextName(), meta: opts.meta, at: Date.now() });
   // Draw view: a drag is spread to the whole animation when it ends, a single edit right away.
   if (editScope()) {
     if (inGesture) { if (!pending) pending = { before: gestureBefore ?? prev }; }
@@ -529,36 +539,84 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keyup', later);
 }
 
-/** Saves one undo step at the start of a drag; the drag then edits with history: false. */
-export function beginGesture(): void {
-  finishScopedEdit();
-  gestureBefore = state.project;
-  past.push(state.project);
+let nextName: string | null = null;
+/**
+ * Names the next undo step made in this task (an action that edits in several places, or after
+ * some work, says once what it does). Forgotten at the end of the task when no step was made.
+ */
+export function nameNextStep(label: string): void {
+  nextName = label;
+  queueMicrotask(() => { nextName = null; });
+}
+function takeNextName(): string | undefined {
+  const n = nextName ?? undefined;
+  nextName = null;
+  return n;
+}
+
+function pushStep(step: Step): void {
+  past.push(step);
   if (past.length > HISTORY_LIMIT) past.shift();
   future = [];
 }
 
-export function undo(): void {
+/** Saves one undo step at the start of a drag; the drag then edits with history: false. */
+export function beginGesture(label?: string): void {
+  finishScopedEdit();
+  gestureBefore = state.project;
+  pushStep({ project: state.project, label: label ?? takeNextName(), at: Date.now() });
+}
+
+/** One step back or forward without telling anyone (undo, redo and History jumps). */
+function stepBy(dir: -1 | 1): boolean {
+  const from = dir < 0 ? past : future, to = dir < 0 ? future : past;
+  const st = from.pop();
+  if (!st) return false;
+  to.push({ ...st, project: state.project });
+  state = { ...state, project: st.project, selectedKeys: liveRefs(inputView(st.project).nodes, state.selectedKeys) };
+  return true;
+}
+
+function moveInHistory(dir: -1 | 1, n: number): void {
   pending = null;
   gestureBefore = null;
   dropScopeToast();
-  const prev = past.pop();
-  if (!prev) return;
-  future.push(state.project);
-  state = { ...state, project: prev, selectedKeys: liveRefs(inputView(prev).nodes, state.selectedKeys) };
+  let moved = false;
+  for (let i = 0; i < n; i++) { if (!stepBy(dir)) break; moved = true; }
+  if (!moved) return;
   scheduleAutosave();
   emit();
 }
 
-export function redo(): void {
-  pending = null;
-  gestureBefore = null;
-  dropScopeToast();
-  const next = future.pop();
-  if (!next) return;
-  past.push(state.project);
-  state = { ...state, project: next, selectedKeys: liveRefs(inputView(next).nodes, state.selectedKeys) };
-  scheduleAutosave();
+export function undo(): void { moveInHistory(-1, 1); }
+export function redo(): void { moveInHistory(1, 1); }
+
+/** A row of the History panel: one change, from `before` to `after`. */
+export interface HistoryRow { before: Project; after: Project; label?: string; meta?: StepMeta; at: number; done: boolean }
+
+/** Every undo step, oldest first: the ones done (undo goes back through them), then the ones undone. */
+export function historyRows(): HistoryRow[] {
+  const rows: HistoryRow[] = past.map((st, i) => ({ before: st.project, after: past[i + 1]?.project ?? state.project, label: st.label, meta: st.meta, at: st.at, done: true }));
+  let cur = state.project;
+  for (let j = future.length - 1; j >= 0; j--) {
+    const st = future[j];
+    rows.push({ before: cur, after: st.project, label: st.label, meta: st.meta, at: st.at, done: false });
+    cur = st.project;
+  }
+  return rows;
+}
+
+/** Goes to the moment after the first `done` steps (0: before them all), undoing or redoing as many as it takes. */
+export function jumpToStep(done: number): void {
+  const d = done - past.length;
+  if (d < 0) moveInHistory(-1, -d);
+  else if (d > 0) moveInHistory(1, d);
+}
+
+/** Forgets every undo step (the project stays as it is). */
+export function clearHistory(): void {
+  past = [];
+  future = [];
   emit();
 }
 

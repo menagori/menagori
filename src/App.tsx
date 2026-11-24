@@ -76,6 +76,8 @@ export function App() {
     let pasteInPlaceAt = -Infinity;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      // ⌥⌘Z: the History tab (opens it, or goes back to Layers). e.code: ⌥ changes e.key on a Mac.
+      if (mod && e.altKey && e.code === 'KeyZ' && !isTyping(e.target)) { e.preventDefault(); setUi({ leftTab: getState().leftTab === 'history' ? 'layers' : 'history' }); return; }
       if (mod && e.key.toLowerCase() === 'z') {
         if (isTyping(e.target)) return;
         e.preventDefault();

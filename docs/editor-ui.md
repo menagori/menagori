@@ -74,6 +74,19 @@ limit) stays visible as `.opt-editing` text.
   on a group row. `leaveGroup(all?)`: Esc when nothing is selected (one level up; the group gets
   selected), the canvas breadcrumb (`.group-crumbs`, replaces the size line), ⤴ on the entered
   row. Selecting a layer outside the group (Layers panel) leaves it. Opening a project leaves it.
+
+## History tab (`ui/HistoryPanel.tsx`)
+
+- The left panel has two tabs, **Layers** and **History** (`EditorState.leftTab`; ⌥⌘Z switches,
+  matched on `e.code` since ⌥ changes `e.key` on a Mac). The Effects panel shows under Layers only.
+- One row per undo step, newest at the top, with its time; the current one is marked, undone ones
+  are greyed and struck through until something new is done (which drops them). A click jumps to
+  just after that step (`jumpToStep`), the *Start* row to before them all. *Clear* (with a
+  confirm) forgets the steps, not the drawing.
+- Names: the action's own (`nameNextStep` / `label`), else `describeChange` worked out in idle
+  time (newest first, ≤ 8 ms a slice) and cached in a `WeakMap` by the version before the change
+  (checked against the version after: a Draw-view scope swap changes it). A row shows *…* until
+  its name is ready.
 - While inside: `Canvas.tsx` fades every sibling of the group and of each group around it with
   generated CSS on `[data-node-id]` (opacity 0.22, no pointer events), so the renderers are
   unchanged; `resolveClick` and box select stay inside it; Layers dims rows outside

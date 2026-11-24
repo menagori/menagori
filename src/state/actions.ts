@@ -61,7 +61,7 @@ import type { RepeatOptions } from '../core/repeat';
 import { clipToArea, hasArea } from '../core/drawArea';
 import { pointsToD } from '../core/pathPoints';
 import type { LayerStyle, StylePart } from '../core/style';
-import { activeAssistantOf, beginGesture, edit, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
+import { activeAssistantOf, beginGesture, edit, nameNextStep, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import type { ToolId, ToolOptions } from './store';
 
@@ -258,6 +258,7 @@ export function shiftAnimation(nodeId: string, original: SceneNode, dt: number, 
 export function deleteSelectedKeys(): boolean {
   const { selectedKeys: refs, selectedEffect } = getState();
   if (!refs.length) return false;
+  nameNextStep('Deleted keyframes');
   edit((p) => {
     if (selectedEffect) {
       const n = findNode(p.nodes, selectedEffect.nodeId);
@@ -322,6 +323,7 @@ export function pasteKeysAtPlayhead(): void {
   // Paste onto the selected layer if exactly one is selected, else back onto the original layers.
   const target = s.selectedIds.length === 1 ? s.selectedIds[0] : undefined;
   let refs: KeyRef[] = [];
+  nameNextStep('Pasted keyframes');
   edit((p) => { refs = pasteKeys(p.nodes, clipboard, s.time, p.duration, target); });
   setUi({ selectedKeys: refs });
   if (!refs.length) showToast('Nothing to paste onto. Select a layer first.');
@@ -705,6 +707,7 @@ export function importSvgText(text: string, fileName: string, at?: Vec): void {
     if (at) centreOn([node], getState().time, at);
     const longer = duration > projectDuration + 1e-6;
     const inside = insideGroupOf();
+    nameNextStep(`Imported ${fileName}`);
     edit((p) => {
       addInto(p, inside, [node], getState().time);
       // The animation needs the time it takes.
@@ -795,6 +798,7 @@ export function duplicateSelection(): void {
   const originals = topSelected();
   if (!originals.length) { showToast('Select a layer to duplicate.'); return; }
   const made: string[] = [];
+  nameNextStep(`Duplicated ${namedList(originals)}`);
   edit((p) => {
     const pairs: { from: string; to: string }[] = [];
     for (const o of originals) {
@@ -810,6 +814,9 @@ export function duplicateSelection(): void {
   });
   setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedKeys: [] });
 }
+
+/** A layer's name, or how many there are (for History). */
+const namedList = (nodes: { name: string }[]): string => (nodes.length === 1 ? nodes[0].name || 'a layer' : `${nodes.length} layers`);
 
 const copyName = (name: string) => (/ copy( \d+)?$/.test(name) ? name.replace(/ copy( (\d+))?$/, (_m, _a, n) => ` copy ${n ? Number(n) + 1 : 2}`) : `${name} copy`);
 
@@ -839,6 +846,7 @@ export function pasteLayers(text?: string, opts: { inPlace?: boolean } = {}): bo
   const after = s.selectedIds.length ? s.selectedIds[s.selectedIds.length - 1] : null;
   const inside = insideGroupOf();
   const made: string[] = [];
+  nameNextStep(`${opts.inPlace ? 'Pasted in place' : 'Pasted'} ${namedList(clip.nodes)}`);
   edit((p) => {
     // Where they go: next to the selection (in its parent), else into the open group, else on top.
     const g = !after && inside ? findNode(p.nodes, inside) : null;
@@ -1019,6 +1027,7 @@ export async function addReferenceImage(file: File, at?: { x: number; y: number 
       x: Math.round(cx - rw / 2), y: Math.round(cy - rh / 2), width: rw, height: rh,
       opacity: 0.5, visible: true, locked: true,
     };
+    nameNextStep('Added a reference image');
     edit((p) => { p.references = [...(p.references ?? []), ref]; });
     if (!getState().canvasPrefs.showRefs) setCanvasPrefs({ showRefs: true });
     showToast('Reference image added. It is locked and never exported; change it under Reference images in Properties.');
@@ -1260,6 +1269,7 @@ export function styleFromLayer(id: string): void {
   if (!ids.length) { showToast('Style picked. Select the layers to change (⌘-click), then click a shape again, or paste it with ⌥⌘V.'); return; }
   const parts = styleParts();
   if (!parts.length) { showToast('Turn on at least one of Fill, Stroke, Width profile, Opacity or Effects in the bar.'); return; }
+  nameNextStep(`Took the style of ${src!.name}`);
   edit((p) => {
     for (const n of topSelectedOf(p.nodes, new Set(ids))) if (!n.locked) applyStyle(n, st, s.time, parts);
   });
@@ -1272,6 +1282,7 @@ export function pasteStyle(): void {
   if (!style) { showToast('Copy a style first (⌥⌘C).'); return; }
   if (!ids.length) { showToast('Select the layers to paste the style on.'); return; }
   const t = getState().time;
+  nameNextStep('Pasted style');
   edit((p) => {
     for (const n of topSelectedOf(p.nodes, new Set(ids))) if (!n.locked) applyStyle(n, style, t, styleParts());
   });
@@ -1280,6 +1291,7 @@ export function pasteStyle(): void {
 export function swapFillStroke(): void {
   const ids = getState().selectedIds;
   if (!ids.length) return;
+  nameNextStep('Swapped fill and stroke');
   edit((p) => {
     const seen = new Set<string>();
     const swap = (n: SceneNode) => {
@@ -1415,6 +1427,7 @@ export function groupSelection(): void {
   const gid = newId();
   let ok = false;
   const name = `Group ${nextLayerNumber()}`;
+  nameNextStep('Grouped layers');
   edit((p) => {
     const list = siblingList(p.nodes, picked[0].id);
     if (!list || !picked.every((n) => list.some((x) => x.id === n.id))) return;
@@ -1442,6 +1455,7 @@ export function ungroupSelection(): void {
   if (!groups.length) { showToast('Select a group to ungroup.'); return; }
   const freed: string[] = [];
   let kept = 0;
+  nameNextStep('Ungrouped');
   edit((p) => {
     const maskIds = new Set<string>();
     walk(p.nodes, (n) => { if (n.mask) maskIds.add(n.mask.id); });
@@ -1584,6 +1598,7 @@ export function eraseSweep(sweep: Vec[], r: number): void {
   const nodes = structuredClone(s.project.nodes);
   const report = eraseAlong(nodes, sweep, r, s.time, () => newId(), insideGroupOf(s), activeArea(s));
   if (!report.changed) return;
+  nameNextStep('Erased');
   edit((p) => { p.nodes = nodes; });
   const sel = s.selectedIds.filter((id) => findNode(nodes, id));
   if (sel.length !== s.selectedIds.length) setUi({ selectedIds: sel, selectedId: sel[sel.length - 1] ?? null, selectedPoints: [] });

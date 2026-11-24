@@ -200,7 +200,7 @@ export function runPolish(id: string): void {
   const nothing = !result.changed.length && !result.removed.length && !result.added.length && !result.restyled?.length;
   if (nothing) { showToast(`${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`); return; }
   // Text layers and grouped lines are made in their source's place (layers inside a group: there).
-  edit((p) => applyToProject(p, result, found, s.time));
+  edit((p) => applyToProject(p, result, found, s.time), { label: `Polish: ${script.name}`, meta: { kind: 'polish', steps: [{ script: id, values: { ...polishValues(id) } }] } });
   foldNewGroups(s.project.nodes);
   const live = new Set<string>();
   walk(getState().project.nodes, (n) => live.add(n.id));
@@ -230,7 +230,7 @@ export function runPolishChain(steps: { id: string; values: Record<string, numbe
       const result = script.run({ lasso: EVERYWHERE, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: getState().project.background });
       applyToProject(p, result, found, s.time);
     }
-  });
+  }, { label: steps.length === 1 ? `Polish: ${polishScript(steps[0].id)?.name ?? steps[0].id}` : `Polish: ${steps.length} scripts`, meta: { kind: 'polish', steps: steps.map((st) => ({ script: st.id, values: { ...st.values } })) } });
   foldNewGroups(s.project.nodes);
 }
 
