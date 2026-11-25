@@ -1,6 +1,6 @@
 # Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions, pen buttons
 
-Status: **Phases 1–5 and 7 built** (2026-11-25); phase 6 planned. Phase 4: see
+Status: **All phases built** (2026-11-25). Phase 6: see [polish.md](../polish.md) → Custom scripts. Phase 4: see
 [polish.md](../polish.md) → Groups and recipes. Decided while building phase 4: recipes are kept in
 `localStorage` like the layout (small; no IndexedDB store needed); rows move with ▲ ▼ (not
 dragging); recipe steps can be removed and added but their settings are not edited (a step takes
@@ -173,7 +173,16 @@ Original plan:
   with versions puts them back in the library. Examples and showcases are saved without.
 - Docs: architecture (library and autosave), README, a tip the first time a version is restored.
 
-### Phase 6: custom polish scripts (only if the sandbox holds)
+### Phase 6: custom polish scripts (only if the sandbox holds) (built)
+
+As built: the spike went straight to the fallback, a sandboxed iframe (opaque origin, its own
+CSP) hosting the workers, because the app has no CSP of its own, so a worker on the app's origin
+could still `import()` from anywhere and open IndexedDB. The spike's checks all passed (see
+polish.md). Scripts are stored in localStorage, not IndexedDB, so they load before the menu
+layout (an async load would drop them from their groups); the code is capped at 100,000
+characters. Own scripts need no warning (saving approves them); imported ones open read-only
+with a warning until *Trust*. Recipes with custom steps have no hover preview. Original plan:
+
 
 A custom script is the same contract as a built-in one: settings (`SettingSpec[]`, so the menu
 draws its controls) and `run(input) → result`, written in JavaScript.

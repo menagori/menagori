@@ -36,7 +36,13 @@ export const PLOTTER_SCRIPTS = new Set(['hatch', 'hidden', 'text', 'order']);
 /** The scripts that prepare a drawing for a cutter (listed under "For cutters"). */
 export const CUTTER_SCRIPTS = new Set(['cutout', 'bridges']);
 
-export const polishScript = (id: string): PolishScript | undefined => POLISH_SCRIPTS.find((s) => s.id === id);
+let customScripts: PolishScript[] = [];
+/** The user's custom scripts (set by the app when they load or change; see ui/customScripts.ts). */
+export function setCustomScripts(list: PolishScript[]): void { customScripts = list; }
+export const getCustomScripts = (): PolishScript[] => customScripts;
+
+/** A built-in or custom script by id. */
+export const polishScript = (id: string): PolishScript | undefined => POLISH_SCRIPTS.find((s) => s.id === id) ?? customScripts.find((s) => s.id === id);
 
 export type { PolishScript, PolishInput, PolishResult, PolishTarget, Lasso, SettingSpec, TargetStyle } from './types';
 export { settingValue } from './types';

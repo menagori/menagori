@@ -26,6 +26,7 @@ import { ExportDialog } from './ui/ExportDialog';
 import { SettingsDialog } from './ui/SettingsDialog';
 import { ProjectsDialog } from './ui/ProjectsDialog';
 import { VersionsDialog } from './ui/VersionsDialog';
+import { ScriptEditor } from './ui/ScriptEditor';
 import { saveNamedVersion } from './state/versions';
 
 function isTyping(target: EventTarget | null): boolean {
@@ -245,6 +246,7 @@ export function App() {
       <ExportDialog />
       <ProjectsDialog />
       <VersionsDialog />
+      <ScriptEditor />
       <SettingsDialog />
       <QuickMenu />
       <TabletSlider />

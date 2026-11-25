@@ -18,6 +18,10 @@ import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
 import { edit, getState, insideGroupOf, setUi, showToast } from './store';
 import { versionBefore } from './versions';
+import { runInSandbox } from './scriptSandbox';
+import { checkCode, cleanResult } from '../core/polish/validate';
+import type { PolishInput, PolishScript } from '../core/polish';
+import { toInputView } from '../core/generators';
 import type { PolishRecipe, RecipeStep } from '../core/polish/recipes';
 
 /** What the scripts work on: the lasso, the selection, or everything. */
@@ -68,7 +72,7 @@ export const polishValues = (id: string) => getState().toolOptions.polishValues?
 export function polishPreview(id: string): { result: PolishResult; found: Found[]; ms: number } | null {
   const lasso = activeLasso();
   const script = polishScript(id);
-  if (!lasso || !script) return null;
+  if (!lasso || !script || script.custom) return null;
   // Reading the layers is cached per lasso (done when it is drawn); the budget is for the script.
   const found = polishTargets(lasso);
   const t0 = performance.now();
@@ -188,6 +192,57 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
   for (const id of result.removed) removeNode(p.nodes, id);
 }
 
+// ---------- Custom scripts (run in a sandbox, so asynchronously) ----------
+
+/** Time limits for a custom script (ms): a run, and a hover preview. */
+export const CUSTOM_LIMIT = { run: 3000, preview: 600 };
+
+/** A script's settings with their defaults filled in (custom scripts get every value). */
+const fullValues = (script: PolishScript, values: Record<string, number | boolean | string>) => Object.fromEntries(script.settings.map((st) => [st.key, settingValue(script, values, st.key)]));
+
+export type CustomRun = { ok: true; result: PolishResult } | { ok: false; error: string; line?: number; timeout?: boolean };
+
+/** Runs a custom script in its sandbox on `input` and checks what it sends back. */
+export async function runCustom(script: PolishScript, input: PolishInput, limit = CUSTOM_LIMIT.run): Promise<CustomRun> {
+  if (!script.custom) return { ok: true, result: script.run(input) };
+  if (!script.custom.approved) return { ok: false, error: 'This script came from someone else: read it and press Trust and run first.' };
+  const bad = checkCode(script.custom.code);
+  if (bad) return { ok: false, error: bad };
+  const r = await runInSandbox(script.id, script.custom.code, { ...input, values: fullValues(script, input.values) }, limit);
+  if (!r.ok) return r;
+  const clean = cleanResult(r.value, new Set(input.targets.map((t) => t.id)));
+  return clean.ok ? { ok: true, result: clean.value } : { ok: false, error: clean.error };
+}
+
+/** Says what went wrong with a custom script, with a button to open it. */
+function customError(script: PolishScript, r: { error: string; line?: number }): void {
+  showToast(`${script.name}: ${r.line ? `line ${r.line}: ` : ''}${r.error}`, 'error', { label: 'Edit script', run: () => setUi({ scriptEditor: script.id }) });
+}
+
+/** What a custom script would do now (the menu's preview), or null when it can't say quickly. */
+export async function customPreview(id: string): Promise<{ result: PolishResult; found: Found[]; ms: number } | null> {
+  const lasso = activeLasso();
+  const script = polishScript(id);
+  if (!lasso || !script?.custom?.approved) return null;
+  const found = polishTargets(lasso);
+  const t0 = performance.now();
+  const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background }, CUSTOM_LIMIT.preview);
+  return r.ok ? { result: r.result, found, ms: performance.now() - t0 } : null;
+}
+
+async function runPolishCustom(id: string, script: PolishScript): Promise<void> {
+  const s = getState();
+  const lasso = activeLasso();
+  if (!lasso) return;
+  if (!script.custom!.approved) { setUi({ scriptEditor: id, polishMenu: false }); return; }
+  const found = polishTargets(lasso);
+  if (!found.length) { showToast('Nothing to polish here: no visible, unlocked shapes or text.'); return; }
+  const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: s.project.background });
+  if (!r.ok) { customError(script, r); return; }
+  if (getState().project !== s.project || getState().time !== s.time) { showToast(`${script.name}: the drawing changed while it ran. Run it again.`); return; }
+  commitPolish(id, script, r.result, found, s);
+}
+
 /** Runs a script: one undo step. */
 export function runPolish(id: string): void {
   const s = getState();
@@ -195,9 +250,15 @@ export function runPolish(id: string): void {
   const script = polishScript(id);
   if (!lasso || !script) return;
   if (polishScope() === 'selection' && !s.selectedIds.length) { showToast('Select the layers to polish first (or choose Whole drawing).'); return; }
+  if (script.custom) { void runPolishCustom(id, script); return; }
   const found = polishTargets(lasso);
   if (!found.length) { showToast('Nothing to polish here: no visible, unlocked shapes or text.'); return; }
   const result = script.run({ lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
+  commitPolish(id, script, result, found, s);
+}
+
+/** Writes a script's result into the project as one undo step (after a run). */
+function commitPolish(id: string, script: PolishScript, result: PolishResult, found: Found[], s: ReturnType<typeof getState>): void {
   setUi({ polishLast: id, polishMenu: false });
   // Recording a recipe: this run is its next step (with the settings it ran with).
   const rec = getState().polishRecording;
@@ -232,7 +293,7 @@ export function runPolishChain(steps: { id: string; values: Record<string, numbe
   edit((p) => {
     for (const st of steps) {
       const script = polishScript(st.id);
-      if (!script) continue;
+      if (!script || script.custom) continue;
       const found = collectTargets({ ...s.project, nodes: p.nodes }, s.time, { text: true });
       const result = script.run({ lasso: EVERYWHERE, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: getState().project.background });
       applyToProject(p, result, found, s.time);
@@ -258,7 +319,7 @@ function runStepsOn(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso
   const only = scope === 'selection' ? new Set(s.selectedIds) : null;
   for (const st of steps) {
     const script = polishScript(st.script);
-    if (!script) continue;
+    if (!script || script.custom) continue;
     // Read again each step: the step before may have changed, removed or added layers.
     const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
     const result = script.run({ lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
@@ -266,13 +327,33 @@ function runStepsOn(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso
   }
 }
 
+/** Like runStepsOn, for recipes with custom scripts (they run in a sandbox). Stops at the first error. */
+async function runStepsOnAsync(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso, t: number): Promise<{ error: string; line?: number; script: PolishScript } | null> {
+  const s = getState();
+  const inside = insideGroupOf(s);
+  const scope = polishScope();
+  const only = scope === 'selection' ? new Set(s.selectedIds) : null;
+  for (const st of steps) {
+    const script = polishScript(st.script);
+    if (!script) continue;
+    const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
+    const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
+    if (!r.ok) return { ...r, script };
+    applyToProject(p, r.result, found, t);
+  }
+  return null;
+}
+
+const hasCustom = (recipe: PolishRecipe) => recipe.steps.some((st) => !!polishScript(st.script)?.custom);
+
 /**
  * What a recipe would do, for the menu's preview: its steps run on a copy, and what changed is
  * given as one result (outlines before the first step and after the last).
  */
 export function recipePreview(recipe: PolishRecipe): { result: PolishResult; found: Found[]; ms: number } | null {
   const lasso = activeLasso();
-  if (!lasso || !recipe.steps.length) return null;
+  // Recipes with custom scripts: no hover preview (their scripts run in a sandbox, asynchronously).
+  if (!lasso || !recipe.steps.length || hasCustom(recipe)) return null;
   const s = getState();
   const found = polishTargets(lasso);
   const t0 = performance.now();
@@ -299,6 +380,7 @@ export function runRecipe(recipe: PolishRecipe): void {
   if (!lasso) return;
   if (!recipe.steps.length) { showToast(`${recipe.name} has no steps yet: add some under Edit list.`); return; }
   if (polishScope() === 'selection' && !s.selectedIds.length) { showToast('Select the layers to polish first (or choose Whole drawing).'); return; }
+  if (hasCustom(recipe)) { void runRecipeAsync(recipe, lasso); return; }
   const before = s.project;
   // Run on a copy first: when nothing changes there is no undo step.
   const copy = { nodes: structuredClone(before.nodes) };
@@ -311,6 +393,31 @@ export function runRecipe(recipe: PolishRecipe): void {
   // Again inside the edit: it works on the user's own keys (generators' results are written after).
   edit((p) => runStepsOn(p, recipe.steps, lasso, s.time), { label: `Recipe: ${recipe.name}`, meta: { kind: 'polish', steps: structuredClone(recipe.steps) } });
   foldNewGroups(before.nodes);
+  const live = new Set<string>();
+  walk(getState().project.nodes, (n) => live.add(n.id));
+  const sel = getState().selectedIds.filter((x) => live.has(x));
+  if (sel.length !== getState().selectedIds.length) setUi({ selectedIds: sel, selectedId: sel[sel.length - 1] ?? null });
+  if (!getState().toast?.action) showToast(`${recipe.name} done (${recipe.steps.length} step${recipe.steps.length === 1 ? '' : 's'}).`);
+}
+
+/** A recipe with custom scripts: its steps run on a copy (as the user's own keys), then the copy goes in as one undo step. */
+async function runRecipeAsync(recipe: PolishRecipe, lasso: Lasso): Promise<void> {
+  const s = getState();
+  const unapproved = recipe.steps.map((st) => polishScript(st.script)).find((sc) => sc?.custom && !sc.custom.approved);
+  if (unapproved) { setUi({ scriptEditor: unapproved.id, polishMenu: false }); return; }
+  const copy = structuredClone(s.project);
+  toInputView(copy);
+  const raw = JSON.stringify(copy.nodes);
+  setUi({ polishMenu: false });
+  const err = await runStepsOnAsync(copy, recipe.steps, lasso, s.time);
+  if (err) { customError(err.script, err); return; }
+  const rec = getState().polishRecording;
+  if (rec) setUi({ polishRecording: [...rec, ...structuredClone(recipe.steps)] });
+  if (JSON.stringify(copy.nodes) === raw) { showToast(`${recipe.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`); return; }
+  if (getState().project !== s.project || getState().time !== s.time) { showToast(`${recipe.name}: the drawing changed while it ran. Run it again.`); return; }
+  versionBefore(`Recipe: ${recipe.name}`);
+  edit((p) => { p.nodes = copy.nodes; }, { label: `Recipe: ${recipe.name}`, meta: { kind: 'polish', steps: structuredClone(recipe.steps) } });
+  foldNewGroups(s.project.nodes);
   const live = new Set<string>();
   walk(getState().project.nodes, (n) => live.add(n.id));
   const sel = getState().selectedIds.filter((x) => live.has(x));

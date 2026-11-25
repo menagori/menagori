@@ -1,0 +1,176 @@
+// The custom polish script editor: name, what it does, and its code (JavaScript with line
+// numbers). Test runs it on what the Polish tool has now (lasso, selection or whole drawing) and
+// says what it would change, or the error and its line. An imported script shows its code with a
+// warning and can't run until you press Trust.
+
+import { useEffect, useRef, useState } from 'react';
+import type { PolishScript } from '../core/polish';
+import { cleanSettings } from '../core/polish/validate';
+import { describeInSandbox } from '../state/scriptSandbox';
+import { activeLasso, polishScope, polishTargets, polishValues, runCustom, screenUnit } from '../state/polish';
+import { getState, setUi, showToast, useEditor } from '../state/store';
+import { SCRIPT_TEMPLATE, approveCustomScript, deleteCustomScript, exportCustomScript, getStoredScript, saveCustomScript } from './polishPrefs';
+import { Icon, ICONS } from './Icon';
+
+type Status = { kind: 'error'; text: string; line?: number } | { kind: 'info'; text: string } | null;
+
+export function ScriptEditor() {
+  const { scriptEditor } = useEditor();
+  // A new editor each time it opens or shows another script (not when a new script is first saved).
+  const shown = useRef<{ id: string | null; n: number }>({ id: null, n: 0 });
+  if (scriptEditor !== shown.current.id && !(shown.current.id === 'new' && scriptEditor && getStoredScript(scriptEditor) && savedNew === scriptEditor)) shown.current = { id: scriptEditor, n: shown.current.n + 1 };
+  else shown.current.id = scriptEditor;
+  if (!scriptEditor) return null;
+  return <ScriptEditorBody key={shown.current.n} id={scriptEditor} />;
+}
+
+/** The id a new script got when it was first saved (its editor stays as it is). */
+let savedNew: string | null = null;
+
+function ScriptEditorBody({ id }: { id: string }) {
+  const stored = id === 'new' ? undefined : getStoredScript(id);
+  const [name, setName] = useState(stored?.name ?? 'My script');
+  const [tip, setTip] = useState(stored?.tip ?? '');
+  const [code, setCode] = useState(stored?.code ?? SCRIPT_TEMPLATE);
+  const [status, setStatus] = useState<Status>(null);
+  const [busy, setBusy] = useState(false);
+  const [trusted, setTrusted] = useState(stored ? stored.approved : true);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const gutter = useRef<HTMLDivElement>(null);
+  const dirty = !stored || name !== stored.name || tip !== stored.tip || code !== stored.code;
+  const lines = code.split('\n').length;
+
+  const close = () => {
+    if (dirty && trusted && !confirm('Close without saving your changes?')) return;
+    setUi({ scriptEditor: null });
+  };
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  });
+
+  const save = async () => {
+    setBusy(true);
+    const r = await saveCustomScript({ id: stored?.id, name, tip, code });
+    setBusy(false);
+    if (!r.ok) { setStatus({ kind: 'error', text: r.error, line: r.line }); return; }
+    setStatus({ kind: 'info', text: 'Saved. It is in the Polish menu under My scripts.' });
+    if (!stored) { savedNew = r.id; setUi({ scriptEditor: r.id }); }
+  };
+
+  const test = async () => {
+    const lasso = activeLasso();
+    if (!lasso) { setStatus({ kind: 'info', text: 'Draw a lasso with the Polish tool first (or choose Selection or Whole drawing in its bar), then Test.' }); return; }
+    setBusy(true);
+    const key = stored?.id ?? 'custom:draft';
+    const d = await describeInSandbox(key, code);
+    if (!d.ok) { setBusy(false); setStatus({ kind: 'error', text: d.error, line: d.line }); return; }
+    const script: PolishScript = { id: key, name, tip, settings: cleanSettings(d.value.settings), run: () => ({ changed: [], removed: [], added: [] }), custom: { code, approved: true } };
+    const found = polishTargets(lasso);
+    const t0 = performance.now();
+    const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: polishValues(key), unit: screenUnit(), size: 1, background: getState().project.background });
+    setBusy(false);
+    if (!r.ok) { setStatus({ kind: 'error', text: r.error, line: r.line }); return; }
+    const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+    const where = polishScope() === 'lasso' ? 'in the lasso' : polishScope() === 'selection' ? 'in the selection' : 'in the drawing';
+    setStatus({ kind: 'info', text: `Of ${n(found.length, 'layer')} ${where} it would change ${r.result.changed.length}, remove ${r.result.removed.length} and add ${r.result.added.length} (${Math.round(performance.now() - t0)} ms).${r.result.note ? ` “${r.result.note}”` : ''} Nothing was changed: Save, then run it from the menu.` });
+  };
+
+  const trust = async () => {
+    if (!stored) return;
+    setBusy(true);
+    const r = await approveCustomScript(stored.id);
+    setBusy(false);
+    if (!r.ok) { setStatus({ kind: 'error', text: r.error, line: r.line }); return; }
+    setTrusted(true);
+    setStatus({ kind: 'info', text: 'Trusted: it runs from the Polish menu under My scripts.' });
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    e.stopPropagation();
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (trusted) void save(); return; }
+    if (e.key === 'Tab' && !e.shiftKey) {
+      e.preventDefault();
+      const el = e.currentTarget, a = el.selectionStart, b = el.selectionEnd;
+      const next = code.slice(0, a) + '  ' + code.slice(b);
+      setCode(next);
+      requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = a + 2; });
+    }
+  };
+
+  const errLine = status?.kind === 'error' ? status.line : undefined;
+  const goToLine = (line: number) => {
+    const el = area.current;
+    if (!el) return;
+    const at = code.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+    el.focus();
+    el.selectionStart = el.selectionEnd = at;
+    el.scrollTop = Math.max(0, (line - 4) * 18);
+  };
+
+  return (
+    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal script-modal" role="dialog" aria-modal="true" aria-labelledby="script-title" onKeyDown={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2 id="script-title">{stored ? 'Custom script' : 'New custom script'}</h2>
+          <span className="spacer" />
+          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon d={ICONS.close} /></button>
+        </div>
+        {!trusted && (
+          <div className="script-warning" role="alert">
+            <b>This script came from someone else.</b> It runs in a sandbox: it can’t see your other projects, your files or the internet, and it is stopped after 3 seconds. But it can change the drawing you run it on. Read it, and press <b>Trust</b> only if it looks right.
+          </div>
+        )}
+        <div className="script-fields">
+          <label>Name <input id="script-name" value={name} maxLength={60} readOnly={!trusted} onChange={(e) => setName(e.target.value)} /></label>
+          <label>What it does <input id="script-tip" value={tip} maxLength={200} placeholder="One sentence, shown in the Polish menu" readOnly={!trusted} onChange={(e) => setTip(e.target.value)} /></label>
+        </div>
+        <div className="script-code">
+          <div className="script-gutter" ref={gutter} aria-hidden="true">
+            {Array.from({ length: lines }, (_, i) => <div key={i} className={errLine === i + 1 ? 'err' : ''}>{i + 1}</div>)}
+          </div>
+          <textarea
+            ref={area}
+            id="script-code"
+            aria-label="Script code (JavaScript)"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            wrap="off"
+            readOnly={!trusted}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            onKeyDown={onKey}
+            onScroll={(e) => { if (gutter.current) gutter.current.scrollTop = e.currentTarget.scrollTop; }}
+          />
+        </div>
+        <div className={`script-status${status?.kind === 'error' ? ' error' : ''}`} aria-live="polite">
+          {status ? (
+            <>
+              {status.kind === 'error' && status.line ? <button type="button" className="link-btn" onClick={() => goToLine(status.line!)}>Line {status.line}:</button> : null} {status.text}
+            </>
+          ) : trusted ? 'Runs in a sandbox: no access to your projects, files or the internet; stopped after 3 seconds.' : ''}
+        </div>
+        <div className="script-actions">
+          {trusted ? (
+            <>
+              <button type="button" className="btn" id="script-test" disabled={busy} onClick={() => void test()} title="Run it on what the Polish tool has now and say what it would do (nothing changes)">Test</button>
+              <button type="button" className="btn primary" id="script-save" disabled={busy || !dirty} onClick={() => void save()} title="Save (⌘S)">Save</button>
+            </>
+          ) : (
+            <button type="button" className="btn primary" id="script-trust" disabled={busy} onClick={() => void trust()}>Trust</button>
+          )}
+          <span className="spacer" />
+          {stored && trusted && <button type="button" className="btn" onClick={() => exportCustomScript(stored)} title="Download it as a .velori-script.json to share">Share…</button>}
+          {stored && (
+            <button type="button" className="icon-btn" aria-label="Delete this script" title="Delete this script" onClick={() => { if (confirm(`Delete “${stored.name}”? Recipes that use it skip it.`)) { deleteCustomScript(stored.id); setUi({ scriptEditor: null }); showToast(`Deleted ${stored.name}.`); } }}>
+              <Icon d={ICONS.trash} size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

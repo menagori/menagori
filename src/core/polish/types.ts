@@ -104,6 +104,12 @@ export interface PolishScript {
   tip: string;
   settings: SettingSpec[];
   run(input: PolishInput): PolishResult;
+  /**
+   * A custom script (the user's own JavaScript): `run` is not called; the code runs in a sandbox
+   * (state/scriptSandbox.ts) and its result is checked (validate.ts). `approved`: it may run (its
+   * author saved it, or the user agreed after reading an imported one).
+   */
+  custom?: { code: string; approved: boolean; imported?: boolean };
 }
 
 export const emptyResult = (): PolishResult => ({ changed: [], removed: [], added: [] });

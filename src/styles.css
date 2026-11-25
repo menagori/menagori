@@ -541,6 +541,8 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 .learn-wait { margin: 8px 0 0; font-size: 11px; color: var(--text-3); }
 .learn-card.small { width: 240px; padding-bottom: 8px; }
 .learn-card.celebrate { border-color: #86efac; }
+/* A lesson suggestion waits while a window (Settings, Projects, Versions, a script…) is open. */
+body:has(.modal-backdrop) .learn-card.offer { display: none; }
 .link-btn { border: 0; background: none; padding: 0; color: var(--text-3); font-size: 12px; text-decoration: underline; cursor: pointer; }
 .link-btn:hover { color: var(--text); }
 .learn-spot { position: fixed; z-index: 69; pointer-events: none; border-radius: 10px; border: 2px solid var(--accent); box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.18); animation: learn-pulse 1.4s ease-in-out infinite; }
@@ -714,6 +716,24 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .project-card:hover .project-actions, .project-card:focus-within .project-actions { opacity: 1; }
 .project-actions .mini-btn { background: #fff; width: 26px; height: 26px; border: 1px solid var(--border); }
 .topbar .btn { white-space: nowrap; }
+
+/* Custom script editor */
+.script-modal { width: min(820px, calc(100vw - 32px)); gap: 12px; }
+.script-modal .modal-head { align-items: center; }
+.script-warning { background: #fff4e5; border: 1px solid #f5c27a; color: #6b3d00; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
+.script-fields { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.script-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
+.script-fields input { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); }
+.script-code { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; height: min(52vh, 460px); background: #fbfaf9; font: 12.5px/18px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.script-gutter { flex: none; padding: 8px 6px 8px 8px; text-align: right; color: var(--text-3); background: var(--pasteboard); overflow: hidden; user-select: none; min-width: 34px; }
+.script-gutter .err { color: #fff; background: #d93025; border-radius: 3px; }
+.script-code textarea { flex: 1; border: 0; resize: none; padding: 8px 10px; font: inherit; background: transparent; color: var(--text); outline: none; white-space: pre; tab-size: 2; }
+.script-status { font-size: 12.5px; color: var(--text-2); min-height: 18px; }
+.script-status.error { color: #b3261e; }
+.script-status .link-btn { background: none; border: 0; padding: 0; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.script-actions { display: flex; align-items: center; gap: 8px; }
+.script-actions .btn.primary { margin-left: 0; }
+@media (max-width: 640px) { .script-fields { grid-template-columns: 1fr; } }
 
 /* Versions window */
 .versions-modal { width: min(860px, calc(100vw - 32px)); }

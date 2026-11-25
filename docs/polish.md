@@ -12,6 +12,10 @@ the cutter scripts (Cutout text, Add bridges) and the tidy-ups are also what the
 | File | What |
 |---|---|
 | `core/polish/types.ts` | `PolishScript` (id, name, tip, `settings: SettingSpec[]`, pure `run`), `PolishInput` (lasso, targets in artboard coordinates, values, `unit` = artboard units per screen px), `PolishResult` (`changed`, `removed`, `added: {from, shape}`, `note`), `settingValue` (stored value clamped, else default) |
+| `core/polish/validate.ts` | Custom scripts: `checkCode`, `cleanSettings`, `cleanResult`, script files (`scriptToFile`, `scriptFromFile`), `CUSTOM_PREFIX` |
+| `core/polish/sandboxApi.ts` | `sandboxApi()`: the helpers custom scripts get, copied into their sandbox as text |
+| `state/scriptSandbox.ts` | The sandbox: hidden iframe (opaque origin, strict CSP) running each custom script in a Web Worker with a time limit |
+| `ui/ScriptEditor.tsx` | The custom script editor |
 | `core/polish/geometry.ts` | Lasso (`insideLasso`: inside an *add* polygon and not a *sub* one), `splitAtLasso` (inserts points exactly where segments cross the lasso edge with `insertPointAt`, so the shape is unchanged, and says which segments are inside), `insideRuns` / `runPoints` / `sampleRun` / `replaceRun` (the stretch inside, redrawn and put back between the outside parts), `sampleShape`, `endDirection`, `moveEnd` (an end moves with its handle, so its direction is kept), `lineCross` |
 | `core/polish/pointScripts.ts` | Round corners, Sharpen corners, Remove Béziers, Straighten, Clean up |
 | `core/polish/refitScripts.ts` | Smooth (`curveFit.fitCurves`), Lines & arcs (`lineArcFit.fitLinesAndArcs`); the redrawn stretch keeps its two end points so it joins the rest |
@@ -111,6 +115,55 @@ Settings in px are screen pixels (`unit`), so they feel the same at any zoom.
 - **Sharing**: *Share…* downloads `name.velori-recipe.json` (script ids and settings, no code);
   *Import…* or dropping the file anywhere adds it (`ui/fileDrop.ts`); steps whose script this
   Velori lacks are left out and named in a toast.
+
+## Custom scripts
+
+The user's own scripts, in JavaScript, with the same contract as built-in ones: `settings` (a
+`SettingSpec[]`, so the menu draws their controls) and `run(input, h)` returning a
+`PolishResult`. Ids start with `custom:`; they join *My scripts* (`SCRIPTS_GROUP`) and work in
+recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
+
+- **Safety** (`state/scriptSandbox.ts`): a hidden `<iframe sandbox="allow-scripts">` from
+  `srcdoc` (an opaque origin: no access to the page, localStorage, IndexedDB or the project
+  library) with its own CSP `default-src 'none'; script-src 'unsafe-inline' blob:; worker-src
+  blob:` (no network, `import()` of anything but its own blobs is blocked, no eval /
+  `new Function`). The frame runs each script in its own Web Worker (kept per script id, made
+  again when the code changes) and terminates it when it overruns: 3 s for a run, 600 ms for a
+  hover preview (`CUSTOM_LIMIT`); the page has a backstop that drops the frame if it stops
+  answering. Inside the worker a prelude also deletes `fetch`, `XMLHttpRequest`, `WebSocket`,
+  `indexedDB`, `caches`, `Worker`, `BroadcastChannel`, `navigator`… from the global scope and its
+  prototypes. `checkCode` refuses code with `import(` and code over 100,000 characters. The spike
+  (2026-11-25) checked: no network APIs, origin `null`, eval blocked, `import()` blocked by the
+  CSP (`requestfailed: csp`), an endless loop stopped on time while the editor stayed responsive,
+  a 5,000-point round trip in ~14 ms.
+- **Nothing a script returns is trusted** (`core/polish/validate.ts`, tested): `cleanResult`
+  rebuilds `changed` / `removed` / `added` / `restyled` / `note` from known fields; ids must be
+  among the input's targets, numbers finite and under 1e7, at most 200,000 points in all, a line
+  at least 2 points and a closed shape 3, colours from a short pattern; anything else refuses
+  the whole result with a message naming the entry. `cleanSettings` does the same for `settings`.
+- **Helpers** (`core/polish/sandboxApi.ts`): `sandboxApi()` returns `h` (dist, lerp, rotate,
+  inside, flatten, length, bounds, simplify, smooth, toShape, result…). It is copied into the
+  worker as **source text**, so it must stay self-contained (no imports, no module names); the
+  prelude defines `__name` for compilers that add it (tsx keepNames). Its test rebuilds it from
+  `toString()` the same way.
+- **Running** (`state/polish.ts`): `runCustom` (approval, `checkCode`, sandbox, `cleanResult`),
+  `runPolish` → `runPolishCustom` (async; if the project or time changed meanwhile it says so and
+  does nothing), `customPreview` (the menu previews it a moment after hover, dropped when stale),
+  recipes with custom steps → `runRecipeAsync` (steps on a copy in the generators' input view,
+  then one `edit` that puts the nodes in). `fullValues` sends every setting, defaults filled in.
+  Errors show in a toast with the line (`Edit script` opens it).
+- **Storage** (`ui/polishPrefs.ts`): `velori.polishScripts.v1` in localStorage, loaded before the
+  menu layout is fitted (so a custom script never falls out of its group), registered in core
+  with `setCustomScripts` so `polishScript(id)` finds them. `approved`: saving your own code
+  approves it; an imported one is not approved until *Trust*.
+- **Editor** (`ui/ScriptEditor.tsx`, `EditorState.scriptEditor`): name, one-line description,
+  code with line numbers (Tab indents, ⌘S saves), *Test* (runs on what the Polish tool has now
+  and reports counts; changes nothing), *Save* (loads it in the sandbox to read `settings`),
+  *Share…* (`.velori-script.json`: name, description, code), delete. Errors give a clickable
+  line. *+ Script* in Edit list makes one from `SCRIPT_TEMPLATE` (a working Simplify).
+- **Imported scripts** (*Import…* in Edit list, or a dropped `.velori-script.json`): added as
+  not trusted and opened read-only with a warning; running one opens it instead; *Trust* lets it
+  run.
 
 ## Plot / cut export (`core/plot/plot.ts`, `ui/PlotWizard.tsx`)
 

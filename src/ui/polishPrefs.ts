@@ -1,18 +1,23 @@
-// The Polish menu's layout (groups, order, hidden scripts) and the user's recipes. App-wide, saved
-// on this device (localStorage: both are small). The logic is in core/polish/recipes.ts.
+// The Polish menu's layout (groups, order, hidden scripts), the user's recipes and custom scripts.
+// App-wide, saved on this device (localStorage: all are small; custom scripts are loaded here
+// first so the layout never drops them). The logic is in core/polish/recipes.ts and validate.ts.
 
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_GROUPS, POLISH_SCRIPTS } from '../core/polish';
+import { DEFAULT_GROUPS, POLISH_SCRIPTS, getCustomScripts, setCustomScripts } from '../core/polish';
+import type { PolishScript, SettingSpec } from '../core/polish';
+import { CUSTOM_PREFIX, checkCode, cleanSettings, scriptFromFile, scriptToFile } from '../core/polish/validate';
+import { describeInSandbox, forgetSandbox } from '../state/scriptSandbox';
 import { RECIPE_PREFIX, defaultLayout, fitLayout, moveItem, recipeFromFile, recipeToFile } from '../core/polish/recipes';
 import type { PolishLayout, PolishRecipe, RecipeStep } from '../core/polish/recipes';
 import { newId } from '../core/ids';
-import { showToast } from '../state/store';
+import { setUi, showToast } from '../state/store';
 import { downloadBlob } from './exporter';
 
 const LAYOUT_KEY = 'velori.ui.polishLayout.v1';
 const RECIPES_KEY = 'velori.polishRecipes.v1';
+const SCRIPTS_KEY = 'velori.polishScripts.v1';
 
-const scriptIds = () => POLISH_SCRIPTS.map((s) => s.id);
+const scriptIds = () => [...POLISH_SCRIPTS.map((s) => s.id), ...getCustomScripts().map((s) => s.id)];
 
 function load<T>(key: string): T | null {
   try { return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null; } catch { return null; }
@@ -23,6 +28,17 @@ function save(key: string, value: unknown): void {
 
 const okRecipe = (r: unknown): r is PolishRecipe => !!r && typeof (r as PolishRecipe).id === 'string' && (r as PolishRecipe).id.startsWith(RECIPE_PREFIX) && typeof (r as PolishRecipe).name === 'string' && Array.isArray((r as PolishRecipe).steps);
 let recipes: PolishRecipe[] = (load<unknown[]>(RECIPES_KEY) ?? []).filter(okRecipe);
+
+/** A custom script as stored. */
+export interface StoredScript { id: string; name: string; tip: string; code: string; settings: SettingSpec[]; approved: boolean; imported?: boolean }
+const okScript = (x: unknown): x is StoredScript => { const s = x as StoredScript; return !!s && typeof s.id === 'string' && s.id.startsWith(CUSTOM_PREFIX) && typeof s.name === 'string' && typeof s.code === 'string'; };
+let scripts: StoredScript[] = (load<unknown[]>(SCRIPTS_KEY) ?? []).filter(okScript).map((s) => ({ ...s, tip: s.tip ?? '', settings: cleanSettings(s.settings), approved: s.approved === true }));
+const asPolishScript = (s: StoredScript): PolishScript => ({
+  id: s.id, name: s.name, tip: s.tip, settings: s.settings,
+  run: () => { throw new Error('Custom scripts run in their sandbox (state/polish.ts runCustom).'); },
+  custom: { code: s.code, approved: s.approved, ...(s.imported ? { imported: true } : {}) },
+});
+setCustomScripts(scripts.map(asPolishScript));
 const storedLayout = load<PolishLayout>(LAYOUT_KEY);
 let layout: PolishLayout = fit(storedLayout && Array.isArray(storedLayout.groups) && Array.isArray(storedLayout.hidden) ? storedLayout : defaultLayout(DEFAULT_GROUPS));
 
@@ -30,18 +46,20 @@ function fit(l: PolishLayout): PolishLayout {
   return fitLayout(l, DEFAULT_GROUPS, scriptIds(), recipes.map((r) => r.id));
 }
 
-let snapshot = { layout, recipes };
+let snapshot = { layout, recipes, scripts };
 const listeners = new Set<() => void>();
 function changed(): void {
+  setCustomScripts(scripts.map(asPolishScript));
   layout = fit(layout);
-  snapshot = { layout, recipes };
+  snapshot = { layout, recipes, scripts };
   save(LAYOUT_KEY, layout);
   save(RECIPES_KEY, recipes);
+  save(SCRIPTS_KEY, scripts);
   listeners.forEach((l) => l());
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-/** The layout (fitted to the scripts and recipes there are) and the recipes. */
+/** The layout (fitted to the scripts and recipes there are), the recipes and the custom scripts. */
 export const usePolishPrefs = () => useSyncExternalStore(subscribe, () => snapshot);
 export const getRecipe = (id: string): PolishRecipe | undefined => recipes.find((r) => r.id === id);
 
@@ -83,4 +101,98 @@ export async function importRecipeFile(file: File): Promise<void> {
   changed();
   const skipped = got.unknown.length ? ` Left out (this Velori doesn't have them): ${[...new Set(got.unknown)].join(', ')}.` : '';
   showToast(`Recipe “${got.recipe.name}” added to the Polish menu.${skipped}`);
+}
+
+// ---------- Custom scripts ----------
+
+export const getStoredScript = (id: string): StoredScript | undefined => scripts.find((s) => s.id === id);
+
+/** What a new script starts as: a working example to change. */
+export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(input, h) with the lines the
+// lasso (or selection, or whole drawing) touches and uses what it returns.
+//   input.targets: [{ id, shape: { points: [{ x, y, in?, out? }], closed }, style, kind }]
+//   input.values:  your settings below, by key
+//   input.unit:    drawing units per screen pixel (settings in px are on screen)
+//   input.lasso:   h.inside(input.lasso, point) says if a point is inside
+//   h: dist, add, sub, scale, lerp, len, norm, angle, rotate, round, inside,
+//      flatten(shape, step), length(shape), bounds(points), simplify(points, tol),
+//      smooth(points, passes, closed), toShape(points, closed), result()
+// Return { changed: [{ id, shape }], removed: [id], added: [{ from: id, shape, style? }], note? }.
+// A line needs 2 points or more, a closed shape 3; to delete a layer put its id in removed.
+
+const settings = [
+  { key: 'tol', label: 'Tolerance', kind: 'number', unit: 'px', min: 0.5, max: 20, step: 0.5, default: 3,
+    tip: 'How far a line may move: small keeps detail, large makes it simpler' },
+];
+
+function run(input, h) {
+  const out = h.result();
+  const tol = input.values.tol * input.unit;
+  for (const t of input.targets) {
+    if (t.kind === 'text' || t.shape.points.length < 3) continue;
+    const shape = h.toShape(h.simplify(h.flatten(t.shape, tol / 2), tol), t.shape.closed);
+    // Too small to keep its form (or no change): leave it as it is.
+    if (shape.points.length < (shape.closed ? 3 : 2) || shape.points.length >= t.shape.points.length) continue;
+    out.changed.push({ id: t.id, shape });
+  }
+  out.note = 'Simplified ' + out.changed.length + ' lines.';
+  return out;
+}
+`;
+
+export type SaveScriptResult = { ok: true; id: string } | { ok: false; error: string; line?: number };
+
+/**
+ * Saves a script (new when `id` is missing): the code is checked and loaded in the sandbox to read
+ * its settings. Saving your own code approves it to run.
+ */
+export async function saveCustomScript(draft: { id?: string; name: string; tip: string; code: string }): Promise<SaveScriptResult> {
+  const bad = checkCode(draft.code);
+  if (bad) return { ok: false, error: bad };
+  const id = draft.id ?? `${CUSTOM_PREFIX}${newId('s')}`;
+  const d = await describeInSandbox(id, draft.code);
+  if (!d.ok) return { ok: false, error: d.error, line: d.line };
+  if (!d.value.hasRun) return { ok: false, error: 'The script needs a function run(input, h).' };
+  const was = scripts.find((s) => s.id === id);
+  const entry: StoredScript = { id, name: draft.name.trim().slice(0, 60) || 'My script', tip: draft.tip.trim().slice(0, 200), code: draft.code, settings: cleanSettings(d.value.settings), approved: true, ...(was?.imported ? { imported: true } : {}) };
+  scripts = scripts.some((s) => s.id === id) ? scripts.map((s) => (s.id === id ? entry : s)) : [...scripts, entry];
+  changed();
+  return { ok: true, id };
+}
+
+/** Lets an imported script run (after its code was shown). */
+export async function approveCustomScript(id: string): Promise<SaveScriptResult> {
+  const s = getStoredScript(id);
+  if (!s) return { ok: false, error: 'That script is gone.' };
+  return saveCustomScript({ id, name: s.name, tip: s.tip, code: s.code });
+}
+
+export function deleteCustomScript(id: string): void {
+  scripts = scripts.filter((s) => s.id !== id);
+  forgetSandbox(id);
+  changed();
+}
+
+export function exportCustomScript(s: StoredScript): void {
+  downloadBlob(new Blob([scriptToFile(s)], { type: 'application/json' }), `${s.name.replace(/[^\w\- ]+/g, '').trim() || 'script'}.velori-script.json`);
+}
+
+/** Reads a .velori-script.json: added (not allowed to run yet) and opened in the editor, which shows the code and asks. */
+export async function importScriptFile(file: File): Promise<void> {
+  let text = '';
+  try { text = await file.text(); } catch { showToast(`Could not read ${file.name}.`, 'error'); return; }
+  const got = scriptFromFile(text);
+  if (!got) { showToast(`${file.name} is not a Velori script.`, 'error'); return; }
+  const entry: StoredScript = { id: `${CUSTOM_PREFIX}${newId('s')}`, name: got.name, tip: got.tip, code: got.code, settings: [], approved: false, imported: true };
+  scripts = [...scripts, entry];
+  changed();
+  setUi({ scriptEditor: entry.id, polishMenu: false });
+}
+
+/** A file from Import… in the Polish menu: a script or a recipe. */
+export async function importPolishFile(file: File): Promise<void> {
+  if (/\.velori-script\.json$/i.test(file.name)) { await importScriptFile(file); return; }
+  let tag = false;
+  try { tag = /"velori-script"\s*:/.test(await file.text()); } catch { /* read again below */ }
+  await (tag ? importScriptFile(file) : importRecipeFile(file));
 }

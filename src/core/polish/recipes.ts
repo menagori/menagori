@@ -15,6 +15,9 @@ export const isRecipeId = (id: string): boolean => id.startsWith(RECIPE_PREFIX);
 
 /** Where recipes go when nothing else says: the group with this id (made again if it was deleted). */
 export const RECIPES_GROUP = 'recipes';
+/** Where custom scripts go when nothing else says (made again if it was deleted). */
+export const SCRIPTS_GROUP = 'scripts';
+const isCustom = (id: string) => id.startsWith('custom:');
 
 export function defaultLayout(groups: PolishGroup[]): PolishLayout {
   return { groups: structuredClone(groups), hidden: [] };
@@ -23,7 +26,7 @@ export function defaultLayout(groups: PolishGroup[]): PolishLayout {
 /**
  * The layout fitted to what exists now: ids of scripts and recipes that are gone are dropped,
  * each one missing (a new built-in script, a new recipe) goes to its default group (recipes: My
- * recipes), and an id is listed once. Groups keep their order and names.
+ * recipes, custom scripts: My scripts), and an id is listed once. Groups keep their order and names.
  */
 export function fitLayout(layout: PolishLayout, defaults: PolishGroup[], scriptIds: string[], recipeIds: string[]): PolishLayout {
   const known = new Set([...scriptIds, ...recipeIds]);
@@ -33,11 +36,11 @@ export function fitLayout(layout: PolishLayout, defaults: PolishGroup[], scriptI
     items: g.items.filter((id) => known.has(id) && !seen.has(id) && (seen.add(id), true)),
   }));
   const groupFor = (id: string): PolishGroup => {
-    const home = isRecipeId(id) ? RECIPES_GROUP : defaults.find((d) => d.items.includes(id))?.id ?? RECIPES_GROUP;
+    const home = isRecipeId(id) ? RECIPES_GROUP : isCustom(id) ? SCRIPTS_GROUP : defaults.find((d) => d.items.includes(id))?.id ?? RECIPES_GROUP;
     let g = groups.find((x) => x.id === home);
     if (!g) {
       const d = defaults.find((x) => x.id === home);
-      g = { id: home, name: d?.name ?? 'My recipes', items: [] };
+      g = { id: home, name: d?.name ?? (home === SCRIPTS_GROUP ? 'My scripts' : 'My recipes'), items: [] };
       groups.push(g);
     }
     return g;

@@ -212,6 +212,8 @@ export interface EditorState {
   polishLast: string | null;
   /** Polish: the steps recorded so far while Record is on (null: not recording). */
   polishRecording: { script: string; values: Record<string, number | boolean | string> }[] | null;
+  /** The custom script editor is open: a custom script's id, or 'new'. */
+  scriptEditor: string | null;
   /** The tool used before the current one (a pen button can switch back to it). */
   prevTool: ToolId | null;
   /** The left panel's tab: the layer list or the History of undo steps. */
@@ -305,6 +307,7 @@ let state: EditorState = {
   leftTab: 'layers',
   prevTool: null,
   polishRecording: null,
+  scriptEditor: null,
 };
 state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
 

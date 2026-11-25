@@ -3,19 +3,19 @@
 // scripts opens by the lasso; hovering a script previews what it would do (removed in red, new in
 // green), when that is quick enough.
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Vec } from '../core/types';
 import { pointsToD } from '../core/pathPoints';
-import { POLISH_SCRIPTS, polishScript } from '../core/polish';
+import { POLISH_SCRIPTS, getCustomScripts, polishScript } from '../core/polish';
 import { addGroup, isRecipeId, moveGroup, nudgeItem, removeGroup, renameGroup, setHidden } from '../core/polish/recipes';
 import type { PolishRecipe } from '../core/polish/recipes';
 import { newId } from '../core/ids';
 import type { Lasso, PolishScript } from '../core/polish';
 import { getState, setUi, showToast, useEditor } from '../state/store';
 import { setToolOptions } from '../state/actions';
-import { activeLasso, polishPreview, polishScope, polishSetting, polishTargets, polishValues, recipePreview, runPolish, runRecipe, toggleRecording } from '../state/polish';
-import { addRecipe, deleteRecipe, exportRecipe, getRecipe, importRecipeFile, resetPolishLayout, setPolishLayout, updateRecipe, usePolishPrefs } from './polishPrefs';
+import { activeLasso, customPreview, polishPreview, polishScope, polishSetting, polishTargets, polishValues, recipePreview, runPolish, runRecipe, toggleRecording } from '../state/polish';
+import { addRecipe, deleteRecipe, exportRecipe, getRecipe, importPolishFile, resetPolishLayout, setPolishLayout, updateRecipe, usePolishPrefs } from './polishPrefs';
 import { artboardEl } from './measure';
 import { Icon, ICONS } from './Icon';
 import { useFitOnScreen } from './fitOnScreen';
@@ -79,15 +79,27 @@ export function PolishOverlay() {
 
   // Preview of the hovered (else the open) script, only when it is quick; slow ones are
   // remembered for this lasso.
-  const preview = useMemo(() => {
-    if (!shown || !activeLasso() || slow.current.has(shown)) return null;
+  const shownScript = shown && !isRecipeId(shown) ? polishScript(shown) : undefined;
+  const isCustom = !!shownScript?.custom;
+  const syncPreview = useMemo(() => {
+    if (!shown || isCustom || !activeLasso() || slow.current.has(shown)) return null;
     const recipe = isRecipeId(shown) ? getRecipe(shown) : undefined;
     const p = recipe ? recipePreview(recipe) : polishPreview(shown);
     if (!p) return null;
     if (p.ms > PREVIEW_BUDGET[polishScope()]) { slow.current.add(shown); return null; }
     return p;
     // The project, time, scope, selection and settings change the preview too.
-  }, [shown, polishLasso, editor.project, editor.time, toolOptions.polishValues, scope, editor.selectedIds]);
+  }, [shown, isCustom, polishLasso, editor.project, editor.time, toolOptions.polishValues, scope, editor.selectedIds]);
+  // Custom scripts run in their sandbox, so their preview comes a moment later (and is dropped when anything changed meanwhile).
+  const [asyncPreview, setAsyncPreview] = useState<{ id: string; p: NonNullable<Awaited<ReturnType<typeof customPreview>>> } | null>(null);
+  useEffect(() => {
+    setAsyncPreview(null);
+    if (!shown || !isCustom || !activeLasso()) return;
+    let live = true;
+    const t = setTimeout(() => { void customPreview(shown).then((p) => { if (live && p) setAsyncPreview({ id: shown, p }); }); }, 120);
+    return () => { live = false; clearTimeout(t); };
+  }, [shown, isCustom, polishLasso, editor.project, editor.time, toolOptions.polishValues, scope, editor.selectedIds]);
+  const preview = isCustom ? (asyncPreview?.id === shown ? asyncPreview.p : null) : syncPreview;
 
   if (tool !== 'polish') return null;
 
@@ -230,6 +242,7 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow }: ListPro
             <span className="polish-caret" aria-hidden="true">{open === id ? '▾' : '▸'}</span>
             {name}
             {recipe && <span className="polish-tag">{recipe.steps.length} step{recipe.steps.length === 1 ? '' : 's'}</span>}
+            {script?.custom && <span className="polish-tag">{!script.custom.approved ? 'not trusted' : script.custom.imported ? 'imported' : 'mine'}</span>}
           </button>
           {editing ? (
             <span className="polish-edit-btns">
@@ -250,6 +263,12 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow }: ListPro
           <div className="polish-row-body">
             {script && script.tip && <p>{script.tip}</p>}
             {script && script.settings.length > 0 && <div className="polish-row-settings"><PolishSettings script={script} /></div>}
+            {script?.custom && (
+              <div className="recipe-edit">
+                {!script.custom.approved && <span className="polish-foot-note">Imported: read it and press Trust before it runs.</span>}
+                <button type="button" className="btn-chip small" onClick={() => setUi({ scriptEditor: script.id, polishMenu: false })}>{script.custom.approved ? 'Edit…' : 'Read…'}</button>
+              </div>
+            )}
             {recipe && <RecipeBody recipe={recipe} editing={editing} />}
           </div>
         )}
@@ -284,8 +303,9 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow }: ListPro
           <>
             <button type="button" className="btn-chip small" onClick={() => { const name = window.prompt('Name of the new group:', 'My scripts'); if (name) setPolishLayout(addGroup(layout, name.trim() || 'My scripts', newId('g'))); }}>+ Group</button>
             <button type="button" className="btn-chip small" onClick={() => { const name = window.prompt('Name of the new recipe (add its steps below it):', 'My recipe'); if (name !== null) setOpen(addRecipe(name, []).id); }}>+ Recipe</button>
-            <button type="button" className="btn-chip small" title="Add a recipe from a .velori-recipe.json file" onClick={() => fileRef.current?.click()}>Import…</button>
-            <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importRecipeFile(f); e.target.value = ''; }} />
+            <button type="button" className="btn-chip small" id="polish-new-script" title="Write your own polish script (JavaScript)" onClick={() => setUi({ scriptEditor: 'new', polishMenu: false })}>+ Script</button>
+            <button type="button" className="btn-chip small" title="Add a recipe (.velori-recipe.json) or a script (.velori-script.json) from a file" onClick={() => fileRef.current?.click()}>Import…</button>
+            <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importPolishFile(f); e.target.value = ''; }} />
             <button type="button" className="btn-chip small" title="Put every script back in its first place, show them all (recipes stay, in My recipes)" onClick={() => window.confirm('Put the list back as it came? Your recipes stay.') && resetPolishLayout()}>Reset</button>
             <span className="spacer" />
             <button type="button" className="btn-chip small on" onClick={() => setEditing(false)}>Done</button>
@@ -321,7 +341,7 @@ function RecipeBody({ recipe, editing }: { recipe: PolishRecipe; editing: boolea
         <div className="recipe-edit">
           <select aria-label="Add a step" value="" onChange={(e) => { const id = e.target.value; if (id) updateRecipe(recipe.id, { steps: [...steps, { script: id, values: { ...polishValues(id) } }] }); }}>
             <option value="">+ Add a step…</option>
-            {POLISH_SCRIPTS.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+            {[...POLISH_SCRIPTS, ...getCustomScripts()].map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
           </select>
           <button type="button" className="btn-chip small" onClick={() => { const n = window.prompt('Rename the recipe:', recipe.name); if (n) updateRecipe(recipe.id, { name: n }); }}>Rename</button>
           <button type="button" className="btn-chip small" title="Download it as a file to share (script names and settings only)" onClick={() => exportRecipe(recipe)}>Share…</button>
