@@ -208,6 +208,8 @@ export interface EditorState {
   polishLasso: { add: Vec[][]; sub: Vec[][] } | null;
   polishMenu: boolean;
   polishLast: string | null;
+  /** Polish: the steps recorded so far while Record is on (null: not recording). */
+  polishRecording: { script: string; values: Record<string, number | boolean | string> }[] | null;
   /** The tool used before the current one (a pen button can switch back to it). */
   prevTool: ToolId | null;
   /** The left panel's tab: the layer list or the History of undo steps. */
@@ -299,6 +301,7 @@ let state: EditorState = {
   polishLast: null,
   leftTab: 'layers',
   prevTool: null,
+  polishRecording: null,
 };
 state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
 

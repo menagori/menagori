@@ -1,6 +1,11 @@
 # Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions, pen buttons
 
-Status: **Phases 1–3 and 7 built** (2026-11-24); phases 4–6 planned. Phase 7: see
+Status: **Phases 1–4 and 7 built** (2026-11-24); phases 5–6 planned. Phase 4: see
+[polish.md](../polish.md) → Groups and recipes. Decided while building phase 4: recipes are kept in
+`localStorage` like the layout (small; no IndexedDB store needed); rows move with ▲ ▼ (not
+dragging); recipe steps can be removed and added but their settings are not edited (a step takes
+the script's settings when added); recipes are not in the Polish bar's *Script* choice yet; names
+are asked with the browser's prompt. Phase 7: see
 [editor-ui.md](../editor-ui.md) → Tablet mode. Decided while building phase 7: *Hold for Select*
 and *Right-click menu* are left out (browsers don't report a barrel button held while the pen
 hovers reliably); Settings got two tabs (*What the views show*, *Pen buttons*); the defaults show
@@ -114,7 +119,7 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
   visible rows only and is cached per step.
 - Docs: architecture (store and undo: the step record), editor-ui (panel), README.
 
-### Phase 4: polish groups and recipes
+### Phase 4: polish groups and recipes (built)
 
 - **Layout data:** `PolishLayout = { groups: { id, name, items: (scriptId | recipeId)[], collapsed }[], hidden: string[] }`
   in app settings (localStorage, next to the other UI prefs). The built-in default replaces

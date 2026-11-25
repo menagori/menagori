@@ -7,11 +7,15 @@ import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Vec } from '../core/types';
 import { pointsToD } from '../core/pathPoints';
-import { CUTTER_SCRIPTS, PLOTTER_SCRIPTS, POLISH_SCRIPTS, polishScript } from '../core/polish';
+import { POLISH_SCRIPTS, polishScript } from '../core/polish';
+import { addGroup, isRecipeId, moveGroup, nudgeItem, removeGroup, renameGroup, setHidden } from '../core/polish/recipes';
+import type { PolishRecipe } from '../core/polish/recipes';
+import { newId } from '../core/ids';
 import type { Lasso, PolishScript } from '../core/polish';
-import { getState, setUi, useEditor } from '../state/store';
+import { getState, setUi, showToast, useEditor } from '../state/store';
 import { setToolOptions } from '../state/actions';
-import { activeLasso, polishPreview, polishScope, polishSetting, polishTargets, runPolish } from '../state/polish';
+import { activeLasso, polishPreview, polishScope, polishSetting, polishTargets, polishValues, recipePreview, runPolish, runRecipe, toggleRecording } from '../state/polish';
+import { addRecipe, deleteRecipe, exportRecipe, getRecipe, importRecipeFile, resetPolishLayout, setPolishLayout, updateRecipe, usePolishPrefs } from './polishPrefs';
 import { artboardEl } from './measure';
 import { Icon, ICONS } from './Icon';
 import { useFitOnScreen } from './fitOnScreen';
@@ -77,7 +81,8 @@ export function PolishOverlay() {
   // remembered for this lasso.
   const preview = useMemo(() => {
     if (!shown || !activeLasso() || slow.current.has(shown)) return null;
-    const p = polishPreview(shown);
+    const recipe = isRecipeId(shown) ? getRecipe(shown) : undefined;
+    const p = recipe ? recipePreview(recipe) : polishPreview(shown);
     if (!p) return null;
     if (p.ms > PREVIEW_BUDGET[polishScope()]) { slow.current.add(shown); return null; }
     return p;
@@ -171,37 +176,159 @@ export function PolishOverlay() {
         <div ref={menuRef} className="polish-menu" style={menuAt} role="menu" aria-label="Polish scripts" onPointerDown={(e) => e.stopPropagation()} onMouseLeave={() => setHover(null)}>
           <div className="polish-menu-head">
             <b>{scope === 'lasso' ? 'Polish what’s inside' : scope === 'selection' ? 'Polish the selection' : 'Polish the whole drawing'}</b>
+            <span className="spacer" />
+            <RecordButton />
             <button type="button" className="icon-btn small" aria-label="Close" onClick={() => setUi({ polishMenu: false })}><Icon d={ICONS.close} size={14} /></button>
           </div>
-          {POLISH_SCRIPTS.map((s, i) => (<div key={s.id}>
-            {PLOTTER_SCRIPTS.has(s.id) && !PLOTTER_SCRIPTS.has(POLISH_SCRIPTS[i - 1]?.id ?? '') && <div className="polish-section">For plotters</div>}
-            {CUTTER_SCRIPTS.has(s.id) && !CUTTER_SCRIPTS.has(POLISH_SCRIPTS[i - 1]?.id ?? '') && <div className="polish-section">For cutters</div>}
-            <div className={`polish-row${open === s.id ? ' open' : ''}${hover === s.id ? ' on' : ''}`} onMouseEnter={() => setHover(s.id)} role="menuitem">
-              <div className="polish-row-head">
-                <button
-                  type="button"
-                  className="polish-name"
-                  aria-expanded={open === s.id}
-                  title={open === s.id ? 'Hide the settings' : 'Show what it does and its settings'}
-                  onClick={() => setOpen(open === s.id ? null : s.id)}
-                >
-                  <span className="polish-caret" aria-hidden="true">{open === s.id ? '▾' : '▸'}</span>
-                  {s.name}
-                </button>
-                {shown === s.id && slow.current.has(s.id) && <span className="polish-slow">Run to see</span>}
-                <button type="button" className="btn-chip small on" onClick={() => runPolish(s.id)}>Run</button>
-              </div>
-              {open === s.id && (
-                <div className="polish-row-body">
-                  {s.tip && <p>{s.tip}</p>}
-                  {s.settings.length > 0 && <div className="polish-row-settings"><PolishSettings script={s} /></div>}
-                </div>
-              )}
-            </div>
-          </div>))}
+          <PolishMenuList open={open} setOpen={setOpen} hover={hover} setHover={setHover} shown={shown} slow={slow.current} />
         </div>,
         document.body,
       )}
     </div>
+  );
+}
+
+/** ● Record / ■ Stop: scripts run while recording become the steps of a new recipe. */
+function RecordButton() {
+  const { polishRecording } = useEditor();
+  const onClick = () => {
+    const steps = toggleRecording();
+    if (!steps) return;
+    if (!steps.length) { showToast('Nothing was recorded: run some scripts while Record is on.'); return; }
+    const name = window.prompt(`Name the recipe (${steps.length} step${steps.length === 1 ? '' : 's'}):`, 'My recipe');
+    if (name === null) return;
+    const r = addRecipe(name, steps);
+    showToast(`Recipe “${r.name}” is in the Polish menu under My recipes.`);
+  };
+  return (
+    <button type="button" className={`btn-chip small polish-rec${polishRecording ? ' on' : ''}`} aria-pressed={!!polishRecording}
+      title={polishRecording ? 'Stop recording and save the steps as a recipe' : 'Record: the scripts you run next become a recipe you can run in one click'} onClick={onClick}>
+      {polishRecording ? `■ Stop (${polishRecording.length})` : '● Record'}
+    </button>
+  );
+}
+
+interface ListProps { open: string | null; setOpen(id: string | null): void; hover: string | null; setHover(id: string | null): void; shown: string | null; slow: Set<string> }
+
+/** The menu's groups of scripts and recipes; *Edit list* rearranges, hides and renames them. */
+function PolishMenuList({ open, setOpen, hover, setHover, shown, slow }: ListProps) {
+  const { layout, recipes } = usePolishPrefs();
+  const [editing, setEditing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const hidden = new Set(layout.hidden);
+
+  const row = (id: string) => {
+    const recipe = isRecipeId(id) ? recipes.find((r) => r.id === id) : undefined;
+    const script = recipe ? undefined : polishScript(id);
+    if (!recipe && !script) return null;
+    const off = hidden.has(id);
+    const name = recipe ? recipe.name : script!.name;
+    return (
+      <div key={id} className={`polish-row${open === id ? ' open' : ''}${hover === id ? ' on' : ''}${off ? ' hidden-row' : ''}`} onMouseEnter={() => setHover(id)} role="menuitem">
+        <div className="polish-row-head">
+          <button type="button" className="polish-name" aria-expanded={open === id} title={open === id ? 'Hide the settings' : 'Show what it does and its settings'} onClick={() => setOpen(open === id ? null : id)}>
+            <span className="polish-caret" aria-hidden="true">{open === id ? '▾' : '▸'}</span>
+            {name}
+            {recipe && <span className="polish-tag">{recipe.steps.length} step{recipe.steps.length === 1 ? '' : 's'}</span>}
+          </button>
+          {editing ? (
+            <span className="polish-edit-btns">
+              <button type="button" className="mini-btn" aria-label={`Move ${name} up`} title="Move up" onClick={() => setPolishLayout(nudgeItem(layout, id, -1))}>▲</button>
+              <button type="button" className="mini-btn" aria-label={`Move ${name} down`} title="Move down" onClick={() => setPolishLayout(nudgeItem(layout, id, 1))}>▼</button>
+              <button type="button" className="mini-btn" aria-label={off ? `Show ${name}` : `Hide ${name}`} title={off ? 'Hidden from the menu: show it again' : 'Hide it from the menu (it still works in recipes)'} onClick={() => setPolishLayout(setHidden(layout, id, !off))}>
+                <Icon d={off ? ICONS.eyeOff : ICONS.eye} size={13} />
+              </button>
+            </span>
+          ) : (
+            <>
+              {shown === id && slow.has(id) && <span className="polish-slow">Run to see</span>}
+              <button type="button" className="btn-chip small on" onClick={() => (recipe ? runRecipe(recipe) : runPolish(id))}>Run</button>
+            </>
+          )}
+        </div>
+        {open === id && (
+          <div className="polish-row-body">
+            {script && script.tip && <p>{script.tip}</p>}
+            {script && script.settings.length > 0 && <div className="polish-row-settings"><PolishSettings script={script} /></div>}
+            {recipe && <RecipeBody recipe={recipe} editing={editing} />}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <>
+      {layout.groups.map((g, gi) => {
+        const items = g.items.filter((id) => editing || !hidden.has(id));
+        if (!editing && !items.length) return null;
+        return (
+          <div key={g.id} className="polish-group">
+            {editing ? (
+              <div className="polish-section editing">
+                <input className="polish-group-name" aria-label={`Name of the group ${g.name}`} defaultValue={g.name} onBlur={(e) => setPolishLayout(renameGroup(layout, g.id, e.target.value))} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+                <button type="button" className="mini-btn" aria-label={`Move the group ${g.name} up`} disabled={gi === 0} onClick={() => setPolishLayout(moveGroup(layout, g.id, -1))}>▲</button>
+                <button type="button" className="mini-btn" aria-label={`Move the group ${g.name} down`} disabled={gi === layout.groups.length - 1} onClick={() => setPolishLayout(moveGroup(layout, g.id, 1))}>▼</button>
+                <button type="button" className="mini-btn" aria-label={`Remove the group ${g.name}`} title="Remove the group (what is in it moves to the group above)" disabled={layout.groups.length < 2} onClick={() => setPolishLayout(removeGroup(layout, g.id))}>×</button>
+              </div>
+            ) : (
+              <div className="polish-section">{g.name}</div>
+            )}
+            {items.map(row)}
+            {editing && !items.length && <p className="polish-empty">Empty: move scripts here with ▲ ▼</p>}
+          </div>
+        );
+      })}
+      <div className="polish-menu-foot">
+        {editing ? (
+          <>
+            <button type="button" className="btn-chip small" onClick={() => { const name = window.prompt('Name of the new group:', 'My scripts'); if (name) setPolishLayout(addGroup(layout, name.trim() || 'My scripts', newId('g'))); }}>+ Group</button>
+            <button type="button" className="btn-chip small" onClick={() => { const name = window.prompt('Name of the new recipe (add its steps below it):', 'My recipe'); if (name !== null) setOpen(addRecipe(name, []).id); }}>+ Recipe</button>
+            <button type="button" className="btn-chip small" title="Add a recipe from a .velori-recipe.json file" onClick={() => fileRef.current?.click()}>Import…</button>
+            <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importRecipeFile(f); e.target.value = ''; }} />
+            <button type="button" className="btn-chip small" title="Put every script back in its first place, show them all (recipes stay, in My recipes)" onClick={() => window.confirm('Put the list back as it came? Your recipes stay.') && resetPolishLayout()}>Reset</button>
+            <span className="spacer" />
+            <button type="button" className="btn-chip small on" onClick={() => setEditing(false)}>Done</button>
+          </>
+        ) : (
+          <>
+            <span className="polish-foot-note">{layout.hidden.length ? `${layout.hidden.length} hidden (Edit list shows them)` : ''}</span>
+            <span className="spacer" />
+            <button type="button" className="btn-chip small" title="Rearrange, hide and rename scripts and groups; make, change and share recipes" onClick={() => setEditing(true)}>Edit list</button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** A recipe's steps (in Edit list: remove steps, add one with a script's current settings, rename, share, delete). */
+function RecipeBody({ recipe, editing }: { recipe: PolishRecipe; editing: boolean }) {
+  const steps = recipe.steps;
+  const name = (id: string) => polishScript(id)?.name ?? `${id} (not in this Velori)`;
+  return (
+    <>
+      <ol className="recipe-steps">
+        {steps.map((st, i) => (
+          <li key={i}>
+            {name(st.script)}
+            {editing && <button type="button" className="mini-btn" aria-label={`Remove step ${i + 1}`} title="Remove this step" onClick={() => updateRecipe(recipe.id, { steps: steps.filter((_, j) => j !== i) })}>×</button>}
+          </li>
+        ))}
+        {!steps.length && <li className="polish-empty">No steps yet.</li>}
+      </ol>
+      {editing && (
+        <div className="recipe-edit">
+          <select aria-label="Add a step" value="" onChange={(e) => { const id = e.target.value; if (id) updateRecipe(recipe.id, { steps: [...steps, { script: id, values: { ...polishValues(id) } }] }); }}>
+            <option value="">+ Add a step…</option>
+            {POLISH_SCRIPTS.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+          </select>
+          <button type="button" className="btn-chip small" onClick={() => { const n = window.prompt('Rename the recipe:', recipe.name); if (n) updateRecipe(recipe.id, { name: n }); }}>Rename</button>
+          <button type="button" className="btn-chip small" title="Download it as a file to share (script names and settings only)" onClick={() => exportRecipe(recipe)}>Share…</button>
+          <button type="button" className="btn-chip small" onClick={() => window.confirm(`Delete the recipe “${recipe.name}”?`) && deleteRecipe(recipe.id)}>Delete</button>
+        </div>
+      )}
+      {editing && <p className="polish-hint">A new step takes the script's settings as they are now (set them in its row first).</p>}
+    </>
   );
 }

@@ -8,6 +8,7 @@ import { dropSpot } from '../core/placement';
 import type { Vec } from '../core/types';
 import { addReferenceImage, importSvgFile, importSvgText, openProjectFile } from '../state/actions';
 import { getState, showToast } from '../state/store';
+import { importRecipeFile } from './polishPrefs';
 
 const isSvg = (f: File) => f.type === 'image/svg+xml' || /\.svg$/i.test(f.name);
 const isPicture = (f: File) => /^image\/(png|jpeg|webp|gif|avif|bmp)$/.test(f.type) || (!f.type && /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(f.name));
@@ -29,6 +30,11 @@ export function viewCentre(): Vec | null {
 
 /** Brings in dropped or pasted files, one after another; `at` on the artboard (else the view's middle). */
 export async function handleFiles(files: File[], at?: Vec): Promise<void> {
+  // Polish recipes (.velori-recipe.json) go to the Polish menu.
+  const recipes = files.filter((f) => /\.velori-recipe\.json$/i.test(f.name));
+  for (const f of recipes) await importRecipeFile(f);
+  files = files.filter((f) => !recipes.includes(f));
+  if (!files.length) return;
   const project = files.find(isProject);
   if (project) {
     if (files.length > 1) showToast(`Opening ${project.name}; the other files were left out (drop them on its canvas).`);

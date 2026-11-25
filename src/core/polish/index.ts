@@ -21,6 +21,15 @@ export const POLISH_SCRIPTS: PolishScript[] = [
   cutoutText, addBridges,
 ];
 
+/** The Polish menu's built-in groups (a user's layout starts as these: core/polish/recipes.ts). */
+export const DEFAULT_GROUPS: { id: string; name: string; items: string[] }[] = [
+  { id: 'tidy', name: 'Tidy up', items: [closeCorners, meetAtPoint, mergePoints, joinEnds, removeDuplicates, cleanUp].map((s) => s.id) },
+  { id: 'lines', name: 'Lines and curves', items: [smooth, linesArcs, straighten, snapAngles, removeBeziers, roundCorners, sharpenCorners, radiusToArcsScript, arcsToRadiusScript, outlineStrokes].map((s) => s.id) },
+  { id: 'plotter', name: 'For plotters', items: [hatchFills, removeHidden, singleStrokeText, plotOrder].map((s) => s.id) },
+  { id: 'cutter', name: 'For cutters', items: [cutoutText, addBridges].map((s) => s.id) },
+  { id: 'recipes', name: 'My recipes', items: [] },
+];
+
 /** The scripts that prepare a drawing for a pen plotter (listed under "For plotters"). */
 export const PLOTTER_SCRIPTS = new Set(['hatch', 'hidden', 'text', 'order']);
 

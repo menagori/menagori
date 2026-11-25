@@ -17,6 +17,7 @@ import type { PathPoint, SceneNode, ShapeValue } from '../core/types';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
 import { edit, getState, insideGroupOf, setUi, showToast } from './store';
+import type { PolishRecipe, RecipeStep } from '../core/polish/recipes';
 
 /** What the scripts work on: the lasso, the selection, or everything. */
 export type PolishScope = 'lasso' | 'selection' | 'all';
@@ -197,6 +198,9 @@ export function runPolish(id: string): void {
   if (!found.length) { showToast('Nothing to polish here: no visible, unlocked shapes or text.'); return; }
   const result = script.run({ lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
   setUi({ polishLast: id, polishMenu: false });
+  // Recording a recipe: this run is its next step (with the settings it ran with).
+  const rec = getState().polishRecording;
+  if (rec) setUi({ polishRecording: [...rec, { script: id, values: { ...polishValues(id) } }] });
   const nothing = !result.changed.length && !result.removed.length && !result.added.length && !result.restyled?.length;
   if (nothing) { showToast(`${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`); return; }
   // Text layers and grouped lines are made in their source's place (layers inside a group: there).
@@ -240,3 +244,81 @@ export function polishSetting(id: string, key: string): number | boolean | strin
   return script ? settingValue(script, polishValues(id), key) : 0;
 }
 
+
+// ---------- Recipes ----------
+
+/** Runs recipe steps on `p` one after another, on the lasso / selection / whole drawing as the Polish tool is set. */
+function runStepsOn(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso, t: number): void {
+  const s = getState();
+  const inside = insideGroupOf(s);
+  const scope = polishScope();
+  const only = scope === 'selection' ? new Set(s.selectedIds) : null;
+  for (const st of steps) {
+    const script = polishScript(st.script);
+    if (!script) continue;
+    // Read again each step: the step before may have changed, removed or added layers.
+    const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
+    const result = script.run({ lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
+    applyToProject(p, result, found, t);
+  }
+}
+
+/**
+ * What a recipe would do, for the menu's preview: its steps run on a copy, and what changed is
+ * given as one result (outlines before the first step and after the last).
+ */
+export function recipePreview(recipe: PolishRecipe): { result: PolishResult; found: Found[]; ms: number } | null {
+  const lasso = activeLasso();
+  if (!lasso || !recipe.steps.length) return null;
+  const s = getState();
+  const found = polishTargets(lasso);
+  const t0 = performance.now();
+  const copy = { nodes: structuredClone(s.project.nodes) };
+  runStepsOn(copy, recipe.steps, lasso, s.time);
+  const scope = polishScope();
+  const after = collectTargets({ ...s.project, nodes: copy.nodes }, s.time, { inside: insideGroupOf(s), only: scope === 'selection' ? new Set(s.selectedIds) : null, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
+  const before = new Map(found.map((f) => [f.target.id, f.target]));
+  const now = new Map(after.map((f) => [f.target.id, f.target]));
+  const result: PolishResult = { changed: [], removed: [], added: [] };
+  for (const [id] of before) if (!now.has(id)) result.removed.push(id);
+  for (const [id, tg] of now) {
+    const was = before.get(id);
+    if (!was) result.added.push({ from: id, shape: tg.shape });
+    else if (JSON.stringify(was.shape) !== JSON.stringify(tg.shape)) result.changed.push({ id, shape: tg.shape });
+  }
+  return { result, found, ms: performance.now() - t0 };
+}
+
+/** Runs a recipe as one undo step, on the lasso / selection / whole drawing like a single script. */
+export function runRecipe(recipe: PolishRecipe): void {
+  const s = getState();
+  const lasso = activeLasso();
+  if (!lasso) return;
+  if (!recipe.steps.length) { showToast(`${recipe.name} has no steps yet: add some under Edit list.`); return; }
+  if (polishScope() === 'selection' && !s.selectedIds.length) { showToast('Select the layers to polish first (or choose Whole drawing).'); return; }
+  const before = s.project;
+  // Run on a copy first: when nothing changes there is no undo step.
+  const copy = { nodes: structuredClone(before.nodes) };
+  runStepsOn(copy, recipe.steps, lasso, s.time);
+  setUi({ polishMenu: false });
+  const rec = getState().polishRecording;
+  if (rec) setUi({ polishRecording: [...rec, ...structuredClone(recipe.steps)] });
+  if (JSON.stringify(copy.nodes) === JSON.stringify(before.nodes)) { showToast(`${recipe.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`); return; }
+  // Again inside the edit: it works on the user's own keys (generators' results are written after).
+  edit((p) => runStepsOn(p, recipe.steps, lasso, s.time), { label: `Recipe: ${recipe.name}`, meta: { kind: 'polish', steps: structuredClone(recipe.steps) } });
+  foldNewGroups(before.nodes);
+  const live = new Set<string>();
+  walk(getState().project.nodes, (n) => live.add(n.id));
+  const sel = getState().selectedIds.filter((x) => live.has(x));
+  if (sel.length !== getState().selectedIds.length) setUi({ selectedIds: sel, selectedId: sel[sel.length - 1] ?? null });
+  if (!getState().toast?.action) showToast(`${recipe.name} done (${recipe.steps.length} step${recipe.steps.length === 1 ? '' : 's'}).`);
+}
+
+/** Starts recording polish runs as recipe steps, or stops and returns what was recorded. */
+export function toggleRecording(): RecipeStep[] | null {
+  const rec = getState().polishRecording;
+  if (rec) { setUi({ polishRecording: null }); return rec; }
+  setUi({ polishRecording: [] });
+  showToast('Recording: every script you run now becomes a step. Press Stop to save them as a recipe.');
+  return null;
+}
