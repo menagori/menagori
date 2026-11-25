@@ -151,7 +151,7 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   at least 2 points and a closed shape 3, colours from a short pattern; anything else refuses
   the whole result with a message naming the entry. `cleanSettings` does the same for `settings`.
 - **Helpers** (`core/polish/sandboxApi.ts`): `sandboxApi()` returns `h` (dist, lerp, rotate,
-  inside, flatten, length, bounds, simplify, smooth, toShape, result…). It is copied into the
+  inside, flatten, length, bounds, simplify, smooth, toShape, circle, rect, polygon, result…). It is copied into the
   worker as **source text**, so it must stay self-contained (no imports, no module names); the
   prelude defines `__name` for compilers that add it (tsx keepNames). Its test rebuilds it from
   `toString()` the same way.
@@ -160,7 +160,16 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   does nothing), `customPreview` (the menu previews it a moment after hover, dropped when stale),
   recipes with custom steps → `runRecipeAsync` (steps on a copy in the generators' input view,
   then one `edit` that puts the nodes in). `fullValues` sends every setting, defaults filled in.
-  Errors show in a toast with the line (`Edit script` opens it).
+  Errors show in a toast with the line (`Edit script` opens it). Custom scripts also get
+  `input.area` (`scriptArea`: the box round the lasso; for Selection round the selected shapes;
+  for Whole drawing, or nothing selected, the artboard) and run on an empty lasso too.
+- **New shapes from nothing**: an `added` entry without `from` (only custom scripts make these)
+  becomes a plain path layer (`freshLayers` in `applyToProject`): in front, in the entered group
+  if there is one (mapped into its coordinates), with `style` or black (fill for a closed
+  shape, a 2 px stroke for a line). Entries with the same `group` name go into one new group
+  named after it (pivot in its middle, folded in Layers). In `applyResult` (chaining) they go
+  in front of everything. Example: a script that fills the lasso with dots
+  (`h.circle` on a grid from `input.area`, kept where `h.inside(input.lasso, c)`).
 - **Storage** (`ui/polishPrefs.ts`): `velori.polishScripts.v1` in localStorage, loaded before the
   menu layout is fitted (so a custom script never falls out of its group), registered in core
   with `setCustomScripts` so `polishScript(id)` finds them. `approved`: saving your own code

@@ -75,9 +75,10 @@ export interface PolishResult {
   removed: string[];
   /**
    * New paths, each looking like the path `from` (with `style` changes). Items with the same
-   * `group` name go together into one new group placed with `from`.
+   * `group` name go together into one new group placed with `from`. Without `from` (custom
+   * scripts only): a plain new layer with `style`, in front, in the entered group if there is one.
    */
-  added: { from: string; shape: ShapeValue; style?: Partial<TargetStyle>; group?: string; outline?: boolean }[];
+  added: { from?: string; shape: ShapeValue; style?: Partial<TargetStyle>; group?: string; outline?: boolean }[];
   /**
    * Layers whose stroke became a filled outline (Outline strokes): the editor drops what only a
    * stroke uses (stroke style, width profile, draw-on) and its shape keys. In `changed`: the layer

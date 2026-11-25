@@ -114,10 +114,14 @@ export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(inpu
 //   input.values:  your settings below, by key
 //   input.unit:    drawing units per screen pixel (settings in px are on screen)
 //   input.lasso:   h.inside(input.lasso, point) says if a point is inside
+//   input.area:    { x, y, width, height } round the lasso (or the selection, or the artboard)
 //   h: dist, add, sub, scale, lerp, len, norm, angle, rotate, round, inside,
 //      flatten(shape, step), length(shape), bounds(points), simplify(points, tol),
-//      smooth(points, passes, closed), toShape(points, closed), result()
-// Return { changed: [{ id, shape }], removed: [id], added: [{ from: id, shape, style? }], note? }.
+//      smooth(points, passes, closed), toShape(points, closed),
+//      circle(centre, r), rect(x, y, w, h), polygon(centre, r, sides, inner?), result()
+// Return { changed: [{ id, shape }], removed: [id], added: [{ shape, style?, from?, group? }], note? }.
+//   added: new shapes. With from: id they look like that layer; without, use
+//   style: { fill, stroke, strokeWidth }. The same group name puts them in one new group.
 // A line needs 2 points or more, a closed shape 3; to delete a layer put its id in removed.
 
 const settings = [

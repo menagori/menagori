@@ -106,12 +106,13 @@ export function cleanResult(raw: unknown, targetIds: Set<string>): Out<PolishRes
     out.removed.push(id);
   }
   for (const [i, a] of added.entries()) {
-    if (!isObj(a) || typeof a.from !== 'string' || !targetIds.has(a.from)) return fail(`added[${i}]: “from” must be an id from input.targets (the new line looks like it).`);
+    if (!isObj(a)) return fail(`added[${i}]: must be an object like { shape, style }.`);
+    if (a.from !== undefined && (typeof a.from !== 'string' || !targetIds.has(a.from))) return fail(`added[${i}]: “from” must be an id from input.targets (the new shape looks like it), or left out.`);
     const s = shape(a.shape, budget);
     if (!s.ok) return fail(`added[${i}]: ${s.error}.`);
     const st = style(a.style);
     const group = str(a.group, 40);
-    out.added.push({ from: a.from, shape: s.value, ...(st ? { style: st } : {}), ...(group ? { group } : {}) });
+    out.added.push({ ...(typeof a.from === 'string' ? { from: a.from } : {}), shape: s.value, ...(st ? { style: st } : {}), ...(group ? { group } : {}) });
   }
   const rs: { id: string; style: Partial<TargetStyle> }[] = [];
   for (const [i, r] of restyled.entries()) {

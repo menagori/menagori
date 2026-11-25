@@ -316,7 +316,7 @@ test('polish: the sketch example has something for every script to fix', () => {
       shape: { closed: !!n.geom.closed, points: n.geom.points.map((q) => ({ ...q, ...map(q), ...(q.in ? { in: map(q.in) } : {}), ...(q.out ? { out: map(q.out) } : {}) })) },
     });
   });
-  const name = (id: string) => p.nodes.find((n) => n.id === id)?.name;
+  const name = (id: string | undefined) => p.nodes.find((n) => n.id === id)?.name;
   const changes = (id: string, values = {}) => { const r = polishScript(id)!.run({ lasso: EVERYWHERE, targets, values, unit: 1 }); return [...r.changed.map((c) => c.id), ...r.removed, ...r.added.map((a) => a.from)].map(name); };
   assert.ok(changes('corners').includes('wall left') && changes('corners').includes('door top'));
   assert.ok(changes('meet').includes('roof left'));

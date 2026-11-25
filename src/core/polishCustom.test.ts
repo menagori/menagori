@@ -106,3 +106,20 @@ test('polish reads imported path data; parts and holes are left out with a note'
   assert.match(leftOutNote(leftOut), /1 imported shape with holes or several parts/);
   assert.equal(leftOutNote([]), '');
 });
+
+test('custom scripts can add shapes that copy nothing', async () => {
+  const fresh = cleanResult({ added: [{ shape: { points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 4 }], closed: true }, style: { fill: '#ff0000' }, group: 'dots' }] }, new Set());
+  assert.ok(fresh.ok);
+  if (fresh.ok) assert.deepEqual(fresh.value.added, [{ shape: { points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 0, y: 4 }], closed: true }, style: { fill: '#ff0000' }, group: 'dots' }]);
+  const wrong = cleanResult({ added: [{ from: 'nobody', shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] } }] }, new Set());
+  assert.ok(!wrong.ok && /from/.test(wrong.error), 'a from must still be a target');
+  const h = new Function(`const __name = (f) => f; return (${sandboxApi.toString()})();`)() as ReturnType<typeof sandboxApi>;
+  const c = h.circle({ x: 10, y: 10 }, 5);
+  assert.ok(c.closed && c.points.length === 4 && c.points[0].y === 5 && c.points[1].x === 15);
+  assert.deepEqual(h.rect(1, 2, 3, 4).points, [{ x: 1, y: 2 }, { x: 4, y: 2 }, { x: 4, y: 6 }, { x: 1, y: 6 }]);
+  assert.equal(h.polygon({ x: 0, y: 0 }, 10, 5, 0.5).points.length, 10, 'a five-pointed star');
+  const { applyResult } = await import('./polish/targets');
+  const base = { shape: { points: [{ x: 0, y: 0 }, { x: 1, y: 0 }], closed: false }, filled: false, stroked: true, styleKey: '', occludes: false };
+  const out = applyResult([{ ...base, id: 'a', order: 1 }, { ...base, id: 'b', order: 7 }], { changed: [], removed: [], added: [{ shape: c, style: { fill: '#000000' } }] }, () => 'n');
+  assert.ok(out[2].order > 7, 'in front of everything');
+});

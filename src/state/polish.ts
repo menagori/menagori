@@ -17,6 +17,9 @@ import type { Lasso, PolishResult } from '../core/polish';
 import type { PathPoint, SceneNode, ShapeValue } from '../core/types';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
+import { centerOf, pathNode } from '../core/shapes';
+import { drawList } from '../core/drawList';
+import { layerMatrices } from '../core/worldPoints';
 import { edit, getState, insideGroupOf, setUi, showToast } from './store';
 import { versionBefore } from './versions';
 import { runInSandbox } from './scriptSandbox';
@@ -125,6 +128,49 @@ function dropStroke(n: SceneNode): void {
 
 const scaleOf = (m: Mat2D) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1;
 
+/**
+ * New layers that copy nothing (custom scripts' `added` without `from`): plain paths in front,
+ * in the entered group if there is one (in its coordinates), with the given look or black.
+ * Items with the same `group` name go together into one new group.
+ */
+function freshLayers(p: { nodes: SceneNode[] }, t: number) {
+  let place: { list: SceneNode[]; toLocal: Mat2D; k: number } | null = null;
+  const where = () => {
+    if (place) return place;
+    const inside = insideGroupOf();
+    const g = inside ? findNode(p.nodes, inside) : null;
+    const world = g?.children ? layerMatrices(drawList({ ...getState().project, nodes: p.nodes }, t).items).get(g.id)?.world : undefined;
+    place = g?.children && world ? { list: g.children, toLocal: invert(world), k: scaleOf(world) } : { list: p.nodes, toLocal: [1, 0, 0, 1, 0, 0], k: 1 };
+    return place;
+  };
+  const groups = new Map<string, SceneNode>();
+  return {
+    add(a: PolishResult['added'][number]) {
+      const { list, toLocal, k } = where();
+      const pts = round(mapPoints(toLocal, a.shape.points));
+      const closed = a.shape.closed;
+      const st = a.style ?? {};
+      const look = {
+        fill: st.fill ?? (closed ? '#000000' : 'none'),
+        stroke: st.stroke ?? (closed ? 'none' : '#000000'),
+        strokeWidth: r2((st.strokeWidth ?? 2) / k),
+      };
+      if (!a.group) { list.push(pathNode('Shape', pts, closed, look)); return; }
+      let g = groups.get(a.group);
+      if (!g) {
+        g = { id: newId(), name: a.group, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [] };
+        groups.set(a.group, g);
+        list.push(g);
+      }
+      g.children!.push(pathNode(`Shape ${g.children!.length + 1}`, pts, closed, look));
+    },
+    /** New groups turn and scale round their middle. */
+    done() {
+      for (const g of groups.values()) g.anchor = centerOf(g.children!.flatMap((c) => c.geom.points ?? []));
+    },
+  };
+}
+
 /** Applies a script's result to the project (inside an edit). */
 function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: Found[], t: number): void {
   const byId = new Map(found.map((f) => [f.target.id, f]));
@@ -149,7 +195,9 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
   // New layers: pieces of a path (clones of it), or grouped lines (hatching, letters) in a new
   // group that sits where their source is and has its transform, so the lines keep their place.
   const groups = new Map<string, SceneNode>();
+  const fresh = freshLayers(p, t);
   for (const a of result.added) {
+    if (!a.from) { fresh.add(a); continue; }
     const src = findNode(p.nodes, a.from);
     const f = byId.get(a.from);
     if (!src || !f) continue;
@@ -194,6 +242,7 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
       anchor: { x: sh.points[0].x, y: sh.points[0].y }, geom: { points: sh.points, closed: sh.closed }, tracks: {},
     });
   }
+  fresh.done();
   // Look changes (in the layer's own scale for widths).
   for (const r of result.restyled ?? []) {
     const n = findNode(p.nodes, r.id);
@@ -226,10 +275,24 @@ export async function runCustom(script: PolishScript, input: PolishInput, limit 
   if (!script.custom.approved) return { ok: false, error: 'This script came from someone else: read it and press Trust and run first.' };
   const bad = checkCode(script.custom.code);
   if (bad) return { ok: false, error: bad };
-  const r = await runInSandbox(script.id, script.custom.code, { ...input, values: fullValues(script, input.values) }, limit);
+  const r = await runInSandbox(script.id, script.custom.code, { ...input, values: fullValues(script, input.values), area: scriptArea(input) }, limit);
   if (!r.ok) return r;
   const clean = cleanResult(r.value, new Set(input.targets.map((t) => t.id)));
   return clean.ok ? { ok: true, result: clean.value } : { ok: false, error: clean.error };
+}
+
+/**
+ * The box a custom script works in (`input.area`, artboard units): round the lasso; for the
+ * selection round the selected shapes; for the whole drawing (or an empty selection) the artboard.
+ */
+function scriptArea(input: PolishInput): { x: number; y: number; width: number; height: number } {
+  const pts = input.lasso === EVERYWHERE
+    ? (polishScope() === 'selection' ? input.targets.flatMap((tg) => tg.shape.points) : [])
+    : input.lasso.add.flat();
+  if (!pts.length) { const p = getState().project; return { x: 0, y: 0, width: p.width, height: p.height }; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of pts) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
 }
 
 /** Says what went wrong with a custom script, with a button to open it. */
@@ -253,8 +316,8 @@ async function runPolishCustom(id: string, script: PolishScript): Promise<void> 
   const lasso = activeLasso();
   if (!lasso) return;
   if (!script.custom!.approved) { setUi({ scriptEditor: id, polishMenu: false }); return; }
+  // An empty lasso is fine: a custom script may add shapes there.
   const found = polishTargets(lasso);
-  if (!found.length) { showToast(withLeftOut('Nothing to polish here: no visible, unlocked shapes or text.')); return; }
   const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: s.project.background });
   if (!r.ok) { customError(script, r); return; }
   if (getState().project !== s.project || getState().time !== s.time) { showToast(`${script.name}: the drawing changed while it ran. Run it again.`); return; }

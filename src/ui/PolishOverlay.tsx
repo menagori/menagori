@@ -72,10 +72,13 @@ export function PolishOverlay() {
   // settings, and it stays open until another row is clicked.
   const [hover, setHover] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const shown = hover ?? open;
+  // Only while the menu is open: after a run it closes, and the hovered row is forgotten (or the
+  // preview would show the script running again on the result).
+  const shown = polishMenu ? hover ?? open : null;
   const slow = useRef(new Set<string>());
   const menuRef = useRef<HTMLDivElement>(null);
   useFitOnScreen(menuRef, polishMenu);
+  useEffect(() => { if (!polishMenu) setHover(null); }, [polishMenu]);
 
   // Preview of the hovered (else the open) script, only when it is quick; slow ones are
   // remembered for this lasso.

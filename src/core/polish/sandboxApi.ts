@@ -100,10 +100,31 @@ export function sandboxApi() {
     const list = closed && pts.length > 1 && dist(pts[0], pts[pts.length - 1]) < 1e-9 ? pts.slice(0, -1) : pts;
     return { points: list.map((p) => ({ x: round(p.x), y: round(p.y) })), closed };
   };
+  /** A circle (or an ellipse, with `ry`) round `c`, as a closed shape of 4 curve points. */
+  const circle = (c: V, r: number, ry = r): S => {
+    const kx = r * 0.5523, ky = ry * 0.5523;
+    return { closed: true, points: [
+      { x: c.x, y: c.y - ry, in: { x: c.x - kx, y: c.y - ry }, out: { x: c.x + kx, y: c.y - ry } },
+      { x: c.x + r, y: c.y, in: { x: c.x + r, y: c.y - ky }, out: { x: c.x + r, y: c.y + ky } },
+      { x: c.x, y: c.y + ry, in: { x: c.x + kx, y: c.y + ry }, out: { x: c.x - kx, y: c.y + ry } },
+      { x: c.x - r, y: c.y, in: { x: c.x - r, y: c.y + ky }, out: { x: c.x - r, y: c.y - ky } },
+    ] };
+  };
+  /** A rectangle from its top-left corner and size, as a closed shape. */
+  const rect = (x: number, y: number, w: number, hgt: number): S => ({ closed: true, points: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + hgt }, { x, y: y + hgt }] });
+  /** A regular polygon (or a star, with `inner` as a share of the radius) round `c`, first point up. */
+  const polygon = (c: V, r: number, sides: number, inner?: number): S => {
+    const n = Math.max(3, Math.round(sides)), pts: V[] = [];
+    for (let i = 0; i < n * (inner ? 2 : 1); i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / (n * (inner ? 2 : 1)), rr = inner && i % 2 ? r * inner : r;
+      pts.push({ x: c.x + Math.cos(a) * rr, y: c.y + Math.sin(a) * rr });
+    }
+    return { closed: true, points: pts };
+  };
   /** An empty result to fill in: `changed`, `removed`, `added`. */
   const result = () => ({ changed: [] as { id: string; shape: S }[], removed: [] as string[], added: [] as any[] });
 
-  return { dist, add, sub, scale, lerp, len, norm, angle, rotate, round, inside, flatten, length: lengthOf, bounds, simplify, smooth, toShape, result };
+  return { dist, add, sub, scale, lerp, len, norm, angle, rotate, round, inside, flatten, length: lengthOf, bounds, simplify, smooth, toShape, circle, rect, polygon, result };
 }
 
 export type SandboxApi = ReturnType<typeof sandboxApi>;

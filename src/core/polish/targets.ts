@@ -186,14 +186,15 @@ export function applyResult(targets: PolishTarget[], r: PolishResult, newId: () 
     return { ...t, ...(s ? { shape: s } : {}), style, filled: style.fill !== 'none', stroked: style.stroke !== 'none' && style.strokeWidth > 0 };
   });
   const byId = new Map(targets.map((t) => [t.id, t]));
+  const front = targets.reduce((m, t) => Math.max(m, t.order), 0) + 1;
   r.added.forEach((a, i) => {
-    const src = byId.get(a.from);
+    const src = a.from ? byId.get(a.from) : undefined;
     const style = { ...(src?.style ?? { fill: 'none', stroke: '#000000', strokeWidth: 1 }), ...(a.style ?? {}) };
     out.push({
       id: newId(), shape: a.shape, style,
       filled: style.fill !== 'none' && a.shape.closed, stroked: style.stroke !== 'none' && style.strokeWidth > 0,
       styleKey: `${style.fill}|${style.stroke}|${style.strokeWidth}`,
-      order: (src?.order ?? 0) + 1e-4 * (i + 1), occludes: false,
+      order: (src?.order ?? front) + 1e-4 * (i + 1), occludes: false,
     });
   });
   if (r.order) {

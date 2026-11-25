@@ -86,7 +86,7 @@ function runScript(id: string, nodes: SceneNode[], values: Record<string, number
     const own = byId.get(t.id);
     if (own) { sourceOf.set(t, own); return; }
     const a = res.added[after.slice(0, i).filter((x) => !byId.has(x.id)).length];
-    const from = a && byId.get(a.from);
+    const from = a?.from ? byId.get(a.from) : undefined;
     if (from) sourceOf.set(t, from);
   });
   const out = after.map((t) => {
