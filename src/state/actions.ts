@@ -66,6 +66,7 @@ import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import { addVersionsFromFile, deleteVersionsOf, versionBefore, versionsForSave, versionsInFile } from './versions';
 import { versionsForFile, versionsFromFile } from '../core/versions';
 import type { ToolId, ToolOptions } from './store';
+import { isPolishTool } from './polishTools';
 
 /** Selects a layer. additive (Shift/⌘) adds or removes it from the current selection. */
 export function selectNode(id: string | null, additive = false): void {
@@ -83,9 +84,10 @@ export function selectNode(id: string | null, additive = false): void {
 }
 
 export function setTool(tool: ToolId): void {
-  // Leaving the Polish tool lets go of its lasso.
+  // Leaving the Polish tool lets go of its lasso (it stays from Polish to a polish tool and back).
   const was = getState().tool;
-  setUi({ tool, selectedPoints: [], ...(was !== tool ? { prevTool: was } : {}), ...(tool !== 'polish' ? { polishLasso: null, polishMenu: false } : {}) });
+  const polishing = tool === 'polish' || isPolishTool(tool);
+  setUi({ tool, selectedPoints: [], ...(was !== tool ? { prevTool: was } : {}), ...(!polishing ? { polishLasso: null } : {}), ...(tool !== 'polish' ? { polishMenu: false } : {}) });
 }
 
 export function setToolOptions(patch: Partial<ToolOptions>): void {

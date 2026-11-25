@@ -1,8 +1,11 @@
 import { POLISH_SCRIPTS, polishScript } from '../core/polish';
 import { DEFAULT_STYLE_PARTS, STYLE_PARTS } from '../core/style';
 import type { StylePart } from '../core/style';
-import { PolishSettings } from './PolishOverlay';
-import { usePolishPrefs } from './polishPrefs';
+import { PolishSettings, openPolishSettings } from './PolishOverlay';
+import { getRecipe, runPolishItem, usePolishPrefs } from './polishPrefs';
+import { polishToolById, updatePolishTool, usePolishTools } from '../state/polishTools';
+import type { PolishTool } from '../state/polishTools';
+import { isRecipeId } from '../core/polish/recipes';
 import { runPolish } from '../state/polish';
 import { isStill } from '../core/projectMode';
 import { itemShown, toolKey, useViewPrefs } from './viewItems';
@@ -52,8 +55,11 @@ function profileIcon(points: WidthPoint[]): string {
   return `M${top.join('L')}L${bottom.join('L')}Z`;
 }
 
+/** A tool as the toolbar, the quick menu and Settings list it. */
+export interface ToolDef { id: ToolId; label: string; key: string; icon: string; modeOf?: ToolId; letter?: string }
+
 /** `modeOf`: not a button of its own, a mode of that tool (its bar switches to it; its key still works). */
-export const TOOLS: { id: ToolId; label: string; key: string; icon: string; modeOf?: ToolId }[] = [
+export const TOOLS: ToolDef[] = [
   { id: 'select', label: 'Select', key: 'V', icon: ICONS.toolSelect },
   { id: 'direct', label: 'Point select', key: 'A', icon: ICONS.toolDirect },
   { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen },
@@ -150,15 +156,37 @@ function Hint({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The built-in tools with the polish tools (state/polishTools.ts) after Polish, in their order. */
+export function withPolishTools(list: PolishTool[]): ToolDef[] {
+  const extra: ToolDef[] = list.map((pt, i) => ({
+    id: pt.id,
+    label: pt.name,
+    key: `⇧${i + 1}`,
+    icon: pt.icon === 'drawn' ? pt.drawn ?? '' : pt.icon === 'letter' ? '' : ICONS[pt.icon],
+    ...(pt.icon === 'letter' || (pt.icon === 'drawn' && !pt.drawn) ? { letter: (pt.name.trim()[0] ?? '?').toUpperCase() } : {}),
+  }));
+  const at = TOOLS.findIndex((t) => t.id === 'polish') + 1;
+  return [...TOOLS.slice(0, at), ...extra, ...TOOLS.slice(at)];
+}
+/** Every tool, polish tools included (re-renders when they change). */
+export const useAllTools = (): ToolDef[] => withPolishTools(usePolishTools());
+
+/** A tool's icon: its drawing, or a polish tool's letter. */
+export function ToolGlyph({ t, size = 18, shapeIcon }: { t: ToolDef; size?: number; shapeIcon?: string }) {
+  if (t.letter) return <span className="tool-letter" style={{ width: size, height: size, fontSize: size * 0.62 }} aria-hidden="true">{t.letter}</span>;
+  return <Icon d={t.id === 'shape' && shapeIcon ? shapeIcon : t.icon} size={size} />;
+}
+
 /** Tool buttons in the top bar. */
 export function Toolbar() {
   const { tool, toolOptions } = useEditor();
   const s = useEditor();
   const prefs = useViewPrefs();
   const lesson = !!useLearn().active;
+  const all = useAllTools();
   return (
     <nav className="toolbar" aria-label="Tools">
-      {TOOLS.filter((t) => !t.modeOf && itemShown(toolKey(t.id), s, prefs, lesson)).map((t) => {
+      {all.filter((t) => !t.modeOf && itemShown(toolKey(t.id), s, prefs, lesson)).map((t) => {
         const on = tool === t.id || TOOLS.some((m) => m.modeOf === t.id && m.id === tool);
         return (
         <button
@@ -170,7 +198,7 @@ export function Toolbar() {
           title={`${t.label} (${t.key})`}
           onClick={() => setTool(t.id)}
         >
-          <Icon d={t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon} size={18} />
+          <ToolGlyph t={t} shapeIcon={SHAPE_ICONS[toolOptions.shape]} />
         </button>
         );
       })}
@@ -626,14 +654,40 @@ export function ToolOptionsBar() {
       break;
   }
 
+  const pt = polishToolById(tool);
+  if (pt) body = <PolishToolBar pt={pt} />;
   const own = TOOLS.find((t) => t.id === tool);
-  const title = tool === 'shape' ? SHAPE_LABELS[o.shape] : own?.modeOf ? TOOLS.find((t) => t.id === own.modeOf)?.label : own?.label;
+  const title = pt ? pt.name : tool === 'shape' ? SHAPE_LABELS[o.shape] : own?.modeOf ? TOOLS.find((t) => t.id === own.modeOf)?.label : own?.label;
   return (
     <div className="tool-options" role="toolbar" aria-label="Tool options">
       <span className="opt-title">{title}</span>
       <span className="opt-divider" aria-hidden="true" />
       {body}
     </div>
+  );
+}
+
+const SCOPES = [['lasso', 'Lasso', 'What you drag a lasso around'], ['selection', 'Selection', 'The selected layers'], ['all', 'Whole drawing', 'Everything (inside the group you are in)']] as const;
+
+/** A polish tool's bar: what it works on, its settings (a script's own copy), Run, Edit…. */
+function PolishToolBar({ pt }: { pt: PolishTool }) {
+  const { polishLasso } = useEditor();
+  const recipe = isRecipeId(pt.item) ? getRecipe(pt.item) : undefined;
+  const script = recipe ? undefined : polishScript(pt.item);
+  const ready = pt.scope !== 'lasso' || !!polishLasso;
+  return (
+    <>
+      <div className="seg" role="group" aria-label="Polish what">
+        {SCOPES.map(([id, label, tip]) => (
+          <button key={id} type="button" className={pt.scope === id ? 'on' : ''} aria-pressed={pt.scope === id} title={tip} onClick={() => updatePolishTool(pt.id, { scope: id })}>{label}</button>
+        ))}
+      </div>
+      {recipe && <span className="opt-note" title={recipe.steps.map((st, i) => `${i + 1}. ${polishScript(st.script)?.name ?? st.script}`).join('\n')}>Recipe, {recipe.steps.length} step{recipe.steps.length === 1 ? '' : 's'}</span>}
+      {script && <PolishSettings script={script} />}
+      <button type="button" className="btn-chip on" disabled={!ready} title={ready ? 'Run it (Enter)' : 'Drag a lasso round what to polish first'} onClick={() => runPolishItem(pt.item)}>Run</button>
+      <button type="button" className="btn-chip" title="Change its name, icon or settings, or remove it (Settings → Polish scripts)" onClick={openPolishSettings}>Edit…</button>
+      <Hint>{pt.scope === 'lasso' ? 'Drag around what to change: the preview shows what it would do (red goes, green comes) · Enter or Run does it · Shift-drag adds, Alt-drag takes away · Esc lets go' : 'The preview shows what it would do (red goes, green comes) · Enter or Run does it'}</Hint>
+    </>
   );
 }
 

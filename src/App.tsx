@@ -2,6 +2,8 @@ import { isStill } from './core/projectMode';
 import { layersFromClipboardText } from './core/transformGeom';
 import { toolKey, toolShown, useShown, useStill } from './ui/viewItems';
 import type { ToolId } from './state/store';
+import { currentPolishTool, getPolishTools } from './state/polishTools';
+import { runPolishItem } from './ui/polishPrefs';
 
 /** A tool shortcut: only for tools this view shows (hidden ones do nothing). */
 const pickTool = (id: ToolId) => { if (toolShown(id)) setTool(id); };
@@ -124,6 +126,16 @@ export function App() {
         e.preventDefault();
         setPhase(phaseOf(s) === 'draw' ? 'animate' : 'draw');
         return;
+      }
+      // ⇧1 … ⇧5: the polish tools, in toolbar order. Enter runs the polish tool in use.
+      if (e.shiftKey && !e.altKey && /^Digit[1-5]$/.test(e.code)) {
+        const pt = getPolishTools()[Number(e.code.slice(5)) - 1];
+        if (pt) { e.preventDefault(); pickTool(pt.id); return; }
+      }
+      // (Not on a focused button: Enter clicks it already.)
+      if (e.key === 'Enter' && !e.shiftKey && !e.altKey && (e.target as HTMLElement | null)?.tagName !== 'BUTTON') {
+        const pt = currentPolishTool();
+        if (pt) { e.preventDefault(); runPolishItem(pt.item); return; }
       }
       if (e.shiftKey && (e.key === 'R' || e.key === 'r')) { setCanvasPrefs({ rulers: !getState().canvasPrefs.rulers }); return; }
       if (e.shiftKey && (e.key === 'X' || e.key === 'x')) { e.preventDefault(); swapFillStroke(); return; }

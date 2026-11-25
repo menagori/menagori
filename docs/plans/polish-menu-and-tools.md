@@ -3,7 +3,11 @@
 Status: **Phases 1 and 2 built** (2026-11-25); see [polish.md](../polish.md) → Groups and
 recipes → *Recent*, *Open groups*, *Find a script…*. Decided while building phase 2: the search
 box is not focused when the menu opens (tool keys keep working); it matches names and group
-names, not tips; the first match is previewed. Phase 3 planned. Builds on [polish.md](../polish.md) → Groups
+names, not tips; the first match is previewed. **Phase 3 built** (2026-11-25); see
+[polish.md](../polish.md) → Polish tools. Decided while building phase 3: at five tools *Make a
+tool* is disabled (no "replace which?" question); the undo step keeps the script's or recipe's
+name; the icon set is 12 toolbar icons plus the first letter (the default); moving between Polish
+and a polish tool keeps the lasso. Added after: *Draw…* for an icon of your own (see polish.md → Polish tools). Builds on [polish.md](../polish.md) → Groups
 and recipes, and on Settings → *Polish scripts* (the Polish menu's list in edit mode,
 `PolishListSettings` in `ui/PolishOverlay.tsx`).
 

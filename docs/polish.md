@@ -146,6 +146,46 @@ Settings in px are screen pixels (`unit`), so they feel the same at any zoom.
   *Import…* or dropping the file anywhere adds it (`ui/fileDrop.ts`); steps whose script this
   Velori lacks are left out and named in a toast.
 
+## Polish tools
+
+Up to five scripts or recipes as tools of their own (`state/polishTools.ts`, stored in
+`velori.polishTools.v1`): `{ id: 'ptool1'…'ptool5', item, name, icon, scope, values }`.
+
+- **Ids**: five fixed `ToolId`s, not dynamic ones, so view settings (`tool:ptoolN`), per-tool
+  pen buttons, the quick menu and `setTool` treat them like any tool. A tool keeps its id when
+  the order changes (its pen buttons and view ticks follow it); keys **⇧1 … ⇧5** follow the
+  toolbar order (`e.code` `DigitN` in `App.tsx`, before the assistant digits, so keyboard layouts
+  where Shift gives a digit still work). They are not in the presets' tool lists, so every
+  preset shows them.
+- **Lists**: `withPolishTools(list)` / `useAllTools()` in `ui/Tools.tsx` put them after Polish
+  for the toolbar, the quick menu and both Settings tables (`ToolDef.letter`: the name's first
+  letter as the icon, `ToolGlyph`). Use these, not `TOOLS`, wherever a tool can be picked.
+- **Scope and settings**: `polishScope()` and `polishValues(id)` in `state/polish.ts` return the
+  current polish tool's own (`currentPolishTool()`), so `runPolish`, `runRecipe`, previews and
+  custom scripts need no other change. `setPolishValue` writes to the tool's copy when it runs
+  that script (the bar's `PolishSettings`), else to `toolOptions.polishValues`. A script tool's
+  values are copied when it is made; a recipe carries its own.
+- **Using one** (`PolishOverlay`): the same lasso, no menu. The preview of its item shows as soon
+  as there is a lasso (or straight away for *Selection* / *Whole drawing*), with a *Run name*
+  chip beside the lasso (bottom right of the canvas for the other scopes; z-index under
+  windows). **Enter** (`App.tsx`, not on a focused button) or the chip or *Run* in the bar runs it
+  through `runPolishItem` (`ui/polishPrefs.ts`). After a run the preview hides (`onPolishRun`)
+  until the lasso, selection, scope or tool changes. The tool's pen "switch" runs it. Moving
+  between Polish and a polish tool keeps the lasso (`setTool`).
+- **Making one**: *Make a tool* in a row's body (menu and Settings; `canMakeTool`: not an
+  untrusted import, not an empty recipe; `makePolishTool` takes the current settings and scope).
+  At five it is disabled. Settings → Polish scripts → *Tools*: name, icon (`POLISH_TOOL_ICONS`,
+  or *Draw…*), what it works on, a script's settings, order (▲ ▼), remove.
+- **Drawn icons** (*Draw…*, `ui/IconPad.tsx`): freehand strokes on the icons' 24 × 24 grid
+  (shown at 8×, with a toolbar-size preview; Undo stroke, Clear). `core/iconDraw.ts`
+  `strokesToIconPath` keeps straight lines only (RDP at 0.35 units, numbers to 0.25, clamped to
+  the grid, a tap is a zero-length line that round caps draw as a dot, at most 40 strokes / 4000
+  characters), so the toolbar draws it with `Icon` like any other icon. Stored as `drawn` (kept
+  when another icon is picked; `icon: 'drawn'` uses it); `cleanIconPath` checks it on load (only
+  `M`/`L` and numbers in the grid). *Draw…* again starts from the drawing (`iconPathToStrokes`).
+- **Removing**: deleting the script or recipe removes its tool (`removePolishToolsFor`; the
+  delete question says so, `usedByTool`). When the tool in use goes, the editor goes to Polish.
+
 ## Custom scripts
 
 The user's own scripts, in JavaScript, with the same contract as built-in ones: `settings` (a

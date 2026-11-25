@@ -13,23 +13,29 @@ import type { PolishRecipe } from '../core/polish/recipes';
 import { newId } from '../core/ids';
 import type { Lasso, PolishScript } from '../core/polish';
 import { getState, setUi, showToast, useEditor } from '../state/store';
-import { setToolOptions } from '../state/actions';
-import { activeLasso, customPreview, polishLeftOut, polishPreview, polishScope, polishSetting, polishTargets, polishValues, recipePreview, runPolish, runRecipe, toggleRecording } from '../state/polish';
-import { addRecipe, deleteRecipe, exportRecipe, getRecipe, importPolishFile, resetPolishLayout, setOpenGroups, setPolishLayout, setShowRecent, updateRecipe, usePolishPrefs } from './polishPrefs';
+import { activeLasso, customPreview, onPolishRun, polishLeftOut, polishPreview, polishScope, polishSetting as polishSettingNow, polishTargets, polishValues, recipePreview, runPolish, runRecipe, setPolishValue, toggleRecording } from '../state/polish';
+import { MAX_POLISH_TOOLS, POLISH_TOOL_ICONS, currentPolishTool, getPolishTools, movePolishTool, polishToolById, removePolishTool, updatePolishTool, usePolishTools } from '../state/polishTools';
+import type { PolishTool, PolishToolIcon } from '../state/polishTools';
+import { settingValue } from '../core/polish';
+import type { PolishValues } from '../core/polish/recipes';
+import { addRecipe, canMakeTool, deleteRecipe, exportRecipe, getRecipe, importPolishFile, makePolishTool, runPolishItem, resetPolishLayout, setOpenGroups, setPolishLayout, setShowRecent, updateRecipe, usePolishPrefs } from './polishPrefs';
 import { artboardEl } from './measure';
 import { Icon, ICONS } from './Icon';
 import { useFitOnScreen } from './fitOnScreen';
+import { IconPad } from './IconPad';
 
 /** How long a preview may take before it is skipped (ms): short for a lasso, longer for the whole drawing. */
 const PREVIEW_BUDGET = { lasso: 8, selection: 80, all: 80 };
 
-/** A script's settings as small inputs (the Polish bar and menu). */
-export function PolishSettings({ script }: { script: PolishScript }) {
+/**
+ * A script's settings as small inputs (the Polish bar and menu; a polish tool's bar edits its own
+ * copy). With `values` and `onSet` it edits those instead (Settings → Polish scripts → Tools).
+ */
+export function PolishSettings({ script, values, onSet }: { script: PolishScript; values?: PolishValues; onSet?(key: string, v: number | boolean | string): void }) {
   useEditor(); // re-render when the values change
-  const set = (key: string, v: number | boolean | string) => {
-    const all = getState().toolOptions.polishValues ?? {};
-    setToolOptions({ polishValues: { ...all, [script.id]: { ...(all[script.id] ?? {}), [key]: v } } });
-  };
+  usePolishTools(); // …or a polish tool's own
+  const set = onSet ?? ((key: string, v: number | boolean | string) => setPolishValue(script.id, key, v));
+  const polishSetting = (id: string, key: string) => (values ? settingValue(script, values, key) : polishSettingNow(id, key));
   return (
     <>
       {script.settings.map((st) => st.kind === 'choice' ? (
@@ -65,7 +71,15 @@ export function PolishSettings({ script }: { script: PolishScript }) {
 export function PolishOverlay() {
   const editor = useEditor();
   const { tool, polishLasso, polishMenu, toolOptions } = editor;
-  const scope = toolOptions.polishScope ?? 'lasso';
+  // A polish tool: its own script or recipe and scope, a preview and a Run chip instead of the menu.
+  const pt = polishToolById(tool);
+  usePolishTools();
+  const scope = pt?.scope ?? toolOptions.polishScope ?? 'lasso';
+  // After a polish tool runs, its preview waits for a new lasso (or selection, scope, tool): it
+  // would show the script running again on the result.
+  const [ranHide, setRanHide] = useState(false);
+  useEffect(() => onPolishRun(() => setRanHide(true)), []);
+  useEffect(() => setRanHide(false), [polishLasso, editor.selectedIds, scope, tool]);
   const layerRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Vec[] | null>(null);
   // Hover only previews (rows never change size under the pointer); a click opens a row's
@@ -74,7 +88,7 @@ export function PolishOverlay() {
   const [open, setOpen] = useState<string | null>(null);
   // Only while the menu is open: after a run it closes, and the hovered row is forgotten (or the
   // preview would show the script running again on the result).
-  const shown = polishMenu ? hover ?? open : null;
+  const shown = pt ? (ranHide ? null : pt.item) : polishMenu ? hover ?? open : null;
   const slow = useRef(new Set<string>());
   const menuRef = useRef<HTMLDivElement>(null);
   useFitOnScreen(menuRef, polishMenu);
@@ -92,7 +106,7 @@ export function PolishOverlay() {
     if (p.ms > PREVIEW_BUDGET[polishScope()]) { slow.current.add(shown); return null; }
     return p;
     // The project, time, scope, selection and settings change the preview too.
-  }, [shown, isCustom, polishLasso, editor.project, editor.time, toolOptions.polishValues, scope, editor.selectedIds]);
+  }, [shown, isCustom, polishLasso, editor.project, editor.time, toolOptions.polishValues, pt?.values, scope, editor.selectedIds]);
   // Custom scripts run in their sandbox, so their preview comes a moment later (and is dropped when anything changed meanwhile).
   const [asyncPreview, setAsyncPreview] = useState<{ id: string; p: NonNullable<Awaited<ReturnType<typeof customPreview>>> } | null>(null);
   useEffect(() => {
@@ -101,10 +115,10 @@ export function PolishOverlay() {
     let live = true;
     const t = setTimeout(() => { void customPreview(shown).then((p) => { if (live && p) setAsyncPreview({ id: shown, p }); }); }, 120);
     return () => { live = false; clearTimeout(t); };
-  }, [shown, isCustom, polishLasso, editor.project, editor.time, toolOptions.polishValues, scope, editor.selectedIds]);
+  }, [shown, isCustom, polishLasso, editor.project, editor.time, toolOptions.polishValues, pt?.values, scope, editor.selectedIds]);
   const preview = isCustom ? (asyncPreview?.id === shown ? asyncPreview.p : null) : syncPreview;
 
-  if (tool !== 'polish') return null;
+  if (tool !== 'polish' && !pt) return null;
 
   const ab = artboardEl();
   const ctm = ab?.getScreenCTM();
@@ -145,6 +159,8 @@ export function PolishOverlay() {
         : ev.shiftKey && cur ? { add: [...cur.add, pts], sub: cur.sub }
         : { add: [pts], sub: [] };
       slow.current.clear();
+      // A polish tool previews; Enter or its Run chip runs it.
+      if (currentPolishTool()) { setUi({ polishLasso: next, polishMenu: false }); polishTargets(next); return; }
       const script = getState().toolOptions.polishScript ?? 'ask';
       setUi({ polishLasso: next, polishMenu: script === 'ask' || !polishScript(script) });
       polishTargets(next); // read the paths now, so previews are quick
@@ -156,14 +172,18 @@ export function PolishOverlay() {
 
   const ring = (pts: Vec[]) => `M${pts.map((p) => `${p.x} ${p.y}`).join('L')}Z`;
 
-  // The menu goes beside the lasso (selection / whole drawing: at the canvas's right).
-  let menuAt: { left: number; top: number } | null = null;
-  if (polishMenu && scope !== 'lasso' && box) menuAt = { left: Math.max(8, box.right - 340), top: box.top + 64 };
-  else if (polishMenu && polishLasso && ctm) {
+  // The menu (or a polish tool's Run chip) goes beside the lasso (selection / whole drawing: at the canvas's right).
+  let anchor: { left: number; top: number } | null = null;
+  if (scope !== 'lasso' && box) anchor = { left: Math.max(8, box.right - 340), top: box.top + 64 };
+  else if (polishLasso && ctm) {
     let x1 = -Infinity, y0 = Infinity;
     for (const poly of polishLasso.add) for (const p of poly) { const q = new DOMPoint(p.x, p.y).matrixTransform(ctm); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); }
-    menuAt = { left: Math.min(window.innerWidth - 336, Math.max(8, x1 + 16)), top: Math.min(window.innerHeight - 420, Math.max(60, y0)) };
+    anchor = { left: Math.min(window.innerWidth - 336, Math.max(8, x1 + 16)), top: Math.min(window.innerHeight - 420, Math.max(60, y0)) };
   }
+  const menuAt = polishMenu && !pt ? anchor : null;
+  // Selection / whole drawing: at the canvas's bottom right (the bar is at its top).
+  const chipAt = pt && anchor ? (scope === 'lasso' ? anchor : { left: Math.max(8, (box?.right ?? 0) - 240), top: Math.max(60, (box?.bottom ?? 0) - 64) }) : null;
+  const chipNote = pt && shown && !preview ? (slow.current.has(shown) ? 'Too slow to preview' : isCustom ? 'Previewing…' : '') : ranHide ? 'Done' : '';
 
   // Imported paths the scripts can't change here (holes, several parts, animated outlines).
   const leftOut = menuAt ? polishLeftOut() : '';
@@ -202,6 +222,83 @@ export function PolishOverlay() {
         </div>,
         document.body,
       )}
+      {chipAt && pt && createPortal(
+        <div className="polish-tool-chip" style={chipAt} onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" className="btn-chip small on" title="Run it (Enter)" onClick={() => runPolishItem(pt.item)}>Run {pt.name}</button>
+          {chipNote && <span className="polish-slow">{chipNote}</span>}
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/** Added to a delete question when a polish tool runs it. */
+export const usedByTool = (id: string): string => { const t = getPolishTools().find((x) => x.item === id); return t ? ` The tool “${t.name}” goes too.` : ''; };
+
+/** *Make a tool*: the script or recipe gets a button of its own in the toolbar (or says it has one). */
+function MakeToolButton({ id }: { id: string }) {
+  const tools = usePolishTools();
+  const has = tools.find((t) => t.item === id);
+  if (has) return <p className="polish-hint">A tool of its own: {has.name} ({`⇧${tools.indexOf(has) + 1}`}).</p>;
+  return (
+    <div className="recipe-edit">
+      <button type="button" className="btn-chip small" disabled={tools.length >= MAX_POLISH_TOOLS}
+        title={tools.length >= MAX_POLISH_TOOLS ? `${MAX_POLISH_TOOLS} tools already: remove one in Settings → Polish scripts` : 'A button of its own in the toolbar (after Polish), with these settings: drag a lasso, see the preview, press Enter'}
+        onClick={() => makePolishTool(id)}>Make a tool</button>
+    </div>
+  );
+}
+
+/** Settings → Polish scripts → Tools: the polish tools' name, icon, scope, settings, order; remove. */
+function PolishToolsSettings() {
+  const tools = usePolishTools();
+  return (
+    <div className="polish-tools-settings">
+      <div className="settings-group">Tools ({tools.length} of {MAX_POLISH_TOOLS})</div>
+      {!tools.length && <p className="settings-intro">A script or recipe you use often can be a tool of its own, after Polish in the toolbar (⇧1 … ⇧5): open its row below and press <b>Make a tool</b>.</p>}
+      {tools.map((t, i) => <PolishToolRow key={t.id} t={t} i={i} last={i === tools.length - 1} />)}
+    </div>
+  );
+}
+
+function PolishToolRow({ t, i, last }: { t: PolishTool; i: number; last: boolean }) {
+  const recipe = isRecipeId(t.item) ? getRecipe(t.item) : undefined;
+  const script = recipe ? undefined : polishScript(t.item);
+  const glyph = (ic: PolishToolIcon) => (ic === 'letter' ? (t.name.trim()[0] ?? '?').toUpperCase() : null);
+  const [drawing, setDrawing] = useState(false);
+  return (
+    <div className="polish-tool-row">
+      <div className="polish-tool-head">
+        <span className="polish-tool-key">⇧{i + 1}</span>
+        <input className="polish-group-name" aria-label={`Name of the tool ${t.name}`} defaultValue={t.name} onBlur={(e) => updatePolishTool(t.id, { name: e.target.value })} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        <span className="polish-tool-icons" role="radiogroup" aria-label={`Icon of ${t.name}`}>
+          {POLISH_TOOL_ICONS.map((ic) => (
+            <button key={ic} type="button" role="radio" aria-checked={t.icon === ic} className={`mini-btn${t.icon === ic ? ' on' : ''}`} title={ic === 'letter' ? 'Its first letter' : undefined} onClick={() => updatePolishTool(t.id, { icon: ic })}>
+              {glyph(ic) ? <span className="tool-letter" style={{ width: 14, height: 14, fontSize: 9 }}>{glyph(ic)}</span> : <Icon d={ICONS[ic as Exclude<PolishToolIcon, 'letter' | 'drawn'>]} size={14} />}
+            </button>
+          ))}
+          {t.drawn && (
+            <button type="button" role="radio" aria-checked={t.icon === 'drawn'} className={`mini-btn${t.icon === 'drawn' ? ' on' : ''}`} title="Your drawing" onClick={() => updatePolishTool(t.id, { icon: 'drawn' })}>
+              <Icon d={t.drawn} size={14} />
+            </button>
+          )}
+          <button type="button" className={`mini-btn icon-draw-btn${drawing ? ' on' : ''}`} aria-expanded={drawing} title={t.drawn ? 'Change your drawing' : 'Draw an icon of your own'} onClick={() => setDrawing(!drawing)}>Draw…</button>
+        </span>
+        <button type="button" className="mini-btn" aria-label={`Move ${t.name} left in the toolbar`} title="Earlier in the toolbar" disabled={i === 0} onClick={() => movePolishTool(t.id, -1)}>▲</button>
+        <button type="button" className="mini-btn" aria-label={`Move ${t.name} right in the toolbar`} title="Later in the toolbar" disabled={last} onClick={() => movePolishTool(t.id, 1)}>▼</button>
+        <button type="button" className="mini-btn" aria-label={`Remove the tool ${t.name}`} title="Remove the tool (the script or recipe stays in the menu)" onClick={() => removePolishTool(t.id)}>×</button>
+      </div>
+      <div className="polish-tool-body">
+        <span className="polish-foot-note">Runs {recipe ? `the recipe “${recipe.name}”` : `“${script?.name ?? t.item}”`} on</span>
+        <select aria-label={`What ${t.name} works on`} value={t.scope} onChange={(e) => updatePolishTool(t.id, { scope: e.target.value as PolishTool['scope'] })}>
+          <option value="lasso">a lasso</option>
+          <option value="selection">the selection</option>
+          <option value="all">the whole drawing</option>
+        </select>
+        {script && script.settings.length > 0 && <PolishSettings script={script} values={t.values} onSet={(key, v) => updatePolishTool(t.id, { values: { ...t.values, [key]: v } })} />}
+      </div>
+      {drawing && <IconPad initial={t.drawn} onCancel={() => setDrawing(false)} onDone={(d) => { updatePolishTool(t.id, { drawn: d, icon: 'drawn' }); setDrawing(false); }} />}
     </div>
   );
 }
@@ -246,6 +343,7 @@ export function PolishListSettings() {
         The <b>Polish</b> menu (key <b>Q</b>, then a lasso): ▲ ▼ move a script or recipe, the eye hides it (it still works in recipes),
         and group names can be typed over. Click a name for its settings, a recipe's steps, or to change your own script.
       </p>
+      <PolishToolsSettings />
       <div className="settings-table polish-settings">
         <PolishMenuList editing open={open} setOpen={setOpen} hover={null} setHover={() => {}} shown={null} slow={new Set()} />
       </div>
@@ -323,6 +421,7 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow, editing =
               </div>
             )}
             {recipe && <RecipeBody recipe={recipe} editing={editing} />}
+            {canMakeTool(id) && <MakeToolButton id={id} />}
           </div>
         )}
       </div>
@@ -423,7 +522,7 @@ function RecipeBody({ recipe, editing }: { recipe: PolishRecipe; editing: boolea
           </select>
           <button type="button" className="btn-chip small" onClick={() => { const n = window.prompt('Rename the recipe:', recipe.name); if (n) updateRecipe(recipe.id, { name: n }); }}>Rename</button>
           <button type="button" className="btn-chip small" title="Download it as a file to share (script names and settings only)" onClick={() => exportRecipe(recipe)}>Share…</button>
-          <button type="button" className="btn-chip small" onClick={() => window.confirm(`Delete the recipe “${recipe.name}”?`) && deleteRecipe(recipe.id)}>Delete</button>
+          <button type="button" className="btn-chip small" onClick={() => window.confirm(`Delete the recipe “${recipe.name}”?${usedByTool(recipe.id)}`) && deleteRecipe(recipe.id)}>Delete</button>
         </div>
       )}
       {editing && <p className="polish-hint">A new step takes the script's settings as they are now (set them in its row first).</p>}

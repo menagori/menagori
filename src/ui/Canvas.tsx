@@ -55,6 +55,7 @@ import type { BuilderState } from './builder';
 import { keptRegions } from '../core/combine';
 import { ringsToD } from '../core/arrangement';
 import { sizeDetached } from '../core/size';
+import { isPolishTool } from '../state/polishTools';
 import { arcRun, bendCurve, bendRun, bendSnaps, reshapeArcs, sagitta, segmentArc, sweepThrough } from '../core/arcEdit';
 
 type Draft =
@@ -837,7 +838,7 @@ export function Canvas() {
     // The Low-poly tool takes the pointer in its own layer (LowPolyOverlay).
     if (tool === 'lowpoly') return;
     // So does the Pose tool (PoseOverlay), and the Polish tool (PolishOverlay).
-    if (tool === 'pose' || tool === 'polish') return;
+    if (tool === 'pose' || tool === 'polish' || isPolishTool(tool)) return;
 
     if (tool === 'shape') {
       const a = snapArt(e.clientX, e.clientY, e);

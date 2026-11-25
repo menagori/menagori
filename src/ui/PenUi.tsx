@@ -20,7 +20,9 @@ import { getPenButtons } from './penButtonPrefs';
 import { startModifierHold, usePenModifier } from './penModifiers';
 import { runPolish } from '../state/polish';
 import { Icon, ICONS } from './Icon';
-import { SHAPE_ICONS, TOOLS } from './Tools';
+import { SHAPE_ICONS, useAllTools } from './Tools';
+import { currentPolishTool } from '../state/polishTools';
+import { runPolishItem } from './polishPrefs';
 
 /** Undo, or take back the last pen point while a path is being drawn. */
 function penUndo() {
@@ -28,9 +30,11 @@ function penUndo() {
   undo();
 }
 
-/** The tool's own switch: Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run again. */
+/** The tool's own switch: Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run again, a polish tool: run it. */
 function toolSwitch() {
   const s = getState();
+  const pt = currentPolishTool();
+  if (pt) { runPolishItem(pt.item); return; }
   switch (s.tool) {
     case 'extend': {
       const next = (s.toolOptions.extendMode ?? 'extend') === 'extend' ? 'shorten' : 'extend';
@@ -153,6 +157,7 @@ export function PenModifierChip() {
 export function QuickMenu() {
   const { quickMenu, tool, toolOptions, playing, tabletMode } = useEditor();
   const [hover, setHover] = useState<string | null>(null);
+  const allTools = useAllTools();
 
   useEffect(() => {
     if (!quickMenu) return;
@@ -170,10 +175,10 @@ export function QuickMenu() {
 
   const still = isStill(getState().project);
   const items: MenuItem[] = [
-    ...TOOLS.filter((t) => !t.modeOf && toolShown(t.id)).map((t) => ({
+    ...allTools.filter((t) => !t.modeOf && toolShown(t.id)).map((t) => ({
       id: t.id,
       label: t.label,
-      icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon,
+      icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon || ICONS.toolPolish,
       on: tool === t.id,
       run: () => setTool(t.id),
     })),

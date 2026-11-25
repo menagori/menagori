@@ -8,7 +8,10 @@ import { DEFAULT_GROUPS, POLISH_SCRIPTS, getCustomScripts, setCustomScripts } fr
 import type { PolishScript, SettingSpec } from '../core/polish';
 import { CUSTOM_PREFIX, checkCode, cleanSettings, scriptFromFile, scriptToFile } from '../core/polish/validate';
 import { describeInSandbox, forgetSandbox } from '../state/scriptSandbox';
-import { onPolishRun } from '../state/polish';
+import { activeLasso, onPolishRun, polishScope, polishValues, runPolish, runRecipe } from '../state/polish';
+import { MAX_POLISH_TOOLS, addPolishTool, polishToolKey, removePolishToolsFor } from '../state/polishTools';
+import { isRecipeId } from '../core/polish/recipes';
+import { polishScript } from '../core/polish';
 import { RECIPE_PREFIX, defaultLayout, fitLayout, fitRecent, moveItem, pushRecent, recipeFromFile, recipeToFile } from '../core/polish/recipes';
 import type { PolishLayout, PolishRecipe, RecipeStep } from '../core/polish/recipes';
 import { newId } from '../core/ids';
@@ -108,6 +111,7 @@ export function updateRecipe(id: string, patch: Partial<Omit<PolishRecipe, 'id'>
 }
 
 export function deleteRecipe(id: string): void {
+  removePolishToolsFor(id);
   recipes = recipes.filter((r) => r.id !== id);
   changed();
 }
@@ -198,6 +202,7 @@ export async function approveCustomScript(id: string): Promise<SaveScriptResult>
 }
 
 export function deleteCustomScript(id: string): void {
+  removePolishToolsFor(id);
   scripts = scripts.filter((s) => s.id !== id);
   forgetSandbox(id);
   changed();
@@ -225,4 +230,31 @@ export async function importPolishFile(file: File): Promise<void> {
   let tag = false;
   try { tag = /"velori-script"\s*:/.test(await file.text()); } catch { /* read again below */ }
   await (tag ? importScriptFile(file) : importRecipeFile(file));
+}
+
+// ---------- Running by id, and polish tools ----------
+
+/** Runs a script or recipe by id on the lasso / selection / whole drawing. */
+export function runPolishItem(id: string): void {
+  if (!activeLasso()) { showToast('Drag a lasso round what to polish first.'); return; }
+  const r = isRecipeId(id) ? getRecipe(id) : undefined;
+  if (r) runRecipe(r);
+  else if (polishScript(id)) runPolish(id);
+  else showToast('That script or recipe is gone.');
+}
+
+/** Whether a script or recipe can become a tool (not an untrusted import, not an empty recipe). */
+export function canMakeTool(id: string): boolean {
+  if (isRecipeId(id)) return !!getRecipe(id)?.steps.length;
+  const sc = polishScript(id);
+  return !!sc && (!sc.custom || sc.custom.approved);
+}
+
+/** Makes a script or recipe a tool of its own, with the settings and scope it has now. */
+export function makePolishTool(id: string): void {
+  const name = isRecipeId(id) ? getRecipe(id)?.name : polishScript(id)?.name;
+  if (!name || !canMakeTool(id)) return;
+  const t = addPolishTool(id, name, isRecipeId(id) ? {} : { ...polishValues(id) }, polishScope());
+  if (!t) { showToast(`There are ${MAX_POLISH_TOOLS} polish tools already: remove one in Settings → Polish scripts.`, 'error'); return; }
+  showToast(`“${t.name}” is a tool now (${polishToolKey(t.id)}), in the toolbar after Polish.`);
 }

@@ -895,6 +895,30 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pen-row.stroke.head { position: static; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 .settings-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
 /* Polish scripts: the Polish menu's list in edit mode (PolishListSettings); its foot stays in view. */
+.polish-tools-settings { margin-bottom: 8px; }
+.polish-tool-row { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.polish-tool-head { display: flex; align-items: center; gap: 4px; }
+.polish-tool-head .polish-group-name { flex: 0 1 200px; font-weight: 600; color: var(--text); }
+.polish-tool-key { width: 28px; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.polish-tool-icons { display: inline-flex; flex-wrap: wrap; gap: 1px; margin: 0 8px; }
+.polish-tool-icons .mini-btn { width: 24px; height: 24px; color: var(--text-2); }
+.polish-tool-icons .mini-btn.on { background: var(--accent-tint); color: var(--accent-text); }
+.polish-tool-head > .mini-btn { width: 22px; height: 22px; font-size: 10px; color: var(--text-2); }
+.polish-tool-body { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0 0 32px; font-size: 12.5px; }
+.polish-tool-body select { height: 26px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--panel); }
+.polish-tool-icons .icon-draw-btn { width: auto; padding: 0 6px; font-size: 11.5px; }
+.icon-pad { display: flex; gap: 14px; align-items: flex-start; padding: 8px 0 4px 32px; }
+.icon-pad-canvas { flex-shrink: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); cursor: crosshair; touch-action: none; }
+.icon-pad-grid { stroke: var(--border); stroke-width: 0.06; fill: none; }
+.icon-pad-side { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 192px; }
+.icon-pad-side .spacer { flex: 1; }
+.icon-pad-side .btn-chip { margin: 0; }
+.icon-pad-preview { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 34px; padding: 0 8px; border-radius: 8px; background: var(--muted-fill); color: var(--text); }
+/* A polish tool's Run chip beside its lasso, and a tool's letter icon. */
+.polish-tool-chip { position: fixed; z-index: 35; /* under windows (.modal-backdrop is 40) */ display: flex; align-items: center; gap: 8px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(28, 25, 23, 0.16); }
+.polish-tool-chip .btn-chip { margin: 0; }
+.polish-tool-chip .polish-slow { padding-right: 6px; }
+.tool-letter { display: inline-flex; align-items: center; justify-content: center; border: 1.6px solid currentColor; border-radius: 5px; font-weight: 700; line-height: 1; flex-shrink: 0; }
 .settings-check { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; }
 .settings-table.polish-settings { border-top: 0; font-size: 12.5px; padding-top: 4px; }
 .polish-settings .polish-menu-foot { position: sticky; bottom: 0; background: var(--panel, #fff); padding-bottom: 6px; }

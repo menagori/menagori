@@ -161,6 +161,7 @@ limit) stays visible as `.opt-editing` text.
 | T | Text | `Canvas.tsx`, Text section |
 | M | Shape builder: drag across regions, or the one-click combine buttons in its bar (see below) | `ui/builder.ts`, `core/arrangement.ts`, `core/combine.ts` |
 | L | Low-poly | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
+| ⇧1 … ⇧5 | Polish tools: a script or recipe as a tool of its own (`ptool1`…`ptool5`, after Polish; `useAllTools()`), see [polish.md](polish.md) → Polish tools | `state/polishTools.ts`, `PolishOverlay.tsx` |
 | Q | Polish: lasso + clean-up scripts, see [polish.md](polish.md) | `PolishOverlay.tsx`, `state/polish.ts`, `core/polish/` |
 | D | Drawing area: a lasso (free hand or polygon) the Pencil, Pen, Shapes and Erase stay inside, see *Erase and Mirror* below | `Canvas.tsx`, `core/drawArea.ts` |
 | J | Pose (skeleton, IK, joint limits) | `PoseOverlay.tsx`, `state/pose.ts`, see [rigging.md](rigging.md) |

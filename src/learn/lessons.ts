@@ -2,6 +2,7 @@
 // watches the editor state and the lesson moves on by itself when it is true. Steps without
 // `done` show a "Next" button (things Velori cannot see, like a file download).
 
+import { isPolishTool } from '../state/polishTools';
 import { PEN_ACTIONS, penAction } from '../core/penButtons';
 import type { PenSlot } from '../core/penButtons';
 import { getPenButtons } from '../ui/penButtonPrefs';
@@ -410,7 +411,8 @@ const LESSON_LIST: Lesson[] = [
       { text: 'A menu of scripts opens by the lasso (click a group’s name to open it, or type in **Find a script…**). Hover one to see what it would do (red goes, green comes), click its name for its settings, then press **Run** on **Close corners** or **Remove duplicates**.', target: '.polish-menu', done: (s, c) => !!s.polishLast && (s.polishLast !== c.start.polishLast || !same(s.project.nodes, c.start.project.nodes)) },
       { text: 'The lasso stays, so you can run more: **Run again** in the bar repeats the last script, **Scripts…** opens the menu. Shift-drag adds to the lasso, Alt-drag takes away, Esc lets go. Pick a script under **Script** in the bar to run it on every lasso straight away. Press **Next**.', target: '.tool-options' },
       { text: 'No lasso needed: **Selection** or **Whole drawing** at the left of the bar runs scripts on those (hover one in the menu to preview it). **Merge points** moves points close together to one spot; **Snap to angles** turns lines to set directions (every 90° for level and upright, 30° for 0°, 30°, 60°…). The menu’s **For plotters** scripts get a drawing ready for a pen plotter, **For cutters** for a laser or vinyl cutter. Press **Next**.', target: '.tool-options .seg' },
-      { text: 'Doing the same clean-up often? Open the menu, press **● Record**, run the scripts you use, then **■ Stop** and give it a name: it is a **recipe** under *My recipes*, one click from then on. What you ran last is always under **Recent** at the top. **Settings…** at the foot of the menu (also *Velori → Settings… → Polish scripts*) moves, hides and renames scripts and groups. Press **Finish**.', target: '.tool-options' },
+      { text: 'Doing the same clean-up often? Open the menu, press **● Record**, run the scripts you use, then **■ Stop** and give it a name: it is a **recipe** under *My recipes*, one click from then on. What you ran last is always under **Recent** at the top. **Settings…** at the foot of the menu (also *Velori → Settings… → Polish scripts*) moves, hides and renames scripts and groups. Press **Next**.', target: '.tool-options' },
+      { text: 'Use one script or recipe a lot? Click its name in the menu and press **Make a tool**: it gets a button of its own after Polish (**⇧1**). With it, drag a lasso, check the preview, and press **Enter** to run it. Press **Finish**.', target: '.toolbar' },
     ],
   },
   {
@@ -829,6 +831,7 @@ export const TIPS: Tip[] = [
   { id: 'draw-view', lesson: 'views', text: 'You are in Draw: changes to animated layers follow your choice (whole animation or this moment). Want a quick tour of Draw and Animate?', when: (s, p) => phaseOf(s) === 'draw' && phaseOf(p) === 'animate' },
   { id: 'polish', lesson: 'polish', text: 'Lasso part of your drawing and tidy it with one click: close corners, remove doubled lines, straighten, smooth. Want a quick tour?', when: (s, p) => s.tool === 'polish' && p.tool !== 'polish' },
   { id: 'custom-script', lesson: 'polish', text: 'Your own polish script: change the example, press Test to see what it would do on the lasso, then Save. Errors show their line number; click it to jump there.', when: (s, p) => s.scriptEditor === 'new' && p.scriptEditor !== 'new' },
+  { id: 'polish-tool', lesson: 'polish', text: 'Your own polish tool: drag a lasso and the preview shows what it would do; Enter (or Run) does it. Settings → Polish scripts changes its name, icon and settings.', when: (s, p) => isPolishTool(s.tool) && !isPolishTool(p.tool) },
   { id: 'recipe', lesson: 'polish', text: 'Your first recipe: it is under My recipes in the Polish menu. Settings… at the foot of the menu renames it, changes its steps or shares it as a file.', when: (s, p) => !!p.polishRecording && !s.polishRecording },
   { id: 'assistant', lesson: 'assistants', text: 'Rulers, circles, parallel lines, concentric circles and vanishing points that Pencil strokes snap to (keys 1–9 pick one). Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
   { id: 'area', lesson: 'area', text: 'The Drawing area limits the Pencil, Pen, Shapes and Erase to a lasso you draw. A two-minute tour?', when: (s, p) => s.tool === 'area' && p.tool !== 'area' },

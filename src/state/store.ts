@@ -21,7 +21,9 @@ import type { KeyRef } from '../core/multiKey';
 import type { Assistant, AssistantKind, Project, Vec } from '../core/types';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area';
+export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area'
+  /** Polish tools: a script or recipe as a tool of its own (state/polishTools.ts). */
+  | 'ptool1' | 'ptool2' | 'ptool3' | 'ptool4' | 'ptool5';
 
 export interface ToolOptions extends ShapeOptions {
   shape: ShapeKind;

@@ -10,7 +10,7 @@ import type { ToolId } from '../state/store';
 import { resetPenButtons, setPenButtons, usePenButtons } from './penButtonPrefs';
 import { setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
-import { TOOLS } from './Tools';
+import { useAllTools } from './Tools';
 import { PolishListSettings } from './PolishOverlay';
 import {
   OTHER_ITEMS, PRESETS, SECTION_LABELS, TIME_ONLY_SECTIONS, TIME_ONLY_TOOLS,
@@ -25,6 +25,7 @@ const close = () => setUi({ settingsOpen: false });
 export function SettingsDialog() {
   const { settingsOpen, settingsTab: tab } = useEditor();
   const prefs = useViewPrefs();
+  const allTools = useAllTools();
   const setTab = (t: typeof tab) => setUi({ settingsTab: t });
   useEffect(() => {
     if (!settingsOpen) return;
@@ -35,7 +36,7 @@ export function SettingsDialog() {
   if (!settingsOpen) return null;
 
   const groups: { title: string; rows: Row[] }[] = [
-    { title: 'Tools', rows: TOOLS.filter((t) => !t.modeOf).map((t) => ({ key: toolKey(t.id), label: `${t.label} (${t.key})`, needsTime: TIME_ONLY_TOOLS.has(t.id), locked: t.id === 'select' })) },
+    { title: 'Tools', rows: allTools.filter((t) => !t.modeOf).map((t) => ({ key: toolKey(t.id), label: `${t.label} (${t.key})`, needsTime: TIME_ONLY_TOOLS.has(t.id), locked: t.id === 'select' })) },
     { title: 'Properties sections', rows: Object.entries(SECTION_LABELS).map(([id, label]) => ({ key: secKey(id), label, needsTime: TIME_ONLY_SECTIONS.has(id) })) },
     { title: 'Other', rows: OTHER_ITEMS.map((o) => ({ key: o.key, label: o.label, needsTime: o.needsTime, tip: o.tip })) },
   ];
@@ -113,9 +114,10 @@ export function SettingsDialog() {
 /** Pen buttons: an All tools row and a row per tool (which can follow All tools), one choice per button. */
 function PenButtonSettings() {
   const map = usePenButtons();
+  const allTools = useAllTools();
   const rows: { tool: ToolId | null; label: string }[] = [
     { tool: null, label: 'All tools' },
-    ...TOOLS.map((t) => ({ tool: t.id, label: `${t.label} (${t.key})` })),
+    ...allTools.map((t) => ({ tool: t.id, label: `${t.label} (${t.key})` })),
   ];
   return (
     <>

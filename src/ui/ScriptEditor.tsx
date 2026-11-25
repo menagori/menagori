@@ -3,6 +3,7 @@
 // says what it would change, or the error and its line. An imported script shows its code with a
 // warning and can't run until you press Trust.
 
+import { usedByTool } from './PolishOverlay';
 import { useEffect, useRef, useState } from 'react';
 import type { PolishScript } from '../core/polish';
 import { cleanSettings } from '../core/polish/validate';
@@ -165,7 +166,7 @@ function ScriptEditorBody({ id }: { id: string }) {
           <span className="spacer" />
           {stored && trusted && <button type="button" className="btn" onClick={() => exportCustomScript(stored)} title="Download it as a .velori-script.json to share">Share…</button>}
           {stored && (
-            <button type="button" className="icon-btn" aria-label="Delete this script" title="Delete this script" onClick={() => { if (confirm(`Delete “${stored.name}”? Recipes that use it skip it.`)) { deleteCustomScript(stored.id); setUi({ scriptEditor: null }); showToast(`Deleted ${stored.name}.`); } }}>
+            <button type="button" className="icon-btn" aria-label="Delete this script" title="Delete this script" onClick={() => { if (confirm(`Delete “${stored.name}”? Recipes that use it skip it.${usedByTool(stored.id)}`)) { deleteCustomScript(stored.id); setUi({ scriptEditor: null }); showToast(`Deleted ${stored.name}.`); } }}>
               <Icon d={ICONS.trash} size={16} />
             </button>
           )}

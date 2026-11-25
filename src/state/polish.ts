@@ -22,6 +22,7 @@ import { drawList } from '../core/drawList';
 import { layerMatrices } from '../core/worldPoints';
 import { edit, getState, insideGroupOf, setUi, showToast } from './store';
 import { versionBefore } from './versions';
+import { currentPolishTool, updatePolishTool } from './polishTools';
 import { runInSandbox } from './scriptSandbox';
 import { checkCode, cleanResult } from '../core/polish/validate';
 import type { PolishInput, PolishScript } from '../core/polish';
@@ -30,7 +31,8 @@ import type { PolishRecipe, RecipeStep } from '../core/polish/recipes';
 
 /** What the scripts work on: the lasso, the selection, or everything. */
 export type PolishScope = 'lasso' | 'selection' | 'all';
-export const polishScope = (): PolishScope => getState().toolOptions.polishScope ?? 'lasso';
+/** Lasso, selection or whole drawing: the polish tool's own, else the Polish bar's choice. */
+export const polishScope = (): PolishScope => currentPolishTool()?.scope ?? getState().toolOptions.polishScope ?? 'lasso';
 
 /** A lasso round everything (for the selection and the whole drawing). */
 export const EVERYWHERE: Lasso = { add: [[{ x: -1e7, y: -1e7 }, { x: 1e7, y: -1e7 }, { x: 1e7, y: 1e7 }, { x: -1e7, y: 1e7 }]], sub: [] };
@@ -81,7 +83,20 @@ export function screenUnit(): number {
 }
 
 /** A script's settings as set in the Polish bar / menu. */
-export const polishValues = (id: string) => getState().toolOptions.polishValues?.[id] ?? {};
+export const polishValues = (id: string): Record<string, number | boolean | string> => {
+  // A polish tool for this script has its own settings.
+  const pt = currentPolishTool();
+  if (pt && pt.item === id) return pt.values;
+  return getState().toolOptions.polishValues?.[id] ?? {};
+};
+
+/** Changes one setting of a script: the polish tool's own copy when it runs this script, else the Polish bar's. */
+export function setPolishValue(id: string, key: string, v: number | boolean | string): void {
+  const pt = currentPolishTool();
+  if (pt && pt.item === id) { updatePolishTool(pt.id, { values: { ...pt.values, [key]: v } }); return; }
+  const all = getState().toolOptions.polishValues ?? {};
+  setUi({ toolOptions: { ...getState().toolOptions, polishValues: { ...all, [id]: { ...(all[id] ?? {}), [key]: v } } } });
+}
 
 /** What a script would do now (for the preview), and how long it took. */
 export function polishPreview(id: string): { result: PolishResult; found: Found[]; ms: number } | null {
