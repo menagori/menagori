@@ -1839,7 +1839,9 @@ export function Canvas() {
       }}
     >
       {insideId ? (
-        <nav className="canvas-meta group-crumbs" aria-label="You are inside">
+        // Presses here are the crumbs' own: the canvas would start a drag (and capture the
+        // pointer, so the click never reached the button).
+        <nav className="canvas-meta group-crumbs" aria-label="You are inside" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
           <button type="button" onClick={() => leaveGroup(true)} title="Leave all groups (Esc leaves one at a time)">Artboard</button>
           {insideChain.map((gid) => (
             <Fragment key={gid}>
