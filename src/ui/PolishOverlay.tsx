@@ -14,7 +14,7 @@ import { newId } from '../core/ids';
 import type { Lasso, PolishScript } from '../core/polish';
 import { getState, setUi, showToast, useEditor } from '../state/store';
 import { setToolOptions } from '../state/actions';
-import { activeLasso, customPreview, polishPreview, polishScope, polishSetting, polishTargets, polishValues, recipePreview, runPolish, runRecipe, toggleRecording } from '../state/polish';
+import { activeLasso, customPreview, polishLeftOut, polishPreview, polishScope, polishSetting, polishTargets, polishValues, recipePreview, runPolish, runRecipe, toggleRecording } from '../state/polish';
 import { addRecipe, deleteRecipe, exportRecipe, getRecipe, importPolishFile, resetPolishLayout, setPolishLayout, updateRecipe, usePolishPrefs } from './polishPrefs';
 import { artboardEl } from './measure';
 import { Icon, ICONS } from './Icon';
@@ -162,6 +162,8 @@ export function PolishOverlay() {
     menuAt = { left: Math.min(window.innerWidth - 336, Math.max(8, x1 + 16)), top: Math.min(window.innerHeight - 420, Math.max(60, y0)) };
   }
 
+  // Imported paths the scripts can't change here (holes, several parts, animated outlines).
+  const leftOut = menuAt ? polishLeftOut() : '';
   const found = preview?.found;
   const shapeOf = (id: string) => found?.find((f) => f.target.id === id)?.target.shape;
 
@@ -192,6 +194,7 @@ export function PolishOverlay() {
             <RecordButton />
             <button type="button" className="icon-btn small" aria-label="Close" onClick={() => setUi({ polishMenu: false })}><Icon d={ICONS.close} size={14} /></button>
           </div>
+          {leftOut && <p className="polish-left-out" id="polish-left-out">{leftOut}</p>}
           <PolishMenuList open={open} setOpen={setOpen} hover={hover} setHover={setHover} shown={shown} slow={slow.current} />
         </div>,
         document.body,

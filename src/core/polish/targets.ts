@@ -7,7 +7,7 @@ import type { Mat2D } from '../drawList';
 import { shapeAt } from '../keyframes';
 import { resolveProps } from '../interpolate';
 import { drawnGeom, sizeDetached } from '../size';
-import { rectPoints } from '../pathPoints';
+import { parseSubpaths, rectPoints } from '../pathPoints';
 import { DEFAULT_CAP, DEFAULT_JOIN } from '../strokes';
 import { applyMat, layerMatrices } from '../worldPoints';
 import type { PathPoint, Project, SceneNode, ShapeValue } from '../types';
@@ -43,10 +43,34 @@ export function ellipsePoints(cx: number, cy: number, rx: number, ry: number): P
   ];
 }
 
-/** A layer's outline in its own coordinates (paths, rectangles, ellipses), or null. */
-function ownOutline(n: SceneNode, t: number): { shape: ShapeValue; convert: boolean } | null {
+/** Imported path data read as outlines (cached: the same data is read again on every lasso). */
+const dCache = new Map<string, ShapeValue[] | null>();
+function readD(d: string): ShapeValue[] | null {
+  let v = dCache.get(d);
+  if (v === undefined) {
+    v = parseSubpaths(d);
+    if (dCache.size > 2000) dCache.clear();
+    dCache.set(d, v);
+  }
+  return v && structuredClone(v);
+}
+
+/**
+ * A layer's outline in its own coordinates (paths, rectangles, ellipses), or null. Imported path
+ * data with several parts or holes (or animated path data) is `leftOut`: scripts can't change it.
+ */
+function ownOutline(n: SceneNode, t: number): { shape: ShapeValue; convert: boolean } | { leftOut: ShapeValue[]; why: LeftOut['why'] } | null {
   if (n.type === 'path') {
     if (sizeDetached(n)) return null; // its size is animated: its points can't be edited
+    if (!n.geom.points && n.geom.d && !n.tracks.shape?.length) {
+      // Imported path data: read as points (written back as points only if a script changes it).
+      // Data with several parts or holes doesn't fit one outline, and animated data changes shape.
+      const parts = readD(n.geom.d);
+      if (!parts) return null;
+      if (n.tracks.pathData?.length) return { leftOut: parts, why: 'animated' };
+      if (parts.length > 1) return { leftOut: parts, why: 'parts' };
+      return parts[0].points.length >= 2 ? { shape: parts[0], convert: false } : null;
+    }
     const s = shapeAt(n, t);
     return s && s.points.length >= 2 ? { shape: s, convert: false } : null;
   }
@@ -54,6 +78,18 @@ function ownOutline(n: SceneNode, t: number): { shape: ShapeValue; convert: bool
   if (n.type === 'rect') return { shape: { points: rectPoints(g.x ?? 0, g.y ?? 0, g.width ?? 0, g.height ?? 0, g.rx ?? 0), closed: true }, convert: true };
   if (n.type === 'ellipse') return { shape: { points: ellipsePoints(g.cx ?? 0, g.cy ?? 0, g.rx ?? 0, g.ry ?? 0), closed: true }, convert: true };
   return null;
+}
+
+/** An imported path scripts can't change: its data has several parts or holes, or it is animated. */
+export interface LeftOut { id: string; why: 'parts' | 'animated' }
+
+/** A short note for leaving these out (empty when there are none). */
+export function leftOutNote(list: LeftOut[]): string {
+  if (!list.length) return '';
+  const parts = list.filter((l) => l.why === 'parts').length, moving = list.length - parts;
+  const n = (k: number) => `${k} imported shape${k === 1 ? '' : 's'}`;
+  const bits = [parts ? `${n(parts)} with holes or several parts` : '', moving ? `${n(moving)} whose outline is animated` : ''].filter(Boolean);
+  return `Left out ${bits.join(' and ')}: Polish can’t change ${list.length === 1 ? 'it' : 'them'} yet.`;
 }
 
 export interface CollectOptions {
@@ -65,6 +101,18 @@ export interface CollectOptions {
   box?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Text layers too (as `kind: 'text'` targets). */
   text?: boolean;
+  /** Filled with the imported paths that were left out (and why). */
+  leftOut?: LeftOut[];
+}
+
+/** True when some of the points (or their handles) are in the box: the layer may be in the lasso. */
+function inBox(pts: PathPoint[], box: { x0: number; y0: number; x1: number; y1: number }): boolean {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const q of pts) for (const v of [q, q.in, q.out]) {
+    if (!v) continue;
+    if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x; if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y;
+  }
+  return !(x1 < box.x0 || x0 > box.x1 || y1 < box.y0 || y0 > box.y1);
 }
 
 /** The project's visible, unlocked paths, rectangles, ellipses (and text) at time t, in artboard coordinates. */
@@ -102,11 +150,12 @@ export function collectTargets(project: Project, t: number, o: CollectOptions = 
       }
       const own = ownOutline(n, t);
       if (!own) continue;
-      const pts = mapPoints(m, own.shape.points);
-      if (o.box) {
-        const xs = pts.flatMap((q) => [q.x, q.in?.x ?? q.x, q.out?.x ?? q.x]), ys = pts.flatMap((q) => [q.y, q.in?.y ?? q.y, q.out?.y ?? q.y]);
-        if (Math.max(...xs) < o.box.x0 || Math.min(...xs) > o.box.x1 || Math.max(...ys) < o.box.y0 || Math.min(...ys) > o.box.y1) continue;
+      if ('leftOut' in own) {
+        if (o.leftOut && (!o.box || own.leftOut.some((part) => inBox(mapPoints(m, part.points), o.box!)))) o.leftOut.push({ id: n.id, why: own.why });
+        continue;
       }
+      const pts = mapPoints(m, own.shape.points);
+      if (o.box && !inBox(pts, o.box)) continue;
       found.push({
         world: m,
         convert: own.convert,

@@ -122,4 +122,5 @@ export function withShapeAt(node: SceneNode, t: number, fn: (s: ShapeValue) => v
   fn(s);
   node.geom.points = s.points;
   node.geom.closed = s.closed;
+  delete node.geom.d; // the points win now: imported path data they came from goes
 }

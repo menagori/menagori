@@ -297,9 +297,19 @@ function pencilStrokeToPath(raw: Vec[], mode: PencilMode, smoothing: number, opt
  * path data for now.
  */
 export function parsePathData(d: string): { points: PathPoint[]; closed: boolean } | null {
+  const all = parseSubpaths(d);
+  return all && all.length === 1 ? all[0] : null;
+}
+
+/**
+ * Every part of SVG path data as its own outline (a path with holes or several pieces gives one
+ * per part), or null when the data can't be read. Same commands as parsePathData.
+ */
+export function parseSubpaths(d: string): { points: PathPoint[]; closed: boolean }[] | null {
   const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g);
   if (!tokens) return null;
-  const pts: PathPoint[] = [];
+  const parts: { points: PathPoint[]; closed: boolean }[] = [];
+  let pts: PathPoint[] = [];
   let i = 0;
   let cmd = '';
   let cur: Vec = { x: 0, y: 0 };
@@ -307,7 +317,21 @@ export function parsePathData(d: string): { points: PathPoint[]; closed: boolean
   let lastCtrl: Vec | null = null;
   let lastQuad: Vec | null = null;
   let closed = false;
-  let subpaths = 0;
+  const finish = () => {
+    if (!pts.length) return;
+    // A closing segment that returns exactly to the start: merge the duplicate point.
+    if (closed && pts.length > 1) {
+      const a = pts[0];
+      const b = pts[pts.length - 1];
+      if (Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01) {
+        if (b.in) a.in = b.in;
+        pts.pop();
+      }
+    }
+    parts.push({ points: pts, closed });
+    pts = [];
+    closed = false;
+  };
   const num = () => parseFloat(tokens[i++]);
   const isNum = () => i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]);
   const push = (p: Vec) => { pts.push({ x: f(p.x), y: f(p.y) }); cur = p; };
@@ -317,11 +341,14 @@ export function parsePathData(d: string): { points: PathPoint[]; closed: boolean
     const rel = cmd === cmd.toLowerCase();
     const base = rel ? cur : { x: 0, y: 0 };
     const C = cmd.toUpperCase();
-    if (closed && C !== 'Z') return null; // something after Z = compound path
+    if (closed && C !== 'Z') {
+      // Something after Z starts a new part, at the start of the one before (unless it moves).
+      finish();
+      if (C !== 'M') push(cur);
+    }
     switch (C) {
       case 'M': {
-        subpaths++;
-        if (subpaths > 1) return null;
+        finish();
         const p = { x: base.x + num(), y: base.y + num() };
         push(p);
         start = p;
@@ -380,17 +407,8 @@ export function parsePathData(d: string): { points: PathPoint[]; closed: boolean
     }
     if (C === 'Z' && isNum()) return null;
   }
-  if (pts.length === 0) return null;
-  // A closing segment that returns exactly to the start: merge the duplicate point.
-  if (closed && pts.length > 1) {
-    const a = pts[0];
-    const b = pts[pts.length - 1];
-    if (Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01) {
-      if (b.in) a.in = b.in;
-      pts.pop();
-    }
-  }
-  return { points: pts, closed };
+  finish();
+  return parts.length ? parts : null;
 }
 
 /**

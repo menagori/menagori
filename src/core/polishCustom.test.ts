@@ -76,3 +76,33 @@ test('polish layout: custom scripts go to My scripts', () => {
   assert.deepEqual(fit.groups.map((g) => [g.id, g.items]), [['tidy', ['a']], ['recipes', ['recipe:1']], ['scripts', ['custom:1']]]);
   assert.equal(fit.groups[2].name, 'My scripts');
 });
+
+test('path data: every part read, one part as parsePathData', async () => {
+  const { parseSubpaths, parsePathData } = await import('./pathPoints');
+  const ring = 'M0 0 H10 V10 H0 Z M3 3 h4 v4 h-4 z';
+  const parts = parseSubpaths(ring)!;
+  assert.equal(parts.length, 2);
+  assert.deepEqual(parts[1].points.map((p) => [p.x, p.y]), [[3, 3], [7, 3], [7, 7], [3, 7]]);
+  assert.ok(parts.every((p) => p.closed));
+  assert.equal(parsePathData(ring), null, 'several parts: not one outline');
+  assert.deepEqual(parsePathData('M0 0 L10 0 L10 10 Z'), parseSubpaths('M0 0 L10 0 L10 10 Z')![0]);
+  // A relative move after Z starts from the start of the part before.
+  assert.deepEqual(parseSubpaths('M5 5 l10 0 l0 10 z m1 1 l2 0')![1].points.map((p) => [p.x, p.y]), [[6, 6], [8, 6]]);
+});
+
+test('polish reads imported path data; parts and holes are left out with a note', async () => {
+  const { emptyProject } = await import('./sample');
+  const { defaultBase } = await import('./types');
+  const { collectTargets, leftOutNote } = await import('./polish/targets');
+  type LeftOut = import('./polish/targets').LeftOut;
+  const p = emptyProject();
+  const node = (id: string, d: string, transform?: string) => ({ id, name: id, type: 'path' as const, base: defaultBase({ fill: '#000000', stroke: 'none' }), anchor: { x: 0, y: 0 }, geom: { d, ...(transform ? { transform } : {}) }, tracks: {} });
+  p.nodes = [node('one', 'M0 0 L10 0 L10 10 Z', 'translate(100 0)'), node('ring', 'M0 0 H10 V10 H0 Z M3 3 h4 v4 h-4 z'), node('far', 'M900 900 H950 V950 Z M910 910 h1 v1 z')];
+  const leftOut: LeftOut[] = [];
+  const found = collectTargets(p, 0, { leftOut, box: { x0: -5, y0: -5, x1: 200, y1: 200 } });
+  assert.deepEqual(found.map((f) => f.target.id), ['one']);
+  assert.deepEqual(found[0].target.shape.points.map((q) => [q.x, q.y]), [[100, 0], [110, 0], [110, 10]], 'in artboard coordinates, its transform included');
+  assert.deepEqual(leftOut, [{ id: 'ring', why: 'parts' }], 'outside the box: not counted');
+  assert.match(leftOutNote(leftOut), /1 imported shape with holes or several parts/);
+  assert.equal(leftOutNote([]), '');
+});
