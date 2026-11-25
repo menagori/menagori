@@ -12,7 +12,13 @@ export type PenAction =
   | 'undo' | 'redo' | 'toolSwitch' | 'quickMenu' | 'previousTool' | 'nextAssistant' | 'previousAssistant' | 'delete' | 'fit' | 'play'
   | 'pan' | 'zoom'
   | 'erase'
+  | 'holdShift' | 'holdAlt' | 'holdMod'
   | 'nothing';
+
+/** A key a side button can be held as. */
+export type PenModifier = 'shift' | 'alt' | 'mod';
+/** The key a *Hold as …* action holds, or null. */
+export const modifierOf = (a: PenAction): PenModifier | null => (a === 'holdShift' ? 'shift' : a === 'holdAlt' ? 'alt' : a === 'holdMod' ? 'mod' : null);
 
 export type PenSlots = Record<PenSlot, PenAction>;
 
@@ -48,6 +54,9 @@ export const PEN_ACTIONS: Record<PenAction, { label: string; tip: string }> = {
   pan: { label: 'Pan', tip: 'Move the view' },
   zoom: { label: 'Zoom', tip: 'Move the pen up to zoom in, down to zoom out' },
   erase: { label: 'Erase', tip: 'Rub out what the eraser end goes over' },
+  holdShift: { label: 'Hold as Shift', tip: 'While the button is held, the pen works as with Shift held: tap more layers or points to add them to the selection, keep proportions, straight angles. (Upper, held does nothing then.)' },
+  holdAlt: { label: 'Hold as Alt (⌥)', tip: 'While the button is held, the pen works as with Alt held: drag to duplicate, resize from the centre, draw separately. (Upper, held does nothing then.)' },
+  holdMod: { label: 'Hold as ⌘ / Ctrl', tip: 'While the button is held, the pen works as with ⌘ (Ctrl on Windows) held: draw freely past the assistants, pick inside groups. (Upper, held does nothing then.)' },
   nothing: { label: 'Nothing', tip: 'The button does nothing here' },
 };
 
@@ -67,9 +76,11 @@ export const STROKE_ACTION_LIST: StrokeAction[] = ['corner', 'takeBack', 'nextAs
 
 const CLICKS: PenAction[] = ['undo', 'redo', 'toolSwitch', 'quickMenu', 'previousTool', 'nextAssistant', 'previousAssistant', 'delete', 'fit', 'play', 'nothing'];
 /** What each slot can be set to. */
+/** Side buttons can also be held as a key (not the eraser end: that is the tip). */
+const HOLDS: PenAction[] = ['holdShift', 'holdAlt', 'holdMod'];
 export const SLOT_ACTIONS: Record<PenSlot, PenAction[]> = {
-  upperClick: CLICKS,
-  lowerClick: CLICKS,
+  upperClick: [...CLICKS.slice(0, -1), ...HOLDS, 'nothing'],
+  lowerClick: [...CLICKS.slice(0, -1), ...HOLDS, 'nothing'],
   upperDrag: ['pan', 'zoom', 'nothing'],
   eraser: ['erase', ...CLICKS],
 };

@@ -378,7 +378,18 @@ press: mid-stroke the wheel never moves the view, and a new burst (250 ms apart)
 upper button (`wheelInStroke`). `prevTool` (set by
 `setTool`) is what *Previous tool* goes back to. *Next* / *Previous assistant* call `nextAssistant()` / `previousAssistant()`
 (`state/actions.ts`): 1 → 2 → … → the last → none → 1 (and back the other way), through
-`pickAssistant`, so they toast like the number keys. The tablet lesson's button texts read the map
+`pickAssistant`, so they toast like the number keys.
+*Hold as Shift / Alt / ⌘* (side buttons only; `modifierOf`) hands the press to
+`ui/penModifiers.ts` (`startModifierHold`) instead of `startUpperButton`, so *Upper, held* is
+not used then. While held, a window capture listener redefines `shiftKey` / `altKey` /
+`metaKey` (Ctrl off the Mac) on every pointer, mouse and wheel event, so every handler that reads
+the key from its event works unchanged (React reads the native event after window capture).
+Gotchas: a tip touching down while a side button is held is a *chord* (a `pointermove` whose
+`buttons` gain bit 1), so it is turned into a synthetic `pointerdown` (and lifting it into
+`pointerup` plus a `click` for a tap) on the element under the pen; and since the Wacom driver can
+let go of the side button just before the tip touches, the key stays held 200 ms after the button
+is let go, and to the end of a tip press that began then. `PenModifierChip` (App) shows the
+held key. The tablet lesson's button texts read the map
 (`quickButton`, `penDoes` in `learn/lessons.ts`).
 
 `PenUi.tsx` (side buttons, quick menu, pen bar with zoom/rotate sliders) and `TabletSlider.tsx`

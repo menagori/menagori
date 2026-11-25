@@ -16,7 +16,7 @@ import { Canvas } from './ui/Canvas';
 import { LayersPanel } from './ui/LayersPanel';
 import { PropertiesPanel } from './ui/PropertiesPanel';
 import { Timeline } from './ui/Timeline';
-import { QuickMenu, useTabletButtons } from './ui/PenUi';
+import { PenModifierChip, QuickMenu, useTabletButtons } from './ui/PenUi';
 import { TabletSlider } from './ui/TabletSlider';
 import { installDragGuard } from './ui/dragGuard';
 import { handleFiles, looksLikeSvg, pasteSvgText, useFileDrop } from './ui/fileDrop';
@@ -249,6 +249,7 @@ export function App() {
       <ScriptEditor />
       <SettingsDialog />
       <QuickMenu />
+      <PenModifierChip />
       <TabletSlider />
       <ContextMenu />
       <GrowPanel />

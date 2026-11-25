@@ -14,9 +14,10 @@ import { findNode } from '../core/tree';
 import { shapeAt } from '../core/keyframes';
 import { canRedo, canUndo, getState, redo, setUi, showToast, undo, useEditor } from '../state/store';
 import { canvasCommands } from './canvasCommands';
-import { penAction } from '../core/penButtons';
+import { modifierOf, penAction } from '../core/penButtons';
 import type { PenAction, PenSlot } from '../core/penButtons';
 import { getPenButtons } from './penButtonPrefs';
+import { startModifierHold, usePenModifier } from './penModifiers';
 import { runPolish } from '../state/polish';
 import { Icon, ICONS } from './Icon';
 import { SHAPE_ICONS, TOOLS } from './Tools';
@@ -115,6 +116,9 @@ export function useTabletButtons() {
       e.stopPropagation();
       // Mid pencil stroke the buttons do their mid-stroke actions (Settings → Pen buttons).
       if (canvasCommands.strokeButton?.(e.button === 2 ? 'lower' : 'upper')) return;
+      // Held as a key (Shift, Alt, ⌘): every press until it is let go has that key.
+      const mod = modifierOf(penButton(e.button === 2 ? 'lowerClick' : 'upperClick'));
+      if (mod) { setUi({ quickMenu: null }); startModifierHold(e, mod); return; }
       if (e.button === 1) { startUpperButton(e); return; }
       if (inMenu(e)) return;
       runPenAction(penButton('lowerClick'), { x: e.clientX, y: e.clientY });
@@ -136,6 +140,14 @@ export function useTabletButtons() {
 interface MenuItem { id: string; label: string; icon: string; on?: boolean; run: () => void }
 
 const RADIUS = 96;
+
+const MOD_NAMES = { shift: 'Shift', alt: 'Alt', mod: /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl' } as const;
+/** A chip while a pen button is held as a key (Settings → Pen buttons: Hold as …). */
+export function PenModifierChip() {
+  const mod = usePenModifier();
+  if (!mod) return null;
+  return <div className="pen-mod-chip" role="status">{MOD_NAMES[mod]} held by the pen</div>;
+}
 
 /** Round menu at the pen tip: tools around the ring, plus play, redo and fit. */
 export function QuickMenu() {

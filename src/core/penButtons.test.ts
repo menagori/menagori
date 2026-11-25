@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PEN_BUTTONS, penAction, readPenButtons, withPenAction, withStrokeAction } from './penButtons';
+import { DEFAULT_PEN_BUTTONS, SLOT_ACTIONS, modifierOf, penAction, readPenButtons, withPenAction, withStrokeAction } from './penButtons';
 
 test('pen buttons: the defaults are the built-in behaviour', () => {
   const m = DEFAULT_PEN_BUTTONS;
@@ -60,4 +60,20 @@ test('pen buttons: Previous assistant is a click and a mid-stroke choice', () =>
   const back = readPenButtons(JSON.parse(JSON.stringify(m)));
   assert.equal(penAction(back, 'select', 'upperClick'), 'previousAssistant');
   assert.equal(back.stroke.lower, 'previousAssistant');
+});
+
+test('pen buttons: side buttons can be held as Shift, Alt or ⌘; the eraser end cannot', () => {
+  assert.equal(modifierOf('holdShift'), 'shift');
+  assert.equal(modifierOf('holdAlt'), 'alt');
+  assert.equal(modifierOf('holdMod'), 'mod');
+  assert.equal(modifierOf('undo'), null);
+  for (const slot of ['upperClick', 'lowerClick'] as const) {
+    assert.ok(SLOT_ACTIONS[slot].includes('holdShift'), slot);
+    assert.equal(SLOT_ACTIONS[slot].at(-1), 'nothing', 'Nothing stays last');
+  }
+  assert.ok(!SLOT_ACTIONS.eraser.includes('holdShift'));
+  assert.ok(!SLOT_ACTIONS.upperDrag.includes('holdShift'));
+  const m = readPenButtons({ all: { upperClick: 'holdShift', eraser: 'holdShift' } });
+  assert.equal(m.all.upperClick, 'holdShift');
+  assert.equal(m.all.eraser, 'nothing', 'not a choice for the eraser end');
 });
