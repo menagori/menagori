@@ -92,6 +92,8 @@ export interface CanvasPrefs {
   showRefs: boolean;
   /** Drawing assistants (rulers and circles from the Assistant tool). */
   showAssistants: boolean;
+  /** The selected layer's pivot (⊕) on the canvas, to drag (Properties → Transform → Pivot). Off by default: it is easy to grab by mistake. */
+  showPivot?: boolean;
   /** Rigs' bones drawn over the canvas with any tool (the Pose tool always shows them). */
   skeleton?: boolean;
   /** Onion skin: faint copies of earlier (orange) and later (blue) moments. */

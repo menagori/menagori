@@ -19,7 +19,7 @@ import { LINE_DEFAULTS, trailBlock } from '../core/smear';
 import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
 import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
-import { beginGesture, rememberColor, useEditor } from '../state/store';
+import { beginGesture, rememberColor, setCanvasPrefs, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
 import { ColorInput } from './ColorInput';
@@ -1183,6 +1183,7 @@ function MorphSection() {
  * picker for the corners, edge middles and centre of the layer. Moving it never moves the layer.
  */
 function PivotRow({ node, x, y }: { node: SceneNode; x: number; y: number }) {
+  const showPivot = !!useEditor().canvasPrefs.showPivot;
   const at = pivotInParent(node, x, y);
   const [dx, setDx] = useState(String(Math.round(at.x * 10) / 10));
   const [dy, setDy] = useState(String(Math.round(at.y * 10) / 10));
@@ -1193,8 +1194,9 @@ function PivotRow({ node, x, y }: { node: SceneNode; x: number; y: number }) {
   };
   const spots: [number, number, string][] = [[0, 0, 'top left'], [0.5, 0, 'top'], [1, 0, 'top right'], [0, 0.5, 'left'], [0.5, 0.5, 'centre'], [1, 0.5, 'right'], [0, 1, 'bottom left'], [0.5, 1, 'bottom'], [1, 1, 'bottom right']];
   return (
+    <>
     <div className="pivot-row">
-      <span className="field-label" title="The point the layer turns and scales around. Drag the ⊕ on the canvas, type a position, or pick a spot. The layer itself does not move.">Pivot</span>
+      <span className="field-label" title="The point the layer turns and scales around. Type a position or pick a spot; with Show on canvas, drag the ⊕ there. The layer itself does not move.">Pivot</span>
       <label className="field" htmlFor="pivot-x">
         <span className="field-label">X</span>
         <input id="pivot-x" inputMode="decimal" data-step={1} value={dx} onChange={(e) => setDx(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
@@ -1209,6 +1211,19 @@ function PivotRow({ node, x, y }: { node: SceneNode; x: number; y: number }) {
         ))}
       </div>
     </div>
+    <div className="pivot-show">
+      <button
+        type="button"
+        id="pivot-show"
+        className={`btn-chip small${showPivot ? ' on' : ''}`}
+        aria-pressed={showPivot}
+        title={showPivot ? 'The ⊕ shows on the canvas: drag it to move the pivot. Click to hide it, so it cannot be grabbed instead of the layer.' : 'Show the pivot (⊕) on the canvas, to drag it. Hidden, it cannot be grabbed by mistake instead of the layer.'}
+        onClick={() => setCanvasPrefs({ showPivot: !showPivot })}
+      >
+        ⊕ Show on canvas
+      </button>
+    </div>
+    </>
   );
 }
 

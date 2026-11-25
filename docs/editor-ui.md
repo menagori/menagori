@@ -325,7 +325,7 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
 
 ## Properties panel (`ui/PropertiesPanel.tsx`)
 
-Transform has X / Y / R / S, then Stretch, Direction and Slant (one per row), then the pivot. Opacity has a Blend row (`node.blend`). **Shadow and blur** (`ShadowSection`, folded by default, hidden in *Simple drawing*): Blur (animatable) and a Drop shadow (`node.shadow`: colour, X, Y, softness, opacity).
+Transform has X / Y / R / S, then Stretch, Direction and Slant (one per row), then the pivot, with a **⊕ Show on canvas** chip (`canvasPrefs.showPivot`, off by default and saved on the device): the ⊕ to drag on the canvas only shows when it is on, as it was easy to grab instead of the layer. Opacity has a Blend row (`node.blend`). **Shadow and blur** (`ShadowSection`, folded by default, hidden in *Simple drawing*): Blur (animatable) and a Drop shadow (`node.shadow`: colour, X, Y, softness, opacity).
 Sections (`<Sec id=…>`, foldable with a one-line summary, reorderable, layout remembered:
 `PanelSection.tsx`). **A new section id goes into `DEFAULT_ORDER`** (and `SECTION_LABELS` in `viewItems.ts`); one that is missing sorts after the known ones (it used to jump to the top: Heights did). For layers: Transform, Shape, Morph, Motion path, Appearance / Fill /
 Stroke / Opacity, Text, Mask, Smear, Physics, Joint (groups in a rig), Timing, Applied effects, Bend, Heights, Pouch. With nothing

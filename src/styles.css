@@ -165,6 +165,7 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .pivot-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .pivot-row > .field-label { width: 40px; color: var(--text-2); font-size: 12px; }
 .pivot-row .field { flex: 1; min-width: 0; }
+.pivot-show { display: flex; justify-content: flex-end; margin-top: 6px; }
 .pivot-grid { display: grid; grid-template-columns: repeat(3, 10px); gap: 3px; padding: 3px; border: 1px solid var(--border); border-radius: 6px; }
 .pivot-grid button { width: 10px; height: 10px; padding: 0; border: 1px solid var(--text-3); border-radius: 2px; background: #fff; cursor: pointer; }
 .pivot-grid button:hover { background: var(--accent); border-color: var(--accent); }

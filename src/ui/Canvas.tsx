@@ -2011,7 +2011,7 @@ export function Canvas() {
       <PhysicsOverlay />
       <PoseOverlay />
       <svg className="overlay" aria-hidden="true">
-        {pivot && !draft && (() => {
+        {pivot && !draft && canvasPrefs.showPivot && (() => {
           const r = pivotBig ? 11 : 6;
           return (
             <g className={`pivot-mark${pivotBig ? ' big' : ''}`} transform={`translate(${pivot.x} ${pivot.y})`}>
