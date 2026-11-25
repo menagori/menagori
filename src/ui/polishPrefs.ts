@@ -19,6 +19,7 @@ const LAYOUT_KEY = 'velori.ui.polishLayout.v1';
 const RECIPES_KEY = 'velori.polishRecipes.v1';
 const SCRIPTS_KEY = 'velori.polishScripts.v1';
 const RECENT_KEY = 'velori.ui.polishRecent.v1';
+const OPEN_KEY = 'velori.ui.polishOpenGroups.v1';
 
 const scriptIds = () => [...POLISH_SCRIPTS.map((s) => s.id), ...getCustomScripts().map((s) => s.id)];
 
@@ -57,15 +58,20 @@ let recent: PolishRecent = {
   ids: fitRecent(Array.isArray(storedRecent?.ids) ? storedRecent.ids.filter((x): x is string => typeof x === 'string') : [], [...scriptIds(), ...recipes.map((r) => r.id)]),
 };
 
-let snapshot = { layout, recipes, scripts, recent };
+// The menu's open groups (null: the default, see openGroupIds). Groups that are gone just don't match.
+const storedOpen = load<unknown>(OPEN_KEY);
+let openGroups: string[] | null = Array.isArray(storedOpen) ? storedOpen.filter((x): x is string => typeof x === 'string') : null;
+
+let snapshot = { layout, recipes, scripts, recent, openGroups };
 const listeners = new Set<() => void>();
 function changed(): void {
   setCustomScripts(scripts.map(asPolishScript));
   layout = fit(layout);
   recent = { ...recent, ids: fitRecent(recent.ids, [...scriptIds(), ...recipes.map((r) => r.id)]) };
-  snapshot = { layout, recipes, scripts, recent };
+  snapshot = { layout, recipes, scripts, recent, openGroups };
   save(LAYOUT_KEY, layout);
   save(RECENT_KEY, recent);
+  if (openGroups) save(OPEN_KEY, openGroups);
   save(RECIPES_KEY, recipes);
   save(SCRIPTS_KEY, scripts);
   listeners.forEach((l) => l());
@@ -75,6 +81,9 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 /** The layout (fitted to the scripts and recipes there are), the recipes and the custom scripts. */
 export const usePolishPrefs = () => useSyncExternalStore(subscribe, () => snapshot);
 export const getRecipe = (id: string): PolishRecipe | undefined => recipes.find((r) => r.id === id);
+
+/** Which of the menu's groups are open (saved on this device). */
+export function setOpenGroups(ids: string[]): void { openGroups = ids; changed(); }
 
 /** Shows or hides the Recent group at the top of the Polish menu. */
 export function setShowRecent(on: boolean): void { recent = { ...recent, on }; changed(); }

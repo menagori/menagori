@@ -117,6 +117,27 @@ export function fitRecent(recent: string[], ids: string[], max = RECENT_MAX): st
   return [...new Set(recent)].filter((x) => live.has(x)).slice(0, max);
 }
 
+// ---------- The menu: open groups and search ----------
+
+/**
+ * The groups open in the menu: the ones the user opened (`stored`), or by default none when the
+ * Recent group shows, else the first group that has something in it (`groups`, in order).
+ */
+export function openGroupIds(stored: string[] | null, groups: string[], recentShown: boolean): Set<string> {
+  if (stored) return new Set(stored);
+  return new Set(recentShown || !groups.length ? [] : [groups[0]]);
+}
+
+/** Lower case without accents, for matching what is typed in the menu's search. */
+const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Whether a row matches the search: every word typed is in its name or its group's name. */
+export function matchesSearch(query: string, name: string, groupName = ''): boolean {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const hay = `${fold(name)} ${fold(groupName)}`;
+  return words.every((w) => hay.includes(w));
+}
+
 // ---------- Recipe files ----------
 
 const FILE_TAG = 'velori-recipe';

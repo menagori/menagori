@@ -1,7 +1,9 @@
 # Plan: recent scripts, collapsed groups, polish tools
 
-Status: **Phase 1 built** (2026-11-25); see [polish.md](../polish.md) → Groups and recipes →
-*Recent*. Phases 2 and 3 planned. Builds on [polish.md](../polish.md) → Groups
+Status: **Phases 1 and 2 built** (2026-11-25); see [polish.md](../polish.md) → Groups and
+recipes → *Recent*, *Open groups*, *Find a script…*. Decided while building phase 2: the search
+box is not focused when the menu opens (tool keys keep working); it matches names and group
+names, not tips; the first match is previewed. Phase 3 planned. Builds on [polish.md](../polish.md) → Groups
 and recipes, and on Settings → *Polish scripts* (the Polish menu's list in edit mode,
 `PolishListSettings` in `ui/PolishOverlay.tsx`).
 

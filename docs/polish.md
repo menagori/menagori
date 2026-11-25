@@ -119,6 +119,16 @@ Settings in px are screen pixels (`unit`), so they feel the same at any zoom.
   opens only the copy that was clicked. Hidden scripts still show in Recent. *Show the last 5
   used on top of the menu* in Settings turns it off (`setShowRecent`). The Polish bar's *Script*
   picker lists the recent built-in scripts first (it offers built-in scripts only).
+- **Open groups** (menu only; Settings shows all): a group opens and closes on a click of its
+  name (never on hover: rows must not move under the pointer). Saved on this device
+  (`velori.ui.polishOpenGroups.v1`, `setOpenGroups`); until the user toggles one,
+  `openGroupIds` opens none when Recent shows, else the first group with rows. A closed group
+  shows how many rows it has.
+- **Find a script…** (search box at the top of the menu, not focused on its own so tool keys
+  still work): `matchesSearch` (every word typed in the row's name or its group's name; any
+  case, accents ignored) filters every group, open or closed; Recent hides meanwhile. The first
+  match is hovered, so it previews, and **Enter** runs it. Esc clears the box, then closes the
+  menu (the lasso stays).
 - **Recipes** (`recipe:` ids): `{ name, steps: { script, values }[] }`. `runRecipe` runs the
   steps one after another on the lasso / selection / whole drawing (`runStepsOn`: targets are
   read again for each step) as one undo step (*Recipe: name*, meta `kind: 'polish'`). It runs on

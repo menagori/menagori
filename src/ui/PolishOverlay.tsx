@@ -8,14 +8,14 @@ import { createPortal } from 'react-dom';
 import type { Vec } from '../core/types';
 import { pointsToD } from '../core/pathPoints';
 import { POLISH_SCRIPTS, getCustomScripts, polishScript } from '../core/polish';
-import { addGroup, isRecipeId, moveGroup, nudgeItem, removeGroup, renameGroup, setHidden } from '../core/polish/recipes';
+import { addGroup, isRecipeId, matchesSearch, moveGroup, nudgeItem, openGroupIds, removeGroup, renameGroup, setHidden } from '../core/polish/recipes';
 import type { PolishRecipe } from '../core/polish/recipes';
 import { newId } from '../core/ids';
 import type { Lasso, PolishScript } from '../core/polish';
 import { getState, setUi, showToast, useEditor } from '../state/store';
 import { setToolOptions } from '../state/actions';
 import { activeLasso, customPreview, polishLeftOut, polishPreview, polishScope, polishSetting, polishTargets, polishValues, recipePreview, runPolish, runRecipe, toggleRecording } from '../state/polish';
-import { addRecipe, deleteRecipe, exportRecipe, getRecipe, importPolishFile, resetPolishLayout, setPolishLayout, setShowRecent, updateRecipe, usePolishPrefs } from './polishPrefs';
+import { addRecipe, deleteRecipe, exportRecipe, getRecipe, importPolishFile, resetPolishLayout, setOpenGroups, setPolishLayout, setShowRecent, updateRecipe, usePolishPrefs } from './polishPrefs';
 import { artboardEl } from './measure';
 import { Icon, ICONS } from './Icon';
 import { useFitOnScreen } from './fitOnScreen';
@@ -253,15 +253,33 @@ export function PolishListSettings() {
   );
 }
 
-/** The menu's groups of scripts and recipes; in Settings (`editing`) they are rearranged, hidden and renamed. */
+/**
+ * The menu's groups of scripts and recipes; in Settings (`editing`) they are rearranged, hidden and
+ * renamed. In the menu groups open and close on a click of their name (never on hover, so rows
+ * don't move under the pointer), and the search box filters every group, open or not.
+ */
 function PolishMenuList({ open, setOpen, hover, setHover, shown, slow, editing = false }: ListProps) {
-  const { layout, recipes, recent } = usePolishPrefs();
+  const { layout, recipes, recent, openGroups } = usePolishPrefs();
+  const [query, setQuery] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const hidden = new Set(layout.hidden);
   // A row can be in Recent and in its own group: only the one clicked opens (null: wherever it is).
   const [openIn, setOpenIn] = useState<string | null>(null);
   const isOpen = (id: string, gid: string) => open === id && (openIn === null || openIn === gid);
   const recentIds = !editing && recent.on ? recent.ids.filter((id) => (isRecipeId(id) ? recipes.some((r) => r.id === id) : !!polishScript(id))) : [];
+  const nameOf = (id: string) => (isRecipeId(id) ? recipes.find((r) => r.id === id)?.name : polishScript(id)?.name);
+  const searching = !editing && query.trim() !== '';
+  // Each group's rows as listed: hidden ones only in Settings, only matches while searching.
+  const groups = layout.groups.map((g) => ({
+    g,
+    items: g.items.filter((id) => editing || (!hidden.has(id) && (!searching || matchesSearch(query, nameOf(id) ?? '', g.name)))),
+  }));
+  const openSet = openGroupIds(openGroups, groups.filter((x) => x.items.length).map((x) => x.g.id), recentIds.length > 0);
+  const toggleGroup = (id: string) => setOpenGroups(openSet.has(id) ? [...openSet].filter((x) => x !== id) : [...openSet, id]);
+  const firstMatch = searching ? groups.find((x) => x.items.length)?.items[0] ?? null : null;
+  // While searching, the first match is previewed: it is what Enter runs.
+  useEffect(() => { if (searching) setHover(firstMatch); }, [searching, firstMatch]);
+  const runItem = (id: string) => { const r = isRecipeId(id) ? recipes.find((x) => x.id === id) : undefined; if (r) runRecipe(r); else runPolish(id); };
 
   const row = (id: string, gid: string) => {
     const recipe = isRecipeId(id) ? recipes.find((r) => r.id === id) : undefined;
@@ -313,17 +331,34 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow, editing =
 
   return (
     <>
-      {recentIds.length > 0 && (
+      {!editing && (
+        <input
+          className="polish-search"
+          type="search"
+          placeholder="Find a script…"
+          aria-label="Find a script or recipe"
+          title="Type part of a name (or a group's name); Enter runs the first one"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === 'Enter' && firstMatch) { e.preventDefault(); runItem(firstMatch); }
+            else if (e.key === 'Escape') { e.preventDefault(); if (query) setQuery(''); else { (e.target as HTMLInputElement).blur(); setUi({ polishMenu: false }); } }
+          }}
+        />
+      )}
+      {searching && !firstMatch && <p className="polish-empty">Nothing called “{query.trim()}”.</p>}
+      {!searching && recentIds.length > 0 && (
         <div className="polish-group polish-recent">
           <div className="polish-section" title="The last scripts and recipes you ran (Settings → Polish scripts turns this off)">Recent</div>
           {recentIds.map((id) => row(id, 'recent'))}
         </div>
       )}
-      {layout.groups.map((g, gi) => {
-        const items = g.items.filter((id) => editing || !hidden.has(id));
+      {groups.map(({ g, items }, gi) => {
         if (!editing && !items.length) return null;
+        const groupOpen = editing || searching || openSet.has(g.id);
         return (
-          <div key={g.id} className="polish-group">
+          <div key={g.id} className={`polish-group${groupOpen ? '' : ' closed'}`}>
             {editing ? (
               <div className="polish-section editing">
                 <input className="polish-group-name" aria-label={`Name of the group ${g.name}`} defaultValue={g.name} onBlur={(e) => setPolishLayout(renameGroup(layout, g.id, e.target.value))} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
@@ -332,9 +367,13 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow, editing =
                 <button type="button" className="mini-btn" aria-label={`Remove the group ${g.name}`} title="Remove the group (what is in it moves to the group above)" disabled={layout.groups.length < 2} onClick={() => setPolishLayout(removeGroup(layout, g.id))}>×</button>
               </div>
             ) : (
-              <div className="polish-section">{g.name}</div>
+              <button type="button" className="polish-section polish-group-head" aria-expanded={groupOpen} disabled={searching} onClick={() => toggleGroup(g.id)}>
+                <span className="polish-caret" aria-hidden="true">{groupOpen ? '▾' : '▸'}</span>
+                {g.name}
+                {!groupOpen && <span className="polish-count">{items.length}</span>}
+              </button>
             )}
-            {items.map((id) => row(id, g.id))}
+            {groupOpen && items.map((id) => row(id, g.id))}
             {editing && !items.length && <p className="polish-empty">Empty: move scripts here with ▲ ▼</p>}
           </div>
         );

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addGroup, defaultLayout, fitLayout, fitRecent, pushRecent, moveGroup, moveItem, nudgeItem, recipeFromFile, recipeToFile, removeGroup, renameGroup, setHidden } from './polish/recipes';
+import { addGroup, defaultLayout, fitLayout, fitRecent, matchesSearch, openGroupIds, pushRecent, moveGroup, moveItem, nudgeItem, recipeFromFile, recipeToFile, removeGroup, renameGroup, setHidden } from './polish/recipes';
 import type { PolishGroup, PolishRecipe } from './polish/recipes';
 
 const DEFAULTS: PolishGroup[] = [
@@ -67,4 +67,20 @@ test('recently used: newest first, no repeats, at most five; gone ids drop out',
   r = pushRecent(r, 'c');
   assert.deepEqual(r, ['c', 'e', 'd', 'recipe:1', 'b']);
   assert.deepEqual(fitRecent(['c', 'gone', 'c', 'recipe:1'], ['c', 'recipe:1']), ['c', 'recipe:1']);
+});
+
+test('menu groups: closed by default when Recent shows, else the first one open; the user’s choice wins', () => {
+  assert.deepEqual([...openGroupIds(null, ['tidy', 'lines'], true)], []);
+  assert.deepEqual([...openGroupIds(null, ['tidy', 'lines'], false)], ['tidy']);
+  assert.deepEqual([...openGroupIds(['lines'], ['tidy', 'lines'], false)], ['lines']);
+  assert.deepEqual([...openGroupIds([], ['tidy'], false)], []);
+});
+
+test('menu search: every word, in the name or the group, any case, accents ignored', () => {
+  assert.ok(matchesSearch('close', 'Close corners'));
+  assert.ok(matchesSearch('COR clo', 'Close corners'));
+  assert.ok(matchesSearch('plot', 'Hatch fills', 'For plotters'));
+  assert.ok(matchesSearch('bezier', 'Remove Béziers'));
+  assert.ok(!matchesSearch('smooth corners', 'Close corners'));
+  assert.ok(matchesSearch('  ', 'Anything'));
 });
