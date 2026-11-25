@@ -4,12 +4,12 @@
 //   Lower side button (sent as a right-click)  -> quick menu
 //   Upper side button (sent as a middle-click) -> click: undo (pen tool mid-path: remove the last point;
 //                                                 Extend: switch Extend / Shorten); drag over the canvas: pan
-//   Pencil mid-stroke (fixed): lower places a point, upper removes the last placed point, never pans
+//   Pencil mid-stroke (its own row in Settings): lower places a point, upper removes the last placed point, never pans
 
 import { isStill } from '../core/projectMode';
 import { toolShown, useStill } from './viewItems';
 import { useEffect, useState } from 'react';
-import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, pasteLast, selectNode, setPenBarOpen, setTool, setToolOptions, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
+import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, nextAssistant, pasteLast, previousAssistant, selectNode, setPenBarOpen, setTool, setToolOptions, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
 import { findNode } from '../core/tree';
 import { shapeAt } from '../core/keyframes';
 import { canRedo, canUndo, getState, redo, setUi, showToast, undo, useEditor } from '../state/store';
@@ -64,6 +64,8 @@ export function runPenAction(a: PenAction, at: { x: number; y: number }): void {
     case 'toolSwitch': toolSwitch(); return;
     case 'quickMenu': setUi({ quickMenu: s.quickMenu ? null : at }); return;
     case 'previousTool': if (s.prevTool) setTool(s.prevTool); return;
+    case 'nextAssistant': nextAssistant(); return;
+    case 'previousAssistant': previousAssistant(); return;
     case 'delete': deleteSelection(); return;
     case 'fit': canvasCommands.fit?.(); return;
     case 'play': togglePlay(); return;
@@ -111,8 +113,8 @@ export function useTabletButtons() {
       if (getState().exportOpen) return;
       e.preventDefault();
       e.stopPropagation();
-      // Mid pencil stroke both buttons only place / take back points (not settable).
-      if (canvasCommands.pencilMark?.(e.button === 2 ? 'corner' : 'undo')) return;
+      // Mid pencil stroke the buttons do their mid-stroke actions (Settings → Pen buttons).
+      if (canvasCommands.strokeButton?.(e.button === 2 ? 'lower' : 'upper')) return;
       if (e.button === 1) { startUpperButton(e); return; }
       if (inMenu(e)) return;
       runPenAction(penButton('lowerClick'), { x: e.clientX, y: e.clientY });

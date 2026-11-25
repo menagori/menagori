@@ -78,6 +78,14 @@ function quickButton(s: EditorState): string | null {
 }
 /** What a pen button does now, in words (Settings → Pen buttons). */
 const penDoes = (s: EditorState, slot: PenSlot) => PEN_ACTIONS[penAction(getPenButtons(), s.tool, slot)].label;
+/** What the side buttons do while drawing a Pencil stroke, in words (Settings → Pen buttons), or null when neither places / takes back corners. */
+function strokeButtons(s: EditorState): string | null {
+  const st = getPenButtons().stroke;
+  const part = (b: 'lower' | 'upper') => st[b] === 'corner' ? `the **${b} button** drops a corner where you are` : st[b] === 'takeBack' ? `the **${b} button** removes the last one` : st[b] === 'nextAssistant' ? `the **${b} button** switches to the next assistant` : st[b] === 'previousAssistant' ? `the **${b} button** switches to the previous assistant` : null;
+  if (!s.tabletMode) return null;
+  const ps = [part('lower'), part('upper')].filter(Boolean);
+  return ps.length ? ps.join(', ') : null;
+}
 const quick = (s: EditorState) => { const b = s.tabletMode ? quickButton(s) : null; return b ? ` (or the quick menu: the ${b.replace(/\*\*/g, '')})` : ''; };
 
 /** Two path layers have a point on the same spot (their position offsets counted). */
@@ -327,7 +335,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Your drawing stays open for fixing until you press **Done**: start a stroke on it to **redraw that part** (end back on it), or at one of its ends to carry on. **Close path** joins its ends. Press **Next**.', target: '.tool-options' },
       { text: 'Turn on **Snap to grid** (the grid icon) and draw a shape: the project grid shows, points snap to it and lines go only straight or at 45°. Its size is in the View menu.', target: '#pencil-grid', done: (s, c) => pencilOnGrid(s) && addedSince(s, c.start).length > 0 },
       {
-        text: (s) => `While the pen is still down: ${kp(s, '**Space** drops a corner where you are, **Backspace** removes the last one', 'the **lower button** drops a corner where you are, the **upper button** removes the last one')}. Try it in one stroke, then press **Next**.`,
+        text: (s) => `While the pen is still down: ${strokeButtons(s) ?? '**Space** drops a corner where you are, **Backspace** removes the last one'}. Try it in one stroke, then press **Next**.`,
         target: 'svg.artboard',
       },
       { text: (s) => `Click **Erase** in the bar${s.tabletMode ? ' (or turn the pen round: its eraser end erases)' : ' (or press **X**)'} and drag over a line: the part you went over goes.`, target: (s) => (s.tool === 'erase' ? 'svg.artboard' : '#pencil-erase'), done: (s, c) => s.tool === 'erase' && JSON.stringify(s.project.nodes) !== JSON.stringify(c.start.project.nodes) },

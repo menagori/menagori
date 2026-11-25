@@ -3,8 +3,8 @@
 // (ui/penButtonPrefs.ts). Both are saved on this device.
 
 import { useEffect, useState } from 'react';
-import { PEN_ACTIONS, PEN_SLOTS, SLOT_ACTIONS, penAction, withPenAction } from '../core/penButtons';
-import type { PenAction } from '../core/penButtons';
+import { PEN_ACTIONS, PEN_SLOTS, SLOT_ACTIONS, STROKE_ACTIONS, STROKE_ACTION_LIST, STROKE_SLOTS, penAction, withPenAction, withStrokeAction } from '../core/penButtons';
+import type { PenAction, StrokeAction } from '../core/penButtons';
 import type { ToolId } from '../state/store';
 import { resetPenButtons, setPenButtons, usePenButtons } from './penButtonPrefs';
 import { setUi, useEditor } from '../state/store';
@@ -119,7 +119,7 @@ function PenButtonSettings() {
       <p className="settings-intro">
         What the pen's side buttons and its eraser end do, for every tool or for one tool only. They work in <b>Tablet mode</b>, and only
         when the pen's driver sends them as a middle click (upper) and a right click (lower); drivers such as Wacom's can change that first.
-        While you draw a Pencil stroke, the buttons always place a corner (lower) and take back the last one (upper).
+        While you draw a Pencil stroke, the buttons do what the last row says.
       </p>
       <div className="settings-table pen-table" role="table" aria-label="Pen buttons">
         <div className="settings-row pen-row head" role="row">
@@ -149,6 +149,26 @@ function PenButtonSettings() {
             })}
           </div>
         ))}
+        <div className="settings-row pen-row stroke head" role="row">
+          <span role="columnheader">While drawing a Pencil stroke</span>
+          {STROKE_SLOTS.map((sl) => <span key={sl.id} role="columnheader" title={sl.tip}>{sl.label}</span>)}
+        </div>
+        <div className="settings-row pen-row stroke" role="row">
+          <span role="rowheader">Pencil, pen on the canvas</span>
+          {STROKE_SLOTS.map((sl) => (
+            <span key={sl.id} role="cell">
+              <select
+                aria-label={`${sl.label}, while drawing a Pencil stroke`}
+                className="own"
+                title={STROKE_ACTIONS[map.stroke[sl.id]].tip}
+                value={map.stroke[sl.id]}
+                onChange={(e) => setPenButtons(withStrokeAction(map, sl.id, e.target.value as StrokeAction))}
+              >
+                {STROKE_ACTION_LIST.map((a) => <option key={a} value={a}>{STROKE_ACTIONS[a].label}</option>)}
+              </select>
+            </span>
+          ))}
+        </div>
       </div>
       <div className="settings-foot">
         <button type="button" className="btn small" onClick={resetPenButtons}>Reset to default</button>

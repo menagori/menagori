@@ -887,6 +887,9 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pen-row select { width: 100%; height: 26px; border: 1px solid var(--border); border-radius: 6px; padding: 0 4px; font-size: 12px; color: var(--text-3); background: var(--panel); }
 .pen-row select.own, .pen-row.all select { color: var(--text); font-weight: 600; }
 .pen-row.all { border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+/* Mid-stroke row: two button columns (upper, lower) under the four of the table. */
+.pen-row.stroke { grid-template-columns: 1fr repeat(2, 132px) 276px; }
+.pen-row.stroke.head { position: static; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 .settings-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
 
 /* Enter group: the entered group's row, and rows outside it */

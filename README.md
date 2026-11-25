@@ -204,7 +204,7 @@ Press **Learn** in the Velori menu (click the logo; the number on it is how many
 
 Turn it on with the tablet button in the top bar (next to full screen); it stays on until you turn it off.
 
-The buttons below do what is listed **by default**. **Settings → Pen buttons** lets you choose what the upper button (click, and held while moving), the lower button and the eraser end do, for all tools at once or for one tool: Undo, Redo, the tool's own switch (Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run again), Quick menu, Previous tool, Delete, Fit to window, Play / pause or Nothing; held: Pan, Zoom or Nothing; the eraser end can also Erase (by default it erases with the Pencil, the Pen and Erase). It is saved on this computer. While drawing a Pencil stroke the side buttons always place / take back points.
+The buttons below do what is listed **by default**. **Settings → Pen buttons** lets you choose what the upper button (click, and held while moving), the lower button and the eraser end do, for all tools at once or for one tool: Undo, Redo, the tool's own switch (Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run again), Quick menu, Previous tool, Next assistant / Previous assistant (snap to the next or previous drawing assistant; past the last or first, to none), Delete, Fit to window, Play / pause or Nothing; held: Pan, Zoom or Nothing; the eraser end can also Erase (by default it erases with the Pencil, the Pen and Erase). It is saved on this computer. While drawing a Pencil stroke the side buttons have their own row: Place a corner (lower, by default), Take back a corner (upper, by default), Next assistant / Previous assistant (switch right where the pen is) or Nothing.
 
 | Pen | Action |
 | --- | --- |

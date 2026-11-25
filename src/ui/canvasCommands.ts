@@ -13,8 +13,8 @@ export interface CanvasCommands {
   zoomAround(zoom: number, clientX: number, clientY: number): void;
   /** Pan the view by a screen distance. */
   panBy(dx: number, dy: number): void;
-  /** Pencil, while a stroke is being drawn: place a point ('corner') or take back the last one ('undo'). False when no stroke is being drawn. */
-  pencilMark(kind: 'corner' | 'undo'): boolean;
+  /** Pencil, while a stroke is being drawn: runs that side button's mid-stroke action (Settings → Pen buttons). False when no stroke is being drawn. */
+  strokeButton(slot: 'upper' | 'lower'): boolean;
   /** Pen tool: finish the path being drawn. False when there is none. */
   penFinish(): boolean;
   /** Pen tool: remove the last placed point. False when there is no path being drawn. */

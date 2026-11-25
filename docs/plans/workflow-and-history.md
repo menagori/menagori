@@ -222,13 +222,15 @@ sluggish).
   ⇄ Erase, Tool's own switch (Extend ⇄ Shorten, Pen: remove last point, Polish: run again),
   Hold for Select (the Select tool while the button is down), Previous tool, Delete selection,
   Right-click menu, Nothing. Drag slots offer only the drag actions (Pan, Zoom, Nothing).
+  Added 2026-11-25: *Next* / *Previous assistant* (step through the drawing assistants, then none).
 - **Model:** `core/penButtons.ts` (pure, tested): `PenButtonMap = { all: Slots, tools:
   Partial<Record<ToolId, Partial<Slots>>> }`, `penAction(map, tool, slot)` resolves a tool's
   own choice, else *All tools*, else the built-in default. The defaults reproduce today's
   behaviour, including *Undo* meaning "the tool's own undo" (Pen point, Extend switch).
 - **Using it:** `useTabletButtons` and `startUpperButton` ask `penAction` instead of their fixed
   branches; the eraser-end check in `Canvas.tsx` asks it too. Mid-Pencil-stroke corner / remove
-  point stays fixed (it is part of drawing a stroke, not a tool choice).
+  point was fixed at first; since 2026-11-25 it is its own row (`map.stroke`: corner, take back,
+  next assistant, nothing).
 - **Settings UI:** a *Pen buttons* section in `SettingsDialog.tsx`: a small table, rows = *All
   tools* + each tool shown in the toolbar, columns = the four slots, each a select; a tool row's
   choices start as *Same as all tools*. Stored in `localStorage` (`velori.ui.penButtons.v1`)
@@ -257,5 +259,5 @@ shortcuts) and lessons as listed above, and this plan's status line.
 7. Custom scripts: imported scripts are allowed; showing the code and a warning before the first
    run is enough.
 8. Pen buttons per tool live in Settings (added 2026-11-24; phase 7), stored per device; the
-   mid-Pencil-stroke buttons (corner / remove last point) stay fixed; phase 7 is built before
+   mid-Pencil-stroke buttons were fixed at first, and got their own settable row on 2026-11-25; phase 7 is built before
    phase 4.

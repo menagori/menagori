@@ -362,8 +362,23 @@ choices show in their rows. Saved per device (`velori.ui.penButtons.v1`, read wi
 `startUpperButton` pans or zooms (×2 per 150 px up, round where the drag began) as set; the
 eraser end is checked first in `Canvas.onPointerDown`: *Erase* erases whatever tool is picked
 (except Low-poly, Pose and Polish, whose overlays take the pointer), any other action runs as a
-click. The mid-Pencil-stroke buttons (corner / take back) stay fixed. `prevTool` (set by
-`setTool`) is what *Previous tool* goes back to. The tablet lesson's button texts read the map
+click. The side buttons in the middle of a Pencil stroke have their own row, `map.stroke`
+(`upper` / `lower`: *Place a corner*, *Take back a corner*, *Next* / *Previous assistant*, *Nothing*; by
+default lower = corner, upper = take back). `Canvas.strokeButton(slot)` runs it, ignoring a
+repeat of the same button within 150 ms (the pen can send a press twice); `useTabletButtons`
+hands mid-stroke presses to it through `canvasCommands.strokeButton`. *Next assistant* mid-stroke
+switches with a sharp corner right where the pen is, like the number keys. Gotcha: many pen drivers lift the
+tip (a `pointerup`) and only then send the side button as a press of its own, which found no
+stroke and panned. So a stroke stays open (for any pointer type: Chrome on macOS reports a Wacom
+pen as a mouse) for `STROKE_HOLD_MS` (150 ms) after its pointerup
+(`strokeHoldRef`): a side press in that time is a mid-stroke press, the tip coming down again
+after it carries on with the same stroke (`resume`), and otherwise the stroke is finished as
+usual. A side button set to *Pan / scroll* in the Wacom driver sends wheel events instead of a
+press: mid-stroke the wheel never moves the view, and a new burst (250 ms apart) counts as the
+upper button (`wheelInStroke`). `prevTool` (set by
+`setTool`) is what *Previous tool* goes back to. *Next* / *Previous assistant* call `nextAssistant()` / `previousAssistant()`
+(`state/actions.ts`): 1 → 2 → … → the last → none → 1 (and back the other way), through
+`pickAssistant`, so they toast like the number keys. The tablet lesson's button texts read the map
 (`quickButton`, `penDoes` in `learn/lessons.ts`).
 
 `PenUi.tsx` (side buttons, quick menu, pen bar with zoom/rotate sliders) and `TabletSlider.tsx`

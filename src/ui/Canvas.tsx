@@ -38,6 +38,8 @@ import { dragThreshold } from './dragGuard';
 import { enterGroup, leaveGroup, setPivotLocal, addAssistant, addNode, removeAssistant, updateAssistant, editNode, editShape, nextLayerNumber, selectNode, setTool, togglePlay } from '../state/actions';
 import { handleFiles } from './fileDrop';
 import { penButton, runPenAction } from './PenUi';
+import { getPenButtons } from './penButtonPrefs';
+import type { StrokeSlot } from '../core/penButtons';
 import { shapeAt, withShapeAt } from '../core/keyframes';
 import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
 import { joinProfiles, shapeLength } from '../core/widthStroke';
@@ -48,7 +50,7 @@ import { NodeView, SceneContent } from './SceneSvg';
 import { OnionSkins } from './OnionSkins';
 import { ToolOptionsBar } from './Tools';
 import { applyBuilder, computeBuilder } from './builder';
-import { addDrawn, eraseSweep, setDrawArea, setMirror, setToolOptions, styleFromLayer } from '../state/actions';
+import { addDrawn, eraseSweep, nextAssistant, previousAssistant, setDrawArea, setMirror, setToolOptions, styleFromLayer } from '../state/actions';
 import type { BuilderState } from './builder';
 import { keptRegions } from '../core/combine';
 import { ringsToD } from '../core/arrangement';
@@ -71,6 +73,9 @@ type ArcGuide = { c: Vec; p: Vec; r: number } | null;
 
 interface Rect { left: number; top: number; width: number; height: number }
 interface PointView { x: number; y: number; in?: Vec; out?: Vec; selected: boolean; pin?: string; joined?: number }
+
+/** How long a pen stroke stays open after the tip lifts, waiting for a side button (ms). */
+const STROKE_HOLD_MS = 150;
 
 export function Canvas() {
   const editor = useEditor();
@@ -112,6 +117,10 @@ export function Canvas() {
   const [guideAt, setGuideAt] = useState<Vec | null>(null);
   /** The pencil stroke being drawn (pointer moves plus Space/Backspace presses). */
   const strokeRef = useRef<StrokeEvent[] | null>(null);
+  /** A Pencil stroke kept open for a moment after a pen lifted (see the pencil's pointerup). */
+  /** When the last wheel event came during a Pencil stroke (a side button in "Pan / scroll" mode). */
+  const wheelInStroke = useRef(0);
+  const strokeHoldRef = useRef<{ resume(e: PointerEvent): boolean; flush(): void } | null>(null);
 
   // Fit the artboard into the available space.
   useLayoutEffect(() => {
@@ -202,6 +211,15 @@ export function Canvas() {
     const onWheel = (e: WheelEvent) => {
       if ((e.target as Element).closest?.('.tool-options, .zoom-control, .zoom-menu, .pen-bar, .pen-bar-open, .quick-menu, .ruler, .view-menu-wrap')) return;
       e.preventDefault();
+      // Mid Pencil stroke the wheel never moves the view. A pen side button set to "Pan / scroll"
+      // in its driver (Wacom) sends wheel events instead of a press: a new burst of them counts
+      // as the upper button (Settings → Pen buttons, while drawing).
+      if (strokeRef.current) {
+        const now = performance.now();
+        if (now - wheelInStroke.current > 250) strokeButton('upper');
+        wheelInStroke.current = now;
+        return;
+      }
       const r = el.getBoundingClientRect();
       if (e.ctrlKey || e.metaKey) {
         // Trackpad pinch sends small deltas with ctrlKey; mouse wheels send big steps.
@@ -608,18 +626,23 @@ export function Canvas() {
   };
 
   /**
-   * Pencil, mid-stroke: place a point or take back the last one. The pen's side buttons can arrive
-   * twice (as a button change on the drawing pointer and as a separate click), so a repeat of
-   * the same mark within a moment is ignored.
+   * Pencil, mid-stroke: a side button runs what Settings → Pen buttons says (by default lower
+   * places a corner, upper takes the last one back). The pen's side buttons can arrive twice (as
+   * a button change on the drawing pointer and as a separate click), so a repeat of the same
+   * button within a moment is ignored.
    */
-  const lastMark = useRef({ kind: '', t: 0 });
-  const pencilMark = (kind: 'corner' | 'undo'): boolean => {
+  const lastMark = useRef({ slot: '', t: 0 });
+  const strokeButton = (slot: StrokeSlot): boolean => {
     const stroke = strokeRef.current;
     if (!stroke) return false;
     const now = performance.now();
-    if (lastMark.current.kind === kind && now - lastMark.current.t < 150) return true;
-    lastMark.current = { kind, t: now };
-    stroke.push(kind);
+    if (lastMark.current.slot === slot && now - lastMark.current.t < 150) return true;
+    lastMark.current = { slot, t: now };
+    const a = getPenButtons().stroke[slot];
+    if (a === 'nextAssistant') { nextAssistant(); return true; }
+    if (a === 'previousAssistant') { previousAssistant(); return true; }
+    if (a === 'nothing') return true;
+    stroke.push(a === 'corner' ? 'corner' : 'undo');
     setDraft({ kind: 'pencil', raw: [...stroke] });
     return true;
   };
@@ -633,7 +656,7 @@ export function Canvas() {
     zoomLevel: () => viewRef.current.scale,
     zoomAround: (z: number, x: number, y: number) => { const r = wrapRect(); zoomTo(z, x - r.left, y - r.top); },
     panBy,
-    pencilMark: (kind: 'corner' | 'undo') => pencilMark(kind),
+    strokeButton: (slot: StrokeSlot) => strokeButton(slot),
     penFinish: () => { if (draftRef.current?.kind !== 'pen') return false; finishPen(false); return true; },
     penRemoveLast: () => {
       const d = draftRef.current;
@@ -740,11 +763,15 @@ export function Canvas() {
 
   // ---------- Pointer handling ----------
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // A Pencil stroke held open after the tip lifted for a side button: the tip coming down again
+    // carries on with it; any other press finishes it first.
+    const hold = strokeHoldRef.current;
+    if (hold && e.button === 0 && hold.resume(e.nativeEvent)) return;
     if ((e.target as Element).closest?.('.tool-options, .zoom-control, .zoom-menu, .pen-bar, .pen-bar-open, .quick-menu, .ruler, .view-menu-wrap')) return;
-    // Pen side buttons while a pencil stroke is being drawn: lower places a point, upper takes the last one back.
+    // Pen side buttons while a pencil stroke is being drawn (Settings → Pen buttons, mid-stroke).
     if (strokeRef.current && (e.button === 1 || e.button === 2)) {
       e.preventDefault();
-      pencilMark(e.button === 2 ? 'corner' : 'undo');
+      strokeButton(e.button === 2 ? 'lower' : 'upper');
       return;
     }
     // Pan: middle mouse button, or Space held down.
@@ -1049,7 +1076,7 @@ export function Canvas() {
       };
       const raw: StrokeEvent[] = [...samples(e)];
       strokeRef.current = raw;
-      lastMark.current = { kind: '', t: 0 };
+      lastMark.current = { slot: '', t: 0 };
       // Starting at an end of the selected open path continues that path.
       setPathHint(null);
       const contPath = editablePath(getState().selectedId);
@@ -1080,12 +1107,12 @@ export function Canvas() {
           lastPreview = performance.now();
           setShapePreview(fitLinesAndArcs(strokeSegments(raw), 1 / scale, linesArcsTolerance(o0.smoothing)));
         }
-        // Pen side buttons pressed while drawing: lower (right) places a point like Space,
-        // upper (middle) removes the last one like Backspace.
+        // Pen side buttons pressed while drawing: by default lower (right) places a point like
+        // Space, upper (middle) removes the last one like Backspace (Settings → Pen buttons).
         const pressed = ev.buttons & ~held;
         held = ev.buttons;
-        if (pressed & 2) pencilMark('corner');
-        if (pressed & 4) pencilMark('undo');
+        if (pressed & 2) strokeButton('lower');
+        if (pressed & 4) strokeButton('upper');
         // No new points while a side button is down (the tip is often lifted then).
         if (ev.buttons & 6) return;
         const evs = typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : [];
@@ -1104,6 +1131,44 @@ export function Canvas() {
       const up = (ev: PointerEvent) => {
         wrap.removeEventListener('pointermove', move);
         wrap.removeEventListener('pointerup', up);
+        if (strokeRef.current !== raw) { finish(ev); return; }
+        // Any pointer type: Chrome on macOS reports a Wacom pen as a mouse.
+        // Many pen drivers lift the tip (this pointerup) and then send a side button as a press of
+        // its own: keep the stroke open for a moment so that press counts as mid-stroke (Settings →
+        // Pen buttons) instead of panning or undoing. The tip coming down again carries on with
+        // this stroke; otherwise it is finished as it was.
+        let side = false;
+        let timer = 0;
+        const stop = () => {
+          window.clearTimeout(timer);
+          window.removeEventListener('pointerdown', onDown, true);
+          window.removeEventListener('pointerup', onUp, true);
+          if (strokeHoldRef.current === hold) strokeHoldRef.current = null;
+        };
+        const done = () => { stop(); finish(ev); };
+        const wait = () => { window.clearTimeout(timer); timer = window.setTimeout(done, STROKE_HOLD_MS); };
+        // The side button's press reaches strokeButton through the usual handlers (strokeRef is still set).
+        const onDown = (d: PointerEvent) => { if (d.button === 1 || d.button === 2) { side = true; window.clearTimeout(timer); } };
+        const onUp = (d: PointerEvent) => { if (side && (d.button === 1 || d.button === 2)) wait(); };
+        const hold = {
+          resume: (d: PointerEvent): boolean => {
+            if (!side || strokeRef.current !== raw) { done(); return false; }
+            stop();
+            wrap.setPointerCapture(d.pointerId);
+            held = d.buttons;
+            lastAt = { clientX: d.clientX, clientY: d.clientY, metaKey: d.metaKey, ctrlKey: d.ctrlKey, pressure: d.pressure };
+            wrap.addEventListener('pointermove', move);
+            wrap.addEventListener('pointerup', up);
+            return true;
+          },
+          flush: done,
+        };
+        strokeHoldRef.current = hold;
+        window.addEventListener('pointerdown', onDown, true);
+        window.addEventListener('pointerup', onUp, true);
+        wait();
+      };
+      const finish = (ev: PointerEvent) => {
         const cancelled = strokeRef.current !== raw;
         strokeRef.current = null;
         assistSwitchRef.current = null;

@@ -1,6 +1,7 @@
 // What a pen's buttons do, per tool (Settings → Pen buttons; tablet mode). A map has an *All
 // tools* row and rows per tool that override it; the defaults are Velori's built-in behaviour
-// (so a fresh map changes nothing). The UI runs the actions (ui/PenUi.tsx, ui/Canvas.tsx).
+// (so a fresh map changes nothing). `stroke` is what the side buttons do while a Pencil stroke is
+// being drawn. The UI runs the actions (ui/PenUi.tsx, ui/Canvas.tsx).
 
 /** A tool's id (state/store ToolId; core does not import the editor state). */
 type ToolId = string;
@@ -8,13 +9,23 @@ type ToolId = string;
 /** Upper side button click / drag, lower side button click, and the eraser end (pen turned round). */
 export type PenSlot = 'upperClick' | 'upperDrag' | 'lowerClick' | 'eraser';
 export type PenAction =
-  | 'undo' | 'redo' | 'toolSwitch' | 'quickMenu' | 'previousTool' | 'delete' | 'fit' | 'play'
+  | 'undo' | 'redo' | 'toolSwitch' | 'quickMenu' | 'previousTool' | 'nextAssistant' | 'previousAssistant' | 'delete' | 'fit' | 'play'
   | 'pan' | 'zoom'
   | 'erase'
   | 'nothing';
 
 export type PenSlots = Record<PenSlot, PenAction>;
-export interface PenButtonMap { all: PenSlots; tools: Partial<Record<ToolId, Partial<PenSlots>>> }
+
+/** The side buttons while a Pencil stroke is being drawn (the pen is on the canvas). */
+export type StrokeSlot = 'upper' | 'lower';
+export type StrokeAction = 'corner' | 'takeBack' | 'nextAssistant' | 'previousAssistant' | 'nothing';
+
+export interface PenButtonMap {
+  all: PenSlots;
+  tools: Partial<Record<ToolId, Partial<PenSlots>>>;
+  /** Mid Pencil stroke (one row: only the Pencil draws strokes). */
+  stroke: Record<StrokeSlot, StrokeAction>;
+}
 
 export const PEN_SLOTS: { id: PenSlot; label: string; tip: string }[] = [
   { id: 'upperClick', label: 'Upper button', tip: 'A click of the side button nearer the eraser end (sent as a middle click)' },
@@ -29,6 +40,8 @@ export const PEN_ACTIONS: Record<PenAction, { label: string; tip: string }> = {
   toolSwitch: { label: 'Tool\'s own switch', tip: 'Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run the last script again' },
   quickMenu: { label: 'Quick menu', tip: 'The round menu of tools at the pen tip' },
   previousTool: { label: 'Previous tool', tip: 'Back to the tool used before this one' },
+  nextAssistant: { label: 'Next assistant', tip: 'Snap to the next drawing assistant (1, 2, 3 …); after the last one, to none (drawing freely)' },
+  previousAssistant: { label: 'Previous assistant', tip: 'Snap to the drawing assistant before this one (3, 2, 1 …); before the first, to none (drawing freely)' },
   delete: { label: 'Delete', tip: 'Delete the selected points, keyframes or layers' },
   fit: { label: 'Fit to window', tip: 'Zoom so the whole artboard shows' },
   play: { label: 'Play / pause', tip: 'Play or pause the animation' },
@@ -38,7 +51,21 @@ export const PEN_ACTIONS: Record<PenAction, { label: string; tip: string }> = {
   nothing: { label: 'Nothing', tip: 'The button does nothing here' },
 };
 
-const CLICKS: PenAction[] = ['undo', 'redo', 'toolSwitch', 'quickMenu', 'previousTool', 'delete', 'fit', 'play', 'nothing'];
+export const STROKE_SLOTS: { id: StrokeSlot; label: string; tip: string }[] = [
+  { id: 'upper', label: 'Upper button', tip: 'The side button nearer the eraser end, pressed while drawing a Pencil stroke' },
+  { id: 'lower', label: 'Lower button', tip: 'The side button nearer the tip, pressed while drawing a Pencil stroke' },
+];
+
+export const STROKE_ACTIONS: Record<StrokeAction, { label: string; tip: string }> = {
+  corner: { label: 'Place a corner', tip: 'A sharp corner where the pen is (like Space)' },
+  takeBack: { label: 'Take back a corner', tip: 'Remove the last corner placed (like Backspace)' },
+  nextAssistant: { label: 'Next assistant', tip: 'Snap to the next drawing assistant from here on, with a sharp corner (like pressing its number); after the last one, to none' },
+  previousAssistant: { label: 'Previous assistant', tip: 'Snap to the drawing assistant before this one from here on, with a sharp corner; before the first one, to none' },
+  nothing: { label: 'Nothing', tip: 'The button does nothing while drawing' },
+};
+export const STROKE_ACTION_LIST: StrokeAction[] = ['corner', 'takeBack', 'nextAssistant', 'previousAssistant', 'nothing'];
+
+const CLICKS: PenAction[] = ['undo', 'redo', 'toolSwitch', 'quickMenu', 'previousTool', 'nextAssistant', 'previousAssistant', 'delete', 'fit', 'play', 'nothing'];
 /** What each slot can be set to. */
 export const SLOT_ACTIONS: Record<PenSlot, PenAction[]> = {
   upperClick: CLICKS,
@@ -56,6 +83,7 @@ export const DEFAULT_PEN_BUTTONS: PenButtonMap = {
     pen: { eraser: 'erase' },
     erase: { eraser: 'erase' },
   },
+  stroke: { upper: 'takeBack', lower: 'corner' },
 };
 
 /** What a button does with a tool: the tool's own choice, else the All tools row. */
@@ -67,7 +95,7 @@ export function penAction(map: PenButtonMap, tool: ToolId, slot: PenSlot): PenAc
 export function readPenButtons(raw: unknown): PenButtonMap {
   const out: PenButtonMap = structuredClone(DEFAULT_PEN_BUTTONS);
   if (!raw || typeof raw !== 'object') return out;
-  const r = raw as { all?: Record<string, unknown>; tools?: Record<string, Record<string, unknown>> };
+  const r = raw as { all?: Record<string, unknown>; tools?: Record<string, Record<string, unknown>>; stroke?: Record<string, unknown> };
   const ok = (slot: string, a: unknown): a is PenAction => slot in SLOT_ACTIONS && SLOT_ACTIONS[slot as PenSlot].includes(a as PenAction);
   if (r.all && typeof r.all === 'object') for (const [slot, a] of Object.entries(r.all)) if (ok(slot, a)) out.all[slot as PenSlot] = a;
   if (r.tools && typeof r.tools === 'object') {
@@ -77,6 +105,11 @@ export function readPenButtons(raw: unknown): PenButtonMap {
       const kept: Partial<PenSlots> = {};
       for (const [slot, a] of Object.entries(slots)) if (ok(slot, a)) kept[slot as PenSlot] = a;
       if (Object.keys(kept).length) out.tools[tool as ToolId] = kept;
+    }
+  }
+  if (r.stroke && typeof r.stroke === 'object') {
+    for (const [slot, a] of Object.entries(r.stroke)) {
+      if ((slot === 'upper' || slot === 'lower') && STROKE_ACTION_LIST.includes(a as StrokeAction)) out.stroke[slot] = a as StrokeAction;
     }
   }
   return out;
@@ -89,5 +122,12 @@ export function withPenAction(map: PenButtonMap, tool: ToolId | null, slot: PenS
   const row = { ...(next.tools[tool] ?? {}) };
   if (action) row[slot] = action; else delete row[slot];
   if (Object.keys(row).length) next.tools[tool] = row; else delete next.tools[tool];
+  return next;
+}
+
+/** The map with a mid-stroke button set. */
+export function withStrokeAction(map: PenButtonMap, slot: StrokeSlot, action: StrokeAction): PenButtonMap {
+  const next: PenButtonMap = structuredClone(map);
+  next.stroke[slot] = action;
   return next;
 }

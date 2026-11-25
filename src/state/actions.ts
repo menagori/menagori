@@ -992,6 +992,23 @@ export function pickAssistant(n: number): boolean {
   return true;
 }
 
+/**
+ * Steps through the assistants (a pen button's *Next* / *Previous assistant*): forwards 1 → 2 →
+ * … → the last → none (drawing freely) → 1; backwards the other way round (none → the last).
+ */
+function stepAssistant(dir: 1 | -1): void {
+  const s = getState();
+  const list = s.project.assistants ?? [];
+  if (!list.length) { showToast('No assistants yet: add one with the Assistant tool'); return; }
+  const cur = activeAssistantOf(s);
+  // Positions 0 … n-1 are the assistants, n is none.
+  const at = cur ? list.indexOf(cur) : list.length;
+  const to = (at + dir + list.length + 1) % (list.length + 1);
+  pickAssistant(to === list.length ? 0 : to + 1);
+}
+export const nextAssistant = (): void => stepAssistant(1);
+export const previousAssistant = (): void => stepAssistant(-1);
+
 /** The "Snap" switch: off is the same as key 0; on brings back the last assistant used (or the first). */
 export function toggleAssistSnap(): void {
   const s = getState();
