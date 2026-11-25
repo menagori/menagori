@@ -192,7 +192,7 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
           </button>
           <button type="button" role="menuitem" onClick={pick(() => setUi({ projectsOpen: true }))} title="All projects saved in this browser">Projects</button>
           <button type="button" role="menuitem" id="menu-versions" onClick={pick(() => setUi({ versionsOf: getState().projectId }))} title="Earlier versions of this project: compare, restore or open as a copy">Versions…</button>
-          <button type="button" role="menuitem" onClick={pick(() => setUi({ settingsOpen: true }))} title="What the Draw and Animate views show">Settings…</button>
+          <button type="button" role="menuitem" onClick={pick(() => setUi({ settingsOpen: true }))} title="What the Draw and Animate views show, pen buttons, the Polish scripts list">Settings…</button>
           <hr />
           <button type="button" role="menuitem" onClick={pick(() => { newProject(false); showToast('New project. The previous one is in Projects.'); })} title="New project (the current one stays in Projects)">New</button>
           <button type="button" role="menuitem" onClick={pick(onOpen)} title="Open a project file">Open…</button>

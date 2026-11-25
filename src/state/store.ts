@@ -123,8 +123,10 @@ export interface EditorState {
   projectsOpen: boolean;
   /** Versions window open, for this library project. */
   versionsOf: string | null;
-  /** Settings window (what each view shows). */
+  /** Settings window (what each view shows, pen buttons, polish scripts). */
   settingsOpen: boolean;
+  /** The Settings window's tab. */
+  settingsTab: 'views' | 'pen' | 'polish';
   /**
    * The group you are inside (Enter group): everything else fades, clicks stay inside it and new
    * layers go into it. Not part of undo; read it with insideGroupOf() (an undo may remove it).
@@ -262,6 +264,7 @@ let state: EditorState = {
   projectsOpen: false,
   versionsOf: null,
   settingsOpen: false,
+  settingsTab: 'views',
   insideGroup: null,
   selectedId: null,
   selectedIds: [],

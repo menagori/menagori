@@ -324,6 +324,12 @@ async function runPolishCustom(id: string, script: PolishScript): Promise<void> 
   commitPolish(id, script, r.result, found, s);
 }
 
+// Told the id of every script or recipe run from the editor (the Polish menu's Recent group);
+// not the plot export's tidy-ups.
+const runListeners = new Set<(id: string) => void>();
+export function onPolishRun(fn: (id: string) => void): () => void { runListeners.add(fn); return () => { runListeners.delete(fn); }; }
+const ran = (id: string) => runListeners.forEach((fn) => fn(id));
+
 /** Runs a script: one undo step. */
 export function runPolish(id: string): void {
   const s = getState();
@@ -341,6 +347,7 @@ export function runPolish(id: string): void {
 /** Writes a script's result into the project as one undo step (after a run). */
 function commitPolish(id: string, script: PolishScript, result: PolishResult, found: Found[], s: ReturnType<typeof getState>): void {
   setUi({ polishLast: id, polishMenu: false });
+  ran(id);
   // Recording a recipe: this run is its next step (with the settings it ran with).
   const rec = getState().polishRecording;
   if (rec) setUi({ polishRecording: [...rec, { script: id, values: { ...polishValues(id) } }] });
@@ -459,7 +466,7 @@ export function runRecipe(recipe: PolishRecipe): void {
   const s = getState();
   const lasso = activeLasso();
   if (!lasso) return;
-  if (!recipe.steps.length) { showToast(`${recipe.name} has no steps yet: add some under Edit list.`); return; }
+  if (!recipe.steps.length) { showToast(`${recipe.name} has no steps yet: add some in Settings → Polish scripts.`); return; }
   if (polishScope() === 'selection' && !s.selectedIds.length) { showToast('Select the layers to polish first (or choose Whole drawing).'); return; }
   if (hasCustom(recipe)) { void runRecipeAsync(recipe, lasso); return; }
   const before = s.project;
@@ -467,6 +474,7 @@ export function runRecipe(recipe: PolishRecipe): void {
   const copy = { nodes: structuredClone(before.nodes) };
   runStepsOn(copy, recipe.steps, lasso, s.time);
   setUi({ polishMenu: false });
+  ran(recipe.id);
   const rec = getState().polishRecording;
   if (rec) setUi({ polishRecording: [...rec, ...structuredClone(recipe.steps)] });
   if (JSON.stringify(copy.nodes) === JSON.stringify(before.nodes)) { showToast(withLeftOut(`${recipe.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`)); return; }
@@ -492,6 +500,7 @@ async function runRecipeAsync(recipe: PolishRecipe, lasso: Lasso): Promise<void>
   setUi({ polishMenu: false });
   const err = await runStepsOnAsync(copy, recipe.steps, lasso, s.time);
   if (err) { customError(err.script, err); return; }
+  ran(recipe.id);
   const rec = getState().polishRecording;
   if (rec) setUi({ polishRecording: [...rec, ...structuredClone(recipe.steps)] });
   if (JSON.stringify(copy.nodes) === raw) { showToast(withLeftOut(`${recipe.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`)); return; }

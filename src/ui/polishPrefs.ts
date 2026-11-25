@@ -1,4 +1,5 @@
-// The Polish menu's layout (groups, order, hidden scripts), the user's recipes and custom scripts.
+// The Polish menu's layout (groups, order, hidden scripts), what was used recently, the user's
+// recipes and custom scripts.
 // App-wide, saved on this device (localStorage: all are small; custom scripts are loaded here
 // first so the layout never drops them). The logic is in core/polish/recipes.ts and validate.ts.
 
@@ -7,7 +8,8 @@ import { DEFAULT_GROUPS, POLISH_SCRIPTS, getCustomScripts, setCustomScripts } fr
 import type { PolishScript, SettingSpec } from '../core/polish';
 import { CUSTOM_PREFIX, checkCode, cleanSettings, scriptFromFile, scriptToFile } from '../core/polish/validate';
 import { describeInSandbox, forgetSandbox } from '../state/scriptSandbox';
-import { RECIPE_PREFIX, defaultLayout, fitLayout, moveItem, recipeFromFile, recipeToFile } from '../core/polish/recipes';
+import { onPolishRun } from '../state/polish';
+import { RECIPE_PREFIX, defaultLayout, fitLayout, fitRecent, moveItem, pushRecent, recipeFromFile, recipeToFile } from '../core/polish/recipes';
 import type { PolishLayout, PolishRecipe, RecipeStep } from '../core/polish/recipes';
 import { newId } from '../core/ids';
 import { setUi, showToast } from '../state/store';
@@ -16,6 +18,7 @@ import { downloadBlob } from './exporter';
 const LAYOUT_KEY = 'velori.ui.polishLayout.v1';
 const RECIPES_KEY = 'velori.polishRecipes.v1';
 const SCRIPTS_KEY = 'velori.polishScripts.v1';
+const RECENT_KEY = 'velori.ui.polishRecent.v1';
 
 const scriptIds = () => [...POLISH_SCRIPTS.map((s) => s.id), ...getCustomScripts().map((s) => s.id)];
 
@@ -46,13 +49,23 @@ function fit(l: PolishLayout): PolishLayout {
   return fitLayout(l, DEFAULT_GROUPS, scriptIds(), recipes.map((r) => r.id));
 }
 
-let snapshot = { layout, recipes, scripts };
+/** The last scripts and recipes run (newest first) and whether the menu lists them on top. */
+export interface PolishRecent { on: boolean; ids: string[] }
+const storedRecent = load<PolishRecent>(RECENT_KEY);
+let recent: PolishRecent = {
+  on: storedRecent?.on !== false,
+  ids: fitRecent(Array.isArray(storedRecent?.ids) ? storedRecent.ids.filter((x): x is string => typeof x === 'string') : [], [...scriptIds(), ...recipes.map((r) => r.id)]),
+};
+
+let snapshot = { layout, recipes, scripts, recent };
 const listeners = new Set<() => void>();
 function changed(): void {
   setCustomScripts(scripts.map(asPolishScript));
   layout = fit(layout);
-  snapshot = { layout, recipes, scripts };
+  recent = { ...recent, ids: fitRecent(recent.ids, [...scriptIds(), ...recipes.map((r) => r.id)]) };
+  snapshot = { layout, recipes, scripts, recent };
   save(LAYOUT_KEY, layout);
+  save(RECENT_KEY, recent);
   save(RECIPES_KEY, recipes);
   save(SCRIPTS_KEY, scripts);
   listeners.forEach((l) => l());
@@ -62,6 +75,10 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 /** The layout (fitted to the scripts and recipes there are), the recipes and the custom scripts. */
 export const usePolishPrefs = () => useSyncExternalStore(subscribe, () => snapshot);
 export const getRecipe = (id: string): PolishRecipe | undefined => recipes.find((r) => r.id === id);
+
+/** Shows or hides the Recent group at the top of the Polish menu. */
+export function setShowRecent(on: boolean): void { recent = { ...recent, on }; changed(); }
+onPolishRun((id) => { recent = { ...recent, ids: pushRecent(recent.ids, id) }; changed(); });
 
 export function setPolishLayout(next: PolishLayout): void { layout = next; changed(); }
 export function resetPolishLayout(): void { layout = defaultLayout(DEFAULT_GROUPS); changed(); }

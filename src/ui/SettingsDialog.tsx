@@ -1,8 +1,9 @@
 // Settings window (Velori menu → Settings…): which tools, Properties sections and buttons the Draw
-// and Animate views show, with presets (ui/viewItems.ts), and what the pen's buttons do per tool
-// (ui/penButtonPrefs.ts). Both are saved on this device.
+// and Animate views show, with presets (ui/viewItems.ts), what the pen's buttons do per tool
+// (ui/penButtonPrefs.ts) and the Polish menu's list, recipes and own scripts (ui/polishPrefs.ts,
+// drawn by PolishListSettings in ui/PolishOverlay.tsx). All are saved on this device.
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { PEN_ACTIONS, PEN_SLOTS, SLOT_ACTIONS, STROKE_ACTIONS, STROKE_ACTION_LIST, STROKE_SLOTS, penAction, withPenAction, withStrokeAction } from '../core/penButtons';
 import type { PenAction, StrokeAction } from '../core/penButtons';
 import type { ToolId } from '../state/store';
@@ -10,6 +11,7 @@ import { resetPenButtons, setPenButtons, usePenButtons } from './penButtonPrefs'
 import { setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { TOOLS } from './Tools';
+import { PolishListSettings } from './PolishOverlay';
 import {
   OTHER_ITEMS, PRESETS, SECTION_LABELS, TIME_ONLY_SECTIONS, TIME_ONLY_TOOLS,
   applyPreset, secKey, setItemShown, toolKey, useViewPrefs,
@@ -21,9 +23,9 @@ interface Row { key: string; label: string; needsTime: boolean; locked?: boolean
 const close = () => setUi({ settingsOpen: false });
 
 export function SettingsDialog() {
-  const { settingsOpen } = useEditor();
+  const { settingsOpen, settingsTab: tab } = useEditor();
   const prefs = useViewPrefs();
-  const [tab, setTab] = useState<'views' | 'pen'>('views');
+  const setTab = (t: typeof tab) => setUi({ settingsTab: t });
   useEffect(() => {
     if (!settingsOpen) return;
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
@@ -52,9 +54,10 @@ export function SettingsDialog() {
         <div className="seg settings-tabs" role="tablist" aria-label="Settings">
           <button type="button" role="tab" aria-selected={tab === 'views'} className={tab === 'views' ? 'on' : ''} onClick={() => setTab('views')}>What the views show</button>
           <button type="button" role="tab" id="settings-pen-tab" aria-selected={tab === 'pen'} className={tab === 'pen' ? 'on' : ''} onClick={() => setTab('pen')}>Pen buttons</button>
+          <button type="button" role="tab" id="settings-polish-tab" aria-selected={tab === 'polish'} className={tab === 'polish' ? 'on' : ''} onClick={() => setTab('polish')}>Polish scripts</button>
         </div>
 
-        {tab === 'pen' ? <PenButtonSettings /> : <>
+        {tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : <>
         <p className="settings-intro">
           What the two views show. <b>Draw</b> is for drawing (still pictures always use it), <b>Animate</b> for animating.
           Hiding something only hides it: your projects keep it, a hidden tool's key does nothing, and lessons show everything while they run.

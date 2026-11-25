@@ -2,6 +2,7 @@ import { POLISH_SCRIPTS, polishScript } from '../core/polish';
 import { DEFAULT_STYLE_PARTS, STYLE_PARTS } from '../core/style';
 import type { StylePart } from '../core/style';
 import { PolishSettings } from './PolishOverlay';
+import { usePolishPrefs } from './polishPrefs';
 import { runPolish } from '../state/polish';
 import { isStill } from '../core/projectMode';
 import { itemShown, toolKey, useViewPrefs } from './viewItems';
@@ -241,6 +242,7 @@ function NumberOption({ label, value, min, max, step = 1, onChange, suffix, titl
 /** Floating bar above the canvas with the active tool's settings. */
 export function ToolOptionsBar() {
   const { tool, toolOptions: o, selectedId, selectedIds, selectedPoints, project, time, canvasPrefs, selectedAssistant } = useEditor();
+  const { recent: polishRecent } = usePolishPrefs();
   const node = selectedId ? findNode(project.nodes, selectedId) : null;
   /** Pencil: the selected drawing, which new strokes continue or redraw until it is finished. */
   const editingShape = tool === 'pencil' && node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
@@ -456,6 +458,8 @@ export function ToolOptionsBar() {
       const again = getState().polishLast;
       const againScript = again ? polishScript(again) : undefined;
       const scope = o.polishScope ?? 'lasso';
+      // Recently used built-in scripts first (recipes and own scripts are run from the menu).
+      const recentBuiltIn = polishRecent.on ? polishRecent.ids.flatMap((id) => POLISH_SCRIPTS.filter((sc) => sc.id === id)) : [];
       body = (
         <>
           <div className="seg" role="group" aria-label="Polish what">
@@ -467,7 +471,8 @@ export function ToolOptionsBar() {
             Script
             <select value={chosen ? pick : 'ask'} onChange={(e) => setToolOptions({ polishScript: e.target.value })}>
               <option value="ask">Ask after each lasso</option>
-              {POLISH_SCRIPTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {recentBuiltIn.length > 0 && <optgroup label="Recent">{recentBuiltIn.map((s) => <option key={`r${s.id}`} value={s.id}>{s.name}</option>)}</optgroup>}
+              <optgroup label={recentBuiltIn.length ? 'All scripts' : 'Scripts'}>{POLISH_SCRIPTS.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>
             </select>
           </label>
           {chosen && <PolishSettings script={chosen} />}

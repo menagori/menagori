@@ -894,6 +894,10 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pen-row.stroke { grid-template-columns: 1fr repeat(2, 132px) 276px; }
 .pen-row.stroke.head { position: static; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 .settings-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
+/* Polish scripts: the Polish menu's list in edit mode (PolishListSettings); its foot stays in view. */
+.settings-check { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; }
+.settings-table.polish-settings { border-top: 0; font-size: 12.5px; padding-top: 4px; }
+.polish-settings .polish-menu-foot { position: sticky; bottom: 0; background: var(--panel, #fff); padding-bottom: 6px; }
 
 /* Enter group: the entered group's row, and rows outside it */
 .layer-row.entered { box-shadow: inset 3px 0 0 var(--accent); }

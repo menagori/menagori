@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addGroup, defaultLayout, fitLayout, moveGroup, moveItem, nudgeItem, recipeFromFile, recipeToFile, removeGroup, renameGroup, setHidden } from './polish/recipes';
+import { addGroup, defaultLayout, fitLayout, fitRecent, pushRecent, moveGroup, moveItem, nudgeItem, recipeFromFile, recipeToFile, removeGroup, renameGroup, setHidden } from './polish/recipes';
 import type { PolishGroup, PolishRecipe } from './polish/recipes';
 
 const DEFAULTS: PolishGroup[] = [
@@ -58,4 +58,13 @@ test('recipe files: round trip, unknown scripts left out, junk refused', () => {
   const odd = recipeFromFile(JSON.stringify({ 'velori-recipe': 1, steps: [{ script: 'a', values: { f: () => 1, o: { x: 1 } } }] }), ['a'], 'x')!;
   assert.deepEqual(odd.recipe.steps[0].values, {});
   assert.equal(odd.recipe.name, 'Imported recipe');
+});
+
+test('recently used: newest first, no repeats, at most five; gone ids drop out', () => {
+  let r: string[] = [];
+  for (const id of ['a', 'b', 'recipe:1', 'c', 'd', 'e']) r = pushRecent(r, id);
+  assert.deepEqual(r, ['e', 'd', 'c', 'recipe:1', 'b']);
+  r = pushRecent(r, 'c');
+  assert.deepEqual(r, ['c', 'e', 'd', 'recipe:1', 'b']);
+  assert.deepEqual(fitRecent(['c', 'gone', 'c', 'recipe:1'], ['c', 'recipe:1']), ['c', 'recipe:1']);
 });

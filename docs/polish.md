@@ -36,7 +36,7 @@ the cutter scripts (Cutout text, Add bridges) and the tidy-ups are also what the
 | `core/plot/plot.ts` | `planPlot(project, t, options)` (§ Plot export), `plotSvg`, `plotDxf`, `PAPERS`, `DEFAULT_PLOT` |
 | `ui/PlotWizard.tsx` | Export → *For a plotter* |
 | `state/polish.ts` | `polishTargets(lasso)` (editable paths: `type: 'path'` with points, visible, unlocked, not size-animated, inside the entered group if any; read at the playhead through `layerMatrices`; bounding-box prefilter; cached per project, time and lasso), `runPolish(id)` (one `edit()`: changed outlines written back with the inverse matrix through `withShapeAt`, pieces added as clones of their source after it, removed layers deleted), `polishPreview(id)` |
-| `ui/PolishOverlay.tsx` | The lasso (drag; Shift adds, Alt takes away, a click lets go), its drawing, the preview (red goes, green comes, blue dashes: pen-up moves), the **Ask** menu (`PolishSettings` for each script's inputs) |
+| `ui/PolishOverlay.tsx` | The lasso (drag; Shift adds, Alt takes away, a click lets go), its drawing, the preview (red goes, green comes, blue dashes: pen-up moves), the **Ask** menu (`PolishSettings` for each script's inputs), and `PolishListSettings` (Settings → Polish scripts: the same `PolishMenuList` with `editing`) |
 | `ui/Tools.tsx` (`case 'polish'`) | Bar: **Lasso / Selection / Whole drawing** (`toolOptions.polishScope`), *Script* (Ask or one script), its settings, **Run again**, **Scripts…** (or *Run …* with a chosen script outside the lasso) |
 
 State: `EditorState.polishLasso`, `polishMenu`, `polishLast` (UI, not undo); settings in
@@ -103,11 +103,22 @@ Settings in px are screen pixels (`unit`), so they feel the same at any zoom.
   scripts and recipes; hidden ones are left out (the footer says how many). `fitLayout` runs on
   every load and change: ids that no longer exist go, new ones (a script added in an update, a
   new recipe) join their default group (`DEFAULT_GROUPS`; recipes: *My recipes*, made again if
-  it was removed). Empty groups don't show outside Edit list.
-- **Edit list** (menu footer): ▲ ▼ move a row (into the next group at an edge), the eye hides
+  it was removed). Empty groups don't show in the menu (only in Settings).
+- **Settings → Polish scripts** (`ui/SettingsDialog.tsx`, tab `settingsTab: 'polish'`; the menu's
+  footer has *Settings…*, `openPolishSettings`, which closes the menu since it floats above
+  modals): ▲ ▼ move a row (into the next group at an edge), the eye hides
   it (hidden scripts still run in recipes), group names are edited in place, groups move or go
-  (their rows join the group above), *+ Group*, *+ Recipe*, *Import…*, *Reset* (the built-in
+  (their rows join the group above), *+ Group*, *+ Recipe*, *+ Script*, *Import…*, *Reset* (the built-in
   layout; recipes stay). Hidden rows are listed struck through so they can come back.
+- **Recent** (top of the menu, not in Settings): the last 5 scripts and recipes run from the
+  editor, newest first (`pushRecent` / `fitRecent` in `core/polish/recipes.ts`; stored in
+  `polishPrefs.ts` as `velori.ui.polishRecent.v1` `{ on, ids }`). `state/polish.ts` tells
+  `onPolishRun` listeners after `commitPolish` and when a recipe's steps ran (before the
+  nothing-changed check, so a run that changed nothing still counts); the plot export's
+  `runPolishChain` doesn't. Rows stay in their own group too; `openIn` in `PolishMenuList`
+  opens only the copy that was clicked. Hidden scripts still show in Recent. *Show the last 5
+  used on top of the menu* in Settings turns it off (`setShowRecent`). The Polish bar's *Script*
+  picker lists the recent built-in scripts first (it offers built-in scripts only).
 - **Recipes** (`recipe:` ids): `{ name, steps: { script, values }[] }`. `runRecipe` runs the
   steps one after another on the lasso / selection / whole drawing (`runStepsOn`: targets are
   read again for each step) as one undo step (*Recipe: name*, meta `kind: 'polish'`). It runs on
@@ -119,8 +130,8 @@ Settings in px are screen pixels (`unit`), so they feel the same at any zoom.
 - **Making recipes**: *● Record* in the menu head (`toggleRecording`; `EditorState.polishRecording`
   collects `{ script, values }` for every `runPolish` / `runRecipe` while on; *■ Stop (n)* asks
   for a name), *Make recipe* in History (tick polish rows: their `meta.steps`, oldest first), or
-  *+ Recipe* and *+ Add a step…* in Edit list (a step takes the script's settings as they are
-  then). Steps can be removed in Edit list; their settings are not edited there.
+  *+ Recipe* and *+ Add a step…* in Settings (a step takes the script's settings as they are
+  then). Steps can be removed in Settings; their settings are not edited there.
 - **Sharing**: *Share…* downloads `name.velori-recipe.json` (script ids and settings, no code);
   *Import…* or dropping the file anywhere adds it (`ui/fileDrop.ts`); steps whose script this
   Velori lacks are left out and named in a toast.
@@ -178,7 +189,7 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   code with line numbers (Tab indents, ⌘S saves), *Test* (runs on what the Polish tool has now
   and reports counts; changes nothing), *Save* (loads it in the sandbox to read `settings`),
   *Share…* (`.velori-script.json`: name, description, code), delete. Errors give a clickable
-  line. *+ Script* in Edit list makes one from `SCRIPT_TEMPLATE` (a working Simplify).
+  line. *+ Script* in Settings → Polish scripts makes one from `SCRIPT_TEMPLATE` (a working Simplify).
 - **Imported scripts** (*Import…* in Edit list, or a dropped `.velori-script.json`): added as
   not trusted and opened read-only with a warning; running one opens it instead; *Trust* lets it
   run.

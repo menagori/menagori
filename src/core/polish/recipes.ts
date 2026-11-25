@@ -101,6 +101,22 @@ export function moveGroup(layout: PolishLayout, id: string, dir: -1 | 1): Polish
   return { ...layout, groups };
 }
 
+// ---------- Recently used ----------
+
+/** How many scripts and recipes the menu's Recent group lists. */
+export const RECENT_MAX = 5;
+
+/** `id` first, without repeats, at most `max` long. */
+export function pushRecent(recent: string[], id: string, max = RECENT_MAX): string[] {
+  return [id, ...recent.filter((x) => x !== id)].slice(0, max);
+}
+
+/** Recent ids that still exist (scripts and recipes come and go), without repeats. */
+export function fitRecent(recent: string[], ids: string[], max = RECENT_MAX): string[] {
+  const live = new Set(ids);
+  return [...new Set(recent)].filter((x) => live.has(x)).slice(0, max);
+}
+
 // ---------- Recipe files ----------
 
 const FILE_TAG = 'velori-recipe';

@@ -126,7 +126,9 @@ limit) stays visible as `.opt-editing` text.
 
 ## View settings (`ui/viewItems.ts`, `ui/SettingsDialog.tsx`)
 
-- Velori menu → **Settings…** (`EditorState.settingsOpen`): per device (`localStorage`
+- Velori menu → **Settings…** (`EditorState.settingsOpen`, tab in `settingsTab`: *What the views
+  show*, *Pen buttons*, *Polish scripts* (the Polish menu's list, recipes and own scripts; see
+  [polish](polish.md) → Groups and recipes)). What the views show: per device (`localStorage`
   `velori.ui.views.v1`), a Draw and an Animate column of checkboxes for every tool
   (`tool:<id>`), Properties section (`sec:<Sec id>`, names in `SECTION_LABELS`; a new `Sec` needs
   an entry there) and other item (`OTHER_ITEMS`: `effectsPanel`, `foxpack`). Stills use the Draw
