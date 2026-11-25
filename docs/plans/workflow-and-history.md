@@ -1,6 +1,6 @@
 # Plan: paste in place, drop and paste, Erase and Style tools, polish recipes, custom scripts, history and versions, pen buttons
 
-Status: **Phases 1–4 and 7 built** (2026-11-24); phases 5–6 planned. Phase 4: see
+Status: **Phases 1–5 and 7 built** (2026-11-25); phase 6 planned. Phase 4: see
 [polish.md](../polish.md) → Groups and recipes. Decided while building phase 4: recipes are kept in
 `localStorage` like the layout (small; no IndexedDB store needed); rows move with ▲ ▼ (not
 dragging); recipe steps can be removed and added but their settings are not edited (a step takes
@@ -143,7 +143,16 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
 - Docs: polish.md (groups, recipes, record), README, lessons: a step in the Polish lesson for
   Record, a tip for *Edit list*.
 
-### Phase 5: versions (file history)
+### Phase 5: versions (file history) (built)
+
+As built: stores `versions` + `versionMeta` (DB version 5); images are never deleted from the
+`images` store, so no use counting was needed. The list is a *Versions* window (menu, ⌥⌘S
+saves a named one, a clock button on each card in Projects; other projects: *Open as a copy*
+only) with the chosen version's picture beside *Now*. The "save dialog" choice is a per-device
+checkbox in the Versions window (*Put versions in saved project files*, on by default); ⌘S
+stays one keystroke. There is no Bake action to hook; restore keeps the project's current name.
+Original plan:
+
 
 - IndexedDB store `versions` (bump the DB version in `imageStore.ts`): `{ projectId, id, at,
   name?, auto, project, thumb }`. Reference images are already stored once by id; deleting a

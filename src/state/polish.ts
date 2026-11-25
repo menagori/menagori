@@ -17,6 +17,7 @@ import type { PathPoint, SceneNode, ShapeValue } from '../core/types';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
 import { edit, getState, insideGroupOf, setUi, showToast } from './store';
+import { versionBefore } from './versions';
 import type { PolishRecipe, RecipeStep } from '../core/polish/recipes';
 
 /** What the scripts work on: the lasso, the selection, or everything. */
@@ -203,6 +204,7 @@ export function runPolish(id: string): void {
   if (rec) setUi({ polishRecording: [...rec, { script: id, values: { ...polishValues(id) } }] });
   const nothing = !result.changed.length && !result.removed.length && !result.added.length && !result.restyled?.length;
   if (nothing) { showToast(`${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`); return; }
+  if (polishScope() === 'all') versionBefore(`Polish: ${script.name}`);
   // Text layers and grouped lines are made in their source's place (layers inside a group: there).
   edit((p) => applyToProject(p, result, found, s.time), { label: `Polish: ${script.name}`, meta: { kind: 'polish', steps: [{ script: id, values: { ...polishValues(id) } }] } });
   foldNewGroups(s.project.nodes);
@@ -226,6 +228,7 @@ function foldNewGroups(before: SceneNode[]): void {
 /** Several scripts in a row on the whole drawing, as one undo step (the plot export's "Also apply to my drawing"). */
 export function runPolishChain(steps: { id: string; values: Record<string, number | boolean | string> }[]): void {
   const s = getState();
+  versionBefore('plot tidy-up');
   edit((p) => {
     for (const st of steps) {
       const script = polishScript(st.id);
@@ -304,6 +307,7 @@ export function runRecipe(recipe: PolishRecipe): void {
   const rec = getState().polishRecording;
   if (rec) setUi({ polishRecording: [...rec, ...structuredClone(recipe.steps)] });
   if (JSON.stringify(copy.nodes) === JSON.stringify(before.nodes)) { showToast(`${recipe.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`); return; }
+  versionBefore(`Recipe: ${recipe.name}`);
   // Again inside the edit: it works on the user's own keys (generators' results are written after).
   edit((p) => runStepsOn(p, recipe.steps, lasso, s.time), { label: `Recipe: ${recipe.name}`, meta: { kind: 'polish', steps: structuredClone(recipe.steps) } });
   foldNewGroups(before.nodes);

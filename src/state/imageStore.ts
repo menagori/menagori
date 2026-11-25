@@ -3,10 +3,11 @@
 //  - projects / projectMeta: the project library (every project autosaves here)
 //  - scenes: FoxPack scenes (they refer to library projects as their assets)
 //  - media: sound files used by FoxPack scenes
+//  - versions / versionMeta: saved versions of library projects (state/versions.ts)
 
 const DB = 'velori';
-const VERSION = 4;
-const STORES = ['images', 'projects', 'projectMeta', 'scenes', 'media'];
+const VERSION = 5;
+const STORES = ['images', 'projects', 'projectMeta', 'scenes', 'media', 'versions', 'versionMeta'];
 /** The database's name when the app was called Keyfox: its contents move over once. */
 const LEGACY_DB = 'keyfox';
 const MOVED_KEY = 'velori.db.movedFromKeyfox';

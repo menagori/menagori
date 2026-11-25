@@ -1,7 +1,8 @@
 import { useShown, useStill } from './viewItems';
 import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { addAnimation, makeStill, sendToFoxPack, setToolOptions, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
-import { canRedo, canUndo, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
+import { canRedo, canUndo, getState, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
+import { saveNamedVersion } from '../state/versions';
 import { Icon, ICONS } from './Icon';
 import { FOXPACK } from '../features';
 import { useFitOnScreen } from './fitOnScreen';
@@ -190,11 +191,13 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
             <span>Learn</span>{left > 0 && <span className="learn-count">{left}</span>}
           </button>
           <button type="button" role="menuitem" onClick={pick(() => setUi({ projectsOpen: true }))} title="All projects saved in this browser">Projects</button>
+          <button type="button" role="menuitem" id="menu-versions" onClick={pick(() => setUi({ versionsOf: getState().projectId }))} title="Earlier versions of this project: compare, restore or open as a copy">Versions…</button>
           <button type="button" role="menuitem" onClick={pick(() => setUi({ settingsOpen: true }))} title="What the Draw and Animate views show">Settings…</button>
           <hr />
           <button type="button" role="menuitem" onClick={pick(() => { newProject(false); showToast('New project. The previous one is in Projects.'); })} title="New project (the current one stays in Projects)">New</button>
           <button type="button" role="menuitem" onClick={pick(onOpen)} title="Open a project file">Open…</button>
-          <button type="button" role="menuitem" onClick={pick(saveProjectFile)} title="Save project file">Save <kbd>⌘S</kbd></button>
+          <button type="button" role="menuitem" onClick={pick(() => void saveProjectFile())} title="Save project file">Save <kbd>⌘S</kbd></button>
+          <button type="button" role="menuitem" onClick={pick(() => void saveNamedVersion())} title="Save how the project looks now as a named version (kept in this browser)">Save version… <kbd>⌥⌘S</kbd></button>
           <hr />
           {still
             ? <button type="button" role="menuitem" onClick={pick(addAnimation)} title="Add a timeline to animate this picture">Add animation</button>

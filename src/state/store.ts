@@ -119,6 +119,8 @@ export interface EditorState {
   projectId: string;
   /** Projects window open. */
   projectsOpen: boolean;
+  /** Versions window open, for this library project. */
+  versionsOf: string | null;
   /** Settings window (what each view shows). */
   settingsOpen: boolean;
   /**
@@ -254,6 +256,7 @@ let state: EditorState = {
   project: loadAutosave() ?? sampleProject(),
   projectId: loadCurrentId(),
   projectsOpen: false,
+  versionsOf: null,
   settingsOpen: false,
   insideGroup: null,
   selectedId: null,
@@ -365,11 +368,15 @@ function scheduleLibrarySave(delay = 1200) {
 export function saveCurrentToLibrary(): Promise<void> {
   clearTimeout(libraryTimer);
   const { project, projectId } = state;
-  const t = Math.min(project.duration, project.duration * 0.6);
-  let thumb = '';
-  try { thumb = staticSvg(project, t, { scale: Math.min(1, 240 / Math.max(project.width, project.height)) }); } catch { /* no picture */ }
+  const thumb = projectThumb(project);
   librarySaving = librarySaving.then(() => saveToLibrary(projectId, project, thumb)).catch(() => {});
   return librarySaving;
+}
+
+/** A small SVG picture of a project (for Projects and Versions). */
+export function projectThumb(project: Project): string {
+  const t = Math.min(project.duration, project.duration * 0.6);
+  try { return staticSvg(project, t, { scale: Math.min(1, 240 / Math.max(project.width, project.height)) }); } catch { return ''; }
 }
 
 function rememberCurrentId(id: string) {
@@ -617,6 +624,15 @@ export function jumpToStep(done: number): void {
   const d = done - past.length;
   if (d < 0) moveInHistory(-1, -d);
   else if (d > 0) moveInHistory(1, d);
+}
+
+/** Puts `project` in place of the open one as one undo step (restoring a version). */
+export function replaceAsStep(project: Project, label: string): void {
+  finishScopedEdit();
+  pushStep({ project: state.project, label, at: Date.now() });
+  state = { ...state, project, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, insideGroup: null, time: Math.min(state.time, project.duration) };
+  scheduleAutosave();
+  emit();
 }
 
 /** Forgets every undo step (the project stays as it is). */

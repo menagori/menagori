@@ -82,8 +82,9 @@ Works best in Chrome or Edge.
   - **GIF** (looping), **PNG** of the frame at the playhead, **PNG sequence** as a .zip.
   - **Sprite sheet:** every frame on one PNG in a grid (columns automatic or set), plus a JSON file with each frame's rectangle and time, zipped together.
   - **Size:** 0.5×–4× or any custom width (height follows); for animated SVG and Lottie it sets the display size. **Transparent background** for SVG, Lottie, PNG, PNG sequence, WebM, WebP, APNG and sprite sheets. An export check warns about things like fonts that viewers may not have.
-- **Velori menu:** click the logo (the ⋯ next to it) for **Learn**, **Projects**, **New**, **Open…** and **Save**.
+- **Velori menu:** click the logo (the ⋯ next to it) for **Learn**, **Projects**, **Versions…**, **New**, **Open…**, **Save** and **Save version…**.
 - **Projects:** every project autosaves in the browser. **Projects** (in the menu under the Velori logo) shows them all with a picture, size and when they were last changed: open, duplicate or delete them, or start a new one. **New** keeps the current project in the list. The open project is remembered across reloads.
+- **Versions:** Velori keeps earlier versions of each project in the browser: when you open it, every 10 minutes while you edit, and before big changes (Polish or a recipe on the whole drawing, an import, Optimize). **Save version…** (⌥⌘S) saves one with a name. **Versions…** in the menu (or the clock on a card in Projects) lists them beside how the project looks now: **Restore** brings one back (⌘Z undoes it, and what you had is kept as a version) or **Open as a copy**. Automatic versions are thinned out: all from the last day, then one a day for 30 days; named ones stay until you delete them. Saved project files carry the versions (turn that off in the Versions window for smaller files), and opening the file brings them back.
 - **Artboard** (click an empty spot to see project settings): size presets in three groups (video and screen: HD, 4K, wide, icon, banner; social: square, 4:5 portrait, story, social card; paper: A3, A4, A5, A6, Letter, Legal, Tabloid at 96 px per inch, so a plot at actual size comes out on that paper) or any width × height, ⇄ Rotate to swap them (a paper size turned sideways shows as *landscape*, and picking another paper size keeps it landscape), *Keep content centred* (otherwise content stays put from the top-left), frame rate, and background colour.
 - **Undo/redo** for every change, and **project files** (`.velori.json`) to back up or share with friends: Save downloads one, Open loads one (and adds it to Projects).
 
@@ -185,6 +186,7 @@ If rotation or scale is already animated, moving the pivot keeps the layer exact
 | ⌘C / ⌘V | Copy / paste keyframes (if selected), else layers |
 | ⇧⌘V | Paste in place: layers exactly where they were copied |
 | ⌘S | Save project file |
+| ⌥⌘S | Save a named version |
 | ⌘E | Export |
 | X | Erase tool (the Pencil bar's Erase chip switches to it) |
 | I | Style tool: the selected layers take the look of the shape you click |

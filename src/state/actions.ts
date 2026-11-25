@@ -63,6 +63,8 @@ import { pointsToD } from '../core/pathPoints';
 import type { LayerStyle, StylePart } from '../core/style';
 import { activeAssistantOf, beginGesture, edit, nameNextStep, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
+import { addVersionsFromFile, deleteVersionsOf, versionBefore, versionsForSave, versionsInFile } from './versions';
+import { versionsForFile, versionsFromFile } from '../core/versions';
 import type { ToolId, ToolOptions } from './store';
 
 /** Selects a layer. additive (Shift/⌘) adds or removes it from the current selection. */
@@ -477,6 +479,7 @@ export async function duplicateLibraryProject(id: string): Promise<void> {
 /** Deletes a project from the library; deleting the open one opens the most recent other (or a new one). */
 export async function deleteLibraryProject(id: string): Promise<void> {
   await removeFromLibrary(id);
+  await deleteVersionsOf(id).catch(() => {});
   if (id !== getState().projectId) return;
   const rest = await listLibrary();
   const next = rest.find((m) => m.id !== id);
@@ -677,16 +680,26 @@ function download(filename: string, text: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function saveProjectFile(): void {
-  const p = getState().project;
-  download(`${p.name || 'untitled'}${FILE_EXTENSION}`, serializeProject(p), 'application/json');
+/** Downloads the project as a .velori.json, with its versions unless that is turned off (Versions window). */
+export async function saveProjectFile(): Promise<void> {
+  const { project: p, projectId } = getState();
+  let text = serializeProject(p);
+  if (versionsInFile()) {
+    const got = await versionsForSave(projectId).catch(() => null);
+    if (got?.versions.length) text = JSON.stringify({ ...p, ...versionsForFile(p, got.versions, got.images) }, null, 2);
+  }
+  download(`${p.name || 'untitled'}${FILE_EXTENSION}`, text, 'application/json');
 }
 
 export async function openProjectFile(file: File): Promise<void> {
   try {
+    const text = await file.text();
+    const project = parseProject(text);
     await saveCurrentToLibrary();
-    replaceProject(parseProject(await file.text()));
-    showToast(`Opened ${file.name}. It is now in Projects too.`);
+    replaceProject(project);
+    const { versions, images } = versionsFromFile(JSON.parse(text), parseProject);
+    if (versions.length) await addVersionsFromFile(getState().projectId, versions, images).catch(() => {});
+    showToast(`Opened ${file.name}. It is now in Projects too${versions.length ? `, with ${versions.length} version${versions.length > 1 ? 's' : ''}` : ''}.`);
   } catch (e) {
     showToast((e as Error).message, 'error');
   }
@@ -701,6 +714,7 @@ export async function importSvgFile(file: File, at?: Vec): Promise<void> {
 
 /** Imports SVG markup (a file's text, or SVG pasted from another app); `at` as in importSvgFile. */
 export function importSvgText(text: string, fileName: string, at?: Vec): void {
+  versionBefore('import');
   try {
     const { width, height, duration: projectDuration } = getState().project;
     const { node, skipped, duration, notes } = importSvg(text, width, height, projectDuration);
@@ -1912,6 +1926,7 @@ export function setPivotInParent(id: string, at: { x: number; y: number }): void
 export function optimizeAnimation(): OptimizeReport | null {
   const { project, report } = optimizeProject(getState().project);
   if (reportEmpty(report)) return null;
+  versionBefore('Optimize');
   edit((p) => { p.nodes = project.nodes; });
   // Selections may point at layers or keys that are gone.
   const st = getState();

@@ -141,6 +141,21 @@ Stored settings that write keys: physics, pins, look at, hold, springs, skins (p
   and an SVG thumbnail. The Projects window lists them; FoxPack reads assets from here.
 - Autosave of the open project is debounced; the library copy is written a little later
   (`saveCurrentToLibrary`, called directly before switching projects or sending to FoxPack).
+- **Versions** (`state/versions.ts`, rules in `core/versions.ts`): per library project, IndexedDB
+  stores `versionMeta` (list: time, name, reason, size, hash, thumb) and `versions` (the project
+  with references as `idb:<id>`; the `images` store keeps each image once and never deletes, so
+  versions share them). Automatic versions on open, every 10 minutes of editing
+  (`startAutoVersions`, started in `main.tsx`) and before big one-shot changes (`versionBefore`:
+  Polish / recipes on the whole drawing, imports, Optimize, the plot tidy-up; at most one per two
+  minutes). An unchanged project (same hash as the newest version) is not saved again. Named
+  versions (⌥⌘S, *Save version…*) are kept until deleted; automatic ones are pruned after each
+  save by `versionsToPrune` (all from the last day, then the last of each day for 30 days, then a
+  size cap, oldest first). *Restore* is one undo step (`replaceAsStep` in the store) after saving
+  the current state as *Before restoring*; *Open as a copy* opens a new project. Deleting a
+  project deletes its versions. *Save project file* writes them as an optional `versions` array
+  (plus `versionImages` for images the project itself lacks) unless *Put versions in saved
+  project files* is off (per device); `parseProject` ignores both, `openProjectFile` puts them
+  back into the library (`versionsFromFile`).
 - Reference images and FoxPack media are stored as blobs (`state/imageStore.ts`, `idb*` helpers).
 - **Renamed from Keyfox**: the app was called Keyfox. Old data still opens: `parseProject`,
   autosave and `loadFromLibrary` accept format `"keyfox"` (`withCurrentFormat`); the IndexedDB

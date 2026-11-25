@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { deleteLibraryProject, duplicateLibraryProject, newProject, switchProject } from '../state/actions';
 import type { ProjectMeta } from '../state/library';
 import { listLibrary } from '../state/library';
-import { saveCurrentToLibrary, setUi, useEditor } from '../state/store';
+import { getState, saveCurrentToLibrary, setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 
-function ago(t: number): string {
+export function ago(t: number): string {
   const s = Math.round((Date.now() - t) / 1000);
   if (s < 45) return 'just now';
   const m = Math.round(s / 60);
@@ -28,7 +28,7 @@ export function ProjectsDialog() {
     if (!projectsOpen) { setList(null); return; }
     // Save the open project first so its card is current.
     void saveCurrentToLibrary().then(refresh);
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setUi({ projectsOpen: false }); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !getState().versionsOf) { e.stopImmediatePropagation(); setUi({ projectsOpen: false }); } };
     window.addEventListener('keydown', esc, true);
     return () => window.removeEventListener('keydown', esc, true);
   }, [projectsOpen]);
@@ -59,6 +59,7 @@ export function ProjectsDialog() {
                 <span className="project-meta">{m.width} × {m.height} · {m.mode === 'still' ? 'Still' : m.mode === 'animated' ? `Animated · ${m.duration}s` : `${m.duration}s`} · {ago(m.updated)}</span>
               </button>
               <div className="project-actions">
+                <button type="button" className="mini-btn" aria-label={`Versions of ${m.name}`} title="Versions" disabled={busy} onClick={() => setUi({ versionsOf: m.id })}><Icon d={ICONS.clock} size={14} /></button>
                 <button type="button" className="mini-btn" aria-label={`Duplicate ${m.name}`} title="Duplicate" disabled={busy} onClick={() => run(() => duplicateLibraryProject(m.id))}><Icon d={ICONS.duplicate} size={14} /></button>
                 <button
                   type="button"

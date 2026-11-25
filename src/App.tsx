@@ -25,6 +25,8 @@ import { TopBar } from './ui/TopBar';
 import { ExportDialog } from './ui/ExportDialog';
 import { SettingsDialog } from './ui/SettingsDialog';
 import { ProjectsDialog } from './ui/ProjectsDialog';
+import { VersionsDialog } from './ui/VersionsDialog';
+import { saveNamedVersion } from './state/versions';
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -100,7 +102,8 @@ export function App() {
         arrangeSelection(e.shiftKey ? (up ? 'front' : 'back') : up ? 'forward' : 'backward');
         return;
       }
-      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); saveProjectFile(); return; }
+      if (mod && e.altKey && e.code === 'KeyS') { e.preventDefault(); void saveNamedVersion(); return; }
+      if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void saveProjectFile(); return; }
       if (mod && e.key.toLowerCase() === 'e') { e.preventDefault(); setUi({ exportOpen: true, playing: false }); return; }
       // ⌘A follows the view: Draw (and stills) selects every layer, Animate every keyframe.
       if (mod && e.key.toLowerCase() === 'a' && !e.altKey && !isTyping(e.target)) { e.preventDefault(); if (phaseOf(getState()) === 'draw') selectAllLayers(); else selectAllKeys(); return; }
@@ -241,6 +244,7 @@ export function App() {
       {!still && <Timeline />}
       <ExportDialog />
       <ProjectsDialog />
+      <VersionsDialog />
       <SettingsDialog />
       <QuickMenu />
       <TabletSlider />
