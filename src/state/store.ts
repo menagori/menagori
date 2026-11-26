@@ -43,6 +43,8 @@ export interface ToolOptions extends ShapeOptions {
   pencilPressure: boolean;
   /** Pencil: a stroke that ends this near its start (screen pixels) is closed; 0 never closes. Read with pencilCloseDist(). */
   pencilClose?: number;
+  /** Pencil: a stroke that starts on the selected drawing (not at an end) redraws that part of it. Default on; false: it starts a new drawing. For the session. */
+  pencilRedraw?: boolean;
   /** Point select: arcs and rounded corners of the selected path shown as circles to move and resize. */
   showCircles?: boolean;
   /** Drawing area tool: drag a free-hand lasso, or click a polygon's corners. */

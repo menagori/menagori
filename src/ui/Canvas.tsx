@@ -1084,7 +1084,7 @@ export function Canvas() {
       const contEnd = contPath && !e.altKey ? endHit(contPath, e.clientX, e.clientY) : null; // Alt: a separate drawing
       // Starting on the selected path elsewhere redraws part of it: up to where the stroke ends on
       // the path again, or (open paths) on to the end it heads for.
-      const redrawFrom = contPath && !contEnd && !e.altKey ? nearestOnSegments(contPath.shape.points, contPath.shape.closed, contPath.toScreen, e.clientX, e.clientY, 12) : null;
+      const redrawFrom = contPath && !contEnd && !e.altKey && getState().toolOptions.pencilRedraw !== false ? nearestOnSegments(contPath.shape.points, contPath.shape.closed, contPath.toScreen, e.clientX, e.clientY, 12) : null;
       const startClient = { x: e.clientX, y: e.clientY };
       let lastClient = startClient;
       let travelled = 0;
@@ -1464,7 +1464,7 @@ export function Canvas() {
         if (endHit(ep, e.clientX, e.clientY)) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'continue' };
         else if (tool === 'pen' && pointHit(ep, e.clientX, e.clientY) >= 0) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'remove' };
         else if (tool === 'pen' && segmentHit(ep, e.clientX, e.clientY)) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'add' };
-        else if (tool === 'pencil' && !e.altKey && nearestOnSegments(ep.shape.points, ep.shape.closed, ep.toScreen, e.clientX, e.clientY, 12)) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'redraw' };
+        else if (tool === 'pencil' && !e.altKey && getState().toolOptions.pencilRedraw !== false && nearestOnSegments(ep.shape.points, ep.shape.closed, ep.toScreen, e.clientX, e.clientY, 12)) hint = { x: e.clientX - w.left, y: e.clientY - w.top, kind: 'redraw' };
       }
       setPathHint((h) => (h?.kind === hint?.kind && h?.x === hint?.x && h?.y === hint?.y ? h : hint));
     }

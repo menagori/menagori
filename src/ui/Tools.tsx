@@ -412,6 +412,14 @@ export function ToolOptionsBar() {
             onChange={(v) => setToolOptions({ pencilClose: Math.round(v) })}
             suffix="px"
           />
+          <button
+            id="pencil-redraw"
+            type="button"
+            className={`btn-chip${o.pencilRedraw !== false ? ' on' : ''}`}
+            aria-pressed={o.pencilRedraw !== false}
+            title={`Redraw ${o.pencilRedraw !== false ? 'on' : 'off'}: a stroke that starts on the selected drawing redraws that part of it. Off: it starts a new drawing instead (starting at an end still continues it)`}
+            onClick={() => setToolOptions({ pencilRedraw: o.pencilRedraw === false })}
+          >Redraw</button>
           <span className="opt-divider" aria-hidden="true" />
           <button type="button" className={`btn-chip icon-chip${o.pencilPressure !== false ? ' on' : ''}`} aria-pressed={o.pencilPressure !== false} aria-label="Pressure" title={`Pressure ${o.pencilPressure !== false ? 'on' : 'off'}: with a pen tablet, pressing harder draws a wider line (makes a width profile)`} onClick={() => setToolOptions({ pencilPressure: o.pencilPressure === false })}>
             <Icon d={ICONS.pressure} size={16} />
@@ -437,7 +445,7 @@ export function ToolOptionsBar() {
           {editingShape && node ? (
             <>
               <span className="opt-divider" aria-hidden="true" />
-              <span className="opt-editing" title="Strokes that start on this drawing change it: at an end they continue it, elsewhere they redraw that part">Editing <b>{node.name}</b></span>
+              <span className="opt-editing" title={`Strokes that start on this drawing change it: at an end they continue it${o.pencilRedraw !== false ? ', elsewhere they redraw that part' : ' (Redraw is off: elsewhere they start a new drawing)'}`}>Editing <b>{node.name}</b></span>
               <button type="button" className="btn-chip" disabled={editingShape.closed} title="Join its two ends" onClick={() => editShape(node.id, (sh) => { sh.closed = true; })}>Close path</button>
               <button type="button" className="btn-chip" title="Finish this drawing; the next stroke starts a new one (Enter)" onClick={() => selectNode(null)}>Done</button>
             </>
