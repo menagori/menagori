@@ -948,6 +948,9 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .polish-lasso { fill: rgba(234, 88, 12, 0.06); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .polish-lasso.sub { fill: rgba(28, 25, 23, 0.06); stroke: var(--text-2); }
 .polish-lasso.drawing { fill: none; }
+.polish-poly circle { fill: var(--surface, #fff); stroke: var(--accent); }
+.polish-poly circle.first { fill: var(--accent); }
+.polish-layer.polygon { cursor: crosshair; }
 .polish-preview path { fill: none; vector-effect: non-scaling-stroke; }
 .polish-preview .was { stroke: #dc2626; stroke-width: 3; stroke-opacity: 0.55; }
 .polish-preview .now { stroke: #16a34a; stroke-width: 2; }
@@ -1101,3 +1104,4 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .wp-point { fill: #fff; stroke: var(--accent); stroke-width: 1.5; cursor: grab; }
 .wp-label { font: 600 10px Inter, system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: #fff; stroke-width: 3; pointer-events: none; }
 .wp-row { flex-wrap: wrap; gap: 6px; }
+.tool-options .seg button:disabled { opacity: 0.4; cursor: default; }

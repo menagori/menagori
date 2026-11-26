@@ -509,10 +509,11 @@ export function ToolOptionsBar() {
       body = (
         <>
           <div className="seg" role="group" aria-label="Polish what">
-            {([['lasso', 'Lasso', 'What you drag a lasso around'], ['selection', 'Selection', 'The selected layers'], ['all', 'Whole drawing', 'Everything (inside the group you are in)']] as const).map(([id, label, tip]) => (
-              <button key={id} type="button" className={scope === id ? 'on' : ''} aria-pressed={scope === id} title={tip} onClick={() => setToolOptions({ polishScope: id })}>{label}</button>
+            {SCOPES.map(([id, label, tip]) => (
+              <button key={id} type="button" className={scope === id ? 'on' : ''} aria-pressed={scope === id} disabled={id === 'selection' && !selectedIds.length} title={id === 'selection' && !selectedIds.length ? 'Select some layers first' : tip} onClick={() => setToolOptions({ polishScope: id })}>{label}</button>
             ))}
           </div>
+          {scope === 'lasso' && <LassoModeSeg />}
           <label className="opt" title="Ask: a menu of scripts opens by every lasso. A script: every lasso runs it at once">
             Script
             <select value={chosen ? pick : 'ask'} onChange={(e) => setToolOptions({ polishScript: e.target.value })}>
@@ -528,7 +529,9 @@ export function ToolOptionsBar() {
           {(scope !== 'lasso' || getState().polishLasso) && !getState().polishMenu && (
             <button type="button" className="btn-chip on" onClick={() => (scope !== 'lasso' && chosen ? runPolish(chosen.id) : setUi({ polishMenu: true }))}>{scope !== 'lasso' && chosen ? `Run ${chosen.name}` : 'Scripts…'}</button>
           )}
-          <Hint>Drag around what to tidy · Shift-drag adds to the lasso, Alt-drag takes away · Click to let go · Esc clears it · Hover a script in the menu to preview it (red goes, green comes)</Hint>
+          <Hint>{(o.polishLassoMode ?? 'free') === 'polygon' && scope === 'lasso'
+            ? `Click the corners round what to tidy · click the first one, double-click or press Enter to close · ⌫ removes the last corner · Esc cancels · Shift when you start: add to the lasso · Alt: take away`
+            : 'Drag around what to tidy · Shift-drag adds to the lasso, Alt-drag takes away · Click to let go · Esc clears it'} · Hover a script in the menu to preview it (red goes, green comes)</Hint>
         </>
       );
       break;
@@ -691,9 +694,22 @@ export function ToolOptionsBar() {
 
 const SCOPES = [['lasso', 'Lasso', 'What you drag a lasso around'], ['selection', 'Selection', 'The selected layers'], ['all', 'Whole drawing', 'Everything (inside the group you are in)']] as const;
 
+/** The polish lasso: drag it free hand, or click a polygon's corners. */
+function LassoModeSeg() {
+  const { toolOptions } = useEditor();
+  const poly = (toolOptions.polishLassoMode ?? 'free') === 'polygon';
+  return (
+    <div className="seg" role="group" aria-label="How to draw the lasso">
+      <button type="button" className={!poly ? 'on' : ''} aria-pressed={!poly} title="Drag round what to polish" onClick={() => setToolOptions({ polishLassoMode: 'free' })}>Free hand</button>
+      <button type="button" id="polish-polygon" className={poly ? 'on' : ''} aria-pressed={poly} title="Click the corners round what to polish (straight sides)" onClick={() => setToolOptions({ polishLassoMode: 'polygon' })}>Polygon</button>
+    </div>
+  );
+}
+
 /** A polish tool's bar: what it works on, its settings (a script's own copy), Run, Edit…. */
 function PolishToolBar({ pt }: { pt: PolishTool }) {
-  const { polishLasso } = useEditor();
+  const { polishLasso, toolOptions, selectedIds } = useEditor();
+  const polishLassoPoly = (toolOptions.polishLassoMode ?? 'free') === 'polygon';
   const recipe = isRecipeId(pt.item) ? getRecipe(pt.item) : undefined;
   const script = recipe ? undefined : polishScript(pt.item);
   const ready = pt.scope !== 'lasso' || !!polishLasso;
@@ -701,14 +717,15 @@ function PolishToolBar({ pt }: { pt: PolishTool }) {
     <>
       <div className="seg" role="group" aria-label="Polish what">
         {SCOPES.map(([id, label, tip]) => (
-          <button key={id} type="button" className={pt.scope === id ? 'on' : ''} aria-pressed={pt.scope === id} title={tip} onClick={() => updatePolishTool(pt.id, { scope: id })}>{label}</button>
+          <button key={id} type="button" className={pt.scope === id ? 'on' : ''} aria-pressed={pt.scope === id} disabled={id === 'selection' && !selectedIds.length} title={id === 'selection' && !selectedIds.length ? 'Select some layers first' : tip} onClick={() => updatePolishTool(pt.id, { scope: id })}>{label}</button>
         ))}
       </div>
+      {pt.scope === 'lasso' && <LassoModeSeg />}
       {recipe && <span className="opt-note" title={recipe.steps.map((st, i) => `${i + 1}. ${polishScript(st.script)?.name ?? st.script}`).join('\n')}>Recipe, {recipe.steps.length} step{recipe.steps.length === 1 ? '' : 's'}</span>}
       {script && <PolishSettings script={script} />}
       <button type="button" className="btn-chip on" disabled={!ready} title={ready ? 'Run it (Enter)' : 'Drag a lasso round what to polish first'} onClick={() => runPolishItem(pt.item)}>Run</button>
       <button type="button" className="btn-chip" title="Change its name, icon or settings, or remove it (Settings → Polish scripts)" onClick={openPolishSettings}>Edit…</button>
-      <Hint>{pt.scope === 'lasso' ? 'Drag around what to change: the preview shows what it would do (red goes, green comes) · Enter or Run does it · Shift-drag adds, Alt-drag takes away · Esc lets go' : 'The preview shows what it would do (red goes, green comes) · Enter or Run does it'}</Hint>
+      <Hint>{pt.scope === 'lasso' ? `${polishLassoPoly ? 'Click the corners round what to change (close on the first one, double-click or Enter)' : 'Drag around what to change'}: the preview shows what it would do (red goes, green comes) · Enter or Run does it · Shift adds, Alt takes away · Esc lets go` : 'The preview shows what it would do (red goes, green comes) · Enter or Run does it'}</Hint>
     </>
   );
 }

@@ -146,9 +146,10 @@ const scaleOf = (m: Mat2D) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 
 /**
  * New layers that copy nothing (custom scripts' `added` without `from`): plain paths in front,
  * in the entered group if there is one (in its coordinates), with the given look or black.
- * Items with the same `group` name go together into one new group.
+ * Items with the same `group` name go together into one new group; outside an entered group,
+ * items without one go into a new group named after the script (`name`), so they stay together.
  */
-function freshLayers(p: { nodes: SceneNode[] }, t: number) {
+function freshLayers(p: { nodes: SceneNode[] }, t: number, name: string) {
   let place: { list: SceneNode[]; toLocal: Mat2D; k: number } | null = null;
   const where = () => {
     if (place) return place;
@@ -170,11 +171,14 @@ function freshLayers(p: { nodes: SceneNode[] }, t: number) {
         stroke: st.stroke ?? (closed ? 'none' : '#000000'),
         strokeWidth: r2((st.strokeWidth ?? 2) / k),
       };
-      if (!a.group) { list.push(pathNode('Shape', pts, closed, look)); return; }
-      let g = groups.get(a.group);
+      // Inside an entered group they go straight in; elsewhere into the script's own new group.
+      const inEntered = list !== p.nodes;
+      if (!a.group && inEntered) { list.push(pathNode('Shape', pts, closed, look)); return; }
+      const key = a.group ?? '\u0000script';
+      let g = groups.get(key);
       if (!g) {
-        g = { id: newId(), name: a.group, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [] };
-        groups.set(a.group, g);
+        g = { id: newId(), name: a.group ?? name, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [] };
+        groups.set(key, g);
         list.push(g);
       }
       g.children!.push(pathNode(`Shape ${g.children!.length + 1}`, pts, closed, look));
@@ -187,7 +191,7 @@ function freshLayers(p: { nodes: SceneNode[] }, t: number) {
 }
 
 /** Applies a script's result to the project (inside an edit). */
-function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: Found[], t: number): void {
+function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: Found[], t: number, name: string): void {
   const byId = new Map(found.map((f) => [f.target.id, f]));
   const local = (id: string, shape: ShapeValue): ShapeValue => ({ points: round(mapPoints(invert(byId.get(id)!.world), shape.points)), closed: shape.closed });
   const outlined = new Set(result.outlined ?? []);
@@ -210,7 +214,7 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
   // New layers: pieces of a path (clones of it), or grouped lines (hatching, letters) in a new
   // group that sits where their source is and has its transform, so the lines keep their place.
   const groups = new Map<string, SceneNode>();
-  const fresh = freshLayers(p, t);
+  const fresh = freshLayers(p, t, name);
   for (const a of result.added) {
     if (!a.from) { fresh.add(a); continue; }
     const src = findNode(p.nodes, a.from);
@@ -367,10 +371,11 @@ function commitPolish(id: string, script: PolishScript, result: PolishResult, fo
   const rec = getState().polishRecording;
   if (rec) setUi({ polishRecording: [...rec, { script: id, values: { ...polishValues(id) } }] });
   const nothing = !result.changed.length && !result.removed.length && !result.added.length && !result.restyled?.length;
-  if (nothing) { showToast(withLeftOut(`${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`)); return; }
+  // A script that changes nothing may say why (its note).
+  if (nothing) { showToast(withLeftOut(result.note ? `${script.name}: ${result.note}` : `${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`)); return; }
   if (polishScope() === 'all') versionBefore(`Polish: ${script.name}`);
   // Text layers and grouped lines are made in their source's place (layers inside a group: there).
-  edit((p) => applyToProject(p, result, found, s.time), { label: `Polish: ${script.name}`, meta: { kind: 'polish', steps: [{ script: id, values: { ...polishValues(id) } }] } });
+  edit((p) => applyToProject(p, result, found, s.time, script.name), { label: `Polish: ${script.name}`, meta: { kind: 'polish', steps: [{ script: id, values: { ...polishValues(id) } }] } });
   foldNewGroups(s.project.nodes);
   const live = new Set<string>();
   walk(getState().project.nodes, (n) => live.add(n.id));
@@ -399,7 +404,7 @@ export function runPolishChain(steps: { id: string; values: Record<string, numbe
       if (!script || script.custom) continue;
       const found = collectTargets({ ...s.project, nodes: p.nodes }, s.time, { text: true });
       const result = script.run({ lasso: EVERYWHERE, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: getState().project.background });
-      applyToProject(p, result, found, s.time);
+      applyToProject(p, result, found, s.time, script.name);
     }
   }, { label: steps.length === 1 ? `Polish: ${polishScript(steps[0].id)?.name ?? steps[0].id}` : `Polish: ${steps.length} scripts`, meta: { kind: 'polish', steps: steps.map((st) => ({ script: st.id, values: { ...st.values } })) } });
   foldNewGroups(s.project.nodes);
@@ -426,7 +431,7 @@ function runStepsOn(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso
     // Read again each step: the step before may have changed, removed or added layers.
     const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
     const result = script.run({ lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
-    applyToProject(p, result, found, t);
+    applyToProject(p, result, found, t, script.name);
   }
 }
 
@@ -442,7 +447,7 @@ async function runStepsOnAsync(p: { nodes: SceneNode[] }, steps: RecipeStep[], l
     const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
     const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
     if (!r.ok) return { ...r, script };
-    applyToProject(p, r.result, found, t);
+    applyToProject(p, r.result, found, t, script.name);
   }
   return null;
 }

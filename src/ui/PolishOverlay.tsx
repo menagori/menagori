@@ -82,6 +82,14 @@ export function PolishOverlay() {
   useEffect(() => setRanHide(false), [polishLasso, editor.selectedIds, scope, tool]);
   const layerRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Vec[] | null>(null);
+  // Polygon lasso: the corners clicked so far, what the lasso becomes (Shift adds, Alt takes away), and the pointer.
+  const [poly, setPoly] = useState<{ pts: Vec[]; op: 'add' | 'sub' | 'new' } | null>(null);
+  const polyRef = useRef(poly);
+  polyRef.current = poly;
+  const [polyHover, setPolyHover] = useState<Vec | null>(null);
+  const polygonMode = (toolOptions.polishLassoMode ?? 'free') === 'polygon';
+  // Leaving polygon mode, the tool or the lasso scope drops the corners.
+  useEffect(() => { setPoly(null); setPolyHover(null); }, [polygonMode, tool, scope]);
   // Hover only previews (rows never change size under the pointer); a click opens a row's
   // settings, and it stays open until another row is clicked.
   const [hover, setHover] = useState<string | null>(null);
@@ -118,6 +126,20 @@ export function PolishOverlay() {
   }, [shown, isCustom, polishLasso, editor.project, editor.time, toolOptions.polishValues, pt?.values, scope, editor.selectedIds]);
   const preview = isCustom ? (asyncPreview?.id === shown ? asyncPreview.p : null) : syncPreview;
 
+  // Polygon lasso: Enter closes it, ⌫ takes the last corner back, Esc drops it (before the editor's own keys).
+  const finishRef = useRef<(pts: Vec[], op: 'add' | 'sub' | 'new') => void>(() => {});
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const d = polyRef.current;
+      if (!d) return;
+      if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); finishRef.current(d.pts, d.op); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); setPoly(null); return; }
+      if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); e.stopImmediatePropagation(); setPoly(d.pts.length > 1 ? { ...d, pts: d.pts.slice(0, -1) } : null); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
   if (tool !== 'polish' && !pt) return null;
 
   const ab = artboardEl();
@@ -131,9 +153,39 @@ export function PolishOverlay() {
   // Artboard → this layer's pixels, as an SVG transform.
   const M = ctm && box ? `matrix(${ctm.a} ${ctm.b} ${ctm.c} ${ctm.d} ${ctm.e - box.left} ${ctm.f - box.top})` : undefined;
 
+  // A finished lasso ring: replaces the lasso, or (Shift / Alt) adds to it or takes away from it.
+  const finishLasso = (pts: Vec[], op: 'add' | 'sub' | 'new') => {
+    setDraft(null);
+    setPoly(null);
+    setPolyHover(null);
+    const cur = getState().polishLasso;
+    const next: Lasso = op === 'sub' && cur ? { add: cur.add, sub: [...cur.sub, pts] }
+      : op === 'add' && cur ? { add: [...cur.add, pts], sub: cur.sub }
+      : { add: [pts], sub: [] };
+    slow.current.clear();
+    // A polish tool previews; Enter or its Run chip runs it.
+    if (currentPolishTool()) { setUi({ polishLasso: next, polishMenu: false }); polishTargets(next); return; }
+    const script = getState().toolOptions.polishScript ?? 'ask';
+    setUi({ polishLasso: next, polishMenu: script === 'ask' || !polishScript(script) });
+    polishTargets(next); // read the paths now, so previews are quick
+    if (script !== 'ask' && polishScript(script)) runPolish(script);
+  };
+  finishRef.current = (pts, op) => { if (pts.length >= 3) finishLasso(pts, op); else setPoly(null); };
+  const unitPx = ctm ? Math.hypot(ctm.a, ctm.b) || 1 : 1;
+
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    if (polygonMode) {
+      // Polygon: each click a corner; a click on the first corner (or a double-click) closes it.
+      const p = toArt(e.clientX, e.clientY);
+      const d = polyRef.current;
+      if (!d) { setPoly({ pts: [p], op: e.altKey ? 'sub' : e.shiftKey ? 'add' : 'new' }); return; }
+      const f = d.pts[0];
+      if (d.pts.length >= 3 && Math.hypot(p.x - f.x, p.y - f.y) * unitPx < 9) { finishLasso(d.pts, d.op); return; }
+      setPoly({ ...d, pts: [...d.pts, p] });
+      return;
+    }
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     const pts: Vec[] = [toArt(e.clientX, e.clientY)];
@@ -154,17 +206,7 @@ export function PolishOverlay() {
       setDraft(null);
       // A click: let go of the lasso.
       if (travelled < 6 || pts.length < 3) { setUi({ polishLasso: null, polishMenu: false }); return; }
-      const cur = getState().polishLasso;
-      const next: Lasso = ev.altKey && cur ? { add: cur.add, sub: [...cur.sub, pts] }
-        : ev.shiftKey && cur ? { add: [...cur.add, pts], sub: cur.sub }
-        : { add: [pts], sub: [] };
-      slow.current.clear();
-      // A polish tool previews; Enter or its Run chip runs it.
-      if (currentPolishTool()) { setUi({ polishLasso: next, polishMenu: false }); polishTargets(next); return; }
-      const script = getState().toolOptions.polishScript ?? 'ask';
-      setUi({ polishLasso: next, polishMenu: script === 'ask' || !polishScript(script) });
-      polishTargets(next); // read the paths now, so previews are quick
-      if (script !== 'ask' && polishScript(script)) runPolish(script);
+      finishLasso(pts, ev.altKey ? 'sub' : ev.shiftKey ? 'add' : 'new');
     };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
@@ -191,12 +233,20 @@ export function PolishOverlay() {
   const shapeOf = (id: string) => found?.find((f) => f.target.id === id)?.target.shape;
 
   return (
-    <div ref={layerRef} className={`polish-layer${scope !== 'lasso' ? ' passive' : ''}`} onPointerDown={scope === 'lasso' ? onDown : undefined}>
+    <div ref={layerRef} className={`polish-layer${scope !== 'lasso' ? ' passive' : ''}${polygonMode && scope === 'lasso' ? ' polygon' : ''}`} onPointerDown={scope === 'lasso' ? onDown : undefined}
+      onPointerMove={poly ? (e) => setPolyHover(toArt(e.clientX, e.clientY)) : undefined}
+      onDoubleClick={poly ? () => { const d = polyRef.current; if (d) finishRef.current(d.pts.slice(0, -1), d.op); } : undefined}>
       <svg className="polish-svg" aria-hidden="true">
         <g transform={M}>
           {scope === 'lasso' && polishLasso?.add.map((poly, i) => <path key={`a${i}`} className="polish-lasso" d={ring(poly)} />)}
           {scope === 'lasso' && polishLasso?.sub.map((poly, i) => <path key={`s${i}`} className="polish-lasso sub" d={ring(poly)} />)}
           {draft && <path className="polish-lasso drawing" d={`M${draft.map((p) => `${p.x} ${p.y}`).join('L')}`} />}
+          {poly && (
+            <g className="polish-poly">
+              <path className="polish-lasso drawing" d={`M${poly.pts.map((p) => `${p.x} ${p.y}`).join('L')}${polyHover ? `L${polyHover.x} ${polyHover.y}` : ''}`} />
+              {poly.pts.map((p, i) => <circle key={i} className={i === 0 ? 'first' : undefined} cx={p.x} cy={p.y} r={(i === 0 ? 5 : 3.5) / unitPx} strokeWidth={1.2 / unitPx} />)}
+            </g>
+          )}
           {preview && (
             <g className="polish-preview">
               {[...preview.result.removed, ...preview.result.changed.map((c) => c.id)].map((id) => {

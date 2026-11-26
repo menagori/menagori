@@ -36,7 +36,7 @@ the cutter scripts (Cutout text, Add bridges) and the tidy-ups are also what the
 | `core/plot/plot.ts` | `planPlot(project, t, options)` (§ Plot export), `plotSvg`, `plotDxf`, `PAPERS`, `DEFAULT_PLOT` |
 | `ui/PlotWizard.tsx` | Export → *For a plotter* |
 | `state/polish.ts` | `polishTargets(lasso)` (editable paths: `type: 'path'` with points, visible, unlocked, not size-animated, inside the entered group if any; read at the playhead through `layerMatrices`; bounding-box prefilter; cached per project, time and lasso), `runPolish(id)` (one `edit()`: changed outlines written back with the inverse matrix through `withShapeAt`, pieces added as clones of their source after it, removed layers deleted), `polishPreview(id)` |
-| `ui/PolishOverlay.tsx` | The lasso (drag; Shift adds, Alt takes away, a click lets go), its drawing, the preview (red goes, green comes, blue dashes: pen-up moves), the **Ask** menu (`PolishSettings` for each script's inputs), and `PolishListSettings` (Settings → Polish scripts: the same `PolishMenuList` with `editing`) |
+| `ui/PolishOverlay.tsx` | The lasso (drag, or with `toolOptions.polishLassoMode` 'polygon' click corners: the first corner, a double-click or Enter closes it, ⌫ takes a corner back, Esc drops it, through a capture keydown listener so the editor's Enter / Esc don't act; Shift adds, Alt takes away, a click lets go; `finishLasso` is shared; the *Free hand / Polygon* switch is `LassoModeSeg` in `Tools.tsx`, in the Polish bar and polish tools' bars), its drawing, the preview (red goes, green comes, blue dashes: pen-up moves), the **Ask** menu (`PolishSettings` for each script's inputs), and `PolishListSettings` (Settings → Polish scripts: the same `PolishMenuList` with `editing`) |
 | `ui/Tools.tsx` (`case 'polish'`) | Bar: **Lasso / Selection / Whole drawing** (`toolOptions.polishScope`), *Script* (Ask or one script), its settings, **Run again**, **Scripts…** (or *Run …* with a chosen script outside the lasso) |
 
 State: `EditorState.polishLasso`, `polishMenu`, `polishLast` (UI, not undo); settings in
@@ -224,11 +224,16 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   Errors show in a toast with the line (`Edit script` opens it). Custom scripts also get
   `input.area` (`scriptArea`: the box round the lasso; for Selection round the selected shapes;
   for Whole drawing, or nothing selected, the artboard) and run on an empty lasso too.
+  A script that changes nothing gets its `note` in the toast (else "nothing to change"), so it
+  can say why (e.g. "Lasso at least one shape"). *Selection* can't be picked with nothing
+  selected (the scope buttons, `SCOPES` in `Tools.tsx`, disable it).
 - **New shapes from nothing**: an `added` entry without `from` (only custom scripts make these)
-  becomes a plain path layer (`freshLayers` in `applyToProject`): in front, in the entered group
-  if there is one (mapped into its coordinates), with `style` or black (fill for a closed
-  shape, a 2 px stroke for a line). Entries with the same `group` name go into one new group
-  named after it (pivot in its middle, folded in Layers). In `applyResult` (chaining) they go
+  becomes a plain path layer (`freshLayers` in `applyToProject`, which takes the script's name):
+  in front, in the entered group if there is one (mapped into its coordinates), with `style` or
+  black (fill for a closed shape, a 2 px stroke for a line). Entries with the same `group` name
+  go into one new group named after it; outside an entered group, entries without a `group` go
+  into one new group named after the script (inside one they go straight in). New groups have
+  their pivot in the middle and are folded in Layers. In `applyResult` (chaining) they go
   in front of everything. Example: a script that fills the lasso with dots
   (`h.circle` on a grid from `input.area`, kept where `h.inside(input.lasso, c)`).
 - **Storage** (`ui/polishPrefs.ts`): `velori.polishScripts.v1` in localStorage, loaded before the

@@ -86,6 +86,8 @@ export interface ToolOptions extends ShapeOptions {
   drawScope?: 'key' | 'whole';
   /** Polish tool: what scripts run on: the lasso, the selection or the whole drawing. */
   polishScope?: 'lasso' | 'selection' | 'all';
+  /** Polish tool: drag a free-hand lasso, or click a polygon's corners (like the drawing area). */
+  polishLassoMode?: 'free' | 'polygon';
   /** Polish tool: the script every lasso runs, or 'ask' (a menu after each lasso). */
   polishScript?: string;
   /** Polish tool: each script's settings (script id → setting key → value). */
