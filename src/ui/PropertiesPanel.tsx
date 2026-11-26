@@ -18,7 +18,7 @@ import { usedColors } from '../core/palette';
 import { LINE_DEFAULTS, trailBlock } from '../core/smear';
 import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
-import { setPivotInParent, outlineStrokeSelection, outlineTextSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { setPivotInParent, outlineStrokeSelection, outlineTextSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, fitArtboardToContent, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, setCanvasPrefs, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
@@ -472,12 +472,23 @@ function NameField({ id, name }: { id: string; name: string }) {
   );
 }
 
-/** Artboard size (with presets), keeping the content centred or anchored top-left; background colour. */
+/** Fit to content's margin: remembered on this device. */
+const MARGIN_KEY = 'velori.artboard.fitMargin';
+function readMargin(): string {
+  try { return localStorage.getItem(MARGIN_KEY) ?? '0'; } catch { return '0'; }
+}
+function saveMargin(v: string): void {
+  try { localStorage.setItem(MARGIN_KEY, String(Math.max(0, parseInt(v, 10) || 0))); } catch { /* private window: just for now */ }
+}
+
+/** Artboard size (with presets), keeping the content centred or anchored top-left; background colour; Fit to content. */
 function ArtboardSection() {
   const { project } = useEditor();
   const [w, setW] = useState(String(project.width));
   const [h, setH] = useState(String(project.height));
   const [centred, setCentred] = useState(true);
+  const [margin, setMargin] = useState(readMargin);
+  const hasVisible = project.nodes.some((n) => !n.hidden);
   const [bg, setBg] = useState(project.background);
   useEffect(() => { setW(String(project.width)); setH(String(project.height)); }, [project.width, project.height]);
   useEffect(() => setBg(project.background), [project.background]);
@@ -510,6 +521,14 @@ function ArtboardSection() {
       <div className="artboard-row">
         <label className="check"><input type="checkbox" checked={centred} onChange={(e) => setCentred(e.target.checked)} /> Keep content centred</label>
         <button type="button" className="btn small" style={{ marginLeft: 'auto' }} title="Swap width and height" onClick={() => setArtboardSize(project.height, project.width, centred)}>⇄ Rotate</button>
+      </div>
+      <div className="artboard-row">
+        <label className="field artboard-margin" htmlFor="artboard-margin" title="Room left round the drawing when fitting">
+          <span className="field-label">Margin</span>
+          <input id="artboard-margin" inputMode="numeric" value={margin} onChange={(e) => setMargin(e.target.value)} onBlur={() => saveMargin(margin)} onKeyDown={enter} />
+          <span className="unit">px</span>
+        </label>
+        <button type="button" className="btn small" style={{ marginLeft: 'auto' }} disabled={!hasVisible} title={hasVisible ? 'Makes the artboard just big enough for your drawing, over the whole animation. Margin adds room around it. ⌘Z puts it back.' : 'Nothing to fit yet'} onClick={() => { saveMargin(margin); fitArtboardToContent(Math.max(0, parseInt(margin, 10) || 0)); }}>⤢ Fit to content</button>
       </div>
       <div className="field-row wide" style={{ marginTop: 8 }}>
         <label className="field" htmlFor="artboard-bg">

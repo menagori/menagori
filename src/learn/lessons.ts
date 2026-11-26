@@ -603,6 +603,12 @@ const LESSON_LIST: Lesson[] = [
         done: (s, c) => (s.project.references?.length ?? 0) > (c.start.project.references?.length ?? 0),
         optional: true,
       },
+      {
+        text: 'Make the artboard just big enough for your drawing: click an empty spot, then under **Artboard** press **⤢ Fit to content** (Margin adds room round it). It covers everything over the whole animation; ⌘Z puts it back.',
+        target: '[data-sec="p-artboard"]',
+        done: (s, c) => s.project.width !== c.start.project.width || s.project.height !== c.start.project.height,
+        optional: true,
+      },
       { text: 'Reference images are never exported. They start locked at 50% opacity; unlock one to drag it, and set its size and Behind / In front in Properties. Press **Finish**.' },
     ],
   },

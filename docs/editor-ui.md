@@ -357,6 +357,23 @@ Sections (`<Sec id=…>`, foldable with a one-line summary, reorderable, layout 
 Stroke / Opacity, Text, Mask, Smear, Physics, Joint (groups in a rig), Timing, Applied effects, Bend, Heights, Pouch. With nothing
 selected: Artboard, Animation, Clips, Shortcuts, Colours, Reference images.
 
+**Artboard → Fit to content** (`fitArtboardToContent(margin)` in `state/actions.ts`; Margin
+remembered in `localStorage` `velori.artboard.fitMargin`): `core/contentBox.ts` measures what the
+draw list draws (so pouch skins, width strokes, smears and masks count) at every keyframe, the
+middle between keys, an even spread and the very end (`contentBox`; a still: t = 0). Curves are
+flattened finely (their real extremes, not their handles); strokes grow by half their width
+(square caps by √2 of it, mitred corners up to SVG's limit of 4), blur by 1.5 × its radius,
+shadows add the layer moved by their offset and softened; masks clip to the mask's box; text is
+measured with `letterAdvances` (ascent 0.95, descent 0.3 of the size); pieces with no size are
+left out (a width stroke barely drawn on leaves one at 0,0) unless round or square ends make
+them a dot. `fitPlan` rounds out to whole pixels, adds the margin, keeps 16 to 8192 px
+(centring content smaller than 16). `resizeArtboard(w, h, dx, dy)` (also behind
+`setArtboardSize`) moves layers with their position keys, guides, references, assistants, the
+drawing area and the mirror line, in one undo step named *Fit to content*. Toasts: nothing to
+fit, already fits, the new size. Checked on every example against the drawn pixels: never cuts
+anything off (within the check's one-pixel sampling), usually within a few px; gradients and
+masks are generous.
+
 Field components: `NumberField` (label drag to scrub, keyframe ◇, tablet slider registration
 via `sliderRef`), `PlainNumber` (static numbers; commits on blur/Enter, only when changed),
 `ColorField` (picker, hex, eyedropper, none, recent colours). Multi-selection edits all layers

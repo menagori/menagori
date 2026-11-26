@@ -63,6 +63,7 @@ import type { RepeatOptions } from '../core/repeat';
 import { clipToArea, hasArea } from '../core/drawArea';
 import { pointsToD } from '../core/pathPoints';
 import type { LayerStyle, StylePart } from '../core/style';
+import { fitPlan } from '../core/contentBox';
 import { activeAssistantOf, beginGesture, edit, nameNextStep, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
 import { listLibrary, loadFromLibrary, removeFromLibrary } from './library';
 import { addVersionsFromFile, deleteVersionsOf, versionBefore, versionsForSave, versionsInFile } from './versions';
@@ -1213,16 +1214,41 @@ export function artboardPreset(w: number, h: number): number {
 export function setArtboardSize(width: number, height: number, keepCentred = true): void {
   const w = Math.round(Math.min(8192, Math.max(16, width)));
   const h = Math.round(Math.min(8192, Math.max(16, height)));
+  const p = getState().project;
+  resizeArtboard(w, h, keepCentred ? (w - p.width) / 2 : 0, keepCentred ? (h - p.height) / 2 : 0);
+}
+
+/**
+ * New artboard size, with everything on it moved by (dx, dy): layers (their position keys too),
+ * guides, reference images, assistants, the drawing area and the mirror line. One undo step.
+ */
+function resizeArtboard(w: number, h: number, dx: number, dy: number): void {
+  const mv = (v: Vec) => rv({ x: v.x + dx, y: v.y + dy });
   edit((p) => {
-    const dx = keepCentred ? (w - p.width) / 2 : 0, dy = keepCentred ? (h - p.height) / 2 : 0;
     p.width = w; p.height = h;
     if (!dx && !dy) return;
     for (const n of p.nodes) shiftPosition(n, dx, dy);
     p.guides = p.guides?.map((g) => ({ ...g, pos: Math.round((g.pos + (g.axis === 'x' ? dx : dy)) * 100) / 100 }));
     p.references = p.references?.map((r) => ({ ...r, x: Math.round(r.x + dx), y: Math.round(r.y + dy) }));
-    p.assistants = p.assistants?.map((s) => ({ ...s, a: rv({ x: s.a.x + dx, y: s.a.y + dy }), b: rv({ x: s.b.x + dx, y: s.b.y + dy }) }));
+    p.assistants = p.assistants?.map((s) => ({ ...s, a: mv(s.a), b: mv(s.b) }));
+    if (p.drawArea) p.drawArea = { ...p.drawArea, add: p.drawArea.add.map((r) => r.map(mv)), sub: p.drawArea.sub.map((r) => r.map(mv)) };
+    if (p.mirror) p.mirror = { ...p.mirror, a: mv(p.mirror.a), b: mv(p.mirror.b) };
   });
   setUi({ view: { fit: true, zoom: 1, x: 0, y: 0 } });
+}
+
+/**
+ * Fit to content: the artboard just big enough for everything drawn over the whole animation,
+ * with `margin` px round it. Says so when there is nothing to fit or it already fits.
+ */
+export function fitArtboardToContent(margin = 0): void {
+  const p = getState().project;
+  const plan = fitPlan(p, margin);
+  if (!plan) { showToast('Nothing to fit yet: draw something first.'); return; }
+  if (plan.width === p.width && plan.height === p.height && !plan.dx && !plan.dy) { showToast('Already fits.'); return; }
+  nameNextStep('Fit to content');
+  resizeArtboard(plan.width, plan.height, plan.dx, plan.dy);
+  showToast(`Artboard fitted: ${plan.width} × ${plan.height}. ⌘Z puts it back.`);
 }
 
 export function setFps(fps: number): void {

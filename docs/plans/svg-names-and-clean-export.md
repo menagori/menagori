@@ -41,7 +41,18 @@ just measures with the option. Animated: unchanging groups without anything of t
 usual way so their children still merge; the final rounding pass was fixed to keep compact
 numbers. Animated Clean file stays **off by default** (decided with the owner). Found on the way: the
 plain writers drew a dot for a line drawn on to 0 with round caps (a zero-length dash); fixed in
-the still writer, the animated writer's fixed draw-on and the editor (`stroke-opacity="0"`). Phase 5 to do. Covers:
+the still writer, the animated writer's fixed draw-on and the editor (`stroke-opacity="0"`).
+
+**Phase 5 built** (2026-11-26): see [editor-ui.md](../editor-ui.md) → Artboard → Fit to content.
+Decided while building: the box is measured on the draw list (`core/contentBox.ts`), not on
+`layersBox`, so everything every export draws counts; the end of the animation is sampled too
+(an animation played once stays on its last frame); the button is never disabled for a drawing
+that turns out empty: it says "Nothing to fit yet" instead (disabled only with no visible
+layers); content smaller than 16 px is centred; `resizeArtboard` also moves the drawing area
+and the mirror line (`setArtboardSize` didn't). The lesson step went into *Rulers, guides, grid
+and references* (optional). No tip after importing: import already scales artwork bigger than
+the artboard down to fit. FoxPack not checked (behind its flag; an asset's size changes, its
+instances are placed by centre). **All phases built.** Covers:
 
 1. Layer names in the exported SVG (`id` + `data-name`, the Illustrator way).
 2. Only names the user gave are exported (no `Rectangle 3`, no `path-12`).
