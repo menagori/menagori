@@ -134,8 +134,8 @@ function maskIds(list: SceneNode[]): Set<string> {
 /** A merged path → the layers it was made from (so the exporter can keep whichever is smaller). */
 export const mergedFrom = new WeakMap<SceneNode, SceneNode[]>();
 
-/** The list with runs of mergeable neighbours replaced by one path each. */
-export function mergeSiblings(list: SceneNode[]): SceneNode[] {
+/** The list with runs of mergeable neighbours replaced by one path each. `keepApart`: layers that must stay their own (named layers while names are on). */
+export function mergeSiblings(list: SceneNode[], keepApart?: (n: SceneNode) => boolean): SceneNode[] {
   const masks = maskIds(list);
   const out: SceneNode[] = [];
   let run: { n: SceneNode; part: Part }[] = [];
@@ -162,7 +162,7 @@ export function mergeSiblings(list: SceneNode[]): SceneNode[] {
     run = []; runKey = '';
   };
   for (const n of list) {
-    if (!eligible(n, masks)) { flush(); out.push(n); continue; }
+    if (!eligible(n, masks) || keepApart?.(n)) { flush(); out.push(n); continue; }
     const bake = !animated(n);
     const filled = hasFill(n), stroked = hasStroke(n);
     const dashed = !!n.strokeStyle?.dash?.length;

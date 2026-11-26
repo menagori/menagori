@@ -80,3 +80,79 @@ export function importedName(src: NameSource, styled: ReadonlySet<string> = new 
   return tail || null;
 }
 
+// ---------- Names in exported SVG ----------
+
+/** How layer names go into an exported SVG: 'off' (none) or 'ids' (`id` + `data-name`, `<title>` on groups). */
+export type SvgNames = 'off' | 'ids';
+
+/**
+ * Hands out unique ids in the order layers are written: the first `arm` keeps it, then
+ * `arm_2`, `arm_3`. An id that looks like one a program makes up (Velori's own `kf…`, `g-n…`,
+ * Inkscape's `path12`) gets a `_` in front, so it never clashes with Velori's ids and comes back
+ * as a name on import.
+ */
+export class IdBook {
+  private used = new Set<string>();
+  take(want: string): string {
+    if (!want) return '';
+    const base = isGeneratedId(want) ? `_${want}` : want;
+    let id = base;
+    for (let k = 2; this.used.has(id); k++) id = `${base}_${k}`;
+    this.used.add(id);
+    return id;
+  }
+}
+
+/** What a named layer writes: its id (may be empty), `data-name` when the id isn't the name itself, and the label. */
+export interface NameAttrs { id?: string; dataName?: string; label: string }
+
+/** The attributes for a layer, or null when it isn't named (made-up names stay out of files). */
+export function layerName(node: { name: string; named?: true }, book: IdBook): NameAttrs | null {
+  const label = node.named ? node.name.replace(/\s+/g, ' ').trim() : '';
+  if (!label) return null;
+  const id = book.take(svgIdFrom(label));
+  return { ...(id ? { id } : {}), ...(label !== id ? { dataName: label } : {}), label };
+}
+
+const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * Where the markup's one outer element ends its opening tag, or null when the markup is not a
+ * single element (several siblings, `<defs>` before a group, plain text).
+ */
+export function outerElement(markup: string): { tag: string; openEnd: number; selfClosing: boolean } | null {
+  const tag = /^<([a-zA-Z][\w:-]*)/.exec(markup)?.[1];
+  if (!tag) return null;
+  const re = /<(\/?)([a-zA-Z][\w:-]*)\b[^>]*?(\/?)>/g;
+  let depth = 0, openEnd = -1;
+  for (let m = re.exec(markup); m; m = re.exec(markup)) {
+    if (openEnd < 0) {
+      openEnd = re.lastIndex;
+      if (m[3]) return re.lastIndex === markup.length ? { tag, openEnd, selfClosing: true } : null;
+    }
+    if (m[1]) depth--;
+    else if (!m[3]) depth++;
+    if (depth === 0) return re.lastIndex === markup.length ? { tag, openEnd, selfClosing: false } : null;
+  }
+  return null;
+}
+
+/**
+ * Puts a layer's name on its markup: on the outermost element when the markup is one element
+ * without an id of its own, else on a `<g>` around it (a masked layer: around the mask and the
+ * group it masks). `title`: a `<title>` as the first child (named groups, for screen readers).
+ */
+export function nameMarkup(markup: string, a: NameAttrs, title = false): string {
+  const attrs = (a.id ? ` id="${escAttr(a.id)}"` : '') + (a.dataName ? ` data-name="${escAttr(a.dataName)}"` : '');
+  const t = title ? `<title>${escAttr(a.label)}</title>` : '';
+  if (!attrs && !t) return markup;
+  const el = outerElement(markup);
+  if (el && !(el.selfClosing && t)) {
+    const open = markup.slice(0, el.openEnd);
+    if (!/\s(id|data-name)="/.test(open)) {
+      const cut = el.openEnd - (el.selfClosing ? 2 : 1);
+      return `${open.slice(0, cut)}${attrs}${open.slice(cut)}${t}${markup.slice(el.openEnd)}`;
+    }
+  }
+  return `<g${attrs}>${t}${markup}</g>`;
+}

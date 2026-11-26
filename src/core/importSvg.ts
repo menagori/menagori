@@ -735,8 +735,16 @@ function flatten(n: SceneNode): SceneNode {
   // The group's name when the layer has none of its own (a named group round one shape:
   // Illustrator, Inkscape; or a group Velori called 'mask'), unless the group's is made up too.
   if (!c.named && (n.named || !/^group-\d+$/.test(n.name))) {
-    c.name = n.name;
-    if (n.named) c.named = true;
+    // A masked pair (mask + masked layer, made on import) inside a named group: Velori's export
+    // puts a masked layer's name round both, so the name belongs to the masked layer.
+    const body = c.children?.length === 2 && c.children[1].mask?.id === c.children[0].id ? c.children[1] : null;
+    if (n.named && body && !body.named) {
+      body.name = n.name; body.named = true;
+      c.name = `${n.name} (masked)`;
+    } else {
+      c.name = n.name;
+      if (n.named) c.named = true;
+    }
   }
   return c;
 }

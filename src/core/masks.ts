@@ -51,13 +51,15 @@ export function maskedMarkup(id: string, invert: boolean, content: string, maskC
 }
 
 /** Serializes a list of sibling layers with their masks (used by the SVG exporters). */
-export function listMarkup(nodes: SceneNode[], render: (n: SceneNode) => string, idPrefix = 'kfm-'): string {
+export function listMarkup(nodes: SceneNode[], render: (n: SceneNode) => string, idPrefix = 'kfm-', decorate?: (n: SceneNode, markup: string) => string): string {
   const plan = maskPlan(nodes);
+  const done = decorate ?? ((_n: SceneNode, m: string) => m);
   return nodes.map((n) => {
     if (plan.sources.has(n.id)) return '';
     const content = render(n);
     const m = plan.targets.get(n.id);
-    if (!m || !content) return content;
-    return maskedMarkup(`${idPrefix}${n.id}`, !!n.mask!.invert, content, render(m));
+    if (!m || !content) return content ? done(n, content) : content;
+    // `decorate` (layer names) goes round the mask and the masked group together.
+    return done(n, maskedMarkup(`${idPrefix}${n.id}`, !!n.mask!.invert, content, done(m, render(m))));
   }).join('');
 }

@@ -20,7 +20,9 @@ import { drawnGeom, geomAtSize, pivotFraction, sizeAnimated, staticBox } from '.
 import { mergedFrom, mergeSiblings } from './mergeShapes';
 import { closeSeams } from './joints';
 import { drawList, pouchSkinD, pouchSkinLoops } from './drawList';
-import type { DrawItem } from './drawList';
+import type { DrawItem, DrawLayer } from './drawList';
+import { IdBook, layerName, nameMarkup } from './svgNames';
+import type { SvgNames } from './svgNames';
 import { ECHO_FADE, echoCount, echoGap, trailFrames, trailSource } from './smear';
 import { pathDataMatch } from './pathData';
 
@@ -33,6 +35,8 @@ export interface SvgOptions {
   transparent?: boolean;
   /** Output size multiplier (the viewBox stays the same). */
   scale?: number;
+  /** Layer names in the file (core/svgNames.ts): 'ids' writes the names users gave as id + data-name. Default 'off'. */
+  names?: SvgNames;
 }
 
 function open(p: Project, o: SvgOptions): string {
@@ -105,10 +109,26 @@ export function drawItemsSvg(items: DrawItem[]): string {
   return items.map(drawItemSvg).join('');
 }
 
+/** While `staticSvg` writes layer names: the ids handed out so far (null: names off). */
+let nameBook: IdBook | null = null;
+
+/** A layer's markup with its name on it (names on and the layer named), else unchanged. */
+function named(markup: string, label: DrawLayer['label']): string {
+  const a = nameBook && label ? layerName(label, nameBook) : null;
+  return a ? nameMarkup(markup, a, label!.group) : markup;
+}
+
 function drawItemSvg(it: DrawItem): string {
   switch (it.kind) {
     case 'fade': return `<g opacity="${n(it.opacity)}">${drawItemsSvg(it.body)}</g>`;
-    case 'masked': return maskedMarkup(it.id, it.invert, drawItemsSvg(it.body), drawItemsSvg(it.mask));
+    case 'masked': {
+      // A named masked layer: its name goes round the mask and what it masks, so #name is all of it.
+      const only = it.body.length === 1 && it.body[0].kind === 'layer' ? it.body[0] : null;
+      if (!nameBook || !only?.label) return maskedMarkup(it.id, it.invert, drawItemsSvg(it.body), drawItemsSvg(it.mask));
+      const a = layerName(only.label, nameBook);
+      const markup = maskedMarkup(it.id, it.invert, drawItemsSvg([{ ...only, label: undefined }]), drawItemsSvg(it.mask));
+      return a ? nameMarkup(markup, a, only.label.group) : markup;
+    }
     // Tint is FoxPack's own (fog): drawn plain in SVG.
     case 'tint': return drawItemsSvg(it.body);
     case 'blur': {
@@ -131,7 +151,7 @@ function drawItemSvg(it: DrawItem): string {
       const transform = layerTransformSvg(it.x, it.y, a, it.rotation, it.scale, it.stretch, it.stretchAngle, n, it.skew);
       const inner = drawItemsSvg(it.body);
       const wrapped = it.geomTransform ? `<g transform="${esc(it.geomTransform)}">${inner}</g>` : inner;
-      return layerExtras(`<g transform="${transform}"${it.opacity < 0.9999 ? attr('opacity', n(it.opacity)) : ''}>${wrapped}</g>`, it.shadow, it.blend);
+      return named(layerExtras(`<g transform="${transform}"${it.opacity < 0.9999 ? attr('opacity', n(it.opacity)) : ''}>${wrapped}</g>`, it.shadow, it.blend), it.label);
     }
   }
 }
@@ -165,7 +185,10 @@ export function layerExtras(markup: string, shadow?: LayerShadow, blend?: BlendM
 /** One frame of the animation as a standalone SVG document. */
 export function staticSvg(project: Project, t: number, o: SvgOptions = {}): string {
   const defs = usesMasks(project.nodes) ? `<defs>${MASK_FILTERS_SVG}</defs>` : '';
-  return `${open(project, o)}${defs}${background(project, o)}${drawItemsSvg(drawList(project, t).items)}</svg>`;
+  nameBook = o.names === 'ids' ? new IdBook() : null;
+  try {
+    return `${open(project, o)}${defs}${background(project, o)}${drawItemsSvg(drawList(project, t).items)}</svg>`;
+  } finally { nameBook = null; }
 }
 
 // ---------------------------------------------------------------------------
@@ -272,6 +295,24 @@ interface Ctx {
   ns: string;
   /** The whole layer tree (text along a path looks its path up in it). */
   root: SceneNode[];
+  /** Layer names on (core/svgNames.ts): the ids handed out so far in this file. */
+  names: IdBook | null;
+}
+
+/** Siblings for a list: named layers stay apart while names are on (a merged path has no name to keep). */
+function mergedList(ctx: Ctx, list: SceneNode[]): SceneNode[] {
+  if (!ctx.merge) return list;
+  return ctx.names ? mergeSiblings(list, (nd) => !!nd.named && !!nd.name.trim()) : mergeSiblings(list);
+}
+
+/** Puts a list entry's name on its markup (the layer with its echoes, or with its mask). */
+function nameEntry(ctx: Ctx): ((nd: SceneNode, markup: string) => string) | undefined {
+  const book = ctx.names;
+  if (!book) return undefined;
+  return (nd, markup) => {
+    const a = layerName(nd, book);
+    return a ? nameMarkup(markup, a, nd.type === 'group') : markup;
+  };
 }
 
 /** Name of an @keyframes block with this body, writing it on first use. */
@@ -460,7 +501,7 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
   // Content (shape, text or children)
   let inner: string;
   if (node.type === 'group') {
-    inner = listMarkup(ctx.merge ? mergeSiblings(node.children ?? []) : node.children ?? [], (c) => renderMaybeMerged(c, ctx), `kfm-${ctx.idp}`);
+    inner = listMarkup(mergedList(ctx, node.children ?? []), (c) => renderMaybeMerged(c, ctx), `kfm-${ctx.idp}`, nameEntry(ctx));
     if (node.pouch) inner = pouchMarkup(node, inner, ctx);
   } else if (node.type === 'text') inner = animatedText(node, ctx);
   else {
@@ -641,12 +682,12 @@ export function animatedSvg(project: Project, o: AnimatedSvgOptions = {}): strin
 const REDUCED_MOTION = '@media (prefers-reduced-motion:reduce){*{animation-play-state:paused!important}}';
 
 /** The pieces of an animated SVG: its CSS rules, its markup, and whether it needs the mask filters. */
-export function animatedParts(project: Project, o: AnimatedSvgOptions = {}): { css: string[]; body: string; masks: boolean } {
+export function animatedParts(project: Project, o: AnimatedSvgOptions = {}, book: IdBook | null = o.names === 'ids' ? new IdBook() : null): { css: string[]; body: string; masks: boolean } {
   const ns = o.ns ?? '';
   // Neighbouring layers painted the same way are written as one path (the project is unchanged).
   const nodes = trailFrames(project.seams ? closeSeams(project.nodes) : project.nodes, project.fps, project.duration);
-  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: ns, ns, root: nodes };
-  const body = listMarkup(ctx.merge ? mergeSiblings(nodes) : nodes, (nd) => renderMaybeMerged(nd, ctx), `kfm-${ns}`);
+  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: ns, ns, root: nodes, names: book };
+  const body = listMarkup(mergedList(ctx, nodes), (nd) => renderMaybeMerged(nd, ctx), `kfm-${ns}`, nameEntry(ctx));
   return { css: ctx.css, body, masks: usesMasks(project.nodes) };
 }
 
@@ -663,8 +704,10 @@ export function clipsSvg(base: Project, clips: SvgClip[], o: AnimatedSvgOptions 
   const css: string[] = [];
   let body = '', masks = false;
   const q = (s: string) => s.replace(/["\\]/g, '\\$&');
+  // One id book for the file: the same layer in the second clip gets `arm_2`.
+  const book = o.names === 'ids' ? new IdBook() : null;
   clips.forEach((c, i) => {
-    const parts = animatedParts(c.project, { ...o, loop: c.loop, ns: `k${i}` });
+    const parts = animatedParts(c.project, { ...o, loop: c.loop, ns: `k${i}` }, book);
     css.push(...parts.css);
     masks ||= parts.masks;
     body += `<g class="kfc kfc${i}" data-name="${esc(c.name)}">${parts.body}</g>`;

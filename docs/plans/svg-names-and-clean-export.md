@@ -8,7 +8,17 @@ building: ids programs make up (Inkscape's `path1234`, Illustrator's `_x3C_Path_
 Illustrator files import with plain names; an id that is the label plus a unique suffix (`arm_2`,
 `Layer_1_1_`, `Page-1-2`) counts as the label; a group's `<title>` names it when nothing else
 does (read already, from phase 2); a mask nobody named is called `mask`. The import wrapper group
-(named after the file) is not `named`. Phases 2–5 to do. Covers:
+(named after the file) is not `named`.
+
+**Phase 2 built** (2026-11-26): see [rendering-and-export.md](../rendering-and-export.md) →
+Layer names. Decided while building: the checkbox sits with the other options (next to
+*Transparent background*), for both SVG formats; one `IdBook` for a whole clips file (the second
+clip's layer is `arm_2`, not a per-clip prefix); a made-up-looking id gets `_` in front rather
+than being refused; a mask layer's name goes inside its `<mask>`; a name with nothing usable for
+an id (`★`) writes only `data-name`. Lottie needed no change (shape and text `nm` already carry
+the layer's name; phase 3 must strip `#id` / `.class` from it). The plotter SVG doesn't carry
+layer names yet (its pen layers are already named; shapes inside are flattened polylines): left
+for later. Phases 3–5 to do. Covers:
 
 1. Layer names in the exported SVG (`id` + `data-name`, the Illustrator way).
 2. Only names the user gave are exported (no `Rectangle 3`, no `path-12`).

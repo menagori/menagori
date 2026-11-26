@@ -7,6 +7,7 @@ import { animatedSvg, clipsSvg, staticSvg } from '../core/svgExport';
 import { lottieSteps } from '../core/lottie';
 import { clipFileName, clipLoops, clipProject } from '../core/clips';
 import type { ExportFormat } from '../core/svgExport';
+import type { SvgNames } from '../core/svgNames';
 import type { AnimClip, Project } from '../core/types';
 import { encodeVideoFrames } from './videoEncode';
 import { makeZip } from '../core/zip';
@@ -28,6 +29,8 @@ export interface ExportOptions {
   time: number;
   /** Animated SVG: decimals in path data ('auto' from the artboard size, or 'high'). */
   precision?: 'auto' | 'high';
+  /** SVG formats: write the names users gave their layers ('ids'), or none ('off', the default). */
+  names?: SvgNames;
 }
 
 export interface ExportProgress {
@@ -98,13 +101,13 @@ async function runExportInner(project: Project, o: ExportOptions, progress: Expo
     case 'svg': {
       await warmPouches([project], () => !cancelled());
       check();
-      const text = animatedSvg(project, { loop: o.loop, transparent: o.transparent, scale: o.scale, precision: o.precision });
+      const text = animatedSvg(project, { loop: o.loop, transparent: o.transparent, scale: o.scale, precision: o.precision, names: o.names });
       return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}.svg` };
     }
     case 'svg-still': {
       await warmPouches([project], () => !cancelled());
       check();
-      const text = staticSvg(project, o.time, { transparent: o.transparent, scale: o.scale });
+      const text = staticSvg(project, o.time, { transparent: o.transparent, scale: o.scale, names: o.names });
       return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: isStill(project) ? `${base}.svg` : `${base}-${o.time.toFixed(2)}s.svg` };
     }
     case 'lottie': {
@@ -236,7 +239,7 @@ export async function runClipsExport(project: Project, clips: AnimClip[], mode: 
   const base = (project.name || 'animation').replace(/[^\w.-]+/g, '-');
   if (mode === 'one-svg') {
     await warmPouches(clips.map((c) => clipProject(project, c)), () => !cancelled());
-    const text = clipsSvg(project, clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent: o.transparent, scale: o.scale, precision: o.precision });
+    const text = clipsSvg(project, clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent: o.transparent, scale: o.scale, precision: o.precision, names: o.names });
     return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}-clips.svg` };
   }
   const files: { name: string; data: Uint8Array }[] = [];

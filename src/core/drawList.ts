@@ -42,6 +42,8 @@ export interface DrawLayer {
   geomTransform?: string;
   opacity: number;
   body: DrawItem[];
+  /** The user's name for the layer (only `named` layers; echo copies have none). SVG export writes it as an id. */
+  label?: { name: string; named?: true; group: boolean };
 }
 /** A filled / stroked outline (path, rectangle or ellipse) with its values at this moment. */
 export interface DrawShape { kind: 'shape'; node: SceneNode; props: BaseProps; t: number }
@@ -99,6 +101,7 @@ function nodeItems(nd: SceneNode, t: number, fps: number): DrawItem[] {
   const out: DrawItem[] = [];
   for (let k = count; k >= 1; k--) {
     const g = layerItem(src, echoTime(nd, t, k, fps), fps);
+    if (g) delete g.label; // an echo is a copy: the name stays on the layer itself
     if (g) out.push({ kind: 'fade', opacity: ECHO_FADE ** k, body: [g] });
   }
   if (own) out.push(own);
@@ -130,6 +133,7 @@ function layerItem(original: SceneNode, t: number, fps: number): DrawLayer | nul
     ...(node.shadow && node.shadow.opacity > 0 ? { shadow: node.shadow } : {}),
     ...(node.geom.transform ? { geomTransform: node.geom.transform } : {}),
     opacity: p.opacity, body,
+    ...(original.named ? { label: { name: original.name, named: true as const, group: original.type === 'group' } } : {}),
   };
 }
 

@@ -119,6 +119,25 @@ Feature hooks inside the draw list: width profiles become filled outlines
   (`core/mp4.ts`), WebM / VP9 with optional alpha (`core/webm.ts`); audio tracks for FoxPack.
 - Options: scale or custom width, transparent background, loop / once, selected layers only,
   clips. `exportCheck` warns about things viewers may lack (fonts…).
+- **Layer names** (`SvgOptions.names`: `'off'` default, `'ids'`; *Keep layer names* in the dialog,
+  remembered in `localStorage` `velori.export.keepNames`): only `named` layers (see
+  [architecture.md](architecture.md)). `core/svgNames.ts`: `svgIdFrom` cleans a name into an id,
+  `IdBook` keeps ids unique per file (`arm`, `arm_2`; ids that look made up, like `kf…` or
+  `path12`, get a `_` in front so they can't clash with Velori's own), `layerName` gives
+  `{ id, dataName?, label }` (`data-name` only when it differs from the id), `nameMarkup` puts
+  them on the markup's one outer element or on a `<g>` round it, plus `<title>` for groups.
+  - Still SVG: `DrawLayer.label` (set by `layerItem` for named layers, removed from echo copies;
+    other renderers ignore it); `drawItemSvg` names a layer's outer markup (with shadow / blend
+    wrappers) and a named masked layer round the `<mask>` and the masked group (module-level
+    `nameBook` while `staticSvg` runs).
+  - Animated SVG: `Ctx.names`; `listMarkup(…, decorate)` (`core/masks.ts`) names each list entry
+    after it is written: the layer with its echoes, a masked layer round its mask, a mask layer
+    inside its `<mask>`. `mergedList` keeps named layers out of merged paths (`mergeSiblings`'s
+    `keepApart`). `clipsSvg` shares one `IdBook`, so a layer in the second clip is `arm_2`.
+  - With names off the output is byte-for-byte what it was before (checked on every example).
+  - Import (`importedName`) reads them back: an id that is the label cleaned up (with a `_2`
+    suffix) is not added to the name; the importer's `flatten` gives a named group's name to the
+    masked layer inside it, so masked layers round-trip.
 
 ## Optimize, suggestions, visual check
 

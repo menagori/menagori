@@ -2,6 +2,7 @@ import { PlotWizard } from './PlotWizard';
 import { isStill } from '../core/projectMode';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { animatedSvg, clipsSvg, exportCheck } from '../core/svgExport';
+import type { SvgNames } from '../core/svgNames';
 import { describeReport } from '../core/optimize';
 import { applySuggestion, applySuggestions, optimizeAnimation, selectNode } from '../state/actions';
 import { layerBytes, listSuggestions, measurableLayers, suggestionSaving, svgBytes } from '../core/suggest';
@@ -58,6 +59,8 @@ export function ExportDialog() {
   const [loop, setLoop] = useState(true);
   const [transparent, setTransparent] = useState(false);
   const [precision, setPrecision] = useState<'auto' | 'high'>('auto');
+  const [keepNames, setKeepNamesState] = useState(readKeepNames);
+  const setKeepNames = (on: boolean) => { setKeepNamesState(on); try { localStorage.setItem(KEEP_NAMES_KEY, on ? '1' : '0'); } catch { /* private window: just for now */ } };
   /** What to export when the project has clips: 'all' (the whole timeline), a clip id, 'each' or 'one-svg'. */
   const [clipMode, setClipMode] = useState('all');
   const [busy, setBusy] = useState<{ done: number; total: number; label: string } | null>(null);
@@ -89,6 +92,8 @@ export function ExportDialog() {
   const raster = format !== 'svg' && format !== 'svg-still' && format !== 'lottie';
   const canTransparent = ['svg', 'svg-still', 'lottie', 'png', 'png-seq', 'webm', 'webp', 'apng', 'sprite'].includes(format);
   const canLoop = ['svg', 'gif', 'webp', 'apng'].includes(format);
+  const svgFormat = format === 'svg' || format === 'svg-still';
+  const names = svgFormat && keepNames ? 'ids' as const : 'off' as const;
   const notes = exportCheck(project, format);
   if (format === 'webm' && transparent) notes.push('Transparent WebM plays in Chrome, Edge and Firefox. Safari shows a black background; give Safari users WebP or APNG.');
   const frames = Math.round(project.duration * project.fps);
@@ -105,7 +110,7 @@ export function ExportDialog() {
     setBusy({ done: 0, total: 1, label: 'Starting' });
     try {
       const src = onlySelected && getState().selectedIds.length ? onlyLayers(getState().project, getState().selectedIds) : getState().project;
-      const opts = { format, scale: effScale, loop, transparent: canTransparent && transparent, time, quality: quality / 100, columns, precision };
+      const opts = { format, scale: effScale, loop, transparent: canTransparent && transparent, time, quality: quality / 100, columns, precision, names };
       const live = getState().project.clips ?? [];
       const progress = (done: number, total: number, label: string) => setBusy({ done, total, label });
       const { blob, filename } = (mode === 'each' || mode === 'one-svg') && live.length
@@ -197,6 +202,11 @@ export function ExportDialog() {
               <input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} disabled={!!busy} /> Transparent background
             </label>
           )}
+          {svgFormat && (
+            <label className="check" title="Puts the names you gave your layers into the file as IDs, for people who style or script it. Layers you never renamed stay out. Off: smaller file.">
+              <input type="checkbox" checked={keepNames} onChange={(e) => setKeepNames(e.target.checked)} disabled={!!busy} /> Keep layer names
+            </label>
+          )}
           <span className="muted export-summary">
             {format === 'png' || format === 'svg-still' ? `${still ? 'The picture' : `Frame at ${time.toFixed(2)}s`} · ${w} × ${h}` : format === 'lottie' ? `${frames} frames at ${project.fps} fps · ${w} × ${h}${clips.length && mode === 'all' ? ` · ${clips.length} clip markers` : ''}` : format === 'svg' ? (mode === 'one-svg' ? `${clips.length} clips · the first plays; switch with data-clip="name" on the <svg> · ${w} × ${h}` : `Pure CSS, no scripts · shown at ${w} × ${h}`) : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
           </span>
@@ -210,6 +220,7 @@ export function ExportDialog() {
             transparent={transparent}
             precision={precision}
             setPrecision={setPrecision}
+            names={names}
             busy={!!busy}
           />
         )}
@@ -243,6 +254,12 @@ export function ExportDialog() {
   );
 }
 
+/** Keep layer names (SVG export): remembered on this device. */
+const KEEP_NAMES_KEY = 'velori.export.keepNames';
+function readKeepNames(): boolean {
+  try { return localStorage.getItem(KEEP_NAMES_KEY) === '1'; } catch { return false; }
+}
+
 const fmtBytes = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : b >= 1024 ? `${(b / 1024).toFixed(1)} KB` : `${b} B`);
 
 async function gzipSize(text: string): Promise<number | null> {
@@ -255,7 +272,7 @@ async function gzipSize(text: string): Promise<number | null> {
  * Animated SVG: the file size (and gzipped, as most web servers send it), path precision, and
  * the Optimize button (safe changes only, one undo step) with what it did.
  */
-function SvgSizePanel({ project, loop, transparent, precision, setPrecision, busy, allClips }: { project: Project; loop: boolean; transparent: boolean; precision: 'auto' | 'high'; setPrecision: (p: 'auto' | 'high') => void; busy: boolean; allClips?: boolean }) {
+function SvgSizePanel({ project, loop, transparent, precision, setPrecision, names, busy, allClips }: { project: Project; loop: boolean; transparent: boolean; precision: 'auto' | 'high'; setPrecision: (p: 'auto' | 'high') => void; names: SvgNames; busy: boolean; allClips?: boolean }) {
   const [size, setSize] = useState<{ raw: number; gz: number | null } | null>(null);
   const [done, setDone] = useState<{ lines: string[]; before: number } | null>(null);
   useEffect(() => {
@@ -265,14 +282,14 @@ function SvgSizePanel({ project, loop, transparent, precision, setPrecision, bus
       await warmPouches(allClips && project.clips?.length ? project.clips.map((c) => clipProject(project, c)) : [project], () => alive);
       if (!alive) return;
       const text = allClips && project.clips?.length
-        ? clipsSvg(project, project.clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent, precision })
-        : animatedSvg(project, { loop, transparent, precision });
+        ? clipsSvg(project, project.clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent, precision, names })
+        : animatedSvg(project, { loop, transparent, precision, names });
       const raw = new Blob([text]).size;
       const gz = await gzipSize(text);
       if (alive) setSize({ raw, gz });
     }, 120);
     return () => { alive = false; window.clearTimeout(id); };
-  }, [project, loop, transparent, precision, allClips]);
+  }, [project, loop, transparent, precision, names, allClips]);
 
   const [check, setCheck] = useState<{ done: number; total: number; result?: CheckResult } | null>(null);
   const run = async () => {

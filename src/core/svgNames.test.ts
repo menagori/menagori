@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { idMatchesLabel, importedName, isGeneratedId, styledClasses, svgIdFrom } from './svgNames';
+import { readFileSync, readdirSync } from 'node:fs';
+import { IdBook, idMatchesLabel, importedName, isGeneratedId, layerName, nameMarkup, outerElement, styledClasses, svgIdFrom } from './svgNames';
+import { animatedSvg, clipsSvg, staticSvg } from './svgExport';
+import { parseProject } from './projectFile';
+import { makeShape } from './shapes';
+import { defaultBase } from './types';
+import type { Project, SceneNode } from './types';
 
 test('a name as an SVG id', () => {
   assert.equal(svgIdFrom('Left arm'), 'Left_arm');
@@ -52,5 +58,80 @@ test('imported names: label first, own id and classes kept in the name', () => {
   assert.equal(importedName({ className: 'spin slow' }), '.spin.slow');
   // An id that can't be a token stays out (it could not be written back).
   assert.equal(importedName({ id: 'my arm', label: 'Arm' }), 'Arm');
+});
+
+test('unique ids, in writing order; Velori-like ids kept apart', () => {
+  const b = new IdBook();
+  assert.deepEqual(['arm', 'arm', 'leg', 'arm', 'kfg-1', 'path12', ''].map((w) => b.take(w)), ['arm', 'arm_2', 'leg', 'arm_3', '_kfg-1', '_path12', '']);
+  assert.ok(!isGeneratedId('_kfg-1') && !isGeneratedId('_path12'));
+});
+
+test('only named layers get attributes; data-name only when the id differs', () => {
+  const b = new IdBook();
+  assert.equal(layerName({ name: 'Rectangle 3' }, b), null);
+  assert.deepEqual(layerName({ name: 'hero', named: true }, b), { id: 'hero', label: 'hero' });
+  assert.deepEqual(layerName({ name: 'Left  arm', named: true }, b), { id: 'Left_arm', dataName: 'Left arm', label: 'Left arm' });
+  assert.deepEqual(layerName({ name: 'hero', named: true }, b), { id: 'hero_2', dataName: 'hero', label: 'hero' });
+  assert.deepEqual(layerName({ name: '★', named: true }, b), { dataName: '★', label: '★' });
+});
+
+test('names go on the one outer element, else on a group round the markup', () => {
+  assert.deepEqual(outerElement('<g a="1"><path d="M0 0"/></g>'), { tag: 'g', openEnd: 9, selfClosing: false });
+  assert.deepEqual(outerElement('<path d="M0 0"/>'), { tag: 'path', openEnd: 16, selfClosing: true });
+  assert.equal(outerElement('<defs></defs><g></g>'), null);
+  assert.equal(outerElement('<g></g><g></g>'), null);
+  const a = { id: 'arm', dataName: 'Arm "L"', label: 'Arm "L"' };
+  assert.equal(nameMarkup('<g class="c0"><path/></g>', a), '<g class="c0" id="arm" data-name="Arm &quot;L&quot;"><path/></g>');
+  assert.equal(nameMarkup('<g><path/></g>', a, true), '<g id="arm" data-name="Arm &quot;L&quot;"><title>Arm &quot;L&quot;</title><path/></g>');
+  assert.equal(nameMarkup('<path d="M0 0"/>', { id: 'x', label: 'x' }), '<path d="M0 0" id="x"/>');
+  assert.equal(nameMarkup('<path d="M0 0"/>', { id: 'x', label: 'x' }, true), '<g id="x"><title>x</title><path d="M0 0"/></g>');
+  assert.equal(nameMarkup('<defs/><g/>', { id: 'x', label: 'x' }), '<g id="x"><defs/><g/></g>');
+  assert.equal(nameMarkup('<g id="kf-1"/>', { id: 'x', label: 'x' }), '<g id="x"><g id="kf-1"/></g>');
+});
+
+const examples = readdirSync('examples').filter((f) => f.endsWith('.velori.json')).sort();
+const nameAll = (nodes: SceneNode[]) => nodes.forEach((n, i) => { n.name = i % 3 ? 'part' : `Part ${n.name}`; n.named = true; if (n.children) nameAll(n.children); });
+const ids = (svg: string) => [...svg.matchAll(/<[a-zA-Z][^>]*?\sid="([^"]*)"/g)].map((m) => m[1]);
+
+test('every example: names off writes no names; on, every id is unique and every named layer is in the file', () => {
+  for (const f of examples) {
+    const p = parseProject(readFileSync(`examples/${f}`, 'utf8'));
+    assert.ok(!/data-name=/.test(animatedSvg(p)), f);
+    nameAll(p.nodes);
+    for (const svg of [animatedSvg(p, { names: 'ids' }), staticSvg(p, p.duration / 2, { names: 'ids' })]) {
+      const all = ids(svg);
+      assert.equal(new Set(all).size, all.length, `${f}: repeated id`);
+      assert.ok(!/<[a-zA-Z][^>]*\sid="[^"]*"[^>]*\sid="/.test(svg), `${f}: two ids on one element`);
+      assert.ok(all.some((id) => id === 'part' || id.startsWith('Part_')), `${f}: no names written`);
+    }
+  }
+});
+
+const art = (): Project => ({ format: 'velori', version: 1, name: 't', width: 200, height: 200, fps: 30, duration: 1, background: '#fff', nodes: [] });
+
+test('named layers: not merged, titles on groups, masks named round the mask', () => {
+  const p = art();
+  const sq = (x: number, name: string) => makeShape('rect', { x, y: 0 }, { x: x + 20, y: 20 }, { fill: '#f00', stroke: 'none', strokeWidth: 0 } as never, name);
+  const [a, b, ...more] = [sq(0, 'A'), sq(30, 'B'), sq(60, 'C'), sq(90, 'D'), sq(120, 'E')];
+  a.named = true;
+  const g: SceneNode = { id: 'grp', name: 'Fox head', named: true, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [a, b, ...more] };
+  p.nodes = [g];
+  const paths = (svg: string) => (svg.match(/<path/g) ?? []).length;
+  // Off: the red squares merge into one path.
+  assert.equal(paths(animatedSvg(p)), 1);
+  const on = animatedSvg(p, { names: 'ids' });
+  assert.equal(paths(on), 2, 'the named square stays its own, the rest still merge');
+  assert.match(on, /id="Fox_head" data-name="Fox head"><title>Fox head<\/title>/);
+  assert.match(on, /id="A"/);
+  assert.match(staticSvg(p, 0, { names: 'ids' }), /id="Fox_head" data-name="Fox head"><title>Fox head<\/title>/);
+  // A masked named layer: the name holds the mask and the masked group.
+  const m = makeShape('ellipse', { x: 0, y: 0 }, { x: 40, y: 40 }, { fill: '#000', stroke: 'none', strokeWidth: 0 } as never, 'M');
+  b.mask = { id: m.id };
+  b.named = true; b.name = 'Window';
+  g.children = [m, a, b, ...more];
+  for (const svg of [animatedSvg(p, { names: 'ids' }), staticSvg(p, 0, { names: 'ids' })]) assert.match(svg, /<g id="Window"><mask /);
+  // Clips: one book for the file.
+  const c = clipsSvg(p, [{ name: 'one', project: p, loop: true }, { name: 'two', project: p, loop: true }], { names: 'ids' });
+  assert.ok(c.includes('id="Window"') && c.includes('id="Window_2"'));
 });
 
