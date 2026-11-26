@@ -43,7 +43,7 @@ export const PEN_SLOTS: { id: PenSlot; label: string; tip: string }[] = [
 export const PEN_ACTIONS: Record<PenAction, { label: string; tip: string }> = {
   undo: { label: 'Undo', tip: 'Undo the last change (with the Pen, while drawing a path: its last point)' },
   redo: { label: 'Redo', tip: 'Redo what was undone' },
-  toolSwitch: { label: 'Tool\'s own switch', tip: 'Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run the last script again' },
+  toolSwitch: { label: 'Tool\'s own switch', tip: 'Extend ⇄ Shorten, Pencil ⇄ Erase, Low-poly: Connect ⇄ Move, Pen: finish the path, Polish: run the last script again' },
   quickMenu: { label: 'Quick menu', tip: 'The round menu of tools at the pen tip' },
   previousTool: { label: 'Previous tool', tip: 'Back to the tool used before this one' },
   nextAssistant: { label: 'Next assistant', tip: 'Snap to the next drawing assistant (1, 2, 3 …); after the last one, to none (drawing freely)' },

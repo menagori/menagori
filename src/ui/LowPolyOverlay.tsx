@@ -1,9 +1,12 @@
 // The Low-poly tool on the canvas. Over the mesh being built (the selected group, or the group of
 // the selected face):
 //  - click on empty canvas: start an outline; click its first point (or Enter, or double-click) to close it
-//  - click inside a face or on an edge: a new point splits it (hold to place it exactly)
+//  - click inside a face or on an edge: a new point splits it (hold inside a face to place it exactly)
 //  - click outside the mesh: start another outline (its corners join the mesh's where they meet)
-//  - drag a point: every face on it follows · Alt-click an edge: flip it
+//  - Connect mode (default): drag from a point or a side to draw a line (core/mesh.connect): to an
+//    outline side outside → a triangle; across faces → a knife cut; outline point to outline point → a fill
+//  - Move mode: drag a point (every face on it follows) or a side (both ends); L switches modes
+//  - Alt-drag a point moves it in either mode · Alt-click an edge: flip it
 //  - nothing is tidied by itself: only where you click changes (Tidy triangles in the bar asks for it)
 //  - Backspace: remove the point under the pointer, else the face under it (or the last outline point) · Esc: drop the outline
 //  - Shift-click faces (or Shift-drag round them) to pick them, then Make part: they turn on their own at the joint
@@ -13,12 +16,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { findNode } from '../core/tree';
 import type { Vec } from '../core/types';
-import { addPoint, delaunay, edges, faceAt, flip, moveVertex, nearestEdge, nearestVertex, removeFace, removeVertex, boundary } from '../core/mesh';
-import type { Mesh } from '../core/mesh';
+import { addPoint, anchorAt, anchorPos, boundary, connect, delaunay, edges, faceAt, flip, moveEdge, moveVertex, nearestEdge, nearestVertex, removeFace, removeVertex } from '../core/mesh';
+import type { Anchor, ConnectResult, Mesh } from '../core/mesh';
 import { apply, insideMatrix, invert, readMesh } from '../core/meshGroup';
 import type { Mat2D } from '../core/drawList';
 import { mulMat } from '../core/drawList';
-import { editMesh, lowPolyOutline, lowPolyTarget, makeMeshPart, moveJoinedArt, selectNode } from '../state/actions';
+import { editMesh, lowPolyOutline, lowPolyTarget, makeMeshPart, moveJoinedArt, selectNode, toggleLowPolyMode } from '../state/actions';
 import { facesInLasso, planPart } from '../core/meshParts';
 import { beginGesture, getState, showToast, useEditor } from '../state/store';
 import { prepareReferences, snapToImageEdge } from './lowPolyRef';
@@ -45,6 +48,8 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   const [picks, setPicks] = useState<string[]>([]);
   const [hinge, setHinge] = useState<Vec | null>(null);
   const [lasso, setLasso] = useState<Vec[] | null>(null);
+  /** A line being drawn in Connect mode: its ends, what letting go would do, the pointer (screen). */
+  const [line, setLine] = useState<{ from: Anchor; to: Anchor; r: ConnectResult; at: Vec } | null>(null);
   const active = tool === 'lowpoly';
   const target = active ? lowPolyTarget() : null;
   const group = target ? findNode(project.nodes, target) : null;
@@ -78,6 +83,8 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
       if (e.key === 'Escape' && draft.length) { setDraft([]); e.stopImmediatePropagation(); e.preventDefault(); }
       else if (e.key === 'Escape' && picks.length) { setPicks([]); setHinge(null); e.stopImmediatePropagation(); e.preventDefault(); }
       else if (e.key === 'Enter' && draft.length >= 3) { closeOutline(draft); e.stopImmediatePropagation(); e.preventDefault(); }
+      // L again: Connect ⇄ Move.
+      else if ((e.key === 'l' || e.key === 'L') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !line) { toggleLowPolyMode(); e.stopImmediatePropagation(); e.preventDefault(); }
       else if (e.key === 'Backspace' || e.key === 'Delete') {
         if (draft.length) { setDraft(draft.slice(0, -1)); e.stopImmediatePropagation(); e.preventDefault(); return; }
         const hit = cursor && mesh && frame?.fromScreen ? nearestVertex(mesh, apply(frame.fromScreen, cursor), HIT / frame.k) : -1;
@@ -175,33 +182,109 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
       editMesh(target!, (m) => { const a = nearestVertex(m, mesh!.verts[it.a], 0.01), b = nearestVertex(m, mesh!.verts[it.b], 0.01); const f = a >= 0 && b >= 0 ? flip(m, a, b) : null; if (!f) showToast('This edge cannot flip: the two triangles together are not convex.'); return f; });
       return;
     }
-    if (it.kind === 'outline') {
-      // On another mesh's face: switch to that mesh. Otherwise start an outline here.
-      const layer = layerRef.current!;
-      layer.style.pointerEvents = 'none';
-      const hitEl = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('svg.artboard [data-node-id]');
-      layer.style.pointerEvents = '';
-      const hitId = hitEl?.getAttribute('data-node-id');
-      if (hitId && !mesh?.faces.some((f) => f.id === hitId)) {
-        const hn = findNode(getState().project.nodes, hitId);
-        if (hn) { selectNode(hitId); return; }
-      }
-      // Starting on a corner of the mesh: exactly there.
-      const v0 = mesh ? nearestVertex(mesh, p, tol) : -1;
-      setDraft([v0 >= 0 && frame.toScreen ? apply(frame.screenToArt, apply(frame.toScreen, mesh!.verts[v0])) : art]);
-      return;
+    const mode = toolOptions.lpMode ?? 'connect';
+    if (mesh && !e.altKey) {
+      const from = anchorAt(mesh, p, tol);
+      // Connect: a line from a point or a side, or from outside the mesh to a side.
+      if (mode === 'connect' && (from.kind !== 'free' || faceAt(mesh, p) < 0)) { lineGesture(s, from, it, e.clientX, e.clientY, art, p); return; }
+      // Move: drag a side (both its ends).
+      if (mode === 'move' && from.kind === 'edge') { sideGesture(s, from, it); return; }
     }
-    // A point to drag: an existing one, or the one just added.
+    if (it.kind === 'outline') { startOutline(e.clientX, e.clientY, art, p); return; }
+    pointGesture(s, it);
+  };
+
+  /** Outside the mesh: switch to the mesh clicked on, or start an outline here. */
+  function startOutline(clientX: number, clientY: number, art: Vec, p: Vec) {
+    const layer = layerRef.current!;
+    layer.style.pointerEvents = 'none';
+    const hitEl = document.elementFromPoint(clientX, clientY)?.closest?.('svg.artboard [data-node-id]');
+    layer.style.pointerEvents = '';
+    const hitId = hitEl?.getAttribute('data-node-id');
+    if (hitId && !mesh?.faces.some((f) => f.id === hitId)) {
+      const hn = findNode(getState().project.nodes, hitId);
+      if (hn) { selectNode(hitId); return; }
+    }
+    // Starting on a corner of the mesh: exactly there.
+    const v0 = mesh ? nearestVertex(mesh, p, tol) : -1;
+    setDraft([v0 >= 0 && frame!.toScreen ? apply(frame!.screenToArt, apply(frame!.toScreen, mesh!.verts[v0])) : art]);
+  }
+
+  /** A click (no drag) on a point or a side, the same in both modes. */
+  function clickOn(it: ReturnType<typeof intent>) {
+    // On a shared corner of the picked faces: that is where the part will turn.
+    if (it.kind === 'vertex' && plan?.shared.includes(it.v)) setHinge(mesh!.verts[it.v]);
+    else if (it.kind === 'add') editMesh(target!, () => it.result);
+  }
+
+  /** Connect mode: draw a line; letting go joins what it ends on (a click instead splits or starts an outline). */
+  function lineGesture(start: Vec, from: Anchor, it: ReturnType<typeof intent>, clientX: number, clientY: number, art: Vec, p: Vec) {
+    const m0 = mesh!;
+    let moved = false, last: ConnectResult | null = null;
+    const end = (ev: PointerEvent) => anchorAt(m0, toInside(toArtSnapped(local(ev), ev.metaKey || ev.ctrlKey)), tol);
+    const move = (ev: PointerEvent) => {
+      const q = local(ev);
+      if (!moved && Math.hypot(q.x - start.x, q.y - start.y) < 3) return;
+      moved = true;
+      const to = end(ev);
+      last = connect(m0, from, to);
+      setLine({ from, to, r: last, at: q });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setLine(null);
+      if (!moved) { if (from.kind === 'free') startOutline(clientX, clientY, art, p); else clickOn(it); return; }
+      const r = last as ConnectResult | null;
+      if (r && r.how !== 'none') editMesh(target!, () => r.mesh);
+      else if (r?.reason) showToast(r.reason);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  /** Move mode: drag a side, both ends together (a click instead splits it). */
+  function sideGesture(start: Vec, side: Extract<Anchor, { kind: 'edge' }>, it: ReturnType<typeof intent>) {
+    const m0 = mesh!, fr = frame!;
+    const A0 = m0.verts[side.a], B0 = m0.verts[side.b];
+    const p0 = toInside(apply(fr.screenToArt, start));
+    let began = false, cur = { A: A0, B: B0 };
+    const own = new Set(m0.faces.map((f) => f.id!).filter(Boolean));
+    const insideToArt = (q: Vec) => apply(fr.screenToArt, apply(fr.toScreen!, q));
+    const move = (ev: PointerEvent) => {
+      const q = local(ev);
+      if (!began && Math.hypot(q.x - start.x, q.y - start.y) < 3) return;
+      if (!began) { beginGesture(); began = true; }
+      const p1 = toInside(apply(fr.screenToArt, q));
+      const next = { A: { x: A0.x + p1.x - p0.x, y: A0.y + p1.y - p0.y }, B: { x: B0.x + p1.x - p0.x, y: B0.y + p1.y - p0.y } };
+      const was = cur;
+      editMesh(target!, (m) => { const a = nearestVertex(m, was.A, 0.01), b = nearestVertex(m, was.B, 0.01); return a >= 0 && b >= 0 ? moveEdge(m, a, b, { x: next.A.x - was.A.x, y: next.A.y - was.A.y }) : null; }, false);
+      moveJoinedArt(insideToArt(was.A), insideToArt(next.A), own);
+      moveJoinedArt(insideToArt(was.B), insideToArt(next.B), own);
+      cur = next;
+      setCursor({ ...q, alt: ev.altKey });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      if (!began) clickOn(it);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  /** A point to drag: an existing one (Move mode), or one just added in a face or on a side. */
+  function pointGesture(start: Vec, it: Extract<ReturnType<typeof intent>, { kind: 'vertex' | 'add' }>) {
+    const fr = frame!;
     let at: Vec;
     if (it.kind === 'add') {
       editMesh(target!, () => it.result);
       at = it.result.verts[it.v];
     } else at = mesh!.verts[it.v];
     let began = it.kind === 'add';
-    const start = s;
     // The mesh's own faces move with editMesh; other layers' corners on the same spot follow (parts).
     const own = new Set(mesh?.faces.map((f) => f.id!).filter(Boolean) ?? []);
-    const insideToArt = (q: Vec) => apply(frame.screenToArt, apply(frame.toScreen!, q));
+    const insideToArt = (q: Vec) => apply(fr.screenToArt, apply(fr.toScreen!, q));
     const move = (ev: PointerEvent) => {
       const q = local(ev);
       if (!began && Math.hypot(q.x - start.x, q.y - start.y) < 3) return;
@@ -216,12 +299,11 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      // A click (no drag) on a shared corner of the picked faces: that is where the part will turn.
-      if (!began && it.kind === 'vertex' && plan?.shared.includes(it.v)) setHinge(mesh!.verts[it.v]);
+      if (!began) clickOn(it);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-  };
+  }
 
   const onDouble = () => { if (frame && draft.length >= 3) closeOutline(draft); };
 
@@ -233,7 +315,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   const S = (p: Vec) => (frame?.toScreen ? apply(frame.toScreen, p) : p);
   const A = (p: Vec) => (frame ? apply(frame.artToScreen, p) : p);
   let preview: React.ReactNode = null;
-  if (cursor && frame && !draft.length) {
+  if (cursor && frame && !draft.length && !line) {
     const p = toInside(apply(frame.screenToArt, cursor));
     const it = intent(p, cursor.alt);
     if (it.kind === 'vertex') { const q = S(mesh!.verts[it.v]); preview = <circle className="lp-hot" cx={q.x} cy={q.y} r={7} />; }
@@ -263,6 +345,18 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
         {plan && frame && (() => { const q = S(plan.hinge); return <g className="lp-hinge"><circle cx={q.x} cy={q.y} r={8} /><line x1={q.x - 11} y1={q.y} x2={q.x + 11} y2={q.y} /><line x1={q.x} y1={q.y - 11} x2={q.x} y2={q.y + 11} /></g>; })()}
         {lasso && <polygon className="lp-lasso" points={lasso.map((q) => `${q.x},${q.y}`).join(' ')} />}
         {preview}
+        {line && mesh && frame && (() => {
+          const a = S(anchorPos(mesh, line.from)), b = S(anchorPos(mesh, line.to)), r = line.r;
+          const ok = r.how !== 'none';
+          return (
+            <g className={ok ? 'lp-line' : 'lp-line bad'}>
+              {ok && r.faces.map((fi) => <polygon key={fi} className="lp-line-face" points={r.mesh.faces[fi].v.map((k) => { const q = S(r.mesh.verts[k]); return `${q.x},${q.y}`; }).join(' ')} />)}
+              {line.to.kind === 'edge' && (() => { const p = S(mesh.verts[line.to.a]), q = S(mesh.verts[line.to.b]); return <line className="lp-line-side" x1={p.x} y1={p.y} x2={q.x} y2={q.y} />; })()}
+              {line.to.kind === 'vertex' && <circle className="lp-hot" cx={b.x} cy={b.y} r={7} />}
+              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+            </g>
+          );
+        })()}
         {draft.length > 0 && frame && (
           <g className="lp-draft">
             <polyline points={[...draft.map(A), ...(cursor ? [cursor] : [])].map((q) => `${q.x},${q.y}`).join(' ')} />
@@ -270,6 +364,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
           </g>
         )}
       </svg>
+      {line && line.r.how === 'none' && line.r.reason && <div className="lp-why" style={{ left: line.at.x + 14, top: line.at.y + 14 }}>{line.r.reason}</div>}
       {plan && (
         <div className="lp-parts" onPointerDown={(e) => e.stopPropagation()}>
           <span>{pickedIdx.length} face{pickedIdx.length > 1 ? 's' : ''} picked · {plan.shared.length === 1 ? 'one shared corner: turns without gaps' : plan.shared.length ? `${plan.shared.length} shared corners (red): click one to turn there; a joint cap will cover the gap` : 'loose: turns round its middle'}</span>
@@ -282,7 +377,9 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
         <div className="lp-hint">{draft.length
           ? `Outline: ${draft.length} point${draft.length > 1 ? 's' : ''} · click the first point, Enter or double-click to close · Backspace takes one back · Esc drops it`
           : mesh
-            ? 'Click in a face or on an edge to add a point · outside to start a new outline · drag points · Alt-click an edge to flip · Backspace removes the point (or face) under the pointer · Shift-click or Shift-drag faces to make a part'
+            ? (toolOptions.lpMode ?? 'connect') === 'connect'
+              ? 'Connect: drag from a point or a side to a side: a triangle joins them · across faces: a cut · click in a face or on an edge to add a point · L: Move · Alt-click an edge to flip · Shift-click faces to make a part'
+              : 'Move: drag points or sides · click in a face or on an edge to add a point · L: Connect · Alt-click an edge to flip · Backspace removes the point (or face) under the pointer · Shift-click faces to make a part'
             : 'Click round the shape to outline it (over a reference image, points snap to its edges; ⌘/Ctrl: free)'}</div>
       )}
     </div>

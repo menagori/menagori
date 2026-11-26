@@ -275,6 +275,231 @@ export function moveVertex(mesh: Mesh, v: number, p: MVec): Mesh {
   return m;
 }
 
+/** Moves both ends of the edge a–b by d (Move mode: dragging a side). */
+export function moveEdge(mesh: Mesh, a: number, b: number, d: MVec): Mesh {
+  const m = clone(mesh);
+  for (const v of [a, b]) m.verts[v] = { ...m.verts[v], x: m.verts[v].x + d.x, y: m.verts[v].y + d.y };
+  return m;
+}
+
+// ---------- lines: a triangle, a knife cut or a fill ----------
+
+/** Where a line starts or ends: on a point, on a side (t along it), or anywhere else. */
+export type Anchor = { kind: 'vertex'; v: number } | { kind: 'edge'; a: number; b: number; t: number } | { kind: 'free'; p: MVec };
+
+export interface ConnectResult {
+  mesh: Mesh;
+  how: 'triangle' | 'knife' | 'fill' | 'none';
+  /** Why nothing happens (how = none), in a few plain words. */
+  reason?: string;
+  /** The faces made or cut (indices into mesh.faces), for the preview. */
+  faces: number[];
+}
+
+/** What is under p: a point, else a side (not right at its ends), else nothing. */
+export function anchorAt(m: Mesh, p: MVec, tol: number): Anchor {
+  const v = nearestVertex(m, p, tol);
+  if (v >= 0) return { kind: 'vertex', v };
+  const e = nearestEdge(m, p, tol);
+  if (e && e.t > 0.02 && e.t < 0.98) return { kind: 'edge', a: e.a, b: e.b, t: e.t };
+  return { kind: 'free', p: { x: p.x, y: p.y } };
+}
+
+export function anchorPos(m: Mesh, A: Anchor): MVec {
+  if (A.kind === 'vertex') return m.verts[A.v];
+  if (A.kind === 'free') return A.p;
+  const P = m.verts[A.a], Q = m.verts[A.b];
+  return { x: P.x + (Q.x - P.x) * A.t, y: P.y + (Q.y - P.y) * A.t };
+}
+
+const segCross = (p1: MVec, p2: MVec, q1: MVec, q2: MVec) => {
+  const d1 = cross(q1, q2, p1), d2 = cross(q1, q2, p2), d3 = cross(p1, p2, q1), d4 = cross(p1, p2, q2);
+  return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
+};
+
+/** A new vertex at p on the edge a–b, put into every face along it (no face is split). */
+function insertOnEdge(m: Mesh, a: number, b: number, p: MVec): number {
+  const A = m.verts[a], B = m.verts[b];
+  const z = A.z !== undefined || B.z !== undefined ? ((A.z ?? 0) + (B.z ?? 0)) / 2 : undefined;
+  m.verts.push({ x: p.x, y: p.y, ...(z !== undefined ? { z } : {}) });
+  const n = m.verts.length - 1;
+  for (const f of m.faces) {
+    const k = f.v.findIndex((x, i) => { const y = f.v[(i + 1) % f.v.length]; return (x === a && y === b) || (x === b && y === a); });
+    if (k >= 0) f.v.splice(k + 1, 0, n);
+  }
+  return n;
+}
+
+/** Points and sides the segment P–Q runs through, in order along it (s from 0 to 1, ends left out). */
+function lineEvents(m: Mesh, P: MVec, Q: MVec, ends: Set<number>): { s: number; v?: number; e?: { a: number; b: number } }[] {
+  const dx = Q.x - P.x, dy = Q.y - P.y, l2 = dx * dx + dy * dy, len = Math.sqrt(l2);
+  const eps = 1e-6, near = 1e-6 * Math.max(1, len);
+  const out: { s: number; v?: number; e?: { a: number; b: number } }[] = [];
+  const used = new Set(m.faces.flatMap((f) => f.v));
+  const on = new Set<number>();
+  for (const i of used) {
+    if (ends.has(i)) continue;
+    const V = m.verts[i];
+    const s = ((V.x - P.x) * dx + (V.y - P.y) * dy) / l2;
+    if (s <= eps || s >= 1 - eps) continue;
+    if (Math.abs(cross(P, Q, V)) / len <= near) { out.push({ s, v: i }); on.add(i); }
+  }
+  for (const e of edges(m).values()) {
+    if (on.has(e.a) || on.has(e.b)) continue;
+    const A = m.verts[e.a], B = m.verts[e.b];
+    const ex = B.x - A.x, ey = B.y - A.y, den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-12) continue;
+    const s = ((A.x - P.x) * ey - (A.y - P.y) * ex) / den, u = ((A.x - P.x) * dy - (A.y - P.y) * dx) / den;
+    if (s > eps && s < 1 - eps && u > eps && u < 1 - eps) out.push({ s, e: { a: e.a, b: e.b } });
+  }
+  return out.sort((x, y) => x.s - y.s);
+}
+
+/** A face with these corners would sit outside the mesh: no corner inside it, no side across an edge, not on a face. */
+function fitsOutside(m: Mesh, ring: MVec[], idx: number[]): boolean {
+  if (Math.abs(area2(ring)) < 1e-9) return false;
+  const used = new Set(m.faces.flatMap((f) => f.v));
+  for (const i of used) if (!idx.includes(i) && pointInPolygon(m.verts[i], ring)) return false;
+  const es = [...edges(m).values()];
+  for (let k = 0; k < ring.length; k++) {
+    const p = ring[k], q = ring[(k + 1) % ring.length];
+    if (es.some((e) => segCross(p, q, m.verts[e.a], m.verts[e.b]))) return false;
+  }
+  const t = triangulate(ring)[0];
+  if (!t) return false;
+  const c = { x: (ring[t[0]].x + ring[t[1]].x + ring[t[2]].x) / 3, y: (ring[t[0]].y + ring[t[1]].y + ring[t[2]].y) / 3 };
+  return faceAt(m, c) < 0;
+}
+
+/** The most corners a fill may have: more is a long way round the outline, almost always a slip. */
+export const FILL_MAX = 8;
+
+const refuse = (mesh: Mesh, reason: string): ConnectResult => ({ mesh, how: 'none', reason, faces: [] });
+
+/**
+ * A line from `from` to `to`, as drawn in Connect mode. Only what the line touches changes:
+ *  - inside the mesh it is a **knife**: a point where it crosses each side, and every face it
+ *    runs through split in two along it (the bigger half keeps the layer);
+ *  - outside, from a point or a free spot to an outline side: a **triangle** on that side;
+ *  - outside, from one outline point to another: a **fill** of the gap between the line and the
+ *    outline, the way round that stays outside the mesh (at most FILL_MAX corners).
+ * Anything else is refused with a reason; the mesh is then returned unchanged.
+ */
+export function connect(mesh: Mesh, from: Anchor, to: Anchor): ConnectResult {
+  const P = anchorPos(mesh, from), Q = anchorPos(mesh, to);
+  if (dist2(P, Q) < 1e-12) return refuse(mesh, 'Draw a longer line');
+  const ends = new Set([from, to].flatMap((A) => (A.kind === 'vertex' ? [A.v] : [])));
+  const evs = lineEvents(mesh, P, Q, ends);
+  // Each stretch between the points and sides it crosses is inside the mesh, outside, or along a side.
+  const cuts = [0, ...evs.map((e) => e.s), 1];
+  const len = Math.sqrt(dist2(P, Q));
+  const parts = cuts.slice(1).map((s, i) => {
+    const t = (cuts[i] + s) / 2, M = { x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t };
+    if (nearestEdge(mesh, M, 1e-6 * Math.max(1, len))) return 'along';
+    return faceAt(mesh, M) >= 0 ? 'in' : 'out';
+  });
+  if (parts.every((x) => x === 'along')) return refuse(mesh, 'These points are already joined');
+  const inside = parts.includes('in'), outside = parts.includes('out');
+  if (inside && outside) return refuse(mesh, 'This crosses the outline: end it inside or outside');
+  if (inside) return knife(mesh, from, to, P, Q, evs);
+  if (evs.length) return refuse(mesh, 'This runs into the mesh: end on the first point or side');
+  return outsideLine(mesh, from, to);
+}
+
+function knife(mesh: Mesh, from: Anchor, to: Anchor, P: MVec, Q: MVec, evs: { s: number; v?: number; e?: { a: number; b: number } }[]): ConnectResult {
+  if (from.kind === 'free' || to.kind === 'free') return refuse(mesh, 'End on a point or a side');
+  const m = clone(mesh);
+  const place = (A: Anchor) => (A.kind === 'vertex' ? A.v : A.kind === 'edge' ? insertOnEdge(m, A.a, A.b, anchorPos(mesh, A)) : -1);
+  const way = [place(from)];
+  for (const ev of evs) way.push(ev.v ?? insertOnEdge(m, ev.e!.a, ev.e!.b, { x: P.x + (Q.x - P.x) * ev.s, y: P.y + (Q.y - P.y) * ev.s }));
+  way.push(place(to));
+  const touched = new Set<Face>();
+  for (let i = 0; i + 1 < way.length; i++) {
+    const x = way[i], y = way[i + 1];
+    const adjacent = (f: Face) => f.v.some((a, k) => { const b = f.v[(k + 1) % f.v.length]; return (a === x && b === y) || (a === y && b === x); });
+    if (m.faces.some(adjacent)) continue;
+    const mid = { x: (m.verts[x].x + m.verts[y].x) / 2, y: (m.verts[x].y + m.verts[y].y) / 2 };
+    const fi = m.faces.findIndex((f) => f.v.includes(x) && f.v.includes(y) && pointInPolygon(mid, facePts(m, f)));
+    if (fi < 0) return refuse(mesh, 'This line cannot cut here');
+    const f = m.faces[fi];
+    const k1 = f.v.indexOf(x), k2 = f.v.indexOf(y), n = f.v.length;
+    const half = (from: number, to: number) => { const out = [f.v[from]]; for (let k = from; k !== to;) { k = (k + 1) % n; out.push(f.v[k]); } return out; };
+    const h1 = half(k1, k2), h2 = half(k2, k1);
+    const big = Math.abs(area2(h1.map((i) => m.verts[i]))) >= Math.abs(area2(h2.map((i) => m.verts[i])));
+    const keep: Face = { ...f, v: big ? h1 : h2 };
+    const other: Face = { v: big ? h2 : h1, fill: f.fill, ...(f.auto ? { auto: true } : {}) };
+    touched.delete(f);
+    m.faces[fi] = keep;
+    m.faces.push(other);
+    touched.add(keep).add(other);
+  }
+  if (!touched.size) return refuse(mesh, 'These points are already joined');
+  return { mesh: m, how: 'knife', faces: m.faces.flatMap((f, i) => (touched.has(f) ? [i] : [])) };
+}
+
+function outsideLine(mesh: Mesh, from: Anchor, to: Anchor): ConnectResult {
+  const isOutline = (a: number, b: number) => edges(mesh).get(a < b ? `${a},${b}` : `${b},${a}`)?.faces.length === 1;
+  /** The face running a → b (its direction), whose colour a new neighbour takes. */
+  const faceOn = (a: number, b: number) => mesh.faces.find((f) => f.v.some((x, k) => x === a && f.v[(k + 1) % f.v.length] === b));
+  const add = (v: number[], like: Face | undefined, extra: MVec[] = [], how: ConnectResult['how'] = 'triangle'): ConnectResult => {
+    const m = clone(mesh);
+    for (const p of extra) m.verts.push({ x: p.x, y: p.y });
+    m.faces.push({ v, fill: like?.fill ?? '#888888', ...(like?.auto ? { auto: true } : {}) });
+    return { mesh: m, how, faces: [m.faces.length - 1] };
+  };
+  const [e, o] = from.kind === 'edge' ? [from, to] : [to, from];
+  if (e.kind === 'edge') {
+    if (!isOutline(e.a, e.b)) return refuse(mesh, 'End on a point or a side');
+    // In the outline's direction a → b, the new face runs b → a.
+    const [a, b] = faceOn(e.a, e.b) ? [e.a, e.b] : [e.b, e.a];
+    const like = faceOn(a, b);
+    if (o.kind === 'edge') {
+      // Two sides meeting at a corner: the triangle between them.
+      const shared = [o.a, o.b].find((x) => x === a || x === b);
+      if (shared === undefined || !isOutline(o.a, o.b)) return refuse(mesh, 'End on a point');
+      const far = o.a === shared ? o.b : o.a;
+      const ring = [b, a, far];
+      return fitsOutside(mesh, ring.map((i) => mesh.verts[i]), ring) ? add(ring, like) : refuse(mesh, 'There is no room for a triangle here');
+    }
+    const X = anchorPos(mesh, o);
+    const idx = o.kind === 'vertex' ? [b, a, o.v] : [b, a];
+    if (o.kind === 'vertex' && (o.v === a || o.v === b)) return refuse(mesh, 'These points are already joined');
+    if (!fitsOutside(mesh, [mesh.verts[b], mesh.verts[a], X], idx)) return refuse(mesh, 'There is no room for a triangle here');
+    return o.kind === 'vertex' ? add([b, a, o.v], like) : add([b, a, mesh.verts.length], like, [X]);
+  }
+  if (from.kind === 'free' && to.kind === 'free') return refuse(mesh, 'Start or end on a side');
+  if (from.kind === 'free' || to.kind === 'free') return refuse(mesh, 'End on a side: a new point needs a side to join');
+  return fill(mesh, (from as { v: number }).v, (to as { v: number }).v, faceOn);
+}
+
+/** The gap between the line u–w and the outline: the way round that stays outside the mesh (at most FILL_MAX corners). */
+function fill(mesh: Mesh, u: number, w: number, faceOn: (a: number, b: number) => Face | undefined): ConnectResult {
+  // Outline neighbours, either way round (faces need not all run the same way).
+  const nb = new Map<number, number[]>();
+  for (const [a, b] of boundary(mesh)) { nb.set(a, [...(nb.get(a) ?? []), b]); nb.set(b, [...(nb.get(b) ?? []), a]); }
+  const walk = (first: number): number[] | null => {
+    const out = [u, first];
+    for (let prev = u, cur = first; cur !== w;) {
+      const nx = (nb.get(cur) ?? []).filter((x) => x !== prev);
+      // A corner where the outline touches itself: which way it goes is a guess, so stop.
+      if (nx.length !== 1 || out.length > mesh.verts.length) return null;
+      prev = cur; cur = nx[0];
+      out.push(cur);
+    }
+    return out;
+  };
+  const ways = (nb.get(u) ?? []).map(walk).filter((c): c is number[] => !!c).sort((x, y) => x.length - y.length);
+  if (!ways.length) return refuse(mesh, 'These points are not on one outline');
+  // The way round that leaves the face outside the mesh (the other one would cover it).
+  const c = ways.find((c) => fitsOutside(mesh, c.map((i) => mesh.verts[i]), c));
+  if (!c) return refuse(mesh, 'There is no gap here to fill');
+  if (c.length > FILL_MAX) return refuse(mesh, 'Too far round: draw it in steps');
+  const m = clone(mesh);
+  const like = faceOn(c[0], c[1]) ?? faceOn(c[1], c[0]);
+  m.faces.push({ v: [...c].reverse(), fill: like?.fill ?? '#888888', ...(like?.auto ? { auto: true } : {}) });
+  return { mesh: m, how: c.length === 3 ? 'triangle' : 'fill', faces: [m.faces.length - 1] };
+}
+
 export function removeFace(mesh: Mesh, fi: number): Mesh {
   const m = clone(mesh);
   m.faces.splice(fi, 1);

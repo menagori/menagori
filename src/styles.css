@@ -821,6 +821,13 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .lp-draft polyline { fill: none; stroke: #2563eb; stroke-width: 1.5; }
 .lp-draft circle { fill: #fff; stroke: #2563eb; stroke-width: 1.5; }
 .lp-draft circle.lp-close { fill: #dbeafe; }
+.lp-line line { stroke: #2563eb; stroke-width: 2; stroke-linecap: round; }
+.lp-line .lp-line-side { stroke: #2563eb; stroke-width: 4; opacity: .5; }
+.lp-line .lp-line-face { fill: rgba(37, 99, 235, 0.16); stroke: #2563eb; stroke-width: 1.2; stroke-dasharray: 4 3; }
+.lp-line.bad line { stroke: #dc2626; stroke-dasharray: 5 4; }
+.lp-line.bad .lp-line-side { stroke: #dc2626; }
+.lp-line.bad .lp-hot { stroke: #dc2626; }
+.lp-why { position: absolute; background: #dc2626; color: #fff; font-size: 12px; padding: 3px 7px; border-radius: 5px; pointer-events: none; white-space: nowrap; }
 .lp-hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: rgba(24, 24, 27, 0.85); color: #fafafa; font-size: 12px; padding: 5px 10px; border-radius: 6px; pointer-events: none; max-width: 90%; text-align: center; }
 .lp-picked { fill: rgba(250, 204, 21, 0.35); stroke: #ca8a04; stroke-width: 1.5; }
 .lp-shared { fill: #ef4444; stroke: #fff; stroke-width: 1.5; }

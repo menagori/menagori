@@ -10,7 +10,7 @@ import { IS_MAC } from './platformKeys';
 import { isStill } from '../core/projectMode';
 import { toolShown, useStill } from './viewItems';
 import { useEffect, useState } from 'react';
-import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, nextAssistant, pasteLast, previousAssistant, selectNode, setPenBarOpen, setTool, setToolOptions, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
+import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, nextAssistant, pasteLast, previousAssistant, selectNode, setPenBarOpen, setTool, setToolOptions, toggleLowPolyMode, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
 import { findNode } from '../core/tree';
 import { shapeAt } from '../core/keyframes';
 import { canRedo, canUndo, getState, redo, setUi, showToast, undo, useEditor } from '../state/store';
@@ -31,7 +31,7 @@ function penUndo() {
   undo();
 }
 
-/** The tool's own switch: Extend ⇄ Shorten, Pencil ⇄ Erase, Pen: finish the path, Polish: run again, a polish tool: run it. */
+/** The tool's own switch: Extend ⇄ Shorten, Pencil ⇄ Erase, Low-poly: Connect ⇄ Move, Pen: finish the path, Polish: run again, a polish tool: run it. */
 function toolSwitch() {
   const s = getState();
   const pt = currentPolishTool();
@@ -43,6 +43,7 @@ function toolSwitch() {
       showToast(next === 'extend' ? 'Extend' : 'Shorten');
       return;
     }
+    case 'lowpoly': toggleLowPolyMode(); return;
     case 'pencil': setTool('erase'); return;
     case 'erase': setTool('pencil'); return;
     case 'pen': canvasCommands.penFinish?.(); return;

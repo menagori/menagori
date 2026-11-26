@@ -2177,6 +2177,13 @@ export async function sendToFoxPack(): Promise<void> {
 // ---------- Low-poly tool ----------
 
 /** The mesh the Low-poly tool works on: the selected group, or the group of the selected face. */
+/** The Low-poly tool's mode: Connect (drag draws a line) ⇄ Move (drag moves points and sides). */
+export function toggleLowPolyMode(): void {
+  const next = (getState().toolOptions.lpMode ?? 'connect') === 'connect' ? 'move' : 'connect';
+  setToolOptions({ lpMode: next });
+  showToast(next === 'connect' ? 'Connect: drag from a point or a side to join it' : 'Move: drag points and sides');
+}
+
 export function lowPolyTarget(): string | null {
   const s = getState();
   if (!s.selectedId) return null;

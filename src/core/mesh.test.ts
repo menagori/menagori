@@ -154,3 +154,137 @@ test('merging flat areas: same-colour neighbours become one polygon, others stay
   assert.equal(one.faces.length, 1);
   assert.equal(areaOf(one), 10000);
 });
+
+// ---------- lines (Connect mode) ----------
+
+/** A square of two triangles: a = 0,1,2 and b = 0,2,3. */
+const square = (): Mesh => ({
+  verts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }],
+  faces: [{ v: [0, 1, 2], fill: '#a00', id: 'a', auto: true }, { v: [0, 2, 3], fill: '#0a0', id: 'b' }],
+});
+
+test('a line from a free spot to an outline side makes one triangle; nothing else changes', async () => {
+  const { anchorAt, connect } = await import('./mesh');
+  const m = square();
+  const side = anchorAt(m, { x: 100, y: 50 }, 2);
+  assert.equal(side.kind, 'edge');
+  const r = connect(m, { kind: 'free', p: { x: 150, y: 50 } }, side);
+  assert.equal(r.how, 'triangle');
+  sound(r.mesh);
+  assert.equal(r.mesh.faces.length, 3);
+  assert.equal(areaOf(r.mesh), 10000 + 2500);
+  assert.deepEqual(shapes(r.mesh), shapes(m), 'the old faces are as they were');
+  assert.equal(r.mesh.faces[r.faces[0]].fill, '#a00', 'it takes the colour of the face on that side');
+  // The other way round: drag a side out.
+  const back = connect(m, side, { kind: 'free', p: { x: 150, y: 50 } });
+  assert.equal(back.how, 'triangle');
+  // On the inner side of the outline: refused.
+  assert.equal(connect(m, { kind: 'free', p: { x: 60, y: 50 } }, side).how, 'none');
+});
+
+test('a line from a corner to an outline side outside: the triangle between them', async () => {
+  const { connect } = await import('./mesh');
+  // Two triangles with a dent at (40, 40); from corner 1 across the dent to the side 2–3.
+  const dent: Mesh = {
+    verts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 100 }],
+    faces: [{ v: [0, 1, 2], fill: '#00f', id: 'x' }, { v: [0, 2, 3], fill: '#00f', id: 'y' }],
+  };
+  const r = connect(dent, { kind: 'vertex', v: 1 }, { kind: 'edge', a: 2, b: 3, t: 0.5 });
+  assert.equal(r.how, 'triangle');
+  sound(r.mesh);
+  assert.ok(Math.abs(areaOf(r.mesh) - 5000) < 1e-6);
+  // Through the square instead: that is a knife, not a triangle.
+  assert.equal(connect(square(), { kind: 'vertex', v: 3 }, { kind: 'edge', a: 1, b: 2, t: 0.5 }).how, 'knife');
+});
+
+test('a knife from a corner to the far side cuts only the faces it runs through', async () => {
+  const { connect } = await import('./mesh');
+  const m = square();
+  const r = connect(m, { kind: 'vertex', v: 1 }, { kind: 'edge', a: 2, b: 3, t: 0.5 });
+  assert.equal(r.how, 'knife');
+  sound(r.mesh);
+  assert.equal(r.mesh.faces.length, 4);
+  assert.equal(r.mesh.verts.length, 6, 'one point where it crosses the diagonal, one where it ends');
+  assert.ok(Math.abs(areaOf(r.mesh) - 10000) < 1e-6);
+  assert.ok(r.mesh.faces.some((f) => f.id === 'a') && r.mesh.faces.some((f) => f.id === 'b'), 'each face keeps its layer on one half');
+  assert.equal(r.faces.length, 4);
+});
+
+test('a knife across three triangles: a point at each crossing, the fourth triangle untouched', async () => {
+  const { connect } = await import('./mesh');
+  const fan: Mesh = {
+    verts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }, { x: 50, y: 50 }],
+    faces: [{ v: [0, 1, 4], fill: '#000', id: 'bottom' }, { v: [1, 2, 4], fill: '#000', id: 'right' }, { v: [2, 3, 4], fill: '#000', id: 'top' }, { v: [3, 0, 4], fill: '#000', id: 'left' }],
+  };
+  const r = connect(fan, { kind: 'edge', a: 0, b: 3, t: 0.25 }, { kind: 'edge', a: 1, b: 2, t: 0.25 });
+  assert.equal(r.how, 'knife');
+  sound(r.mesh);
+  assert.equal(r.mesh.verts.length, 9);
+  assert.equal(r.mesh.faces.length, 7);
+  assert.ok(Math.abs(areaOf(r.mesh) - 10000) < 1e-6);
+  assert.equal(shapes(r.mesh).get('top'), shapes(fan).get('top'));
+  assert.equal(r.faces.length, 6);
+});
+
+test('a line between two corners of a quad splits it in two', async () => {
+  const { connect } = await import('./mesh');
+  const quad: Mesh = { verts: square().verts, faces: [{ v: [0, 1, 2, 3], fill: '#000', id: 'q' }] };
+  const r = connect(quad, { kind: 'vertex', v: 0 }, { kind: 'vertex', v: 2 });
+  assert.equal(r.how, 'knife');
+  sound(r.mesh);
+  assert.deepEqual(r.mesh.faces.map((f) => f.v.length), [3, 3]);
+  assert.equal(r.mesh.verts.length, 4);
+});
+
+test('a line between two outline points fills the gap; too far round is refused', async () => {
+  const { connect, meshFromOutline } = await import('./mesh');
+  // Two triangles with a dent at (40, 40) between corners 1 and 3.
+  const dent: Mesh = {
+    verts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 40, y: 40 }, { x: 0, y: 100 }],
+    faces: [{ v: [0, 1, 2], fill: '#00f', id: 'x' }, { v: [0, 2, 3], fill: '#00f', id: 'y' }],
+  };
+  const r = connect(dent, { kind: 'vertex', v: 1 }, { kind: 'vertex', v: 3 });
+  assert.equal(r.how, 'triangle');
+  sound(r.mesh);
+  assert.ok(Math.abs(areaOf(r.mesh) - 5000) < 1e-6, 'the dent is filled: half of the 100 square');
+  assert.deepEqual(shapes(r.mesh).get('x'), shapes(dent).get('x'));
+  // A U: its two tips are 14 corners apart along the inside, more the other way round.
+  const inner = [{ x: 80, y: 100 }, { x: 80, y: 80 }, { x: 79, y: 60 }, { x: 80, y: 40 }, { x: 79, y: 21 }, { x: 60, y: 20 }, { x: 40, y: 21 }, { x: 21, y: 20 }, { x: 20, y: 40 }, { x: 21, y: 60 }, { x: 20, y: 80 }, { x: 20, y: 100 }];
+  const u = meshFromOutline([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, ...inner, { x: 0, y: 100 }], '#000');
+  const tip = (p: MVec) => nearestVertex(u, p, 0.1);
+  const far = connect(u, { kind: 'vertex', v: tip({ x: 80, y: 100 }) }, { kind: 'vertex', v: tip({ x: 20, y: 100 }) });
+  assert.equal(far.how, 'none');
+  assert.match(far.reason!, /Too far round/);
+  // A U with a plain square gap: one quad fills it.
+  const small = meshFromOutline([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 80, y: 100 }, { x: 80, y: 20 }, { x: 20, y: 20 }, { x: 20, y: 100 }, { x: 0, y: 100 }], '#000');
+  const q = connect(small, { kind: 'vertex', v: nearestVertex(small, { x: 80, y: 100 }, 0.1) }, { kind: 'vertex', v: nearestVertex(small, { x: 20, y: 100 }, 0.1) });
+  assert.equal(q.how, 'fill');
+  sound(q.mesh);
+  assert.equal(q.mesh.faces[q.faces[0]].v.length, 4);
+  assert.ok(Math.abs(areaOf(q.mesh) - 10000) < 1e-6);
+});
+
+test('lines that cannot connect are refused with a reason, the mesh unchanged', async () => {
+  const { connect } = await import('./mesh');
+  const m = square();
+  const cases: [Parameters<typeof connect>[1], Parameters<typeof connect>[2], RegExp][] = [
+    [{ kind: 'vertex', v: 0 }, { kind: 'vertex', v: 1 }, /already joined/],
+    [{ kind: 'vertex', v: 0 }, { kind: 'free', p: { x: 150, y: 50 } }, /crosses the outline/],
+    [{ kind: 'vertex', v: 1 }, { kind: 'free', p: { x: 150, y: -50 } }, /End on a side/],
+    [{ kind: 'vertex', v: 0 }, { kind: 'free', p: { x: 50, y: 20 } }, /End on a point or a side/],
+  ];
+  for (const [a, b, why] of cases) {
+    const r = connect(m, a, b);
+    assert.equal(r.how, 'none');
+    assert.match(r.reason!, why);
+    assert.equal(r.mesh, m);
+  }
+});
+
+test('moving a side moves both its ends; faces away from it stay', async () => {
+  const { moveEdge } = await import('./mesh');
+  const m = untidy();
+  const r = moveEdge(m, 4, 5, { x: 20, y: 0 });
+  assert.deepEqual([r.verts[4].x, r.verts[5].x], [320, 320]);
+  assert.equal(shapes(r).get('k1'), shapes(m).get('k1'));
+});

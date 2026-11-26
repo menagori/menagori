@@ -68,6 +68,8 @@ export interface ToolOptions extends ShapeOptions {
   extendMode?: 'extend' | 'shorten';
   /** Low-poly tool: colour of new faces (without a reference), colour from the reference image, palette size (0 = free), snap to edges in the reference. */
   lpColor?: string;
+  /** Low-poly tool: what a drag from a point or a side does (default connect). */
+  lpMode?: 'connect' | 'move';
   lpFromRef?: boolean;
   lpPalette?: number;
   lpSnap?: boolean;

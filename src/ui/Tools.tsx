@@ -553,6 +553,10 @@ export function ToolOptionsBar() {
     case 'lowpoly':
       body = (
         <>
+          <div className="seg" role="group" aria-label="Dragging a point or a side">
+            <button type="button" id="lp-connect" className={(o.lpMode ?? 'connect') === 'connect' ? 'on' : ''} aria-pressed={(o.lpMode ?? 'connect') === 'connect'} title="Connect: drag from a point or a side to draw a line that joins them: to a side, a triangle; across faces, a cut (press L to switch)" onClick={() => setToolOptions({ lpMode: 'connect' })}>Connect</button>
+            <button type="button" id="lp-move" className={o.lpMode === 'move' ? 'on' : ''} aria-pressed={o.lpMode === 'move'} title="Move: drag points or sides to place them (press L to switch)" onClick={() => setToolOptions({ lpMode: 'move' })}>Move</button>
+          </div>
           <label className="opt" title="Colour of new faces when they are not coloured from a reference image">
             Colour <ColorInput label="New faces" value={o.lpColor ?? '#4ade80'} onChange={(c) => setToolOptions({ lpColor: c })} />
           </label>
