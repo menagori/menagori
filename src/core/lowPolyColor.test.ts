@@ -18,6 +18,13 @@ test('the average colour under a face', () => {
   assert.ok(averageColor(im, [{ x: 60, y: 10 }, { x: 60.4, y: 90 }, { x: 60.2, y: 10 }]), 'a sliver still gets a colour');
 });
 
+test('the average colour under a concave face counts only what is inside it', () => {
+  // An L: a red column with a thin foot reaching into the blue. A fan from its first corner would
+  // also count the blue between the column and the foot's end.
+  const c = averageColor(img(), [{ x: 5, y: 5 }, { x: 45, y: 5 }, { x: 45, y: 90 }, { x: 95, y: 90 }, { x: 95, y: 95 }, { x: 5, y: 95 }])!;
+  assert.ok(c[0] > 210 && c[2] < 45, `mostly red (${c.map(Math.round)})`);
+});
+
 test('palette: few colours stand for many, the same every time', () => {
   const cols: [number, number, number][] = [[250, 0, 0], [240, 10, 5], [0, 0, 250], [10, 5, 240], [0, 250, 0]];
   const p = palette(cols, 3);

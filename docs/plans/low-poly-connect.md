@@ -1,6 +1,6 @@
 # Plan: Low-poly tool without guessing (Connect / Move)
 
-Status: **Phases 1 and 2 built** (2026-11-26). Phase 1: no automatic tidying, no
+Status: **All phases built** (2026-11-26). Phase 1: no automatic tidying, no
 grow-by-click, *Tidy triangles* in the bar and *Tidy* for picked faces (next to *Make part*,
 since the picks live in the overlay). Phase 2: Connect / Move, lines (triangle, knife, fill),
 side dragging; see [low-poly.md](../low-poly.md) → The tool. Decided while building phase 2:
@@ -9,7 +9,12 @@ of flipping it while held; the fill limit applies to the way round that stays ou
 (the other way can be shorter but would cover it); a knife's bigger half keeps the layer; two
 outline sides that meet at a corner close the triangle between them; Alt-drag on a point moves
 it in Connect mode too. The lesson was updated with phase 2 (Connect and Move steps), and so
-was the README. Phases 3–4 not started.
+was the README.
+Phase 3: outlines are one shape, *Fill with triangles* (bar) and *Triangles* (picked faces), the
+kernel check for clicks inside a face. Decided while building phase 3: colour sampling had to
+change (`averageColor` fanned from the first corner, wrong for concave faces); FoxPack lighting
+needed nothing (Newell's normal); a face whose ear clipping would drop a corner stays a polygon.
+Phase 4 (docs, lesson, README) was done along with each phase.
 
 ## Why
 

@@ -288,3 +288,54 @@ test('moving a side moves both its ends; faces away from it stay', async () => {
   assert.deepEqual([r.verts[4].x, r.verts[5].x], [320, 320]);
   assert.equal(shapes(r).get('k1'), shapes(m).get('k1'));
 });
+
+// ---------- outlines as one shape ----------
+
+/** An L of 6 corners. */
+const ell: MVec[] = [{ x: 0, y: 0 }, { x: 40, y: 0 }, { x: 40, y: 60 }, { x: 100, y: 60 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
+
+test('an outline becomes one shape, as drawn', async () => {
+  const m = meshFromOutline(ell, '#123');
+  assert.equal(m.faces.length, 1);
+  assert.equal(m.faces[0].v.length, 6);
+  // Next to a mesh: one more face, its corners joined where they meet.
+  const more = addOutline(square(), [{ x: 100, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 100 }, { x: 100.3, y: 100 }], '#555', 1);
+  assert.equal(more.faces.length, 3);
+  assert.equal(more.verts.length, 6);
+  sound(more);
+});
+
+test('Fill with triangles: polygons become triangles; drawn sides and other faces stay', async () => {
+  const { fillWithTriangles } = await import('./mesh');
+  const m = meshFromOutline(ell, '#123');
+  m.faces[0].id = 'L';
+  const t = fillWithTriangles(m);
+  sound(t);
+  assert.equal(t.faces.length, 4);
+  assert.ok(t.faces.every((f) => f.v.length === 3));
+  assert.equal(areaOf(t), areaOf(m));
+  assert.equal(t.faces.filter((f) => f.id === 'L').length, 1, 'one triangle keeps the layer');
+  // Two quads side by side: tidying stays inside each, so the shared side is kept.
+  const two: Mesh = {
+    verts: [{ x: 0, y: 0 }, { x: 100, y: -5 }, { x: 100, y: 105 }, { x: 0, y: 100 }, { x: 200, y: 0 }, { x: 200, y: 100 }],
+    faces: [{ v: [0, 1, 2, 3], fill: '#000', id: 'p' }, { v: [1, 4, 5, 2], fill: '#000', id: 'q' }],
+  };
+  const both = fillWithTriangles(two);
+  sound(both);
+  assert.ok(nearestEdge(both, { x: 100, y: 50 }, 0.1), 'the side between them is still there');
+  // Only some faces.
+  const one = fillWithTriangles(two, new Set([1]));
+  assert.deepEqual(one.faces.map((f) => f.v.length).sort(), [3, 3, 4]);
+});
+
+test('a click inside a concave shape splits it only where a fan reaches every corner', () => {
+  const m = meshFromOutline(ell, '#123');
+  // In the foot of the L, the top of the column can't be seen: cut it first.
+  assert.equal(addPoint(m, { x: 90, y: 80 }, 1).how, 'blocked');
+  // In the corner where column and foot meet, every corner can be seen.
+  const r = addPoint(m, { x: 20, y: 80 }, 1);
+  assert.equal(r.how, 'split-face');
+  sound(r.mesh);
+  assert.equal(r.mesh.faces.length, 6);
+  assert.equal(areaOf(r.mesh), areaOf(m));
+});

@@ -5,11 +5,14 @@ export interface Pixels { width: number; height: number; data: Uint8ClampedArray
 export type RGB = [number, number, number];
 interface P { x: number; y: number }
 
-const inTri = (p: P, a: P, b: P, c: P) => {
-  const d1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
-  const d2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
-  const d3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
-  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+/** p inside the polygon (even-odd): works for concave faces too. */
+const inPoly = (p: P, poly: P[]) => {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
 };
 
 /**
@@ -23,13 +26,11 @@ export function averageColor(img: Pixels, poly: P[], samples = 256): RGB | null 
   x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(img.width - 1, x1); y1 = Math.min(img.height - 1, y1);
   if (x1 < x0 || y1 < y0) return null;
   const step = Math.max(1, Math.sqrt(((x1 - x0 + 1) * (y1 - y0 + 1)) / samples));
-  const tris: [P, P, P][] = [];
-  for (let i = 1; i < poly.length - 1; i++) tris.push([poly[0], poly[i], poly[i + 1]]);
   let r = 0, g = 0, b = 0, w = 0;
   for (let y = y0 + step / 2; y <= y1 + 0.5; y += step) {
     for (let x = x0 + step / 2; x <= x1 + 0.5; x += step) {
       const p = { x, y };
-      if (!tris.some(([a, bb, c]) => inTri(p, a, bb, c))) continue;
+      if (!inPoly(p, poly)) continue;
       const i = (Math.min(img.height - 1, Math.floor(y)) * img.width + Math.min(img.width - 1, Math.floor(x))) * 4;
       const a = img.data[i + 3] / 255;
       r += img.data[i] * a; g += img.data[i + 1] * a; b += img.data[i + 2] * a; w += a;

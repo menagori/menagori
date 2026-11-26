@@ -15,8 +15,18 @@ image-to-mesh), with joints that stay together when animated.
   same spot are one vertex.
 - Mesh edits are pure (`core/mesh.ts`): `addPoint` (split a face or edge; outside the mesh it
   does nothing), `flip`, `delaunay(mesh, only?)`, `moveVertex`, `removeVertex`, `removeFace`,
-  `mergeFlat`, `meshFromOutline` / `addOutline` (ear-clipping `triangulate`). Faces keep their
-  layer id while they survive an edit, so colours and animation stay with them.
+  `mergeFlat`, `meshFromOutline` / `addOutline` (an outline is **one face**, as drawn),
+  `fillWithTriangles` (faces with more than 3 corners → ear-clipping `triangulate`, then tidied
+  within each face only, so drawn sides stay; a face whose triangles would drop a corner is
+  left alone, to avoid a crack next door). Faces keep their layer id while they survive an
+  edit, so colours and animation stay with them.
+- Faces may have any number of corners and be concave. `addPoint` inside one fans triangles
+  from the point only when every corner can be seen from it (`seesAll`, the point is in the
+  face's kernel); otherwise it returns `blocked` and the tool says to cut the face first. The
+  rest copes with polygons: `averageColor` tests pixels with an even-odd inside test (not a
+  fan, which miscounts concave faces), `planPart` / `clipConvex` clip any subject by the convex
+  disc, bend works on areas, and FoxPack lighting takes a face's normal with Newell's method
+  (a face whose corners have different heights gets the average normal).
 - **Nothing is tidied by itself** (invariant): an edit changes only the faces at the point you
   edit. `delaunay` runs over the whole mesh only from *Tidy triangles*. With `only` (face
   indices) it flips only edges between two of those faces: *Tidy* on picked faces, the faces
@@ -28,8 +38,10 @@ image-to-mesh), with joints that stay together when animated.
 
 ## The tool (`ui/LowPolyOverlay.tsx`, key L)
 
-Click empty canvas (or outside the mesh) to start an outline; its corners join the mesh's where
-they meet. Click in a face or on an edge to split it (hold inside a face to place the point).
+Click empty canvas (or outside the mesh) to start an outline; it becomes one shape, its
+corners joined to the mesh's where they meet. **Fill with triangles** (bar: every face; next to
+*Make part*: **Triangles** for picked faces) cuts shapes into triangles when you ask. Click in a
+face or on an edge to split it (hold inside a face to place the point).
 Alt-click an edge to flip it; Backspace removes the point or face under the pointer; Shift-click
 or lasso faces, then **Make part** or **Tidy** (just those faces); ⌘/Ctrl places without edge
 snapping. **Tidy triangles** in the bar evens out the whole mesh. A dashed preview shows what a
@@ -57,8 +69,7 @@ Alt-drag on a point moves it in either mode. A click without a drag does the sam
 Faces may end up with more than 3 corners (a knife through a triangle leaves a quad, a fill can
 be any polygon up to 8 corners); the outline walk for fills follows outline neighbours either
 way round, because faces don't all run the same direction (flips can turn them).
-Still planned (outlines as one shape, Fill with triangles):
-[plans/low-poly-connect.md](plans/low-poly-connect.md).
+Why it works this way: [plans/low-poly-connect.md](plans/low-poly-connect.md).
 
 ## Parts and joint caps (`core/meshParts.ts`, `meshGroup.makePart`)
 

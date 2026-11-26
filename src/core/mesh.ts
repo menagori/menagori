@@ -76,22 +76,46 @@ export function triangulate(pts: MVec[]): [number, number, number][] {
   return out;
 }
 
-/** A new mesh filling an outline with triangles (tidied into Delaunay triangles). */
+/** A new mesh from an outline: one face, the shape as drawn (cut it with lines, or fillWithTriangles). */
 export function meshFromOutline(pts: MVec[], fill: string): Mesh {
-  const m: Mesh = { verts: pts.map((p) => ({ ...p })), faces: triangulate(pts).map((t) => ({ v: [...t], fill, auto: true })) };
-  return delaunay(m);
+  return { verts: pts.map((p) => ({ ...p })), faces: pts.length >= 3 ? [{ v: pts.map((_, i) => i), fill, auto: true }] : [] };
 }
 
 /**
- * Adds faces to a mesh: an outline drawn next to it, its corners joined to the mesh's where they
- * meet. Only the new triangles are tidied: the mesh's own faces stay as they are.
+ * Adds an outline drawn next to a mesh as one face, its corners joined to the mesh's where they
+ * meet. The mesh's own faces stay as they are.
  */
 export function addOutline(mesh: Mesh, pts: MVec[], fill: string, tol: number): Mesh {
   const m = clone(mesh);
-  const map = pts.map((p) => { const i = nearestVertex(m, p, tol); if (i >= 0) return i; m.verts.push({ ...p }); return m.verts.length - 1; });
-  const first = m.faces.length;
-  for (const t of triangulate(pts)) m.faces.push({ v: t.map((i) => map[i]), fill, auto: true });
-  return delaunay(m, range(first, m.faces.length));
+  const v = pts.map((p) => { const i = nearestVertex(m, p, tol); if (i >= 0) return i; m.verts.push({ ...p }); return m.verts.length - 1; })
+    .filter((x, i, a) => x !== a[(i + 1) % a.length]);
+  if (new Set(v).size >= 3) m.faces.push({ v, fill, auto: true });
+  return m;
+}
+
+/**
+ * Faces with more than 3 corners become triangles (ear clipping, then tidied within each face
+ * only, so the sides you drew stay). The first triangle keeps the face's layer. A face whose
+ * triangles would leave out a corner (a crack next door) stays as it is.
+ */
+export function fillWithTriangles(mesh: Mesh, only?: Set<number>): Mesh {
+  let m = clone(mesh);
+  const faces: Face[] = [];
+  const groups: Set<number>[] = [];
+  m.faces.forEach((f, i) => {
+    if (f.v.length <= 3 || (only && !only.has(i))) { faces.push(f); return; }
+    const tris = triangulate(facePts(m, f));
+    if (new Set(tris.flat()).size !== f.v.length) { faces.push(f); return; }
+    const g = new Set<number>();
+    tris.forEach((t, k) => {
+      g.add(faces.length);
+      faces.push(k === 0 ? { ...f, v: t.map((j) => f.v[j]) } : { v: t.map((j) => f.v[j]), fill: f.fill, ...(f.auto ? { auto: true } : {}) });
+    });
+    groups.push(g);
+  });
+  m.faces = faces;
+  for (const g of groups) m = delaunay(m, g);
+  return m;
 }
 
 const range = (from: number, to: number) => new Set(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
@@ -197,12 +221,19 @@ export function boundary(m: Mesh): [number, number][] {
   return out;
 }
 
-export type AddResult = { mesh: Mesh; vertex: number; how: 'split-face' | 'split-edge' | 'existing' | 'none' };
+/** Every corner of the polygon can be seen from p (p in its kernel): a fan from p covers it without overlaps. */
+export function seesAll(pts: MVec[], p: MVec): boolean {
+  const s = area2(pts) > 0 ? 1 : -1;
+  return pts.every((a, k) => s * cross(a, pts[(k + 1) % pts.length], p) > 1e-9);
+}
+
+export type AddResult = { mesh: Mesh; vertex: number; how: 'split-face' | 'split-edge' | 'existing' | 'blocked' | 'none' };
 
 /**
  * A new point at p: on a point → nothing; on an edge (within tol) → the edge splits; inside a
- * face → the face splits; outside the mesh → nothing (`none`). No other edge changes: the mesh
- * is never tidied by itself.
+ * face → the face splits into a fan round it, when every corner can be seen from p (`blocked`
+ * otherwise: a concave face to cut first); outside the mesh → nothing (`none`). No other edge
+ * changes: the mesh is never tidied by itself.
  */
 export function addPoint(mesh: Mesh, p: MVec, tol: number): AddResult {
   const hit = nearestVertex(mesh, p, tol);
@@ -216,6 +247,8 @@ export function addPoint(mesh: Mesh, p: MVec, tol: number): AddResult {
   } else {
     const fi = faceAt(m, p);
     if (fi < 0) return { mesh, vertex: -1, how: 'none' };
+    // A fan from p must reach every corner of the face, else its triangles would overlap.
+    if (!seesAll(facePts(m, m.faces[fi]), p)) return { mesh, vertex: -1, how: 'blocked' };
     v = splitFace(m, fi, p); how = 'split-face';
   }
   return { mesh: m, vertex: v, how };

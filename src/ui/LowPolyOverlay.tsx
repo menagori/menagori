@@ -16,7 +16,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { findNode } from '../core/tree';
 import type { Vec } from '../core/types';
-import { addPoint, anchorAt, anchorPos, boundary, connect, delaunay, edges, faceAt, flip, moveEdge, moveVertex, nearestEdge, nearestVertex, removeFace, removeVertex } from '../core/mesh';
+import { addPoint, anchorAt, anchorPos, boundary, connect, delaunay, edges, faceAt, fillWithTriangles, flip, moveEdge, moveVertex, nearestEdge, nearestVertex, removeFace, removeVertex } from '../core/mesh';
 import type { Anchor, ConnectResult, Mesh } from '../core/mesh';
 import { apply, insideMatrix, invert, readMesh } from '../core/meshGroup';
 import type { Mat2D } from '../core/drawList';
@@ -124,7 +124,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   }
 
   /** What a click at p (mesh units) does. */
-  const intent = (p: Vec, alt: boolean): { kind: 'vertex'; v: number } | { kind: 'flip'; a: number; b: number } | { kind: 'add'; result: Mesh; v: number } | { kind: 'outline' } => {
+  const intent = (p: Vec, alt: boolean): { kind: 'vertex'; v: number } | { kind: 'flip'; a: number; b: number } | { kind: 'add'; result: Mesh; v: number } | { kind: 'blocked' } | { kind: 'outline' } => {
     if (!mesh) return { kind: 'outline' };
     const v = nearestVertex(mesh, p, tol);
     if (v >= 0) return { kind: 'vertex', v };
@@ -133,6 +133,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
       if (e && e.faces.length === 2) return { kind: 'flip', a: e.a, b: e.b };
     }
     const r = addPoint(mesh, p, tol);
+    if (r.how === 'blocked') return { kind: 'blocked' };
     if (r.how === 'none' || r.vertex < 0) return { kind: 'outline' };
     return { kind: 'add', result: r.mesh, v: r.vertex };
   };
@@ -191,6 +192,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
       if (mode === 'move' && from.kind === 'edge') { sideGesture(s, from, it); return; }
     }
     if (it.kind === 'outline') { startOutline(e.clientX, e.clientY, art, p); return; }
+    if (it.kind === 'blocked') { showToast('A new point here can’t reach every corner of this shape: cut it with a line first, or press Fill with triangles.'); return; }
     pointGesture(s, it);
   };
 
@@ -369,6 +371,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
         <div className="lp-parts" onPointerDown={(e) => e.stopPropagation()}>
           <span>{pickedIdx.length} face{pickedIdx.length > 1 ? 's' : ''} picked · {plan.shared.length === 1 ? 'one shared corner: turns without gaps' : plan.shared.length ? `${plan.shared.length} shared corners (red): click one to turn there; a joint cap will cover the gap` : 'loose: turns round its middle'}</span>
           <button type="button" className="btn small primary" onClick={() => { makeMeshPart(target!, picks, plan.hinge); setPicks([]); setHinge(null); }}>Make part</button>
+          <button type="button" className="btn small" title="Cut the picked shapes into triangles (the sides you drew stay)" onClick={() => { const ids = new Set(picks); editMesh(target!, (m) => fillWithTriangles(m, new Set(m.faces.flatMap((f, i) => (f.id && ids.has(f.id) ? [i] : []))))); }}>Triangles</button>
           <button type="button" className="btn small" title="Even out thin triangles among the picked faces (nothing else changes)" onClick={() => { const ids = new Set(picks); editMesh(target!, (m) => delaunay(m, new Set(m.faces.flatMap((f, i) => (f.id && ids.has(f.id) ? [i] : []))))); }}>Tidy</button>
           <button type="button" className="btn small" onClick={() => { setPicks([]); setHinge(null); }}>Clear</button>
         </div>

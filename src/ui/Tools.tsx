@@ -20,7 +20,7 @@ import type { PathPoint, SceneNode } from '../core/types';
 import type { ShapeKind } from '../core/shapes';
 import { SHAPE_LABELS } from '../core/shapes';
 import { findNode } from '../core/tree';
-import { delaunay, mergeFlat } from '../core/mesh';
+import { delaunay, fillWithTriangles, mergeFlat } from '../core/mesh';
 import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, clearAssistants, editShape, removeAssistant, pickAssistant, toggleAssistSnap, MAX_ASSISTANTS, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
@@ -574,6 +574,7 @@ export function ToolOptionsBar() {
           <label className="opt" title="New points snap onto edges in the reference image (hold ⌘/Ctrl for a free point)">
             <input type="checkbox" checked={o.lpSnap !== false} onChange={(e) => setToolOptions({ lpSnap: e.target.checked })} /> Snap to image edges
           </label>
+          <button type="button" className="btn-chip" disabled={!lowPolyTarget()} title="Cuts every shape with more than three corners into triangles; the sides you drew stay. To cut only some, Shift-click them and press Triangles." onClick={() => { const t = lowPolyTarget(); if (t) editMesh(t, (m) => fillWithTriangles(m)); }}>Fill with triangles</button>
           <button type="button" className="btn-chip" disabled={!lowPolyTarget()} title="Evens out thin triangles in the whole mesh. Triangles only change when you ask: to tidy a few, Shift-click them and press Tidy." onClick={() => { const t = lowPolyTarget(); if (t) editMesh(t, (m) => delaunay(m)); }}>Tidy triangles</button>
         </>
       );

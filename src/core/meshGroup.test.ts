@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { insideMatrix, newMeshGroup, readMesh, writeMesh } from './meshGroup';
-import { addPoint, meshFromOutline, moveVertex } from './mesh';
+import { addPoint, fillWithTriangles, meshFromOutline, moveVertex } from './mesh';
 import { pathNode } from './shapes';
 import { shapeAt, upsertKey } from './keyframes';
 
@@ -11,7 +11,7 @@ test('a mesh written into a group reads back the same; faces keep their layers',
   const g = newMeshGroup('Mesh');
   const deco = pathNode('curvy', [{ x: 0, y: 0, out: { x: 5, y: 5 } }, { x: 9, y: 0 }], false, {});
   g.children!.push(deco);
-  const m = meshFromOutline(sq, '#3a7');
+  const m = fillWithTriangles(meshFromOutline(sq, '#3a7'));
   writeMesh(g, m, 0);
   assert.equal(g.children!.length, 3, 'two faces next to the other layer');
   const back = readMesh(g, 0);
@@ -28,7 +28,7 @@ test('a mesh written into a group reads back the same; faces keep their layers',
 
 test('moved or turned layers and groups: the mesh is in the group’s inside coordinates', () => {
   const g = newMeshGroup('Mesh');
-  writeMesh(g, meshFromOutline(sq, '#000'), 0);
+  writeMesh(g, fillWithTriangles(meshFromOutline(sq, '#000')), 0);
   // A face moved by hand (its own x): its corners are read where they are drawn.
   g.children![0].base.x = 10;
   const m = readMesh(g, 0);
@@ -45,7 +45,7 @@ test('moved or turned layers and groups: the mesh is in the group’s inside coo
 
 test('in an animated face, the edit goes into its outline key at that moment; hand colours stay', () => {
   const g = newMeshGroup('Mesh');
-  writeMesh(g, meshFromOutline(sq, '#000'), 0);
+  writeMesh(g, fillWithTriangles(meshFromOutline(sq, '#000')), 0);
   const f = g.children![0];
   upsertKey(f, 'shape', 0, structuredClone(shapeAt(f, 0)!), 'linear');
   upsertKey(f, 'shape', 1, structuredClone(shapeAt(f, 0)!), 'linear');

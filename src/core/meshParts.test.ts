@@ -43,3 +43,17 @@ test('a part on an edge: hinge in the middle (or a chosen corner), a cap in the 
 test('lasso picks faces by their middle', () => {
   assert.deepEqual(facesInLasso(mesh(), [{ x: 90, y: 120 }, { x: 160, y: 120 }, { x: 160, y: 200 }, { x: 90, y: 200 }]), [2]);
 });
+
+test('parts work with faces of more than three corners (a knife or a fill leaves them)', () => {
+  // Two quads sharing the side x = 100.
+  const m: Mesh = {
+    verts: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }, { x: 200, y: 0 }, { x: 200, y: 100 }],
+    faces: [{ v: [0, 1, 2, 3], fill: '#a00' }, { v: [1, 4, 5, 2], fill: '#0a0' }],
+  };
+  const p = planPart(m, [1]);
+  assert.deepEqual(p.shared, [1, 2]);
+  assert.deepEqual(p.hinge, { x: 100, y: 50 });
+  assert.equal(p.cap!.fill, '#a00');
+  const pts = p.cap!.polys.flat();
+  assert.ok(pts.length >= 3 && pts.every((q) => q.x >= 100 - 0.01 && q.x <= 200 + 0.01), 'the cap is inside the part');
+});
