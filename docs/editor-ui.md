@@ -419,6 +419,9 @@ Generators get a bar on their layer rows (`.span-bar.gen`, read from the result,
 for their keys; click selects the layer, it can't be dragged).
 The timeline and graph editor show `inputView(project)`: on a track a generator writes, the
 diamonds are the user's own keys (what dragging and editing change).
+Over 150 layer rows, only the rows in view are drawn (see
+[rendering-and-export.md](rendering-and-export.md) → Performance notes); the same goes for the
+Layers panel.
 
 ## Tablet mode
 

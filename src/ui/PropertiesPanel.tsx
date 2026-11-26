@@ -1,5 +1,5 @@
 import { useStill } from './viewItems';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { setJoint } from '../state/pose';
 import { bonesOf, ownRotation } from '../core/rig';
 import { addFloor, addWalls, bodyOf, makeBodyEditable, makePhysical, physicsOf, removePhysical, setBody, setGuidePhysics, setWorld } from '../state/physics';
@@ -1312,7 +1312,10 @@ function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) 
  */
 function ColorsSection({ ids }: { ids?: string[] }) {
   const { project, recentColors } = useEditor();
-  const used = usedColors(project, ids);
+  // Only when the layers change (edits keep untouched layers the same objects): with many layers this runs on every render otherwise.
+  const idsKey = ids?.join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const used = useMemo(() => usedColors(project, ids), [project.nodes, project.background, idsKey]);
   const [picked, setPicked] = useState<string | null>(null);
   const [to, setTo] = useState('#000000');
   const [draft, setDraft] = useState('#000000');

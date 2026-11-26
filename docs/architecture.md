@@ -91,7 +91,15 @@ preferences, play state, tablet mode, recent colours, toasts…
 
 - `useEditor()` subscribes React components; `getState()` reads outside React.
 - `edit(fn, { history })` clones the project, lets `fn` mutate the clone, pushes an undo step
-  (unless `history: false`) and schedules autosave. Projects are small; cloning is fine.
+  (unless `history: false`) and schedules autosave. Then `shareUnchanged(prev, draft)`
+  (`core/share.ts`) swaps every part that came out equal back to the object it was before
+  (array items matched by `id`), so a change to one layer leaves every other layer the same
+  object. The canvas, the Timeline's row cache and the Colors section rely on this (they skip by
+  object). **Never mutate `state.project` (or anything from `getState()`) in place**: history
+  steps and the current project now share objects. Cloning plus sharing costs ~4 ms on a
+  1,200-layer project.
+- `useEditor()` re-renders on every change; `useEditorPick([...keys])` only when one of those
+  keys changes (LayersPanel and Timeline use it, so panning or a toast doesn't redraw them).
 - Drags: call `beginGesture()` once at the start (one undo step), then `edit(…, { history: false })`
   on every move. `holdHistory(true)` suppresses undo steps from code that would add them (the
   tablet slider uses it to apply fields that commit through their own handlers).

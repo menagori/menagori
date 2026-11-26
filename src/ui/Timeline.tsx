@@ -1,6 +1,5 @@
 import { dragThreshold } from './dragGuard';
 import { generatorsOn, inputView } from '../core/generators';
-import { findNode } from '../core/tree';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { animatedProps } from '../core/interpolate';
 import { assignLanes, clipRange, clipRefs, liveEffects, looseKeyRange } from '../core/effects';
@@ -11,13 +10,24 @@ import { PROP_LABELS } from '../core/types';
 import { sameKey, timesOf } from '../core/multiKey';
 import type { KeyRef } from '../core/multiKey';
 import { playClip, updateClip, moveSelectedKeys, scaleSelectedKeys, selectEffect, selectNode, stretchSelected, toggleTimelineCollapsed, togglePlay, setPlayRangeEdge } from '../state/actions';
-import { beginGesture, getState, setCanvasPrefs, setTime, setUi, useEditor } from '../state/store';
+import { beginGesture, getState, setCanvasPrefs, setTime, setUi, useEditorPick } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { GraphRow } from './GraphEditor';
 
 const NAME_W = 220;
 const PAD = 16;
 const SNAP_PX = 7;
+/** An open property row's height (styles.css .tl-row). */
+const SUB_ROW_H = 28;
+/** Longer timelines draw only the rows in view (and this much more above and below, in px). */
+const TL_WINDOW_FROM = 150;
+const TL_MARGIN = 600;
+
+/** A bar on a layer's row: one per effect, one for loose keyframes, one per generator; groups get one for everything inside. */
+type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[] };
+type RowInfo = { props: PropName[]; isGroup: boolean; bars: Bar[]; lanes: number[]; rowH: number };
+/** Each row's bars and height, by the layer's object (at one zoom). */
+const rowCache = new WeakMap<SceneNode, { pps: number; shown: SceneNode | undefined; gens: unknown; info: RowInfo }>();
 
 /** Ruler label spacing: round seconds in seconds mode, round frame counts in frames mode. */
 function pickStep(pxPerSec: number, fps: number, unit: 'seconds' | 'frames'): number {
@@ -28,7 +38,7 @@ function pickStep(pxPerSec: number, fps: number, unit: 'seconds' | 'frames'): nu
 }
 
 export function Timeline() {
-  const { project: shownProject, time, playing, loop, unit, expanded, collapsed, selectedId, selectedKeys, selectedEffect, timelineSnap, timelineZoom, timelineCollapsed, canvasPrefs, timelineMode, playRange, playSpeed } = useEditor();
+  const { project: shownProject, time, playing, loop, unit, expanded, collapsed, selectedId, selectedKeys, selectedEffect, timelineSnap, timelineZoom, timelineCollapsed, canvasPrefs, timelineMode, playRange, playSpeed } = useEditorPick(['project', 'time', 'playing', 'loop', 'unit', 'expanded', 'collapsed', 'selectedId', 'selectedKeys', 'selectedEffect', 'timelineSnap', 'timelineZoom', 'timelineCollapsed', 'canvasPrefs', 'timelineMode', 'playRange', 'playSpeed'] as const);
   // Driven tracks show the user's own keys (what dragging and editing change).
   const project = inputView(shownProject);
   const [snapLine, setSnapLine] = useState<number | null>(null);
@@ -36,6 +46,23 @@ export function Timeline() {
   const [marquee, setMarquee] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   const selectedSet = new Set(selectedKeys.map((r) => r.keyId));
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Long timelines: which part of the layer rows is in view (px from the first row).
+  const rowsTopRef = useRef<HTMLDivElement>(null);
+  const [tlView, setTlView] = useState({ top: 0, height: 600 });
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const read = () => {
+      const rt = rowsTopRef.current;
+      const top = rt ? el.getBoundingClientRect().top - rt.getBoundingClientRect().top : 0;
+      setTlView((v) => (Math.abs(v.top - top) < 14 && v.height === el.clientHeight ? v : { top, height: el.clientHeight }));
+    };
+    read();
+    el.addEventListener('scroll', read, { passive: true });
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => { el.removeEventListener('scroll', read); ro.disconnect(); };
+  }, []);
   const [viewW, setViewW] = useState(900);
   const [viewH, setViewH] = useState(250);
 
@@ -370,6 +397,60 @@ export function Timeline() {
   }
   const tickLabel = (t: number) => (unit === 'frames' ? String(Math.round(t * project.fps)) : `${Number(t.toFixed(2))}s`);
 
+  // Every row's bars and height (cheap); long lists then draw only the rows in view.
+  const shownById = new Map<string, SceneNode>();
+  walk(shownProject.nodes, (n) => { shownById.set(n.id, n); });
+  const laid = timelineMode === 'curves' ? [] : rows.map(({ node, depth }) => {
+    const shownNode = shownById.get(node.id);
+    // Bars and lanes depend only on the layer (and the zoom): cached by its object, which edits keep when they don't touch it.
+    const c = rowCache.get(node);
+    const info = c && c.pps === pps && c.shown === shownNode && c.gens === shownProject.generators ? c.info : layoutRow(node, shownNode);
+    if (info !== c?.info) rowCache.set(node, { pps, shown: shownNode, gens: shownProject.generators, info });
+    const { props, isGroup, bars, lanes, rowH } = info;
+    const open = expanded[node.id] && props.length > 0;
+    const sel = node.id === selectedId;
+    return { node, depth, props, isGroup, open, sel, bars, lanes, rowH, h: rowH + (open ? props.length * SUB_ROW_H : 0) };
+  });
+  function layoutRow(node: SceneNode, shownNode: SceneNode | undefined) {
+      const props = animatedProps(node);
+      const isGroup = node.type === 'group';
+
+      // Bars on this row: one per effect, one for loose keyframes; groups get one bar for everything inside.
+      const bars: Bar[] = [];
+      // Generators (physics…): one bar over what they write, read from the result.
+      for (const { g, props: gp } of generatorsOn(shownProject, node.id)) {
+        const ks = gp.flatMap((pp) => (shownNode?.tracks[pp] ?? []).filter((k) => k.id.startsWith(`gen-${g.id}`)));
+        if (!ks.length) continue;
+        const times = ks.map((k) => k.time);
+        bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks });
+      }
+      if (isGroup) {
+        const r = keyRange(node, true);
+        if (r) bars.push({ kind: 'group', range: r });
+      } else {
+        for (const clip of liveEffects(node)) {
+          const r = clipRange(node, clip);
+          if (r) bars.push({ kind: 'effect', range: r, clip });
+        }
+        const loose = looseKeyRange(node);
+        if (loose) bars.push({ kind: 'loose', range: loose });
+      }
+      const lanes = assignLanes(bars.map((b) => [xOf(b.range[0]) - 6, xOf(b.range[1]) + 6]), 2);
+      const laneCount = Math.max(1, ...lanes.map((l) => l + 1));
+      const rowH = 8 + laneCount * 22;
+      return { props, isGroup, bars, lanes, rowH };
+  }
+  const tops: number[] = [];
+  { let y = 0; for (const r of laid) { tops.push(y); y += r.h; } tops.push(y); }
+  const windowed = laid.length > TL_WINDOW_FROM;
+  let first = 0, last = laid.length;
+  if (windowed) {
+    const from = tlView.top - TL_MARGIN, to = tlView.top + tlView.height + TL_MARGIN;
+    while (first < laid.length && tops[first + 1] < from) first++;
+    last = first;
+    while (last < laid.length && tops[last] < to) last++;
+  }
+
   return (
     <section className={`timeline${timelineCollapsed ? ' collapsed' : ''}`} aria-label="Timeline">
       <div className="tl-toolbar">
@@ -463,38 +544,10 @@ export function Timeline() {
 
           {timelineMode === 'curves' ? (
             <GraphRow laneW={laneW} height={viewH - 30} xOf={xOf} pps={pps} nameW={NAME_W} />
-          ) : rows.map(({ node, depth }) => {
-            const props = animatedProps(node);
-            const isGroup = node.type === 'group';
-            const open = expanded[node.id] && props.length > 0;
-            const sel = node.id === selectedId;
-
-            // Bars on this row: one per effect, one for loose keyframes; groups get one bar for everything inside.
-            type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[] };
-            const bars: Bar[] = [];
-            // Generators (physics…): one bar over what they write, read from the result.
-            const shownNode = findNode(shownProject.nodes, node.id);
-            for (const { g, props: gp } of generatorsOn(shownProject, node.id)) {
-              const ks = gp.flatMap((pp) => (shownNode?.tracks[pp] ?? []).filter((k) => k.id.startsWith(`gen-${g.id}`)));
-              if (!ks.length) continue;
-              const times = ks.map((k) => k.time);
-              bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks });
-            }
-            if (isGroup) {
-              const r = keyRange(node, true);
-              if (r) bars.push({ kind: 'group', range: r });
-            } else {
-              for (const clip of liveEffects(node)) {
-                const r = clipRange(node, clip);
-                if (r) bars.push({ kind: 'effect', range: r, clip });
-              }
-              const loose = looseKeyRange(node);
-              if (loose) bars.push({ kind: 'loose', range: loose });
-            }
-            const lanes = assignLanes(bars.map((b) => [xOf(b.range[0]) - 6, xOf(b.range[1]) + 6]), 2);
-            const laneCount = Math.max(1, ...lanes.map((l) => l + 1));
-            const rowH = 8 + laneCount * 22;
-
+          ) : <>
+            <div ref={rowsTopRef} aria-hidden="true" />
+            {first > 0 && <div className="tl-spacer" aria-hidden="true" style={{ height: tops[first] }} />}
+            {laid.slice(first, last).map(({ node, depth, props, open, sel, bars, lanes, rowH }) => {
             return (
               <div key={node.id} className="tl-group">
                 <div className={`tl-row${sel ? ' selected' : ''}`} style={{ height: rowH }}>
@@ -611,6 +664,8 @@ export function Timeline() {
               </div>
             );
           })}
+            {last < laid.length && <div className="tl-spacer" aria-hidden="true" style={{ height: tops[laid.length] - tops[last] }} />}
+          </>}
 
           {marquee && <div className="marquee" style={marquee} aria-hidden="true" />}
           {snapLine != null && <div className="snap-line" style={{ left: NAME_W + PAD + xOf(snapLine) }} aria-hidden="true" />}

@@ -211,6 +211,27 @@ Feature hooks inside the draw list: width profiles become filled outlines
 
 ## Performance notes
 
+- **Many layers (the editor canvas).** `NodeView`, `WithEchoes` and `NodeList` in
+  `ui/SceneSvg.tsx` are memoised: a layer is redrawn only when its node object, how it is drawn
+  (ghost, prefix, fps) or the time changes, and the time only counts when something inside it
+  moves (`timeless`: no track with 2+ keys, no smear, no pouch; cached per node object). Text
+  along a path depends on another layer, so anything containing it is always redrawn
+  (`followsPath`). This works because edits keep untouched layers the same objects
+  (`core/share.ts`, see [architecture](architecture.md)). Hidden seams (`closeSeams`) make new
+  copies of fill-only shapes each render, so those still redraw.
+- **Long lists.** Layers and the Timeline draw only the rows in view once there are more than
+  150 (Layers: fixed 30 px rows, `ROW_H`; Timeline: each row's height is worked out first, the
+  bars cached per node object in `rowCache`, then only rows within 600 px of the view are
+  drawn). Both scroll containers have `overflow-anchor: none` (spacers must not make the view
+  jump). Selecting a layer elsewhere scrolls its row into view. Timeline Shift-click ranges read
+  the drawn keys, so a range between keys far apart in a long list misses the rows not drawn.
+- **Measured** (a 1,189-path SVG, production build, 60 events at mouse speed, main-thread time
+  per event; before → after): pan 10.9 → 3.4 ms, Pencil stroke 6.3 → 3.1 ms, drag 16.2 → 11.9
+  ms, selecting a layer 61 → 15 ms (a 7-layer project: 2.2, 2.7, 3.3 and 15 ms). What is left
+  in a drag is mostly `edit()` cloning the whole project; copy-on-write edits would be the next
+  step if projects get much bigger (and a canvas bitmap for the layers not being edited after
+  that).
+
 - The Export dialog computes the animated SVG size live. Anything slow per frame blocks the UI
   there, so heavy per-frame work must be cached and pre-computed in slices
   (`warmPouches` in `ui/exporter.ts` makes all pouch skins first, yielding every ~24 ms).

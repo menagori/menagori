@@ -1,25 +1,72 @@
 import { useShown } from './viewItems';
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animatedProps } from '../core/interpolate';
 import { walk, flattenForPanel } from '../core/tree';
 import { enterGroup, leaveGroup, newGroup, toggleLocked, arrangeSelection, groupSelection, ungroupSelection, moveLayers, renameNode, selectNode, toggleHidden } from '../state/actions';
 import { EffectsPanel } from './EffectsPanel';
 import { HistoryPanel } from './HistoryPanel';
-import { insideGroupOf, setUi, useEditor } from '../state/store';
+import { insideGroupOf, setUi, useEditorPick } from '../state/store';
 import { chainTo } from '../core/groups';
 import { Icon, ICONS } from './Icon';
+
+/** Rows are this tall (styles.css .layer-row); long lists draw only the rows in view. */
+const ROW_H = 30;
+/** Lists longer than this are windowed: the rows in view and a margin, with spacers for the rest. */
+const WINDOW_FROM = 150;
+const MARGIN_ROWS = 15;
 
 const TYPE_ICON = { group: ICONS.group, path: ICONS.path, ellipse: ICONS.ellipse, text: ICONS.text, rect: ICONS.rect };
 
 export function LayersPanel() {
-  const editor = useEditor();
+  // Not on every change: a long list costs something even when only the rows in view are drawn.
+  const editor = useEditorPick(['project', 'selectedIds', 'selectedId', 'collapsed', 'leftTab', 'insideGroup'] as const);
   const { project, selectedIds, collapsed, leftTab } = editor;
   const insideId = insideGroupOf(editor);
-  const insideChain = insideId ? chainTo(project.nodes, insideId) : [];
-  /** Rows outside the entered group (and not one of the groups around it) are dimmed. */
-  const outside = (id: string) => !!insideId && !insideChain.includes(id) && !chainTo(project.nodes, id).includes(insideId);
+  const insideChain = new Set(insideId ? chainTo(project.nodes, insideId) : []);
   const effectsShown = useShown('effectsPanel');
   const rows = flattenForPanel(project, collapsed);
+  // Rows outside the entered group (and not one of the groups around it) are dimmed: the rows
+  // under it are the ones after it that are deeper.
+  const insideRows = new Set<string>();
+  if (insideId) {
+    const at = rows.findIndex((r) => r.node.id === insideId);
+    for (let i = at + 1; at >= 0 && i < rows.length && rows[i].depth > rows[at].depth; i++) insideRows.add(rows[i].node.id);
+  }
+  const outside = (id: string) => !!insideId && !insideChain.has(id) && !insideRows.has(id);
+  const selSet = new Set(selectedIds);
+  // Long lists: only the rows in view (and a margin) are drawn.
+  const panelRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [view, setView] = useState({ top: 0, height: 800 });
+  const windowed = rows.length > WINDOW_FROM && leftTab === 'layers';
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || !windowed) return;
+    const read = () => {
+      const list = listRef.current;
+      const top = panel.scrollTop - (list ? list.offsetTop : 0);
+      setView((v) => (Math.abs(v.top - top) < ROW_H / 2 && v.height === panel.clientHeight ? v : { top, height: panel.clientHeight }));
+    };
+    read();
+    panel.addEventListener('scroll', read, { passive: true });
+    const ro = new ResizeObserver(read);
+    ro.observe(panel);
+    return () => { panel.removeEventListener('scroll', read); ro.disconnect(); };
+  }, [windowed]);
+  const first = windowed ? Math.max(0, Math.floor(view.top / ROW_H) - MARGIN_ROWS) : 0;
+  const last = windowed ? Math.min(rows.length, Math.ceil((view.top + view.height) / ROW_H) + MARGIN_ROWS) : rows.length;
+  // Something selected on the canvas: its row scrolls into view (long lists only draw what is in view).
+  const selectedId = editor.selectedId;
+  useEffect(() => {
+    const panel = panelRef.current, list = listRef.current;
+    if (!windowed || !selectedId || !panel || !list) return;
+    const i = rows.findIndex((r) => r.node.id === selectedId);
+    if (i < 0) return;
+    const y = list.offsetTop + i * ROW_H;
+    if (y < panel.scrollTop + 40 || y + ROW_H > panel.scrollTop + panel.clientHeight) panel.scrollTop = y - panel.clientHeight / 3;
+    // Only when the selection changes, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, windowed]);
   const maskIds = new Set<string>();
   const names = new Map<string, string>();
   walk(project.nodes, (n) => { names.set(n.id, n.name); if (n.mask) maskIds.add(n.mask.id); });
@@ -38,7 +85,7 @@ export function LayersPanel() {
   const hasSel = selectedIds.length > 0;
 
   return (
-    <aside className="panel left" aria-label="Layers and effects">
+    <aside ref={panelRef} className="panel left" aria-label="Layers and effects">
       <div className="panel-head">
         <div className="panel-tabs" role="tablist" aria-label="Left panel">
           <button type="button" role="tab" id="tab-layers" aria-selected={leftTab === 'layers'} className={leftTab === 'layers' ? 'on' : ''} onClick={() => setUi({ leftTab: 'layers' })}>Layers</button>
@@ -47,7 +94,7 @@ export function LayersPanel() {
         {leftTab === 'layers' && <div className="layer-order" role="group" aria-label="Layer order">
           <button type="button" className="mini-btn" title="New empty group, to draw into (⌘G with nothing selected)" aria-label="New group" onClick={newGroup}><Icon d="M3 7h6l2 2h10v10H3zM12 12v5M9.5 14.5h5" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!hasSel} title="Group the selected layers (⌘G)" aria-label="Group" onClick={groupSelection}><Icon d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8h8v8H8z" size={15} /></button>
-          <button type="button" className="mini-btn" disabled={!selectedIds.some((id) => rows.find((r) => r.node.id === id)?.node.type === 'group')} title="Ungroup (⇧⌘G)" aria-label="Ungroup" onClick={ungroupSelection}><Icon d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9l6 6M15 9l-6 6" size={15} /></button>
+          <button type="button" className="mini-btn" disabled={!rows.some((r) => r.node.type === 'group' && selSet.has(r.node.id))} title="Ungroup (⇧⌘G)" aria-label="Ungroup" onClick={ungroupSelection}><Icon d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9l6 6M15 9l-6 6" size={15} /></button>
           <span className="lo-sep" aria-hidden="true" />
           <button type="button" className="mini-btn" disabled={!hasSel} title="Bring to front (⇧⌘])" aria-label="Bring to front" onClick={() => arrangeSelection('front')}><Icon d="M6 4h12M12 20V9M7 13l5-5 5 5" size={15} /></button>
           <button type="button" className="mini-btn" disabled={!hasSel} title="Bring forward (⌘])" aria-label="Bring forward" onClick={() => arrangeSelection('forward')}><Icon d="M12 19V6M7 11l5-5 5 5" size={15} /></button>
@@ -58,9 +105,10 @@ export function LayersPanel() {
       {leftTab === 'history' ? <HistoryPanel /> : rows.length === 0 ? (
         <p className="empty-note">No layers yet. Use <strong>Import SVG</strong> to bring in artwork.</p>
       ) : (
-        <ul className="layer-list" role="tree" aria-label="Layers">
-          {rows.map(({ node, depth }) => {
-            const sel = selectedIds.includes(node.id);
+        <ul ref={listRef} className="layer-list" role="tree" aria-label="Layers">
+          {first > 0 && <li className="layer-spacer" aria-hidden="true" style={{ height: first * ROW_H }} />}
+          {rows.slice(first, last).map(({ node, depth }) => {
+            const sel = selSet.has(node.id);
             const animated = animatedProps(node).length > 0;
             const isGroup = node.type === 'group';
             return (
@@ -165,6 +213,7 @@ export function LayersPanel() {
               </li>
             );
           })}
+          {last < rows.length && <li className="layer-spacer" aria-hidden="true" style={{ height: (rows.length - last) * ROW_H }} />}
         </ul>
       )}
 

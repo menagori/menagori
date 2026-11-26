@@ -2,7 +2,7 @@ import { ECHO_FADE, echoCount, echoTime, linesSource, trailNodesAt, trailSource 
 import { layerTransformSvg } from '../core/stretch';
 import { drawnGeom } from '../core/size';
 import { closeSeams } from '../core/joints';
-import { Fragment } from 'react';
+import { Fragment, memo } from 'react';
 import type { ReactNode } from 'react';
 import { MASK_REGION, maskPlan } from '../core/masks';
 import { pouchSkinD } from '../core/drawList';
@@ -59,8 +59,39 @@ interface ListProps {
   fps?: number;
 }
 
+// ---------- Skipping layers that didn't change ----------
+// Edits keep untouched layers the very same objects (core/share.ts), so a layer is redrawn only
+// when its node object, the time (if it moves at all) or how it is drawn changes. With a thousand
+// layers this is what keeps panning, drawing and dragging smooth.
+
+const timelessCache = new WeakMap<SceneNode, boolean>();
+/** Nothing in this layer (or inside it) changes with time: no track with two keys or more, no smear, no pouch. */
+function timeless(n: SceneNode): boolean {
+  let v = timelessCache.get(n);
+  if (v === undefined) {
+    v = !n.smear && !n.pouch && !Object.values(n.tracks).some((k) => (k?.length ?? 0) > 1) && (n.children ?? []).every(timeless);
+    timelessCache.set(n, v);
+  }
+  return v;
+}
+const followsCache = new WeakMap<SceneNode, boolean>();
+/** Text along a path somewhere in this layer: it depends on another layer, so it is always redrawn. */
+function followsPath(n: SceneNode): boolean {
+  let v = followsCache.get(n);
+  if (v === undefined) {
+    v = (n.type === 'text' && !!n.geom.onPath) || (n.children ?? []).some(followsPath);
+    followsCache.set(n, v);
+  }
+  return v;
+}
+type ViewProps = { node: SceneNode; time: number; ghost?: boolean; outline?: boolean; prefix?: string; fps?: number };
+const sameView = (a: ViewProps, b: ViewProps): boolean =>
+  a.node === b.node && a.ghost === b.ghost && a.outline === b.outline && a.prefix === b.prefix && a.fps === b.fps
+  && (a.time === b.time || timeless(b.node)) && !followsPath(b.node);
+
 /** A layer with its echoes behind it. */
-function WithEchoes({ node, time, ghost, prefix, fps }: { node: SceneNode; time: number; ghost?: boolean; prefix: string; fps: number }) {
+const WithEchoes = memo(WithEchoesView, sameView as (a: { node: SceneNode; time: number; ghost?: boolean; prefix: string; fps: number }, b: { node: SceneNode; time: number; ghost?: boolean; prefix: string; fps: number }) => boolean);
+function WithEchoesView({ node, time, ghost, prefix, fps }: { node: SceneNode; time: number; ghost?: boolean; prefix: string; fps: number }) {
   const count = node.hidden ? 0 : echoCount(node);
   const main = <NodeView node={node} time={time} ghost={ghost} prefix={prefix} fps={fps} />;
   if (!count) return main;
@@ -73,7 +104,9 @@ function WithEchoes({ node, time, ghost, prefix, fps }: { node: SceneNode; time:
 }
 
 /** Sibling layers, with masks applied. Mask layers are kept (invisible) so they can still be measured. */
-export function NodeList({ nodes, time, ghost, prefix = '', fps = 30 }: ListProps) {
+export const NodeList = memo(NodeListView, (a: ListProps, b: ListProps) =>
+  a.nodes === b.nodes && a.ghost === b.ghost && a.prefix === b.prefix && a.fps === b.fps && (a.time === b.time || b.nodes.every(timeless)) && !b.nodes.some(followsPath));
+function NodeListView({ nodes, time, ghost, prefix = '', fps = 30 }: ListProps) {
   const plan = maskPlan(nodes);
   const r = MASK_REGION;
   return (
@@ -131,7 +164,8 @@ function ParentFrame({ node, time, children }: { node: SceneNode; time: number; 
   return <g transform={layerTransformSvg(p.x, p.y, a, p.rotation, p.scale, p.stretch, p.stretchAngle, String, p.skew)}>{node.geom.transform ? <g transform={node.geom.transform}>{children}</g> : children}</g>;
 }
 
-export function NodeView({ node: original, time, ghost, outline, prefix = '', fps = 30 }: { node: SceneNode; time: number; ghost?: boolean; outline?: boolean; prefix?: string; fps?: number }) {
+export const NodeView = memo(NodeViewImpl, sameView);
+function NodeViewImpl({ node: original, time, ghost, outline, prefix = '', fps = 30 }: ViewProps) {
   if (original.hidden) return null;
   // Inside / outside strokes become a small masked group (its parts are not separate layers).
   const node = outline ? original : hasWidthProfile(original) ? expandWidthStroke(original, time) : expandStrokeAlign(original);

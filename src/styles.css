@@ -70,7 +70,7 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 /* ---------- Layout ---------- */
 .middle { flex: 1; min-height: 0; display: flex; }
 .panel { background: var(--panel); overflow: auto; flex-shrink: 0; }
-.panel.left { width: 248px; border-right: 1px solid var(--border); }
+.panel.left { width: 248px; border-right: 1px solid var(--border); overflow-anchor: none; }
 .panel.right { width: 288px; border-left: 1px solid var(--border); }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 8px; }
 .panel-head.with-border { border-top: 1px solid var(--border); margin-top: 4px; }
@@ -105,7 +105,9 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 
 /* ---------- Layers ---------- */
 .layer-list { list-style: none; margin: 0; padding: 0 8px 10px; }
-.layer-row { height: 30px; display: flex; align-items: center; gap: 6px; padding-right: 4px; border-radius: 6px; cursor: default; user-select: none; }
+.layer-spacer { list-style: none; }
+/* 30px: LayersPanel's ROW_H (long lists draw only the rows in view). */
+.layer-row { height: 30px; flex-shrink: 0; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding-right: 4px; border-radius: 6px; cursor: default; user-select: none; }
 .layer-row:hover { background: var(--muted-fill); }
 .layer-row.dragging { opacity: 0.45; }
 .mini-btn.lock.is-on { opacity: 1; color: var(--accent-strong); }
@@ -290,7 +292,7 @@ button.swatch.tiny { width: 14px; height: 14px; padding: 0; border-radius: 3px; 
 .zoom { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
 .zoom input { width: 110px; accent-color: var(--accent); }
 
-.tl-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.tl-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; overflow-anchor: none; }
 .tl-content { position: relative; min-width: 100%; }
 .tl-row { display: flex; height: 28px; border-bottom: 1px solid var(--border-soft); }
 .tl-row.selected { background: #fff8f3; }

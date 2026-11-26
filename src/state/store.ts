@@ -11,7 +11,7 @@ import { fromInputView, inputView, toInputView } from '../core/generators';
 import { getImage, putImage } from './imageStore';
 import { saveToLibrary } from './library';
 import { staticSvg } from '../core/svgExport';
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, useRef } from 'react';
 import { snapTime } from '../core/keyframes';
 import { sampleProject } from '../core/sample';
 import { liveRefs } from '../core/multiKey';
@@ -21,6 +21,7 @@ import { LINE_STROKE, SHAPE_FILL } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
 import type { Assistant, AssistantKind, DrawingSettings, Project, ShapeLook, Vec } from '../core/types';
 import { cleanDrawing } from '../core/projectFile';
+import { shareUnchanged } from '../core/share';
 
 export type TimeUnit = 'seconds' | 'frames';
 export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area'
@@ -518,7 +519,8 @@ export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void
     if (inGesture) { if (!pending) pending = { before: gestureBefore ?? prev }; }
     else draft = applyScope(prev, draft);
   }
-  state = { ...state, project: draft };
+  // Layers the edit didn't touch stay the same objects, so the canvas redraws only what changed.
+  state = { ...state, project: shareUnchanged(prev, draft) };
   scheduleAutosave();
   emit();
 }
@@ -761,6 +763,23 @@ export function subscribe(l: () => void): () => void {
 
 export function useEditor(): EditorState {
   return useSyncExternalStore(subscribe, getState, getState);
+}
+
+/**
+ * Only these parts of the editor state: the component re-renders when one of them changes, not
+ * on every change (panning, a toast, the playhead…). For panels that draw one row per layer.
+ */
+export function useEditorPick<K extends keyof EditorState>(keys: readonly K[]): Pick<EditorState, K> {
+  const last = useRef<Pick<EditorState, K> | null>(null);
+  const get = (): Pick<EditorState, K> => {
+    const prev = last.current;
+    if (prev && keys.every((k) => prev[k] === state[k])) return prev;
+    const next = {} as Pick<EditorState, K>;
+    for (const k of keys) next[k] = state[k];
+    last.current = next;
+    return next;
+  };
+  return useSyncExternalStore(subscribe, get, get);
 }
 
 /** Remembers a colour for the "recent colours" row. */
