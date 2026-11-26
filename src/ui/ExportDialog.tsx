@@ -61,6 +61,9 @@ export function ExportDialog() {
   const [precision, setPrecision] = useState<'auto' | 'high'>('auto');
   const [keepNames, setKeepNamesState] = useState(readKeepNames);
   const setKeepNames = (on: boolean) => { setKeepNamesState(on); try { localStorage.setItem(KEEP_NAMES_KEY, on ? '1' : '0'); } catch { /* private window: just for now */ } };
+  const [devNames, setDevNamesState] = useState(() => readFlag(DEV_NAMES_KEY));
+
+  const setDevNames = (on: boolean) => { setDevNamesState(on); try { localStorage.setItem(DEV_NAMES_KEY, on ? '1' : '0'); } catch { /* private window: just for now */ } };
   /** What to export when the project has clips: 'all' (the whole timeline), a clip id, 'each' or 'one-svg'. */
   const [clipMode, setClipMode] = useState('all');
   const [busy, setBusy] = useState<{ done: number; total: number; label: string } | null>(null);
@@ -93,8 +96,8 @@ export function ExportDialog() {
   const canTransparent = ['svg', 'svg-still', 'lottie', 'png', 'png-seq', 'webm', 'webp', 'apng', 'sprite'].includes(format);
   const canLoop = ['svg', 'gif', 'webp', 'apng'].includes(format);
   const svgFormat = format === 'svg' || format === 'svg-still';
-  const names = svgFormat && keepNames ? 'ids' as const : 'off' as const;
-  const notes = exportCheck(project, format);
+  const names: SvgNames = svgFormat ? (keepNames ? (devNames ? 'dev' : 'ids') : 'off') : format === 'lottie' && devNames ? 'dev' : 'off';
+  const notes = exportCheck(project, format, names);
   if (format === 'webm' && transparent) notes.push('Transparent WebM plays in Chrome, Edge and Firefox. Safari shows a black background; give Safari users WebP or APNG.');
   const frames = Math.round(project.duration * project.fps);
   // Custom width: any size, height follows the artboard's shape.
@@ -207,6 +210,14 @@ export function ExportDialog() {
               <input type="checkbox" checked={keepNames} onChange={(e) => setKeepNames(e.target.checked)} disabled={!!busy} /> Keep layer names
             </label>
           )}
+          {(svgFormat || format === 'lottie') && (
+            <label className="check" title={`A layer named Arm#arm-l.limb exports as ID arm-l and class limb${format === 'lottie' ? ' (on its Lottie layer)' : ', with data-name Arm'}. Leave off if your names have dots or #s you want kept.`}>
+              <input type="checkbox" checked={devNames && (!svgFormat || keepNames)} onChange={(e) => setDevNames(e.target.checked)} disabled={!!busy || (svgFormat && !keepNames)} /> Read #id and .class from names (for developers)
+            </label>
+          )}
+          {names === 'dev' && (
+            <span className="muted export-dev-hint">Name a layer <code>Arm#arm-l.limb</code>: ID <code>arm-l</code>, class <code>limb</code>{format === 'lottie' ? '' : <>, name <code>Arm</code></>}. <code>#hero</code> alone works too.</span>
+          )}
           <span className="muted export-summary">
             {format === 'png' || format === 'svg-still' ? `${still ? 'The picture' : `Frame at ${time.toFixed(2)}s`} · ${w} × ${h}` : format === 'lottie' ? `${frames} frames at ${project.fps} fps · ${w} × ${h}${clips.length && mode === 'all' ? ` · ${clips.length} clip markers` : ''}` : format === 'svg' ? (mode === 'one-svg' ? `${clips.length} clips · the first plays; switch with data-clip="name" on the <svg> · ${w} × ${h}` : `Pure CSS, no scripts · shown at ${w} × ${h}`) : layout ? `${frames} frames in ${layout.columns} × ${layout.rows} · sheet ${layout.width} × ${layout.height}` : `${frames} frames · ${w} × ${h}`}
           </span>
@@ -256,9 +267,12 @@ export function ExportDialog() {
 
 /** Keep layer names (SVG export): remembered on this device. */
 const KEEP_NAMES_KEY = 'velori.export.keepNames';
-function readKeepNames(): boolean {
-  try { return localStorage.getItem(KEEP_NAMES_KEY) === '1'; } catch { return false; }
+/** Read #id and .class from names (SVG and Lottie export): remembered on this device. */
+const DEV_NAMES_KEY = 'velori.export.devNames';
+function readFlag(key: string): boolean {
+  try { return localStorage.getItem(key) === '1'; } catch { return false; }
 }
+const readKeepNames = () => readFlag(KEEP_NAMES_KEY);
 
 const fmtBytes = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : b >= 1024 ? `${(b / 1024).toFixed(1)} KB` : `${b} B`);
 

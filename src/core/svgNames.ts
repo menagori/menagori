@@ -82,8 +82,76 @@ export function importedName(src: NameSource, styled: ReadonlySet<string> = new 
 
 // ---------- Names in exported SVG ----------
 
-/** How layer names go into an exported SVG: 'off' (none) or 'ids' (`id` + `data-name`, `<title>` on groups). */
-export type SvgNames = 'off' | 'ids';
+/**
+ * How layer names go into an exported SVG: 'off' (none), 'ids' (`id` + `data-name`, `<title>` on
+ * groups) or 'dev' (the same, with `#id` and `.class` read from the end of names).
+ */
+export type SvgNames = 'off' | 'ids' | 'dev';
+
+/** A layer name read the developer way: `Left arm#arm-l.limb` → label, id, classes. */
+export interface ParsedName {
+  label: string;
+  /** The id asked for (the last `#x`), if any. */
+  id?: string;
+  /** Every `#x` in the name, in order (more than one: the last wins, the export check says so). */
+  ids: string[];
+  classes: string[];
+}
+
+const TAIL = /^(.*?)((?:[#.][A-Za-z_][\w-]*)+)$/s;
+
+/**
+ * Reads `#id` and `.class` tokens from the end of a name. Tokens start with a letter or `_`, so
+ * `v1.2`, `Layer #3` and `Mr. Fox` stay plain names; `logo.svg` becomes class `svg`.
+ */
+export function parseLayerName(name: string): ParsedName {
+  const clean = name.replace(/\s+/g, ' ').trim();
+  const m = TAIL.exec(clean);
+  if (!m) return { label: clean, ids: [], classes: [] };
+  const ids: string[] = [], classes: string[] = [];
+  for (const t of m[2].match(/[#.][A-Za-z_][\w-]*/g) ?? []) (t[0] === '#' ? ids : classes).push(t.slice(1));
+  return { label: m[1].trim(), ...(ids.length ? { id: ids[ids.length - 1] } : {}), ids, classes: [...new Set(classes)] };
+}
+
+/** True when a developer name asks for anything (an id or a class). */
+const asksForNames = (p: ParsedName) => p.ids.length > 0 || p.classes.length > 0;
+
+/** Whether a layer's name goes into the file with these settings. */
+export function exportsName(node: { name: string; named?: true }, mode: SvgNames): boolean {
+  if (mode === 'off') return false;
+  if (node.named && node.name.trim()) return true;
+  return mode === 'dev' && asksForNames(parseLayerName(node.name));
+}
+
+/** Every id the layers ask for with `#id`, in tree order (repeats included). */
+export function explicitIds(nodes: readonly { name: string; children?: readonly unknown[] }[]): string[] {
+  const out: string[] = [];
+  const walk = (list: readonly { name: string; children?: readonly unknown[] }[]) => list.forEach((n) => {
+    const id = parseLayerName(n.name).id;
+    if (id) out.push(id);
+    if (n.children) walk(n.children as typeof list);
+  });
+  walk(nodes);
+  return out;
+}
+
+/** Export check lines for developer names: ids asked for twice, names with two ids. */
+export function devNameNotes(nodes: readonly { name: string; children?: readonly unknown[] }[]): string[] {
+  const notes: string[] = [];
+  const count = new Map<string, number>();
+  for (const id of explicitIds(nodes)) count.set(id, (count.get(id) ?? 0) + 1);
+  for (const [id, k] of count) if (k > 1) notes.push(`${k} layers ask for the ID ${id}. The first keeps it; the others get ${id}_2${k > 2 ? ', …' : ''}.`);
+  const walk = (list: readonly { name: string; children?: readonly unknown[] }[]) => list.forEach((n) => {
+    const p = parseLayerName(n.name);
+    if (p.ids.length > 1) notes.push(`"${n.name}" asks for ${p.ids.length} IDs; the last one (${p.id}) is used.`);
+    if (n.children) walk(n.children as typeof list);
+  });
+  walk(nodes);
+  return notes;
+}
+
+/** Classes Velori writes itself (animation classes with the `kf` prefix, clip classes): a user class like that gets a `_` in front. */
+const isVeloriClass = (c: string) => /^kf/.test(c) || /^k\d+[ac][0-9a-z]+$/.test(c);
 
 /**
  * Hands out unique ids in the order layers are written: the first `arm` keeps it, then
@@ -93,25 +161,39 @@ export type SvgNames = 'off' | 'ids';
  */
 export class IdBook {
   private used = new Set<string>();
-  take(want: string): string {
+  /** Ids layers ask for with `#id` (developer names): kept for them, so they win over ids made from labels. */
+  private reserved: Set<string>;
+  constructor(reserved: Iterable<string> = []) { this.reserved = new Set([...reserved].map((r) => (isGeneratedId(r) ? `_${r}` : r))); }
+  /** `explicit`: the layer asked for this id with `#id`. */
+  take(want: string, explicit = false): string {
     if (!want) return '';
     const base = isGeneratedId(want) ? `_${want}` : want;
+    const free = (id: string) => !this.used.has(id) && (explicit ? id === base || !this.reserved.has(id) : !this.reserved.has(id));
     let id = base;
-    for (let k = 2; this.used.has(id); k++) id = `${base}_${k}`;
+    for (let k = 2; !free(id); k++) id = `${base}_${k}`;
     this.used.add(id);
     return id;
   }
 }
 
-/** What a named layer writes: its id (may be empty), `data-name` when the id isn't the name itself, and the label. */
-export interface NameAttrs { id?: string; dataName?: string; label: string }
+/**
+ * What a named layer writes: its id (may be empty), `data-name` when the id isn't the name itself,
+ * classes (developer names), and the label (for `<title>`; may be empty: `#hero`).
+ */
+export interface NameAttrs { id?: string; dataName?: string; classes?: string[]; label: string }
 
-/** The attributes for a layer, or null when it isn't named (made-up names stay out of files). */
-export function layerName(node: { name: string; named?: true }, book: IdBook): NameAttrs | null {
-  const label = node.named ? node.name.replace(/\s+/g, ' ').trim() : '';
-  if (!label) return null;
-  const id = book.take(svgIdFrom(label));
-  return { ...(id ? { id } : {}), ...(label !== id ? { dataName: label } : {}), label };
+/** The attributes for a layer, or null when its name stays out (made-up names, or names off). */
+export function layerName(node: { name: string; named?: true }, book: IdBook, mode: SvgNames = 'ids'): NameAttrs | null {
+  if (!exportsName(node, mode)) return null;
+  const p = mode === 'dev' ? parseLayerName(node.name) : { label: node.name.replace(/\s+/g, ' ').trim(), ids: [], classes: [] } as ParsedName;
+  const id = p.id ? book.take(p.id, true) : book.take(svgIdFrom(p.label));
+  const classes = p.classes.map((c) => (isVeloriClass(c) ? `_${c}` : c));
+  return {
+    ...(id ? { id } : {}),
+    ...(p.label && p.label !== id ? { dataName: p.label } : {}),
+    ...(classes.length ? { classes } : {}),
+    label: p.label,
+  };
 }
 
 const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -143,13 +225,15 @@ export function outerElement(markup: string): { tag: string; openEnd: number; se
  * group it masks). `title`: a `<title>` as the first child (named groups, for screen readers).
  */
 export function nameMarkup(markup: string, a: NameAttrs, title = false): string {
-  const attrs = (a.id ? ` id="${escAttr(a.id)}"` : '') + (a.dataName ? ` data-name="${escAttr(a.dataName)}"` : '');
-  const t = title ? `<title>${escAttr(a.label)}</title>` : '';
+  const attrs = (a.id ? ` id="${escAttr(a.id)}"` : '') + (a.classes?.length ? ` class="${escAttr(a.classes.join(' '))}"` : '') + (a.dataName ? ` data-name="${escAttr(a.dataName)}"` : '');
+  const t = title && a.label ? `<title>${escAttr(a.label)}</title>` : '';
   if (!attrs && !t) return markup;
   const el = outerElement(markup);
   if (el && !(el.selfClosing && t)) {
     const open = markup.slice(0, el.openEnd);
-    if (!/\s(id|data-name)="/.test(open)) {
+    // An element with a class of its own (Velori's animation) keeps it alone: the user's class goes
+    // on a group round it, so the user's CSS can't change what the animation does.
+    if (!/\s(id|data-name)="/.test(open) && !(a.classes?.length && /\sclass="/.test(open))) {
       const cut = el.openEnd - (el.selfClosing ? 2 : 1);
       return `${open.slice(0, cut)}${attrs}${open.slice(cut)}${t}${markup.slice(el.openEnd)}`;
     }

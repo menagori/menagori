@@ -133,7 +133,8 @@ function layerItem(original: SceneNode, t: number, fps: number): DrawLayer | nul
     ...(node.shadow && node.shadow.opacity > 0 ? { shadow: node.shadow } : {}),
     ...(node.geom.transform ? { geomTransform: node.geom.transform } : {}),
     opacity: p.opacity, body,
-    ...(original.named ? { label: { name: original.name, named: true as const, group: original.type === 'group' } } : {}),
+    // Names (only read by the SVG export): the user's, or one that may hold developer `#id` / `.class`.
+    ...(original.named || /[#.]/.test(original.name) ? { label: { name: original.name, ...(original.named ? { named: true as const } : {}), group: original.type === 'group' } } : {}),
   };
 }
 

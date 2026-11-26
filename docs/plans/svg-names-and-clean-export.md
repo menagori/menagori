@@ -18,7 +18,17 @@ than being refused; a mask layer's name goes inside its `<mask>`; a name with no
 an id (`★`) writes only `data-name`. Lottie needed no change (shape and text `nm` already carry
 the layer's name; phase 3 must strip `#id` / `.class` from it). The plotter SVG doesn't carry
 layer names yet (its pen layers are already named; shapes inside are flattened polylines): left
-for later. Phases 3–5 to do. Covers:
+for later.
+
+**Phase 3 built** (2026-11-26): see [rendering-and-export.md](../rendering-and-export.md) →
+Developer names. Decided while building: instead of a one-time tip (tips follow editor state;
+this is a dialog setting), a hint line under the checkbox shows an example while it is on; the
+checkbox also shows for Lottie, on its own; asked-for ids are reserved before writing
+(`IdBook(reserved)`), not handed out in a first pass; a user class on an animated element goes on
+a `<g>` round it and Velori's classes get a `kf` prefix in this mode, so user CSS can't fight the
+animation; the export check (not a suggestion) reports repeated and doubled ids. Lottie: `ln` /
+`cl` on layers only (lottie-web ignores them on shape groups), so such a layer is a Lottie layer
+of its own; a group with text or masks inside gets none. Phases 4–5 to do. Covers:
 
 1. Layer names in the exported SVG (`id` + `data-name`, the Illustrator way).
 2. Only names the user gave are exported (no `Rectangle 3`, no `path-12`).

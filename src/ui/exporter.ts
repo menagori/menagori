@@ -113,7 +113,7 @@ async function runExportInner(project: Project, o: ExportOptions, progress: Expo
     case 'lottie': {
       await warmPouches([project], () => !cancelled());
       // Sampling every frame is the slow part: a slice at a time, so the app stays responsive.
-      const steps = lottieSteps(project, { transparent: o.transparent, scale: o.scale, precision: o.precision });
+      const steps = lottieSteps(project, { transparent: o.transparent, scale: o.scale, precision: o.precision, names: o.names });
       const total = frames + 1;
       let t0 = performance.now();
       for (;;) {

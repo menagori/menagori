@@ -135,6 +135,24 @@ Feature hooks inside the draw list: width profiles become filled outlines
     inside its `<mask>`. `mergedList` keeps named layers out of merged paths (`mergeSiblings`'s
     `keepApart`). `clipsSvg` shares one `IdBook`, so a layer in the second clip is `arm_2`.
   - With names off the output is byte-for-byte what it was before (checked on every example).
+  - **Developer names** (`'dev'`, *Read #id and .class from names*, `localStorage`
+    `velori.export.devNames`; SVG formats only with *Keep layer names*, Lottie on its own):
+    `parseLayerName` reads `#id` / `.class` tokens from the end of a name (a token starts with a
+    letter or `_`; the last `#id` wins). `exportsName` (used for merging and naming): named
+    layers, plus any layer whose name asks for an id or class (`DrawLayer.label` is set for
+    names with `#` or `.` too). `IdBook(reserved)` is built from `explicitIds(nodes)`, so an
+    asked-for id is kept for its layer and ids made from labels step round it. A user class that
+    looks like Velori's (`kf…`, `k1c2`) gets `_` in front; in `'dev'` the animated SVG's `ns`
+    defaults to `kf` (classes `kfc0`, keyframes `kfa0`). `nameMarkup` doesn't add a class to an
+    element that has one (the animation's): it wraps a `<g>` round it instead, so user CSS can't
+    restyle the animated element. `exportCheck(project, format, names)` adds `devNameNotes`
+    (an id asked for twice; a name with two ids).
+  - **Lottie** (`LottieOptions.names: 'dev'`): `ctx.names` holds labels (tokens left out of
+    every `nm`, shape and text slots renamed by `renameSlots`), `ctx.dev` holds `ln` / `cl` per
+    layer id. lottie-web writes `ln` / `cl` only on layers (and fill / stroke paths), not on shape
+    groups, so a simple layer with them is flushed into a shape layer of its own (`emitList`);
+    text layers get them too. A group that isn't simple (text or masks inside) becomes several
+    Lottie layers and gets no `ln` / `cl`.
   - Import (`importedName`) reads them back: an id that is the label cleaned up (with a `_2`
     suffix) is not added to the name; the importer's `flatten` gives a named group's name to the
     masked layer inside it, so masked layers round-trip.

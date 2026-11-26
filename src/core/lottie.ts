@@ -28,6 +28,8 @@ import { stopPositions, uniformGradient, withStopsAt } from './gradient';
 import type { Gradient } from './gradient';
 import type { ShapePaint } from './drawGeometry';
 import type { Project } from './types';
+import { IdBook, explicitIds, parseLayerName } from './svgNames';
+import type { SvgNames } from './svgNames';
 
 export interface LottieOptions {
   /** Leave out the background colour (a solid layer at the back). */
@@ -36,6 +38,11 @@ export interface LottieOptions {
   scale?: number;
   /** Decimals in path data, as for the animated SVG. */
   precision?: 'auto' | 'high';
+  /**
+   * 'dev': `#id` and `.class` at the end of layer names become `ln` / `cl` (lottie-web writes them
+   * as the id and class of the layer's element) and are left out of `nm`. Other values: names as they are.
+   */
+  names?: SvgNames;
 }
 
 /** What the export made, for messages and tests. */
@@ -413,7 +420,28 @@ function shapeGroup(slot: ShapeSlot, dec: number): Json | null {
 
 // ---------- Writing ----------
 
-interface Ctx { N: number; F: number; dec: number; ind: number; assets: Json[]; fonts: Map<string, Json>; W: number; H: number; names: Map<string, string> }
+interface Ctx {
+  N: number; F: number; dec: number; ind: number; assets: Json[]; fonts: Map<string, Json>; W: number; H: number; names: Map<string, string>;
+  /** Developer names: layer id → its `ln` / `cl`. Such a layer is a Lottie layer of its own. */
+  dev: Map<string, { ln?: string; cl?: string }>;
+}
+
+/** Developer names: shape and text slots took the raw name when sampled; give them the label. */
+function renameSlots(list: SlotList, ctx: Ctx): void {
+  for (const slot of list.items) {
+    if (slot.kind === 'shape' || slot.kind === 'text') slot.name = ctx.names.get(slotNodeId(slot)) ?? slot.name;
+    else if (slot.kind === 'layer' || slot.kind === 'fade') renameSlots(slot.children, ctx);
+    else if (slot.kind === 'masked') { renameSlots(slot.body, ctx); renameSlots(slot.mask, ctx); }
+  }
+}
+
+/** The node id a slot draws (layer, shape or text), for `ctx.names` / `ctx.dev`. */
+const slotNodeId = (slot: Slot): string => {
+  if (slot.kind === 'layer') return slot.s.find((x) => x)?.id ?? '';
+  if (slot.kind === 'shape' || slot.kind === 'text') return slot.s.find((x) => x)?.node.id ?? '';
+  return '';
+};
+const devOf = (slot: Slot, ctx: Ctx): Json => ({ ...ctx.dev.get(slotNodeId(slot)) });
 /** Lottie layers, back to front (reversed when written: Lottie lists the top layer first). */
 type Unit = Json[];
 
@@ -455,7 +483,7 @@ function shapeLayer(slots: Slot[], chain: ChainSlot[], ctx: Ctx): Json | null {
   if (!shapes.length) return null;
   for (let k = chain.length - 1; k >= 0; k--) shapes = wrap(chain[k], shapes, ctx);
   const nm = slots.length === 1 && slots[0].kind === 'layer' ? layerName(slots[0], ctx) : 'Shapes';
-  return { ...layerBase(ctx, nm), ty: 4, ks: layerKs(IDENTITY_TR), shapes };
+  return { ...layerBase(ctx, nm), ...(slots.length === 1 ? devOf(slots[0], ctx) : {}), ty: 4, ks: layerKs(IDENTITY_TR), shapes };
 }
 
 /** One Lottie layer for a matte pair: the layer itself, or a precomp holding several. */
@@ -566,7 +594,7 @@ function textUnit(slot: TextSlot, chain: ChainSlot[], ctx: Ctx): Unit {
     return [...unit, ...letters];
   }
   const text: Json = {
-    ...layerBase(ctx, slot.name || 'Text'), ty: 5,
+    ...layerBase(ctx, slot.name || 'Text'), ...devOf(slot, ctx), ty: 5,
     ks: layerKs({ p: fixed([g.x ?? 0, g.y ?? 0]), o: scalar(opacity.map((v) => v * 100), 2, pres.hold) }),
     ...(parent ? { parent } : {}),
     t: { d: { k: dk }, p: {}, m: { g: 1, a: fixed([0, 0]) }, a: animators },
@@ -580,6 +608,8 @@ function emitList(slots: Slot[], chain: ChainSlot[], ctx: Ctx): Unit[] {
   let run: Slot[] = [];
   const flush = () => { if (run.length) { const l = shapeLayer(run, chain, ctx); if (l) units.push([l]); run = []; } };
   for (const slot of slots) {
+    // A layer with a developer id or class: a Lottie layer of its own (lottie-web puts ln / cl on layers).
+    if (simple(slot) && slot.kind === 'layer' && ctx.dev.has(slotNodeId(slot))) { flush(); run.push(slot); flush(); continue; }
     if (simple(slot)) { run.push(slot); continue; }
     flush();
     if (slot.kind === 'layer' || slot.kind === 'fade') units.push(...emitList(slot.children.items, [...chain, slot], ctx));
@@ -603,9 +633,19 @@ export function* lottieSteps(project: Project, o: LottieOptions = {}): Generator
     mergeFrame(root, drawList(project, Math.min(project.duration, f / fps)).items, f, N);
     yield f;
   }
-  const ctx: Ctx = { N, F, dec: pathDecimals(project, o.precision ?? 'auto'), ind: 0, assets: [], fonts: new Map(), W: project.width, H: project.height, names: new Map() };
-  const visit = (ns: Project['nodes']) => ns.forEach((nd) => { ctx.names.set(nd.id, nd.name); if (nd.children) visit(nd.children); });
+  const ctx: Ctx = { N, F, dec: pathDecimals(project, o.precision ?? 'auto'), ind: 0, assets: [], fonts: new Map(), W: project.width, H: project.height, names: new Map(), dev: new Map() };
+  const dev = o.names === 'dev';
+  const book = dev ? new IdBook(explicitIds(project.nodes)) : null;
+  const visit = (ns: Project['nodes']) => ns.forEach((nd) => {
+    const p = dev ? parseLayerName(nd.name) : null;
+    ctx.names.set(nd.id, p ? p.label || p.id || nd.name : nd.name);
+    if (p && book && (p.id || p.classes.length)) {
+      ctx.dev.set(nd.id, { ...(p.id ? { ln: book.take(p.id, true) } : {}), ...(p.classes.length ? { cl: p.classes.join(' ') } : {}) });
+    }
+    if (nd.children) visit(nd.children);
+  });
   visit(project.nodes);
+  if (dev) renameSlots(root, ctx);
   let layers = emitList(root.items, [], ctx).flat();
   const bg = parseHex(project.background ?? '');
   if (!o.transparent && bg && bg[3] > 0) {
