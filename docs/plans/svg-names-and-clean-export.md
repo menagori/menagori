@@ -28,7 +28,20 @@ checkbox also shows for Lottie, on its own; asked-for ids are reserved before wr
 a `<g>` round it and Velori's classes get a `kf` prefix in this mode, so user CSS can't fight the
 animation; the export check (not a suggestion) reports repeated and doubled ids. Lottie: `ln` /
 `cl` on layers only (lottie-web ignores them on shape groups), so such a layer is a Lottie layer
-of its own; a group with text or masks inside gets none. Phases 4–5 to do. Covers:
+of its own; a group with text or masks inside gets none.
+
+**Phase 4 built** (2026-11-26), 4b included: see [rendering-and-export.md](../rendering-and-export.md)
+→ Clean SVG. Decided while building: `cleanSvg` is a function of its own (the exporter picks
+it), not a `staticSvg` option, so frames for PNG / video stay on the plain writer; arcs stay arcs
+under turns and even scaling (only stretching makes them curves); gradients under uneven
+scaling use `gradientTransform` instead of keeping a group transform; matrices that stay keep 6
+decimals in their turn / scale part; still paths get one decimal more than `pathDecimals`. The
+report shows under the Still SVG checkbox ("Clean: 7 KB → 3.4 KB …"); the animated size panel
+just measures with the option. Animated: unchanging groups without anything of their own go the
+usual way so their children still merge; the final rounding pass was fixed to keep compact
+numbers. Animated Clean file stays **off by default** (decided with the owner). Found on the way: the
+plain writers drew a dot for a line drawn on to 0 with round caps (a zero-length dash); fixed in
+the still writer, the animated writer's fixed draw-on and the editor (`stroke-opacity="0"`). Phase 5 to do. Covers:
 
 1. Layer names in the exported SVG (`id` + `data-name`, the Illustrator way).
 2. Only names the user gave are exported (no `Rectangle 3`, no `path-12`).

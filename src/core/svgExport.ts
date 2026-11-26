@@ -19,7 +19,8 @@ import { expandWidthStroke, hasWidthProfile } from './widthStroke';
 import { drawnGeom, geomAtSize, pivotFraction, sizeAnimated, staticBox } from './size';
 import { mergedFrom, mergeSiblings } from './mergeShapes';
 import { closeSeams } from './joints';
-import { drawList, pouchSkinD, pouchSkinLoops } from './drawList';
+import { drawList, layerDrawItems, pouchSkinD, pouchSkinLoops } from './drawList';
+import { cleanItemsMarkup, neverChanges } from './svgClean';
 import type { DrawItem, DrawLayer } from './drawList';
 import { IdBook, devNameNotes, exportsName, explicitIds, layerName, nameMarkup } from './svgNames';
 import type { SvgNames } from './svgNames';
@@ -71,7 +72,8 @@ function shapeEl(node: SceneNode, p: BaseProps, extra = '', paintOverride?: stri
     (p.fillOpacity < 0.999 ? attr('fill-opacity', n(Math.max(0, p.fillOpacity))) : '') +
     attr('stroke', p.stroke) + attr('stroke-width', n(p.strokeWidth)) +
     styleAttrs(node, p) +
-    (draw < 0.9999 ? ` pathLength="1" stroke-dasharray="${n(draw)} 1"` : '');
+    // Drawn on to nothing: hidden (a zero-length dash with round or square ends would show a dot).
+    (draw < 0.0005 ? ' stroke-opacity="0"' : draw < 0.9999 ? ` pathLength="1" stroke-dasharray="${n(draw)} 1"` : '');
   switch (node.type) {
     case 'path': return defs + (inner ? `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}>${inner}</path>` : `<path d="${pathD(node, p.strokeWidth, t, g)}"${paint}${extra}/>`);
     case 'rect': return `${defs}<rect${attr('x', g.x)}${attr('y', g.y)}${attr('width', g.width)}${attr('height', g.height)}${attr('rx', g.rx)}${attr('ry', g.ry)}${paint}${extra}${inner ? `>${inner}</rect>` : '/>'}`;
@@ -212,6 +214,11 @@ export interface AnimatedSvgOptions extends SvgOptions {
   merge?: boolean;
   /** Prefix for generated names (animations, classes, mask ids), so several animations can share one file. */
   ns?: string;
+  /**
+   * Clean file: layers that never change are written with their transforms worked into the
+   * coordinates and nothing unused (core/svgClean.ts); moving layers keep their transforms.
+   */
+  clean?: boolean;
 }
 
 /** Decimals for path coordinates on this artboard. */
@@ -223,7 +230,14 @@ export function pathDecimals(p: Project, precision: 'auto' | 'high' = 'auto'): n
 
 /** Rounds the numbers in path data (d attributes and morph values) to `dec` decimals. */
 export function roundPathData(svg: string, dec: number): string {
-  const num = (m: string) => { const v = Number(Number(m).toFixed(dec)); return Object.is(v, -0) ? '0' : String(v); };
+  const num = (m: string, at: number, all: string) => {
+    const v = Number(Number(m).toFixed(dec));
+    let out = Object.is(v, -0) ? '0' : String(v);
+    // Compact data (the clean writer's `.5` and `6.3.3`) stays compact and stays readable.
+    if (/^-?\./.test(m)) out = out.replace(/^(-?)0\./, '$1.');
+    if ((m[0] === '-' || m[0] === '.') && out[0] !== '-' && out[0] !== '.' && /[\d.]/.test(all[at - 1] ?? '')) out = ` ${out}`;
+    return out;
+  };
   const fix = (d: string) => d.replace(/-?\d*\.\d+(?:e-?\d+)?/g, num);
   return svg
     .replace(/ d="([^"]*)"/g, (_, d) => ` d="${fix(d)}"`)
@@ -305,6 +319,8 @@ interface Ctx {
   /** Layer names on (core/svgNames.ts): the ids handed out so far in this file. */
   names: IdBook | null;
   nameMode: SvgNames;
+  /** Clean file: layers that never change are written by core/svgClean.ts. */
+  clean: boolean;
 }
 
 /** Siblings for a list: named layers stay apart while names are on (a merged path has no name to keep). */
@@ -472,8 +488,26 @@ function motionSmil(node: SceneNode, ctx: Ctx, shift: { x: number; y: number }):
  * A merged path is kept only when it is clearly smaller than its layers written one by one
  * (an ellipse, for one, takes more characters as path data than as an <ellipse>).
  */
+/** A group with nothing of its own to draw or work in: no transform, opacity, effects or skin. */
+function plainGroup(nd: SceneNode): boolean {
+  const b = nd.base;
+  return nd.type === 'group' && !nd.pouch && !nd.blend && !nd.shadow && !nd.geom.transform && !b.blur &&
+    b.x === 0 && b.y === 0 && b.rotation === 0 && b.scale === 1 && !b.stretch && !b.skew && b.opacity >= 0.9999;
+}
+
+/** A layer that never changes, written clean (its own transform worked into its coordinates). */
+function cleanStill(nd: SceneNode, ctx: Ctx): string {
+  const items = layerDrawItems(ctx.root, nd, 0, ctx.fps).map((it) => (it.kind === 'layer' ? { ...it, label: undefined } : it));
+  // At the file's own precision, so the final rounding (roundPathData) leaves it as it is.
+  const c = cleanItemsMarkup(items, { dec: ctx.dec, book: ctx.names, names: ctx.nameMode });
+  return c.markup ? `${c.defs ? `<defs>${c.defs}</defs>` : ''}${c.markup}` : '';
+}
+
 function renderMaybeMerged(nd: SceneNode, ctx: Ctx): string {
   const parts = mergedFrom.get(nd);
+  // Clean file: a layer that never changes (not an echo copy, whose ids must stay apart).
+  // A group that doesn't move, turn or fade goes the usual way, so its children can still merge.
+  if (!parts && ctx.clean && !ctx.delay && ctx.idp === ctx.ns && !nd.hidden && neverChanges(nd) && !plainGroup(nd)) return cleanStill(nd, ctx);
   if (!parts) {
     // Echoes: the same layer again, playing a little late and fading (its keyframes are shared).
     const count = nd.hidden ? 0 : echoCount(nd);
@@ -526,7 +560,7 @@ function animatedNode(original: SceneNode, ctx: Ctx): string {
       (has('stroke') ? '' : attr('stroke', node.base.stroke)) +
       (has('strokeWidth') || node.base.stroke === 'none' && !has('stroke') ? '' : attr('stroke-width', n(node.base.strokeWidth))) +
       styleAttrs(node, node.base, drawAnimated) +
-      (drawAnimated ? ' pathLength="1" stroke-dasharray="1 1"' : staticDraw < 0.9999 ? ` pathLength="1" stroke-dasharray="${n(staticDraw)} 1"` : '');
+      (drawAnimated ? ' pathLength="1" stroke-dasharray="1 1"' : staticDraw < 0.0005 ? ' stroke-opacity="0"' : staticDraw < 0.9999 ? ` pathLength="1" stroke-dasharray="${n(staticDraw)} 1"` : '');
     const css0 = paintTracks.length ? attr('class', animClass(ctx, trackAnimations(ctx, paintTracks))) : '';
     const smil = node.geom.dFrames ? framesSmil(node.geom.dFrames, ctx)
       : node.type === 'path' && has('shape') ? morphSmil(node.tracks.shape!, ctx)
@@ -695,7 +729,7 @@ export function animatedParts(project: Project, o: AnimatedSvgOptions = {}, book
   const ns = o.ns ?? (o.names === 'dev' ? 'kf' : '');
   // Neighbouring layers painted the same way are written as one path (the project is unchanged).
   const nodes = trailFrames(project.seams ? closeSeams(project.nodes) : project.nodes, project.fps, project.duration);
-  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: ns, ns, root: nodes, names: book, nameMode: book ? o.names ?? 'off' : 'off' };
+  const ctx: Ctx = { css: [], counter: 0, duration: project.duration, iter: o.loop === false ? '1' : 'infinite', fps: project.fps, kf: new Map(), rules: new Map(), dec: pathDecimals(project, o.precision), merge: o.merge !== false, delay: 0, idp: ns, ns, root: nodes, names: book, nameMode: book ? o.names ?? 'off' : 'off', clean: !!o.clean };
   const body = listMarkup(mergedList(ctx, nodes), (nd) => renderMaybeMerged(nd, ctx), `kfm-${ns}`, nameEntry(ctx));
   return { css: ctx.css, body, masks: usesMasks(project.nodes) };
 }

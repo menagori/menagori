@@ -63,8 +63,8 @@ function apart(a: Vec[][], b: Vec[][]): number {
 }
 /** Same picture: the same markup apart from path data, and the same outlines. */
 function samePicture(got: string, want: string, what: string) {
-  // Path data is compared as outlines below; stroke width and dashes on an unstroked path draw nothing.
-  const markup = (svg: string) => svg.replace(/ d="[^"]*"/g, ' d=""').replace(/<[^>]*stroke="none"[^>]*>/g, (tag) => tag.replace(/ (stroke-width|stroke-dasharray|stroke-dashoffset|pathLength)="[^"]*"/g, ''));
+  // Path data is compared as outlines below; stroke width, dashes and stroke opacity on an unstroked path draw nothing.
+  const markup = (svg: string) => svg.replace(/ d="[^"]*"/g, ' d=""').replace(/<[^>]*stroke="none"[^>]*>/g, (tag) => tag.replace(/ (stroke-width|stroke-dasharray|stroke-dashoffset|stroke-opacity|pathLength)="[^"]*"/g, ''));
   assert.equal(markup(got), markup(want), what);
   const g = outlines(got), w = outlines(want);
   assert.equal(g.length, w.length, what);

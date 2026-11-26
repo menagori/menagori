@@ -8,6 +8,8 @@ import { lottieSteps } from '../core/lottie';
 import { clipFileName, clipLoops, clipProject } from '../core/clips';
 import type { ExportFormat } from '../core/svgExport';
 import type { SvgNames } from '../core/svgNames';
+import { cleanSvg } from '../core/svgClean';
+import { diffFrames, verdictOf } from '../core/visualCheck';
 import type { AnimClip, Project } from '../core/types';
 import { encodeVideoFrames } from './videoEncode';
 import { makeZip } from '../core/zip';
@@ -31,6 +33,8 @@ export interface ExportOptions {
   precision?: 'auto' | 'high';
   /** SVG formats: write the names users gave their layers ('ids'), or none ('off', the default). */
   names?: SvgNames;
+  /** Clean file (core/svgClean.ts). Still SVG: transforms worked into the coordinates, nothing unused. Animated SVG: the same for layers that never change. */
+  clean?: boolean;
 }
 
 export interface ExportProgress {
@@ -43,6 +47,25 @@ export class ExportCancelled extends Error {
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** Two SVGs of this project draw the same picture (anti-aliased edge noise aside, as the visual check counts it). */
+async function sameLook(project: Project, a: string, b: string): Promise<boolean> {
+  const s = Math.min(2, 640 / Math.max(project.width, project.height));
+  const w = Math.max(1, Math.round(project.width * s)), h = Math.max(1, Math.round(project.height * s));
+  const pixels = async (svg: string) => {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d', { willReadFrequently: true })!;
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    try { const img = new Image(); img.src = url; await img.decode(); ctx.drawImage(img, 0, 0, w, h); } finally { URL.revokeObjectURL(url); }
+    return ctx.getImageData(0, 0, w, h).data;
+  };
+  try {
+    const d = diffFrames(await pixels(a), await pixels(b), w, h);
+    return verdictOf([{ t: 0, changed: d.changed, ratio: d.ratio }]) !== 'differs';
+  } catch {
+    return false;
+  }
+}
 
 /** Draws one moment of the animation onto a canvas. */
 export async function drawFrame(ctx: CanvasRenderingContext2D, project: Project, t: number, w: number, h: number, transparent: boolean): Promise<void> {
@@ -73,7 +96,7 @@ const toBlob = (canvas: HTMLCanvasElement, type = 'image/png', quality?: number)
 const bytesOf = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
 
 /** Runs an export and returns the file. `cancelled()` is checked between frames. */
-export async function runExport(project: Project, o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
+export async function runExport(project: Project, o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string; note?: string }> {
   // Pouch skins at a finer grid for files (put back afterwards).
   setPouchQuality(1.6);
   try { return await runExportInner(project, o, progress, cancelled); } finally { setPouchQuality(1); }
@@ -90,7 +113,7 @@ export async function warmPouches(projects: Project[], alive: () => boolean = ()
   }
 }
 
-async function runExportInner(project: Project, o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
+async function runExportInner(project: Project, o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string; note?: string }> {
   const base = (project.name || 'animation').replace(/[^\w.-]+/g, '-');
   const frames = Math.max(1, Math.round(project.duration * project.fps));
   const W = Math.round(project.width * o.scale);
@@ -101,14 +124,22 @@ async function runExportInner(project: Project, o: ExportOptions, progress: Expo
     case 'svg': {
       await warmPouches([project], () => !cancelled());
       check();
-      const text = animatedSvg(project, { loop: o.loop, transparent: o.transparent, scale: o.scale, precision: o.precision, names: o.names });
+      const text = animatedSvg(project, { loop: o.loop, transparent: o.transparent, scale: o.scale, precision: o.precision, names: o.names, clean: o.clean });
       return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}.svg` };
     }
     case 'svg-still': {
       await warmPouches([project], () => !cancelled());
       check();
-      const text = staticSvg(project, o.time, { transparent: o.transparent, scale: o.scale, names: o.names });
-      return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: isStill(project) ? `${base}.svg` : `${base}-${o.time.toFixed(2)}s.svg` };
+      const svgOpts = { transparent: o.transparent, scale: o.scale, names: o.names };
+      let text = staticSvg(project, o.time, svgOpts);
+      let note: string | undefined;
+      if (o.clean) {
+        // Checked, not trusted: the clean file must draw the same picture, else the plain one is saved.
+        const clean = cleanSvg(project, o.time, svgOpts).svg;
+        if (await sameLook(project, text, clean)) text = clean;
+        else note = 'The clean version looked slightly different here, so the file is the plain SVG.';
+      }
+      return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: isStill(project) ? `${base}.svg` : `${base}-${o.time.toFixed(2)}s.svg`, ...(note ? { note } : {}) };
     }
     case 'lottie': {
       await warmPouches([project], () => !cancelled());
@@ -235,11 +266,11 @@ export function downloadBlob(blob: Blob, filename: string): void {
  * Exports named clips: every clip as a file of its own (zipped, with a clips.json listing them),
  * or (animated SVG) all of them in one file that switches between them.
  */
-export async function runClipsExport(project: Project, clips: AnimClip[], mode: 'each' | 'one-svg', o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string }> {
+export async function runClipsExport(project: Project, clips: AnimClip[], mode: 'each' | 'one-svg', o: ExportOptions, progress: ExportProgress, cancelled: () => boolean): Promise<{ blob: Blob; filename: string; note?: string }> {
   const base = (project.name || 'animation').replace(/[^\w.-]+/g, '-');
   if (mode === 'one-svg') {
     await warmPouches(clips.map((c) => clipProject(project, c)), () => !cancelled());
-    const text = clipsSvg(project, clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent: o.transparent, scale: o.scale, precision: o.precision, names: o.names });
+    const text = clipsSvg(project, clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent: o.transparent, scale: o.scale, precision: o.precision, names: o.names, clean: o.clean });
     return { blob: new Blob([text], { type: 'image/svg+xml' }), filename: `${base}-clips.svg` };
   }
   const files: { name: string; data: Uint8Array }[] = [];

@@ -157,6 +157,47 @@ Feature hooks inside the draw list: width profiles become filled outlines
     suffix) is not added to the name; the importer's `flatten` gives a named group's name to the
     masked layer inside it, so masked layers round-trip.
 
+## Clean SVG (`core/svgClean.ts`)
+
+- **Still** (`cleanSvg(project, t, o)` → `{ svg, report }`; Still SVG with *Clean file*, on by
+  default, `localStorage` `velori.export.noClean` when turned off): walks `drawList` carrying the
+  matrix and writes each item with it worked in. Paths go through `transformPath` (absolute
+  commands; H/V → L, S/T → C/Q; an arc stays an arc under a similarity, with the turn added and
+  the sweep flipped by a mirror, else `arcCubics`) and `writePath` (per command the shorter of
+  absolute / relative, H/V when level, implied letters, `.5` and `-.5`, no space before `-`).
+  A rectangle or ellipse under an axis-aligned positive scale stays one; otherwise
+  `primitiveD` (with arcs). Strokes, dashes, blur and shadow offsets scale by the similarity's
+  scale; under an uneven matrix a stroke keeps a `transform` on its element, blur / shadow keep
+  one on a group (`keepMatrix`), counted in `CleanReport`. Gradients: points through the matrix
+  (similarity) or `gradientTransform`. Text: a plain move shifts `x` / `y` (and letters along a
+  path), else `transform` on the `<text>`; `tidyText` drops `letter-spacing="0"`,
+  `text-anchor="start"` and stroke settings without a stroke. A layer that is a Velori group (or
+  holds layers, masks or echoes) stays a `<g>`; a shape layer's wrapper goes and its opacity
+  moves onto the element (`withOpacity`). Left out: opacity 0, nothing painted, `draw` 0 without
+  fill, empty groups. Defs (gradients, filters) go once into one `<defs>`, keyed by content hash.
+  Matrices keep 6 decimals in their turn / scale part (3 moved slanted text visibly). Path
+  decimals: `pathDecimals + 1`.
+- **Checked before saving** (`ui/exporter.ts` `sameLook`): the plain and clean SVG are drawn and
+  compared with `diffFrames` / `verdictOf`; *differs* saves the plain file with a note in the
+  toast. The dialog shows the size before and after and `describeClean(report)` (`CleanNote`).
+- **Animated** (`AnimatedSvgOptions.clean`, *Clean file* off by default, `localStorage`
+  `velori.export.cleanAnimated`): `renderMaybeMerged` writes a layer that `neverChanges`
+  (no tracks, effects, smear, `dFrames`, generator, text on a path) through `cleanStill`:
+  `layerDrawItems` (draw list for one layer) → `cleanItemsMarkup` at the file's own decimals, so
+  the final `roundPathData` changes nothing. Not inside echo copies (their ids must stay apart).
+  A `plainGroup` (no transform, opacity, effects or skin) goes the usual way, so its children
+  can still be merged (cleaning a whole group would stop `mergeSiblings`). `roundPathData` keeps
+  compact numbers compact (`.3`, a space where a sign or dot was the separator); data without
+  them comes out exactly as before.
+- **Draw-on at 0** (every writer): a stroke drawn on to nothing (`draw` < 0.0005, which rounds
+  to 0) is hidden with `stroke-opacity="0"` (SceneSvg: `strokeOpacity: 0`, so it stays
+  clickable), not written as a `0 1` dash: a zero-length dash with round or square ends draws a
+  dot. An animated draw-on at exactly 0 (dash offset 1) shows no dot, so CSS keyframes are
+  unchanged. FoxPack and Lottie trim the stroke and never drew one.
+- Checked on every example: still SVG at 6 moments within 0.01 % of pixels, animated SVG paused
+  at 5 moments identical; with the option off the
+  output is byte-for-byte as before.
+
 ## Optimize, suggestions, visual check
 
 - `core/optimize.ts`: safe changes only (exact or within 0.02 px), one undo step: redundant keys,

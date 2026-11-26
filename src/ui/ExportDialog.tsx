@@ -1,7 +1,8 @@
 import { PlotWizard } from './PlotWizard';
 import { isStill } from '../core/projectMode';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { animatedSvg, clipsSvg, exportCheck } from '../core/svgExport';
+import { animatedSvg, clipsSvg, exportCheck, staticSvg } from '../core/svgExport';
+import { cleanSvg, describeClean } from '../core/svgClean';
 import type { SvgNames } from '../core/svgNames';
 import { describeReport } from '../core/optimize';
 import { applySuggestion, applySuggestions, optimizeAnimation, selectNode } from '../state/actions';
@@ -62,7 +63,12 @@ export function ExportDialog() {
   const [keepNames, setKeepNamesState] = useState(readKeepNames);
   const setKeepNames = (on: boolean) => { setKeepNamesState(on); try { localStorage.setItem(KEEP_NAMES_KEY, on ? '1' : '0'); } catch { /* private window: just for now */ } };
   const [devNames, setDevNamesState] = useState(() => readFlag(DEV_NAMES_KEY));
-
+  // Clean still SVG: on unless turned off on this device.
+  const [cleanStill, setCleanState] = useState(() => !readFlag(NO_CLEAN_KEY));
+  // Clean animated SVG: off unless turned on on this device.
+  const [cleanAnim, setCleanAnimState] = useState(() => readFlag(CLEAN_ANIM_KEY));
+  const setCleanAnim = (on: boolean) => { setCleanAnimState(on); try { localStorage.setItem(CLEAN_ANIM_KEY, on ? '1' : '0'); } catch { /* private window: just for now */ } };
+  const setClean = (on: boolean) => { setCleanState(on); try { localStorage.setItem(NO_CLEAN_KEY, on ? '0' : '1'); } catch { /* private window: just for now */ } };
   const setDevNames = (on: boolean) => { setDevNamesState(on); try { localStorage.setItem(DEV_NAMES_KEY, on ? '1' : '0'); } catch { /* private window: just for now */ } };
   /** What to export when the project has clips: 'all' (the whole timeline), a clip id, 'each' or 'one-svg'. */
   const [clipMode, setClipMode] = useState('all');
@@ -113,15 +119,15 @@ export function ExportDialog() {
     setBusy({ done: 0, total: 1, label: 'Starting' });
     try {
       const src = onlySelected && getState().selectedIds.length ? onlyLayers(getState().project, getState().selectedIds) : getState().project;
-      const opts = { format, scale: effScale, loop, transparent: canTransparent && transparent, time, quality: quality / 100, columns, precision, names };
+      const opts = { format, scale: effScale, loop, transparent: canTransparent && transparent, time, quality: quality / 100, columns, precision, names, clean: format === 'svg-still' ? cleanStill : format === 'svg' && cleanAnim };
       const live = getState().project.clips ?? [];
       const progress = (done: number, total: number, label: string) => setBusy({ done, total, label });
-      const { blob, filename } = (mode === 'each' || mode === 'one-svg') && live.length
+      const { blob, filename, note } = (mode === 'each' || mode === 'one-svg') && live.length
         ? await runClipsExport(src, live, mode, opts, progress, () => cancelRef.current)
         : await runExport(oneClip ? clipProject(src, oneClip) : src, opts, progress, () => cancelRef.current);
       downloadBlob(blob, filename);
       const kb = blob.size / 1024;
-      showToast(`Exported ${filename} (${kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`}).`);
+      showToast(`Exported ${filename} (${kb > 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(kb))} KB`}).${note ? ` ${note}` : ''}`);
       setUi({ exportOpen: false });
     } catch (e) {
       if (!(e instanceof ExportCancelled)) showToast((e as Error).message || 'Export failed.', 'error');
@@ -210,11 +216,22 @@ export function ExportDialog() {
               <input type="checkbox" checked={keepNames} onChange={(e) => setKeepNames(e.target.checked)} disabled={!!busy} /> Keep layer names
             </label>
           )}
+          {format === 'svg' && (
+            <label className="check" title="Layers that never move are written with every shape at its final place (no transforms), and empty groups and unused parts are left out, so the file is simpler to edit by hand. Moving layers keep their transforms. Looks exactly the same.">
+              <input type="checkbox" checked={cleanAnim} onChange={(e) => setCleanAnim(e.target.checked)} disabled={!!busy} /> Clean file
+            </label>
+          )}
+          {format === 'svg-still' && (
+            <label className="check" title="Puts every shape at its final place (no transforms), leaves out empty groups and unused parts, and writes shorter numbers, so the file is simpler to edit by hand or in other apps. Looks exactly the same: it is checked before saving. Turned shapes become paths.">
+              <input type="checkbox" checked={cleanStill} onChange={(e) => setClean(e.target.checked)} disabled={!!busy} /> Clean file
+            </label>
+          )}
           {(svgFormat || format === 'lottie') && (
             <label className="check" title={`A layer named Arm#arm-l.limb exports as ID arm-l and class limb${format === 'lottie' ? ' (on its Lottie layer)' : ', with data-name Arm'}. Leave off if your names have dots or #s you want kept.`}>
               <input type="checkbox" checked={devNames && (!svgFormat || keepNames)} onChange={(e) => setDevNames(e.target.checked)} disabled={!!busy || (svgFormat && !keepNames)} /> Read #id and .class from names (for developers)
             </label>
           )}
+          {format === 'svg-still' && cleanStill && <CleanNote project={sizeProject} time={time} transparent={transparent} names={names} />}
           {names === 'dev' && (
             <span className="muted export-dev-hint">Name a layer <code>Arm#arm-l.limb</code>: ID <code>arm-l</code>, class <code>limb</code>{format === 'lottie' ? '' : <>, name <code>Arm</code></>}. <code>#hero</code> alone works too.</span>
           )}
@@ -232,6 +249,7 @@ export function ExportDialog() {
             precision={precision}
             setPrecision={setPrecision}
             names={names}
+            clean={cleanAnim}
             busy={!!busy}
           />
         )}
@@ -265,6 +283,22 @@ export function ExportDialog() {
   );
 }
 
+/** Still SVG, clean: the size before and after, and what kept a transform. */
+function CleanNote({ project, time, transparent, names }: { project: Project; time: number; transparent: boolean; names: SvgNames }) {
+  const info = useMemo(() => {
+    const o = { transparent, names };
+    const plain = new Blob([staticSvg(project, time, o)]).size;
+    const c = cleanSvg(project, time, o);
+    return { plain, clean: new Blob([c.svg]).size, kept: describeClean(c.report) };
+  }, [project, time, transparent, names]);
+  return <span className="muted export-dev-hint">Clean: {fmtBytes(info.plain)} → {fmtBytes(info.clean)}. Turned shapes become paths.{info.kept ? ` ${info.kept}` : ''}</span>;
+}
+
+/** Clean animated SVG turned on on this device. */
+const CLEAN_ANIM_KEY = 'velori.export.cleanAnimated';
+/** Clean still SVG turned off on this device. */
+const NO_CLEAN_KEY = 'velori.export.noClean';
+
 /** Keep layer names (SVG export): remembered on this device. */
 const KEEP_NAMES_KEY = 'velori.export.keepNames';
 /** Read #id and .class from names (SVG and Lottie export): remembered on this device. */
@@ -286,7 +320,7 @@ async function gzipSize(text: string): Promise<number | null> {
  * Animated SVG: the file size (and gzipped, as most web servers send it), path precision, and
  * the Optimize button (safe changes only, one undo step) with what it did.
  */
-function SvgSizePanel({ project, loop, transparent, precision, setPrecision, names, busy, allClips }: { project: Project; loop: boolean; transparent: boolean; precision: 'auto' | 'high'; setPrecision: (p: 'auto' | 'high') => void; names: SvgNames; busy: boolean; allClips?: boolean }) {
+function SvgSizePanel({ project, loop, transparent, precision, setPrecision, names, clean, busy, allClips }: { project: Project; loop: boolean; transparent: boolean; precision: 'auto' | 'high'; setPrecision: (p: 'auto' | 'high') => void; names: SvgNames; clean: boolean; busy: boolean; allClips?: boolean }) {
   const [size, setSize] = useState<{ raw: number; gz: number | null } | null>(null);
   const [done, setDone] = useState<{ lines: string[]; before: number } | null>(null);
   useEffect(() => {
@@ -296,14 +330,14 @@ function SvgSizePanel({ project, loop, transparent, precision, setPrecision, nam
       await warmPouches(allClips && project.clips?.length ? project.clips.map((c) => clipProject(project, c)) : [project], () => alive);
       if (!alive) return;
       const text = allClips && project.clips?.length
-        ? clipsSvg(project, project.clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent, precision, names })
-        : animatedSvg(project, { loop, transparent, precision, names });
+        ? clipsSvg(project, project.clips.map((c) => ({ name: c.name, project: clipProject(project, c), loop: clipLoops(c) })), { transparent, precision, names, clean })
+        : animatedSvg(project, { loop, transparent, precision, names, clean });
       const raw = new Blob([text]).size;
       const gz = await gzipSize(text);
       if (alive) setSize({ raw, gz });
     }, 120);
     return () => { alive = false; window.clearTimeout(id); };
-  }, [project, loop, transparent, precision, names, allClips]);
+  }, [project, loop, transparent, precision, names, clean, allClips]);
 
   const [check, setCheck] = useState<{ done: number; total: number; result?: CheckResult } | null>(null);
   const run = async () => {

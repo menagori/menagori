@@ -92,6 +92,13 @@ export function listItems(nodes: SceneNode[], render: (n: SceneNode) => DrawItem
 /** The whole layer tree of the list being made (text along a path looks its path up in it). */
 let drawRoot: SceneNode[] = [];
 
+/** One layer's draw items at time t, inside the tree `root` (the clean animated SVG draws layers that never change this way). */
+export function layerDrawItems(root: SceneNode[], nd: SceneNode, t: number, fps: number): DrawItem[] {
+  const keep = drawRoot;
+  drawRoot = root;
+  try { return nodeItems(nd, t, fps); } finally { drawRoot = keep; }
+}
+
 /** A layer with its echoes behind it. */
 function nodeItems(nd: SceneNode, t: number, fps: number): DrawItem[] {
   const count = nd.hidden ? 0 : echoCount(nd);

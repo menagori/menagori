@@ -161,7 +161,8 @@ export function NodeView({ node: original, time, ghost, outline, prefix = '', fp
       })();
   // "Draw" reveals the outline: dash = visible part, gap = the rest.
   const draw = Math.min(1, Math.max(0, p.draw));
-  const dash = draw < 0.9999 && !outline ? { pathLength: 1, strokeDasharray: `${draw} 1` } : {};
+  // Drawn on to nothing: the stroke is hidden (a zero-length dash with round ends shows a dot), but still clickable.
+  const dash = outline ? {} : draw < 0.0005 ? { strokeOpacity: 0 } : draw < 0.9999 ? { pathLength: 1, strokeDasharray: `${draw} 1` } : {};
 
   let inner: React.ReactNode = null;
   switch (node.type) {

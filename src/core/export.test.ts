@@ -9,7 +9,9 @@ test('still frame SVG matches the moment in time', () => {
   const p = sampleProject();
   const start = staticSvg(p, 0);
   assert.match(start, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 800 450"/);
-  assert.match(start, /stroke-dasharray="0 1"/, 'fox head not drawn yet at 0s');
+  // Not drawn yet: hidden, not a zero-length dash (round ends would show a dot).
+  assert.match(start, /stroke-opacity="0"/, 'fox head not drawn yet at 0s');
+  assert.doesNotMatch(start, /stroke-dasharray="0 1"/);
   const end = staticSvg(p, 3);
   assert.doesNotMatch(end, /stroke-dasharray/, 'fully drawn at the end');
   assert.match(staticSvg(p, 0, { transparent: true, scale: 2 }), /width="1600" height="900">(?!<rect)/);
