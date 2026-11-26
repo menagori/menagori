@@ -66,9 +66,8 @@ export interface ToolOptions extends ShapeOptions {
   assistKind: AssistantKind | 'mirror';
   /** Extend tool: grow a line's end to the next crossing, or cut it back to the last one (Alt flips). */
   extendMode?: 'extend' | 'shorten';
-  /** Low-poly tool: colour of new faces (without a reference), keep triangles as clicked (no tidying), colour from the reference image, palette size (0 = free), snap to edges in the reference. */
+  /** Low-poly tool: colour of new faces (without a reference), colour from the reference image, palette size (0 = free), snap to edges in the reference. */
   lpColor?: string;
-  lpKeep?: boolean;
   lpFromRef?: boolean;
   lpPalette?: number;
   lpSnap?: boolean;

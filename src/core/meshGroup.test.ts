@@ -19,7 +19,7 @@ test('a mesh written into a group reads back the same; faces keep their layers',
   assert.equal(back.verts.length, 4);
   assert.ok(back.faces.every((f) => f.id && f.auto && f.fill === '#3a7'));
   const ids = back.faces.map((f) => f.id);
-  const more = addPoint(back, { x: 30, y: 60 }, 1, 50).mesh;
+  const more = addPoint(back, { x: 30, y: 60 }, 1).mesh;
   writeMesh(g, more, 0);
   assert.ok(ids.every((id) => g.children!.some((c) => c.id === id)), 'old faces still there');
   assert.equal(readMesh(g, 0).faces.length, 4);

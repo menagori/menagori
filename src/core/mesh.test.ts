@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addOutline, addPoint, area2, boundary, delaunay, edges, faceAt, flip, meshFromOutline, meshFromPolygons, nearestEdge, removeFace, removeVertex, triangulate } from './mesh';
+import { addOutline, addPoint, area2, boundary, delaunay, edges, faceAt, flip, meshFromOutline, meshFromPolygons, moveVertex, nearestEdge, nearestVertex, removeFace, removeVertex, triangulate } from './mesh';
 import type { Mesh, MVec } from './mesh';
 
 const sq: MVec[] = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
@@ -34,23 +34,63 @@ test('reading a mesh from triangles: corners on the same spot are one vertex', (
 test('adding points: inside a triangle, on an edge, outside next to the outline', () => {
   let m = meshFromOutline(sq, '#888');
   m.faces[0].id = 'keep';
-  const inFace = addPoint(m, { x: 70, y: 20 }, 2, 50);
+  const inFace = addPoint(m, { x: 70, y: 20 }, 2);
   assert.equal(inFace.how, 'split-face');
   sound(inFace.mesh);
   assert.equal(areaOf(inFace.mesh), 10000);
   assert.ok(inFace.mesh.faces.some((f) => f.id === 'keep'), 'a face keeps its layer');
   m = inFace.mesh;
-  const onEdge = addPoint(m, { x: 50, y: 0.5 }, 2, 50);
+  const onEdge = addPoint(m, { x: 50, y: 0.5 }, 2);
   assert.equal(onEdge.how, 'split-edge');
   assert.equal(onEdge.mesh.verts[onEdge.vertex].y, 0, 'snapped onto the edge');
   sound(onEdge.mesh);
   assert.equal(areaOf(onEdge.mesh), 10000);
-  const grow = addPoint(onEdge.mesh, { x: 130, y: 50 }, 2, 80);
-  assert.equal(grow.how, 'grow');
-  sound(grow.mesh);
-  assert.ok(Math.abs(areaOf(grow.mesh) - (10000 + 100 * 30 / 2)) < 1e-6);
-  assert.equal(addPoint(grow.mesh, { x: 400, y: 400 }, 2, 80).how, 'none', 'too far');
-  assert.equal(addPoint(grow.mesh, { x: 100.5, y: 100 }, 2, 80).how, 'existing');
+  // Outside: nothing is guessed (no triangle grows from a nearby edge).
+  assert.equal(addPoint(onEdge.mesh, { x: 130, y: 50 }, 2).how, 'none', 'outside');
+  assert.equal(addPoint(onEdge.mesh, { x: 100.5, y: 100 }, 2).how, 'existing');
+});
+
+/** Each face as its corners (sorted), by layer id: to see which faces an edit changed. */
+const shapes = (m: Mesh) => new Map(m.faces.filter((f) => f.id).map((f) => [f.id!, f.v.map((i) => `${m.verts[i].x},${m.verts[i].y}`).sort().join(' ')]));
+/** A long thin pair (not Delaunay: tidying would flip it) next to a square of two triangles. */
+const untidy = (): Mesh => ({
+  verts: [{ x: 0, y: 0 }, { x: 100, y: -10 }, { x: 200, y: 0 }, { x: 100, y: 10 }, { x: 300, y: 0 }, { x: 300, y: 100 }, { x: 200, y: 100 }],
+  faces: [
+    { v: [0, 1, 2], fill: '#000', id: 'k1' }, { v: [0, 2, 3], fill: '#000', id: 'k2' },
+    { v: [2, 4, 5], fill: '#000', id: 's1' }, { v: [2, 5, 6], fill: '#000', id: 's2' },
+  ],
+});
+
+test('adding, moving and removing points change nothing away from the point', () => {
+  const m = untidy();
+  const before = shapes(m);
+  const added = addPoint(m, { x: 270, y: 30 }, 1);
+  assert.equal(added.how, 'split-face');
+  const after = shapes(added.mesh);
+  for (const id of ['k1', 'k2', 's2']) assert.equal(after.get(id), before.get(id), `${id} stays`);
+  const moved = moveVertex(added.mesh, added.vertex, { x: 260, y: 40 });
+  for (const id of ['k1', 'k2', 's2']) assert.equal(shapes(moved).get(id), before.get(id), `${id} stays after a move`);
+  // Removing the new point fills its hole again; the thin pair is still not flipped.
+  const removed = removeVertex(moved, nearestVertex(moved, { x: 260, y: 40 }, 0.1));
+  sound(removed);
+  for (const id of ['k1', 'k2', 's2']) assert.equal(shapes(removed).get(id), before.get(id), `${id} stays after removing`);
+});
+
+test('tidying asks for it: the whole mesh, or only some faces', () => {
+  const m = untidy();
+  const all = delaunay(m);
+  assert.notEqual(shapes(all).get('k1'), shapes(m).get('k1'), 'the thin pair flips');
+  const some = delaunay(m, new Set([2, 3]));
+  assert.deepEqual(shapes(some), shapes(m), 'only the square may flip, and it is already tidy');
+  const pair = delaunay(m, new Set([0, 1]));
+  assert.notEqual(shapes(pair).get('k1'), shapes(m).get('k1'), 'the picked pair flips');
+});
+
+test('an outline next to a mesh tidies only its own triangles', () => {
+  const m = untidy();
+  const more = addOutline(m, [{ x: 0, y: 0 }, { x: 100, y: 10 }, { x: 200, y: 0 }, { x: 100, y: 60 }], '#555', 0.5);
+  sound(more);
+  for (const id of ['k1', 'k2', 's1', 's2']) assert.equal(shapes(more).get(id), shapes(m).get(id), `${id} stays`);
 });
 
 test('flip and Delaunay tidy-up', () => {
@@ -67,7 +107,7 @@ test('flip and Delaunay tidy-up', () => {
 });
 
 test('removing: a triangle, an inner point (hole filled), a point on the outline', () => {
-  const m = addPoint(meshFromOutline(sq, '#888'), { x: 50, y: 50 }, 2, 50).mesh;
+  const m = addPoint(meshFromOutline(sq, '#888'), { x: 50, y: 50 }, 2).mesh;
   assert.equal(m.faces.length, 4);
   const c = m.verts.findIndex((v) => v.x === 50 && v.y === 50);
   const filled = removeVertex(m, c);
@@ -108,7 +148,7 @@ test('merging flat areas: same-colour neighbours become one polygon, others stay
   assert.ok(quad.id === 'a' || quad.id === 'b');
   assert.equal(areaOf(r), areaOf(m));
   // A fan of one colour round a point: merges into one polygon.
-  const fan = addPoint(meshFromOutline(sq, '#777'), { x: 50, y: 50 }, 1, 10, true).mesh;
+  const fan = addPoint(meshFromOutline(sq, '#777'), { x: 50, y: 50 }, 1).mesh;
   const one = mergeFlat(fan);
   sound(one);
   assert.equal(one.faces.length, 1);

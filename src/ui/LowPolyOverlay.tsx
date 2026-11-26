@@ -2,8 +2,9 @@
 // the selected face):
 //  - click on empty canvas: start an outline; click its first point (or Enter, or double-click) to close it
 //  - click inside a face or on an edge: a new point splits it (hold to place it exactly)
-//  - click just outside the outline: a triangle grows from the nearest edge
+//  - click outside the mesh: start another outline (its corners join the mesh's where they meet)
 //  - drag a point: every face on it follows · Alt-click an edge: flip it
+//  - nothing is tidied by itself: only where you click changes (Tidy triangles in the bar asks for it)
 //  - Backspace: remove the point under the pointer, else the face under it (or the last outline point) · Esc: drop the outline
 //  - Shift-click faces (or Shift-drag round them) to pick them, then Make part: they turn on their own at the joint
 //  - ⌘/Ctrl: place a point without snapping to the reference's edges
@@ -82,7 +83,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
         const hit = cursor && mesh && frame?.fromScreen ? nearestVertex(mesh, apply(frame.fromScreen, cursor), HIT / frame.k) : -1;
         if (hit >= 0 && target && mesh) {
           const at = mesh.verts[hit];
-          editMesh(target, (m) => { const v = nearestVertex(m, at, 0.01); return v >= 0 ? removeVertex(m, v, !!getState().toolOptions.lpKeep) : null; });
+          editMesh(target, (m) => { const v = nearestVertex(m, at, 0.01); return v >= 0 ? removeVertex(m, v) : null; });
           e.stopImmediatePropagation(); e.preventDefault();
           return;
         }
@@ -101,15 +102,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   if (!active) return null;
 
   const tol = frame ? HIT / frame.k : 1;
-  /** How far outside the outline a click still grows a triangle (mesh units). */
-  const reach = (() => {
-    if (!mesh || !frame) return 0;
-    const es = [...edges(mesh).values()];
-    const avg = es.reduce((s, e) => s + Math.hypot(mesh.verts[e.a].x - mesh.verts[e.b].x, mesh.verts[e.a].y - mesh.verts[e.b].y), 0) / Math.max(1, es.length);
-    return Math.max(avg * 1.2, 40 / frame.k);
-  })();
   const local = (e: { clientX: number; clientY: number }) => { const r = layerRef.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const keep = !!toolOptions.lpKeep;
   /** A screen point → artboard, pulled onto an edge of the reference image when snapping is on (Shift: not). */
   const toArtSnapped = (p: Vec, free: boolean): Vec => {
     const a = apply(frame!.screenToArt, p);
@@ -131,10 +124,8 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     if (alt) {
       const e = nearestEdge(mesh, p, tol);
       if (e && e.faces.length === 2) return { kind: 'flip', a: e.a, b: e.b };
-      // Alt away from inner edges: a new outline (e.g. a leg drawn from the body's corner).
-      if (faceAt(mesh, p) < 0) return { kind: 'outline' };
     }
-    const r = addPoint(mesh, p, tol, reach, keep);
+    const r = addPoint(mesh, p, tol);
     if (r.how === 'none' || r.vertex < 0) return { kind: 'outline' };
     return { kind: 'add', result: r.mesh, v: r.vertex };
   };
@@ -227,8 +218,6 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
       window.removeEventListener('pointerup', up);
       // A click (no drag) on a shared corner of the picked faces: that is where the part will turn.
       if (!began && it.kind === 'vertex' && plan?.shared.includes(it.v)) setHinge(mesh!.verts[it.v]);
-      // Tidy the triangles round the moved point.
-      if (began && !getState().toolOptions.lpKeep) editMesh(target!, (m) => delaunay(m), false);
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -285,6 +274,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
         <div className="lp-parts" onPointerDown={(e) => e.stopPropagation()}>
           <span>{pickedIdx.length} face{pickedIdx.length > 1 ? 's' : ''} picked · {plan.shared.length === 1 ? 'one shared corner: turns without gaps' : plan.shared.length ? `${plan.shared.length} shared corners (red): click one to turn there; a joint cap will cover the gap` : 'loose: turns round its middle'}</span>
           <button type="button" className="btn small primary" onClick={() => { makeMeshPart(target!, picks, plan.hinge); setPicks([]); setHinge(null); }}>Make part</button>
+          <button type="button" className="btn small" title="Even out thin triangles among the picked faces (nothing else changes)" onClick={() => { const ids = new Set(picks); editMesh(target!, (m) => delaunay(m, new Set(m.faces.flatMap((f, i) => (f.id && ids.has(f.id) ? [i] : []))))); }}>Tidy</button>
           <button type="button" className="btn small" onClick={() => { setPicks([]); setHinge(null); }}>Clear</button>
         </div>
       )}
@@ -292,7 +282,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
         <div className="lp-hint">{draft.length
           ? `Outline: ${draft.length} point${draft.length > 1 ? 's' : ''} · click the first point, Enter or double-click to close · Backspace takes one back · Esc drops it`
           : mesh
-            ? 'Click in a face or on an edge to add a point · just outside to grow · drag points · Alt-click an edge to flip, Alt-click outside to start a new outline · Backspace removes the point (or face) under the pointer · Shift-click or Shift-drag faces to make a part'
+            ? 'Click in a face or on an edge to add a point · outside to start a new outline · drag points · Alt-click an edge to flip · Backspace removes the point (or face) under the pointer · Shift-click or Shift-drag faces to make a part'
             : 'Click round the shape to outline it (over a reference image, points snap to its edges; ⌘/Ctrl: free)'}</div>
       )}
     </div>

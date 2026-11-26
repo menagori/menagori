@@ -13,20 +13,29 @@ image-to-mesh), with joints that stay together when animated.
   read from the group's paths each time (`core/meshGroup.ts`: `readMesh` / `writeMesh` at a
   moment, through `insideMatrix`), so hand-made or edited meshes work the same. Corners on the
   same spot are one vertex.
-- Mesh edits are pure (`core/mesh.ts`): `addPoint` (split a face or edge, or grow a triangle from
-  the nearest edge), `flip`, `delaunay`, `moveVertex`, `removeVertex`, `removeFace`, `mergeFlat`,
-  `meshFromOutline` / `addOutline` (ear-clipping `triangulate`). Faces keep their layer id while
-  they survive an edit, so colours and animation stay with them.
+- Mesh edits are pure (`core/mesh.ts`): `addPoint` (split a face or edge; outside the mesh it
+  does nothing), `flip`, `delaunay(mesh, only?)`, `moveVertex`, `removeVertex`, `removeFace`,
+  `mergeFlat`, `meshFromOutline` / `addOutline` (ear-clipping `triangulate`). Faces keep their
+  layer id while they survive an edit, so colours and animation stay with them.
+- **Nothing is tidied by itself** (invariant): an edit changes only the faces at the point you
+  edit. `delaunay` runs over the whole mesh only from *Tidy triangles*. With `only` (face
+  indices) it flips only edges between two of those faces: *Tidy* on picked faces, the faces
+  refilling the hole after `removeVertex`, the new faces of `addOutline`. A flip keeps both
+  faces at their index, so `only` stays valid while it runs.
 - Colours from the reference (`core/lowPolyColor.ts`, pixels via `ui/lowPolyRef.ts`):
   `averageColor` under a face, `palette` (k-means), `edgeMap` (Sobel per RGB channel) and
   `snapToEdge` for placing points on edges. `autoFill` marks fills the tool may still recolour.
 
 ## The tool (`ui/LowPolyOverlay.tsx`, key L)
 
-Click empty canvas to start an outline; click in a face or on an edge to split; click just
-outside to grow a triangle; drag points (joined faces follow); Alt-click an edge to flip;
-Backspace removes the point or face under the pointer; Shift-click or lasso faces, then **Make
-part**; ⌘/Ctrl places without edge snapping. A dashed preview shows what a click would do.
+Click empty canvas (or outside the mesh) to start an outline; its corners join the mesh's where
+they meet. Click in a face or on an edge to split it; drag points (joined faces follow); Alt-click
+an edge to flip it; Backspace removes the point or face under the pointer; Shift-click or lasso
+faces, then **Make part** or **Tidy** (just those faces); ⌘/Ctrl places without edge snapping.
+**Tidy triangles** in the bar evens out the whole mesh. A dashed preview shows what a click
+would do.
+Planned next (Connect / Move, lines that join a point to a side and cut across faces):
+[plans/low-poly-connect.md](plans/low-poly-connect.md).
 
 ## Parts and joint caps (`core/meshParts.ts`, `meshGroup.makePart`)
 

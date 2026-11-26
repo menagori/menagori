@@ -56,6 +56,7 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 - [docs/polish.md](docs/polish.md): the Polish tool (Q) and polish scripts (lasso, selection or whole drawing; tidy-ups and plotter scripts), and the plot export wizard (plotter SVG / DXF).
 - [docs/plans/plotter.md](docs/plans/plotter.md): the plan for plotter scripts and the plot export (decisions, status).
 - [docs/low-poly.md](docs/low-poly.md): the low-poly tool, meshes, parts, joint caps, bend, heights for lighting.
+- [docs/plans/low-poly-connect.md](docs/plans/low-poly-connect.md): the plan for a Low-poly tool that doesn't guess: no automatic Delaunay, a Connect / Move switch, lines that join a point to a side (triangle) or cut across faces (knife), outlines as one shape (phases, decisions, status).
 - [docs/shape-pouch.md](docs/shape-pouch.md): Shape Pouch: skin field, tension, reach and pinch-off, bridges, closing clamp, caches; its invariants and performance.
 - [docs/foxpack.md](docs/foxpack.md): scenes, instances, camera and shots, look and lighting, effects, particles, sound, bundles, WebGL renderer, video render.
 - [docs/lessons.md](docs/lessons.md): how lessons and tips work and when they must be updated.

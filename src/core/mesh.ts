@@ -76,19 +76,25 @@ export function triangulate(pts: MVec[]): [number, number, number][] {
   return out;
 }
 
-/** A new mesh filling an outline with triangles (tidied into Delaunay triangles unless `keep`). */
-export function meshFromOutline(pts: MVec[], fill: string, keep = false): Mesh {
+/** A new mesh filling an outline with triangles (tidied into Delaunay triangles). */
+export function meshFromOutline(pts: MVec[], fill: string): Mesh {
   const m: Mesh = { verts: pts.map((p) => ({ ...p })), faces: triangulate(pts).map((t) => ({ v: [...t], fill, auto: true })) };
-  return keep ? m : delaunay(m);
+  return delaunay(m);
 }
 
-/** Adds faces to a mesh: an outline drawn next to it, its corners joined to the mesh's where they meet. */
-export function addOutline(mesh: Mesh, pts: MVec[], fill: string, tol: number, keep = false): Mesh {
+/**
+ * Adds faces to a mesh: an outline drawn next to it, its corners joined to the mesh's where they
+ * meet. Only the new triangles are tidied: the mesh's own faces stay as they are.
+ */
+export function addOutline(mesh: Mesh, pts: MVec[], fill: string, tol: number): Mesh {
   const m = clone(mesh);
   const map = pts.map((p) => { const i = nearestVertex(m, p, tol); if (i >= 0) return i; m.verts.push({ ...p }); return m.verts.length - 1; });
+  const first = m.faces.length;
   for (const t of triangulate(pts)) m.faces.push({ v: t.map((i) => map[i]), fill, auto: true });
-  return keep ? m : delaunay(m);
+  return delaunay(m, range(first, m.faces.length));
 }
+
+const range = (from: number, to: number) => new Set(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
 
 // ---------- finding things ----------
 
@@ -191,46 +197,14 @@ export function boundary(m: Mesh): [number, number][] {
   return out;
 }
 
-const segCross = (p1: MVec, p2: MVec, q1: MVec, q2: MVec) => {
-  const d1 = cross(q1, q2, p1), d2 = cross(q1, q2, p2), d3 = cross(p1, p2, q1), d4 = cross(p1, p2, q2);
-  return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
-};
-
-/** A triangle from a boundary edge out to p, when p is outside that edge and the triangle overlaps nothing. */
-function growFrom(m: Mesh, p: MVec, reach: number): number {
-  const fi = (a: number, b: number) => m.faces.findIndex((f) => f.v.some((x, k) => x === a && f.v[(k + 1) % f.v.length] === b));
-  let best: { a: number; b: number; d: number } | null = null;
-  for (const [a, b] of boundary(m)) {
-    const A = m.verts[a], B = m.verts[b];
-    const f = m.faces[fi(a, b)];
-    const inner = area2(facePts(m, f)) > 0 ? 1 : -1;
-    // p must be on the other side of the edge than the face.
-    if (Math.sign(cross(A, B, p)) !== -inner || Math.abs(cross(A, B, p)) < 1e-6) continue;
-    const mid = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 };
-    const d = Math.sqrt(dist2(mid, p));
-    if (d > reach || (best && d >= best.d)) continue;
-    // Its new sides must cross no edge, and it must hold no vertex.
-    const es = [...edges(m).values()];
-    const clash = es.some((e) => [[a, -1], [b, -1]].some(([s]) => e.a !== s && e.b !== s && segCross(m.verts[s], p, m.verts[e.a], m.verts[e.b])))
-      || m.verts.some((v, i) => i !== a && i !== b && pointInPolygon(v, [A, B, p]));
-    if (!clash) best = { a, b, d };
-  }
-  if (!best) return -1;
-  const f = m.faces[fi(best.a, best.b)];
-  m.verts.push({ x: p.x, y: p.y });
-  const n = m.verts.length - 1;
-  m.faces.push({ v: [best.b, best.a, n], fill: f.fill, ...(f.auto ? { auto: true } : {}) });
-  return n;
-}
-
-export type AddResult = { mesh: Mesh; vertex: number; how: 'split-face' | 'split-edge' | 'grow' | 'existing' | 'none' };
+export type AddResult = { mesh: Mesh; vertex: number; how: 'split-face' | 'split-edge' | 'existing' | 'none' };
 
 /**
  * A new point at p: on a point → nothing; on an edge (within tol) → the edge splits; inside a
- * face → the face splits; just outside → a triangle grows from the nearest outline edge
- * (within `reach`). Then the triangles round it are tidied (Delaunay) unless `keep`.
+ * face → the face splits; outside the mesh → nothing (`none`). No other edge changes: the mesh
+ * is never tidied by itself.
  */
-export function addPoint(mesh: Mesh, p: MVec, tol: number, reach: number, keep = false): AddResult {
+export function addPoint(mesh: Mesh, p: MVec, tol: number): AddResult {
   const hit = nearestVertex(mesh, p, tol);
   if (hit >= 0) return { mesh, vertex: hit, how: 'existing' };
   const m = clone(mesh);
@@ -241,10 +215,10 @@ export function addPoint(mesh: Mesh, p: MVec, tol: number, reach: number, keep =
     v = splitEdge(m, e.a, e.b, { x: A.x + (B.x - A.x) * e.t, y: A.y + (B.y - A.y) * e.t }); how = 'split-edge';
   } else {
     const fi = faceAt(m, p);
-    if (fi >= 0) { v = splitFace(m, fi, p); how = 'split-face'; } else { v = growFrom(m, p, reach); how = 'grow'; }
+    if (fi < 0) return { mesh, vertex: -1, how: 'none' };
+    v = splitFace(m, fi, p); how = 'split-face';
   }
-  if (v < 0) return { mesh, vertex: -1, how: 'none' };
-  return { mesh: keep ? m : delaunay(m), vertex: v, how };
+  return { mesh: m, vertex: v, how };
 }
 
 /** The two triangles on edge a–b become the other two (when the four corners make a convex shape). */
@@ -271,13 +245,18 @@ function inCircle(a: MVec, b: MVec, c: MVec, d: MVec): boolean {
   return cross(a, b, c) > 0 ? det > 1e-6 : det < -1e-6;
 }
 
-/** Flips edges until every pair of neighbouring triangles is Delaunay (no thin slivers where avoidable). */
-export function delaunay(mesh: Mesh): Mesh {
+/**
+ * Flips edges until every pair of neighbouring triangles is Delaunay (no thin slivers where
+ * avoidable). With `only` (face indices), only edges between two of those faces may flip, so
+ * nothing else changes (a flip keeps both faces at their index).
+ */
+export function delaunay(mesh: Mesh, only?: Set<number>): Mesh {
   let m = mesh;
   for (let pass = 0; pass < 50; pass++) {
     let flipped = false;
     for (const e of edges(m).values()) {
       if (e.faces.length !== 2) continue;
+      if (only && !(only.has(e.faces[0]) && only.has(e.faces[1]))) continue;
       const [f1, f2] = e.faces.map((i) => m.faces[i]);
       if (f1.v.length !== 3 || f2.v.length !== 3) continue;
       const c = f1.v.find((x) => x !== e.a && x !== e.b)!, d = f2.v.find((x) => x !== e.a && x !== e.b)!;
@@ -304,9 +283,9 @@ export function removeFace(mesh: Mesh, fi: number): Mesh {
 
 /**
  * Removes a vertex. Inside the mesh, the hole it leaves is filled again (the first face round it
- * gives its colour); on the outline, its faces just go.
+ * gives its colour) and only those new faces are tidied; on the outline, its faces just go.
  */
-export function removeVertex(mesh: Mesh, v: number, keep = false): Mesh {
+export function removeVertex(mesh: Mesh, v: number): Mesh {
   const around = mesh.faces.map((f, i) => ({ f, i })).filter(({ f }) => f.v.includes(v));
   const m = clone(mesh);
   m.faces = m.faces.filter((f) => !f.v.includes(v));
@@ -322,14 +301,16 @@ export function removeVertex(mesh: Mesh, v: number, keep = false): Mesh {
   let cur = start;
   while (cur !== undefined && cur >= 0 && !ring.includes(cur) && ring.length <= next.size) { ring.push(cur); cur = next.get(cur)!; }
   const closed = ring.length === next.size && cur === start && ring.length >= 3;
+  const kept = m.faces.length;
   if (closed) {
     const first = around[0].f;
     const ids = around.map(({ f }) => f.id).filter(Boolean) as string[];
     // The new faces carry on the old faces' layers (as many as there are).
     triangulate(ring.map((i) => m.verts[i])).forEach((t, k) => m.faces.push({ v: t.map((i) => ring[i]), fill: first.fill, ...(first.auto ? { auto: true } : {}), ...(ids[k] ? { id: ids[k] } : {}) }));
   }
+  // prune keeps faces in order: the refilled ones are still last.
   const out = prune(m);
-  return closed && !keep ? delaunay(out) : out;
+  return closed ? delaunay(out, range(kept, out.faces.length)) : out;
 }
 
 /**

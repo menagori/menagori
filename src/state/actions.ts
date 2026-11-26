@@ -2223,7 +2223,7 @@ export function lowPolyOutline(art: Vec[], tolArt: number): void {
     const M = insideMatrix(s.project.nodes, target, s.time);
     if (M) {
       const inv = invert(M), k = Math.sqrt(Math.abs(inv[0] * inv[3] - inv[1] * inv[2])) || 1;
-      editMesh(target, (m) => addOutline(m, art.map((p) => apply(inv, p)), fill, tolArt * k, !!o.lpKeep));
+      editMesh(target, (m) => addOutline(m, art.map((p) => apply(inv, p)), fill, tolArt * k));
       return;
     }
   }
@@ -2234,7 +2234,7 @@ export function lowPolyOutline(art: Vec[], tolArt: number): void {
   const inside = insideGroupOf();
   edit((p) => {
     // Made as a group on the artboard (its inside is the artboard), then put where you are.
-    const m = meshFromOutline(art, fill, !!o.lpKeep);
+    const m = meshFromOutline(art, fill);
     writeMesh(g, recolor ? recolor(m, (q) => q) : m, s.time);
     addInto(p, inside, [g], s.time);
     p.seams = true;
