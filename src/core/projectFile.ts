@@ -69,7 +69,14 @@ export function cleanDrawing(v: unknown): DrawingSettings | null {
   if (!v || typeof v !== 'object') return null;
   const d = v as Record<string, unknown>;
   const out: DrawingSettings = {};
-  if (typeof d.pencilWidth === 'number' && Number.isFinite(d.pencilWidth)) out.pencilWidth = Math.min(200, Math.max(0.5, d.pencilWidth));
+  // The line width (older files: the pencil's width), on 0.25 steps.
+  const lw = typeof d.lineWidth === 'number' && Number.isFinite(d.lineWidth) ? d.lineWidth : typeof d.pencilWidth === 'number' && Number.isFinite(d.pencilWidth) ? d.pencilWidth : undefined;
+  if (lw !== undefined) out.lineWidth = Math.min(200, Math.max(0.25, Math.round(lw * 4) / 4));
+  const color = (c: unknown) => typeof c === 'string' && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(c);
+  if (color(d.lineColor)) out.lineColor = (d.lineColor as string).toLowerCase();
+  if (color(d.fillColor)) out.fillColor = (d.fillColor as string).toLowerCase();
+  if (d.shapeLook === 'fill' || d.shapeLook === 'outline' || d.shapeLook === 'both') out.shapeLook = d.shapeLook;
+  if (typeof d.cornerRadius === 'number' && Number.isFinite(d.cornerRadius)) out.cornerRadius = Math.min(999, Math.max(0, d.cornerRadius));
   if (typeof d.gridSize === 'number' && Number.isFinite(d.gridSize)) out.gridSize = Math.min(500, Math.max(2, Math.round(d.gridSize)));
   for (const k of ['pencilPressure', 'grid', 'snapGrid', 'pencilGrid'] as const) if (typeof d[k] === 'boolean') out[k] = d[k] as boolean;
   if (d.assistant === null || typeof d.assistant === 'string') out.assistant = d.assistant as string | null;

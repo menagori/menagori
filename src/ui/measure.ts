@@ -55,10 +55,11 @@ export function screenDeltaToLocal(el: Element, dx: number, dy: number): { x: nu
  * An animated position is keyed at the playhead (that moment moves); with `whole`, the layer's
  * whole animation moves instead: its position and every X / Y key shift together.
  */
-export function moveByScreen(moves: { id: string; dx: number; dy: number }[], history = true, whole = false): void {
+/** `via`: the layer whose element converts the move (a copy not drawn yet moves like its original). */
+export function moveByScreen(moves: { id: string; dx: number; dy: number; via?: string }[], history = true, whole = false): void {
   const t = getState().time;
   const deltas = moves.map((m) => {
-    const el = nodeEl(m.id);
+    const el = nodeEl(m.via ?? m.id);
     return { id: m.id, d: el ? screenDeltaToLocal(el, m.dx, m.dy) : { x: m.dx, y: m.dy } };
   });
   edit((p) => {

@@ -85,7 +85,9 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
    `beginGesture()` once and then edits with `history: false`, so it is one undo step.
 5. **Plain words in the UI.** Labels, tooltips, toasts and lesson text are short, friendly and
    free of jargon ("Let go", "Keep holes", not "detachment threshold"). Tooltips say what a
-   setting does and what the extremes look like.
+   setting does and what the extremes look like. Write shortcuts with ⌘ ⌥ ⇧ only: Windows and
+   Linux show them as Ctrl / Alt / Shift by themselves (`ui/platformKeys.ts`, see
+   [editor UI](docs/editor-ui.md)).
 6. **Performance is a feature.** Projects should stay smooth with many layers. Anything computed
    per frame (pouch skins, smears, trails) must be cached and must not block the UI thread for
    long; exports slice heavy work with `await` breaks. Measure before and after.

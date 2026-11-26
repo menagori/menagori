@@ -17,8 +17,9 @@ import { sampleProject } from '../core/sample';
 import { liveRefs } from '../core/multiKey';
 import type { PencilMode } from '../core/pathPoints';
 import type { ShapeKind, ShapeOptions } from '../core/shapes';
+import { LINE_STROKE, SHAPE_FILL } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
-import type { Assistant, AssistantKind, DrawingSettings, Project, Vec } from '../core/types';
+import type { Assistant, AssistantKind, DrawingSettings, Project, ShapeLook, Vec } from '../core/types';
 import { cleanDrawing } from '../core/projectFile';
 
 export type TimeUnit = 'seconds' | 'frames';
@@ -37,8 +38,15 @@ export interface ToolOptions extends ShapeOptions {
   /** Pencil turns strokes into straight lines and circular arcs only (any angle). */
   pencilShapes: boolean;
   gridSize: number;
-  /** Pencil line width (before pressure). */
-  pencilWidth: number;
+  /**
+   * The project's line width (Project → Style defaults; kept with the project): every new line
+   * gets it: Pencil (before pressure), Pen, Line, Arrow, shape outlines, ⇧X on a shape without one.
+   * The other style defaults (lineColor, fillColor, shapeLook, cornerRadius) are in ShapeOptions.
+   */
+  lineWidth: number;
+  lineColor: string;
+  fillColor: string;
+  shapeLook: ShapeLook;
   /** Pen pressure changes the pencil line's width (a width profile on the new path). */
   pencilPressure: boolean;
   /** Pencil: a stroke that ends this near its start (screen pixels) is closed; 0 never closes. Read with pencilCloseDist(). */
@@ -275,7 +283,7 @@ let state: EditorState = {
   selectedIds: [],
   selectedPoints: [],
   tool: 'select',
-  toolOptions: { shape: 'rect', cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5, penRadius: 8, pencilMode: 'curves', smoothing: 50, pencilGrid: false, pencilShapes: false, gridSize: 20, pencilWidth: 3, pencilPressure: true, pencilClose: 8, assistKind: 'line' },
+  toolOptions: { shape: 'rect', cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5, penRadius: 8, pencilMode: 'curves', smoothing: 50, pencilGrid: false, pencilShapes: false, gridSize: 20, lineWidth: 3, lineColor: LINE_STROKE, fillColor: SHAPE_FILL, shapeLook: 'fill', pencilPressure: true, pencilClose: 8, assistKind: 'line' },
   selectedKeys: [],
   selectedEffect: null,
   timelineSnap: true,
@@ -322,14 +330,15 @@ let state: EditorState = {
 state = { ...state, ...drawingPatch(state.project, state) };
 
 // ---------- Drawing settings kept with the project ----------
-// The pencil's width, pressure and assistant and the grid live in toolOptions, canvasPrefs and
+// The style defaults (line width and colour, fill colour, shape look, corner radius), the pencil's
+// pressure and assistant and the grid live in toolOptions, canvasPrefs and
 // activeAssistant like every setting; a copy is kept in project.drawing (written without an undo
 // step; undo and versions leave it as it is) and applied when a project opens.
 
 /** The editor's drawing settings as stored with a project. */
 function drawingOf(s: Pick<EditorState, 'toolOptions' | 'canvasPrefs' | 'activeAssistant'>): DrawingSettings {
   const o = s.toolOptions, c = s.canvasPrefs;
-  return { pencilWidth: o.pencilWidth, pencilPressure: o.pencilPressure !== false, assistant: s.activeAssistant, grid: c.grid, gridSize: o.gridSize, snapGrid: c.snapGrid, pencilGrid: o.pencilGrid };
+  return { lineWidth: o.lineWidth, lineColor: o.lineColor, fillColor: o.fillColor, shapeLook: o.shapeLook, cornerRadius: o.cornerRadius, pencilPressure: o.pencilPressure !== false, assistant: s.activeAssistant, grid: c.grid, gridSize: o.gridSize, snapGrid: c.snapGrid, pencilGrid: o.pencilGrid };
 }
 
 /** The editor settings for opening `project`: its stored drawing settings over the current ones. */
@@ -338,7 +347,7 @@ function drawingPatch(project: Project, s: Pick<EditorState, 'toolOptions' | 'ca
   const first = project.assistants?.[0]?.id ?? null;
   const pick = <T,>(v: T | undefined, cur: T): T => (v === undefined ? cur : v);
   return {
-    toolOptions: { ...s.toolOptions, pencilWidth: pick(d.pencilWidth, s.toolOptions.pencilWidth), pencilPressure: pick(d.pencilPressure, s.toolOptions.pencilPressure), gridSize: pick(d.gridSize, s.toolOptions.gridSize), pencilGrid: pick(d.pencilGrid, s.toolOptions.pencilGrid) },
+    toolOptions: { ...s.toolOptions, lineWidth: pick(d.lineWidth, s.toolOptions.lineWidth), lineColor: pick(d.lineColor, s.toolOptions.lineColor), fillColor: pick(d.fillColor, s.toolOptions.fillColor), shapeLook: pick(d.shapeLook, s.toolOptions.shapeLook), cornerRadius: pick(d.cornerRadius, s.toolOptions.cornerRadius), pencilPressure: pick(d.pencilPressure, s.toolOptions.pencilPressure), gridSize: pick(d.gridSize, s.toolOptions.gridSize), pencilGrid: pick(d.pencilGrid, s.toolOptions.pencilGrid) },
     canvasPrefs: { ...s.canvasPrefs, grid: pick(d.grid, s.canvasPrefs.grid), snapGrid: pick(d.snapGrid, s.canvasPrefs.snapGrid) },
     activeAssistant: d.assistant === undefined ? first : d.assistant,
   };
@@ -634,6 +643,19 @@ export function beginGesture(label?: string): void {
   finishScopedEdit();
   gestureBefore = state.project;
   pushStep({ project: state.project, label: label ?? takeNextName(), at: Date.now() });
+}
+
+/**
+ * Mid-drag: puts back `project` (what the drag's beginGesture saw; the caller keeps it, as a key
+ * let go during the drag clears gestureBefore). Same undo step, nothing new in history. Alt
+ * pressed or let go during a Select drag uses it to switch between moving and moving a copy.
+ */
+export function restoreDuringGesture(project: Project): void {
+  gestureBefore = project;
+  if (pending) pending = { before: project };
+  state = { ...state, project: keepDrawing(project) };
+  scheduleAutosave();
+  emit();
 }
 
 /** One step back or forward without telling anyone (undo, redo and History jumps). */

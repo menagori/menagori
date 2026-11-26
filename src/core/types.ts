@@ -398,12 +398,23 @@ export interface Project {
 }
 
 /**
- * Drawing settings kept with a project, so it opens the way it was drawn: the pencil's width,
- * pressure and assistant, and the grid. Changing them is not an undo step. Missing values keep
- * what the editor has.
+ * Drawing settings kept with a project, so it opens the way it was drawn: its style defaults
+ * (line width and colour, fill colour, how shapes look, corner radius), the pencil's pressure and
+ * assistant, and the grid. Changing them is not an undo step. Missing values keep what the editor has.
  */
 export interface DrawingSettings {
+  /** The project's line width: every new line (Pencil, Pen, Line, Arrow, shape outlines, ⇧X) gets it. */
+  lineWidth?: number;
+  /** Older files: the pencil's width (read as lineWidth). */
   pencilWidth?: number;
+  /** Colour of new lines and text. */
+  lineColor?: string;
+  /** Colour new shapes are filled with. */
+  fillColor?: string;
+  /** New shapes (rectangle, ellipse, polygon, star): filled, outlined or both. */
+  shapeLook?: ShapeLook;
+  /** Corner radius of new rectangles, polygons and stars. */
+  cornerRadius?: number;
   pencilPressure?: boolean;
   /** The assistant strokes snap to (an Assistant id), or null: none. Missing: the first one. */
   assistant?: string | null;
@@ -416,6 +427,9 @@ export interface DrawingSettings {
   /** The Pencil snaps to the grid and draws only straight and 45° lines. */
   pencilGrid?: boolean;
 }
+
+/** How new shapes look: filled (no outline), outlined (no fill) or both. */
+export type ShapeLook = 'fill' | 'outline' | 'both';
 
 /** A named stretch of the timeline that plays as an animation of its own. */
 export interface AnimClip {

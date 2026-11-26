@@ -10,12 +10,13 @@
 //   the key stays held for a moment after the button is let go, and for as long as a tip press
 //   that began in that moment lasts.
 
+import { IS_MAC } from './platformKeys';
 import { useSyncExternalStore } from 'react';
 import type { PenModifier } from '../core/penButtons';
 
 /** How long the key stays held after the side button is let go (ms). */
 const RELEASE_GRACE_MS = 200;
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 
 let held: PenModifier | null = null;
 let sideBit = 0; // buttons bit of the side button holding it: 4 (upper) or 2 (lower)

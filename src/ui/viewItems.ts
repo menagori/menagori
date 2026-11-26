@@ -26,7 +26,7 @@ export const SECTION_LABELS: Record<string, string> = {
   opacity: 'Opacity', shadow: 'Shadow and blur', mask: 'Mask', colors: 'Colours', heights: 'Heights', pouch: 'Pouch',
   timing: 'Timing', motion: 'Motion path', morph: 'Morph', smear: 'Smear', physics: 'Physics', joint: 'Joint', bend: 'Bend',
   effects: 'Applied effects', 'p-animation': 'Animation (project)', 'p-clips': 'Clips (project)',
-  'p-artboard': 'Artboard (project)', 'p-shortcuts': 'Shortcuts (project)',
+  'p-artboard': 'Artboard (project)', 'p-style': 'Style defaults (project)', 'p-shortcuts': 'Shortcuts (project)',
 };
 
 /** Other things Settings can hide: id → name, and whether they need a timeline. */
@@ -46,7 +46,7 @@ export const secKey = (id: string) => `sec:${id}`;
 
 const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'width', 'shape', 'text', 'builder', 'style', 'assistant', 'lowpoly', 'pose', 'polish', 'area'];
 const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'shape', 'text', 'builder', 'style', 'polish', 'area']);
-const SIMPLE_SECTIONS = new Set(['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'colors', 'p-artboard', 'p-shortcuts']);
+const SIMPLE_SECTIONS = new Set(['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'colors', 'p-artboard', 'p-style', 'p-shortcuts']);
 
 /** The presets: what each view hides. Use in FoxPack is off in Draw in all of them. */
 export const PRESETS: Record<Exclude<PresetId, 'custom'>, { label: string; tip: string; hidden: Record<ViewName, string[]> }> = {

@@ -173,8 +173,14 @@ function setPropOn(n: SceneNode, prop: PropName, value: PropValue, t: number): v
     upsertKey(n, other, t, Math.round((now[other] ?? 0) * 1000) / 1000);
     return;
   }
+  // A layer without a stroke that gets a stroke colour gets the project's line width too.
+  if (prop === 'stroke' && typeof value === 'string' && visibleColor(value) && !visibleColor(n.base.stroke) && !n.tracks.stroke?.length && !n.tracks.strokeWidth?.length) {
+    n.base.strokeWidth = getState().toolOptions.lineWidth;
+  }
   setPropValue(n, prop, t, value);
 }
+
+const visibleColor = (c: string | undefined) => !!c && c !== 'none' && c !== 'transparent';
 
 /** Sets a property on one layer, or on several at once (one undo step). */
 export function setProp(nodeId: string | string[], prop: PropName, value: PropValue, history = true): void {
@@ -815,24 +821,41 @@ const PASTE_OFFSET = 16;
 
 /** ⌘D: copies of the selected layers (with their animation), slightly offset, right above them. */
 export function duplicateSelection(): void {
+  if (!topSelected().length) { showToast('Select a layer to duplicate.'); return; }
+  nameNextStep(`Duplicated ${namedList(topSelected())}`);
+  makeCopies(PASTE_OFFSET, { history: true });
+}
+
+/**
+ * Alt-drag with Select: copies of the selected layers on the same spot, right above them, which
+ * the drag then moves (called inside the drag's gesture, so the copy and the move are one undo
+ * step). Copies of locked layers are unlocked, so they can move. Returns copy id → original id.
+ */
+export function duplicateInPlace(): Map<string, string> {
+  return makeCopies(0, { history: false, unlock: true });
+}
+
+function makeCopies(offset: number, { history, unlock = false }: { history: boolean; unlock?: boolean }): Map<string, string> {
   const originals = topSelected();
-  if (!originals.length) { showToast('Select a layer to duplicate.'); return; }
-  const made: string[] = [];
-  nameNextStep(`Duplicated ${namedList(originals)}`);
+  const made = new Map<string, string>();
+  if (!originals.length) return made;
   edit((p) => {
     const pairs: { from: string; to: string }[] = [];
     for (const o of originals) {
       const c = cloneWithNewIds(o);
       c.name = copyName(o.name);
-      shiftPosition(c, PASTE_OFFSET, PASTE_OFFSET);
+      if (offset) shiftPosition(c, offset, offset);
+      if (unlock) delete c.locked;
       insertAfter(p.nodes, o.id, [c]);
-      made.push(c.id);
+      made.set(c.id, o.id);
       pairs.push({ from: o.id, to: c.id });
     }
     // A physical layer's copy is physical too.
     joinCopies(p, pairs);
-  });
-  setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedKeys: [] });
+  }, { history });
+  const ids = [...made.keys()];
+  setUi({ selectedIds: ids, selectedId: ids[ids.length - 1], selectedKeys: [] });
+  return made;
 }
 
 /** A layer's name, or how many there are (for History). */
@@ -1238,6 +1261,33 @@ function resizeArtboard(w: number, h: number, dx: number, dy: number): void {
 }
 
 /**
+ * Project → Style defaults → Use on every line: every visible stroke in the project gets the
+ * project's line width, as it looks on the artboard (a layer scaled 2× gets half). Locked layers
+ * and widths that are animated are left alone. One undo step.
+ */
+export function useLineWidthEverywhere(): void {
+  const s = getState();
+  const width = s.toolOptions.lineWidth;
+  const changes: { id: string; w: number }[] = [];
+  let animated = 0;
+  walk(s.project.nodes, (n) => {
+    if (n.type === 'group' || n.locked) return;
+    const stroked = visibleColor(n.base.stroke) || !!n.tracks.stroke?.some((k) => visibleColor(k.value as string));
+    if (!stroked) return;
+    if (n.tracks.strokeWidth?.length) { animated++; return; }
+    const m = parentMatrix(s.project.nodes, n.id, s.time);
+    const k = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) * Math.abs(resolveProps(n, s.time).scale || 1);
+    const w = Math.round((width / (k || 1)) * 1000) / 1000;
+    if (Math.abs(w - n.base.strokeWidth) > 1e-6) changes.push({ id: n.id, w });
+  });
+  const note = animated ? ` (${animated} with an animated width left as they are)` : '';
+  if (!changes.length) { showToast(`Every line is ${width} px already${note}.`); return; }
+  nameNextStep(`Line width ${width} px everywhere`);
+  edit((p) => { for (const c of changes) { const n = findNode(p.nodes, c.id); if (n) n.base.strokeWidth = c.w; } });
+  showToast(`${changes.length} layer${changes.length === 1 ? '' : 's'} now ${width} px wide${note}.`);
+}
+
+/**
  * Fit to content: the artboard just big enough for everything drawn over the whole animation,
  * with `margin` px round it. Says so when there is nothing to fit or it already fits.
  */
@@ -1354,6 +1404,7 @@ export function swapFillStroke(): void {
   const ids = getState().selectedIds;
   if (!ids.length) return;
   nameNextStep('Swapped fill and stroke');
+  const width = getState().toolOptions.lineWidth;
   edit((p) => {
     const seen = new Set<string>();
     const swap = (n: SceneNode) => {
@@ -1366,8 +1417,8 @@ export function swapFillStroke(): void {
       const tf = n.tracks.fill, ts = n.tracks.stroke;
       if (ts) n.tracks.fill = ts; else delete n.tracks.fill;
       if (tf) n.tracks.stroke = tf; else delete n.tracks.stroke;
-      const visible = (c: string) => !!c && c !== 'none' && c !== 'transparent';
-      if (visible(n.base.stroke) && !(n.base.strokeWidth > 0) && !n.tracks.strokeWidth?.length) n.base.strokeWidth = 2;
+      // A stroke that is new gets the project's line width (a stroke that had a width keeps it).
+      if (visibleColor(n.base.stroke) && !visibleColor(stroke) && !ts?.length && !n.tracks.strokeWidth?.length) n.base.strokeWidth = width;
     };
     for (const id of ids) { const n = findNode(p.nodes, id); if (n) swap(n); }
   });

@@ -6,6 +6,7 @@
 //                                                 Extend: switch Extend / Shorten); drag over the canvas: pan
 //   Pencil mid-stroke (its own row in Settings): lower places a point, upper removes the last placed point, never pans
 
+import { IS_MAC } from './platformKeys';
 import { isStill } from '../core/projectMode';
 import { toolShown, useStill } from './viewItems';
 import { useEffect, useState } from 'react';
@@ -145,7 +146,7 @@ interface MenuItem { id: string; label: string; icon: string; on?: boolean; run:
 
 const RADIUS = 96;
 
-const MOD_NAMES = { shift: 'Shift', alt: 'Alt', mod: /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl' } as const;
+const MOD_NAMES = { shift: 'Shift', alt: 'Alt', mod: IS_MAC ? '⌘' : 'Ctrl' } as const;
 /** A chip while a pen button is held as a key (Settings → Pen buttons: Hold as …). */
 export function PenModifierChip() {
   const mod = usePenModifier();

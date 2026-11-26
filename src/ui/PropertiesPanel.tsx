@@ -10,7 +10,7 @@ import { inputView } from '../core/generators';
 import { EASINGS } from '../core/easing';
 import { ownProps, resolveProps } from '../core/interpolate';
 import { findNode, walk } from '../core/tree';
-import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeValue, BlendMode, LayerShadow } from '../core/types';
+import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeLook, ShapeValue, BlendMode, LayerShadow } from '../core/types';
 import { PROP_LABELS } from '../core/types';
 import { hasSize, sizeAnimated } from '../core/size';
 import { canMaskDraw } from '../core/widthStroke';
@@ -18,11 +18,12 @@ import { usedColors } from '../core/palette';
 import { LINE_DEFAULTS, trailBlock } from '../core/smear';
 import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
-import { setPivotInParent, outlineStrokeSelection, outlineTextSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, fitArtboardToContent, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { setPivotInParent, outlineStrokeSelection, outlineTextSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, fitArtboardToContent, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setToolOptions, useLineWidthEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, setCanvasPrefs, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
 import { ColorInput } from './ColorInput';
+import { ColorPicker } from './ColorPicker';
 import { WidthProfileEditor } from './WidthProfileEditor';
 import { FOXPACK } from '../features';
 import { pathCandidates } from '../core/textPath';
@@ -117,6 +118,8 @@ function ShadowSection({ node, time }: { node: SceneNode; time: number }) {
 const TEXT_START: FieldDef = { prop: 'textStart', short: 'Start %', kind: 'num', min: -100, max: 200, tip: 'Where along the path the text sits, in % of its length (0 = its start, 100 = its end). Animate it to slide the text along. Drag to change' };
 
 const num1 = (v: number) => String(Math.round(v * 10) / 10);
+/** Widths are on 0.25 steps: two decimals. */
+const num2 = (v: number) => String(Math.round(v * 100) / 100);
 /** A colour chip with its value, for folded section summaries. */
 function Swatch({ color }: { color: string }) {
   return color === 'none' ? <>none</> : <><span className="chip" style={{ background: color }} />{color}</>;
@@ -209,10 +212,12 @@ function NumberField({ node, def, value, time, wide, ids: idsIn, mixed }: { node
       const dx = ev.clientX - startX;
       if (!began && Math.abs(dx) < 2) return;
       if (!began) { beginGesture(); began = true; }
-      const step = ev.shiftKey ? 10 : 1;
-      const delta = Math.round(dx * step * (def.kind === 'num' || def.kind === 'deg' ? 1 : 0.5));
+      // Fine fields (Stroke width: 0.25) move by their step per pixel; Shift: 10× as far.
+      const q = def.kind === 'pct' ? 1 : Math.min(1, def.step ?? 1);
+      const snap = (v: number) => Math.round(v / q) * q;
+      const delta = snap(dx * (ev.shiftKey ? 10 : 1) * (def.kind === 'num' || def.kind === 'deg' ? q : 0.5));
       if (many) { shiftAll(from, delta, false); return; }
-      const display = clamp(def, Math.round(startDisplay + delta));
+      const display = clamp(def, snap(startDisplay + delta));
       setProp(node.id, def.prop, def.kind === 'pct' ? display / 100 : display, false);
     };
     const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
@@ -340,6 +345,7 @@ export function PropertiesPanel() {
         </Sec>
         <ClipsSection />
         <ArtboardSection />
+        <StyleDefaultsSection />
         <ColorsSection />
         <ReferencesSection />
         <Sec id="p-shortcuts" title="Shortcuts">
@@ -360,7 +366,7 @@ export function PropertiesPanel() {
             <li><kbd>J</kbd> Pose tool: drag hands and feet, the limbs follow</li>
             <li><kbd>E</kbd> Extend / Shorten a line's end (<kbd>Alt</kbd> switches)</li>
             <li><kbd>1</kbd>–<kbd>9</kbd> draw with that assistant · <kbd>0</kbd> with none</li>
-            <li><kbd>Alt</kbd>-drag an animated layer: move its whole animation</li>
+            <li><kbd>Alt</kbd>-drag a layer: move a copy of it · <kbd>Alt</kbd> + arrows: the other way of moving an animated layer (whole animation or this moment)</li>
             <li><kbd>⇧R</kbd> rulers and guides · <kbd>⌘'</kbd> grid · <kbd>O</kbd> onion skin · <kbd>G</kbd> curves</li>
           </ul>
         </Sec>
@@ -414,7 +420,7 @@ export function PropertiesPanel() {
       )}
 
       {!isGroup && (
-        <Sec id="stroke" title="Stroke" summary={strokeOn ? <><Swatch color={p.stroke} /> · {num1(p.strokeWidth)} px{node.strokeStyle?.dash?.length ? ' · dashed' : ''}</> : 'none'}>
+        <Sec id="stroke" title="Stroke" summary={strokeOn ? <><Swatch color={p.stroke} /> · {num2(p.strokeWidth)} px{node.strokeStyle?.dash?.length ? ' · dashed' : ''}</> : 'none'}>
           <div className="stack">
             {fieldsFor(strokeOn ? (node.type === 'text' ? ['stroke', 'strokeWidth'] : ['stroke', 'strokeWidth', 'draw']) : ['stroke'])}
           </div>
@@ -1344,6 +1350,66 @@ function ColorsSection({ ids }: { ids?: string[] }) {
   );
 }
 
+/** A colour with its hex value, for settings that are not undo steps (no gesture, no keys). */
+function PlainColor({ id, label, value, onChange, title }: { id: string; label: string; value: string; onChange: (hex: string) => void; title?: string }) {
+  const { recentColors } = useEditor();
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  const commit = () => { const v = draft.trim().toLowerCase(); if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(v)) { if (v !== value) { onChange(v); rememberColor(v); } } else setDraft(value); };
+  return (
+    <div className="field-row wide">
+      <label className="field" htmlFor={id} title={title}>
+        <span className="field-label">{label}</span>
+        <span className="swatch" style={{ background: value }}>
+          <ColorPicker className="swatch-hit" label={label} value={value} recent={recentColors} onDragEnd={rememberColor} onChange={(c, live) => { onChange(c.toLowerCase()); if (!live) rememberColor(c); }} />
+        </span>
+        <input id={id} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+      </label>
+      <span className="key-btn" aria-hidden="true" />
+    </div>
+  );
+}
+
+const SHAPE_LOOKS: [ShapeLook, string, string][] = [
+  ['fill', 'Fill', 'New shapes are filled, with no outline'],
+  ['outline', 'Outline', 'New shapes are outlined, with no fill'],
+  ['both', 'Both', 'New shapes are filled and outlined'],
+];
+
+/**
+ * Project → Style defaults: how new lines, shapes and text look in this project. Kept with the
+ * project (project.drawing), like the grid; changing them is not an undo step and changes no layer.
+ */
+function StyleDefaultsSection() {
+  const { toolOptions: o } = useEditor();
+  return (
+    <Sec id="p-style" title="Style defaults" summary={<>{num2(o.lineWidth)} px · <span className="chip" style={{ background: o.lineColor }} /><span className="chip" style={{ background: o.fillColor }} /></>}>
+      <p className="note" style={{ marginTop: 0 }}>How new things you draw in this project look. Changing these leaves what is drawn as it is.</p>
+      <div className="stack">
+        <PlainNumber id="style-width" label="Line width" unit="px" value={o.lineWidth} min={0.25} max={200} step={0.25}
+          onChange={(v) => setToolOptions({ lineWidth: Math.round(v * 4) / 4 })}
+          title="Every new line gets this width: Pencil, Pen, Line and Arrow, shape outlines, and ⇧X or a stroke colour on a shape without one" />
+        <PlainColor id="style-line" label="Line colour" value={o.lineColor} onChange={(c) => setToolOptions({ lineColor: c })} title="Colour of new lines, outlines and text" />
+        <PlainColor id="style-fill" label="Fill colour" value={o.fillColor} onChange={(c) => setToolOptions({ fillColor: c })} title="Colour new shapes are filled with" />
+        <div className="stroke-row">
+          <span className="stroke-label">Shapes</span>
+          <div className="seg" role="group" aria-label="New shapes">
+            {SHAPE_LOOKS.map(([v, l, tip]) => (
+              <button key={v} type="button" className={o.shapeLook === v ? 'on' : ''} aria-pressed={o.shapeLook === v} title={tip} onClick={() => setToolOptions({ shapeLook: v })}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <PlainNumber id="style-radius" label="Corner radius" unit="px" value={o.cornerRadius} min={0} max={999} step={0.25}
+          onChange={(v) => setToolOptions({ cornerRadius: v })} title="Rounded corners of new rectangles, polygons and stars (0 = sharp)" />
+      </div>
+      <button type="button" className="btn small" style={{ marginTop: 8 }} onClick={useLineWidthEverywhere}
+        title="Gives every line and outline already drawn this width, as it looks on the artboard. Lines with an animated width are left alone. ⌘Z puts it back">
+        Use {num2(o.lineWidth)} px on every line
+      </button>
+    </Sec>
+  );
+}
+
 /** A small number field for settings that are not animated. */
 function PlainNumber({ id, label, value, min, max, step = 1, onChange, title, unit }: { id: string; label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; title?: string; unit?: string }) {
   const [draft, setDraft] = useState(String(value));
@@ -1457,7 +1523,7 @@ function MotionLinesFields({ node }: { node: SceneNode }) {
       {on && (
         <>
           <div className="grid-2" style={{ marginTop: 6 }}>
-            <PlainNumber id="lines-width" label="Thickness" value={ml.width ?? D.width} min={0.25} max={60} step={0.5} onChange={(v) => set({ width: v })} title="Line thickness" />
+            <PlainNumber id="lines-width" label="Thickness" value={ml.width ?? D.width} min={0.25} max={60} step={0.25} onChange={(v) => set({ width: v })} title="Line thickness" />
             <PlainNumber id="lines-gap" label="Gap" value={ml.gap ?? D.gap} min={0} max={200} onChange={(v) => set({ gap: v })} title="Space between the layer and where the lines start" />
             <PlainNumber id="lines-offset" label="Push out" value={ml.offset ?? D.offset} min={-100} max={200} onChange={(v) => set({ offset: v })} title="Moves the lines out from the outline, sideways: arcs around a spinning wheel, lines wider than the shape" />
             <PlainNumber id="lines-min" label="Shortest" value={ml.min ?? (ml.width ?? D.width)} min={0.5} max={200} onChange={(v) => set({ min: v })} title="Lines shorter than this are not drawn, so slow motion shows no lines" />
@@ -1598,9 +1664,9 @@ function PouchSection({ node }: { node: SceneNode }) {
       {o.use !== 'clip' && (
         <div className="pouch-form" style={{ marginTop: 8 }}>
           <PouchPaint id="pouch-fill" label="Fill" value={o.fill} fallback="#e1f5ee" onChange={(c) => set({ fill: c })} />
-          <PouchPaint id="pouch-stroke" label="Outline" value={o.strokeWidth > 0 ? o.stroke : 'none'} fallback="#0f6e56" onChange={(c) => set(c === 'none' ? { stroke: 'none' } : { stroke: c, strokeWidth: o.strokeWidth > 0 ? o.strokeWidth : 2 })} />
+          <PouchPaint id="pouch-stroke" label="Outline" value={o.strokeWidth > 0 ? o.stroke : 'none'} fallback="#0f6e56" onChange={(c) => set(c === 'none' ? { stroke: 'none' } : { stroke: c, strokeWidth: o.strokeWidth > 0 ? o.strokeWidth : getState().toolOptions.lineWidth })} />
           {o.stroke !== 'none' && o.strokeWidth > 0 && (
-            <div className="pouch-nums"><PlainNumber id="pouch-sw" label="Width" unit="px" value={o.strokeWidth} min={0} max={100} step={0.5} onChange={(v) => set({ strokeWidth: v })} title="Outline width (0 = none)" /></div>
+            <div className="pouch-nums"><PlainNumber id="pouch-sw" label="Width" unit="px" value={o.strokeWidth} min={0} max={100} step={0.25} onChange={(v) => set({ strokeWidth: v })} title="Outline width (0 = none)" /></div>
           )}
         </div>
       )}

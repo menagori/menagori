@@ -7,6 +7,7 @@ import { isStill } from '../core/projectMode';
 import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { showPlatformKeyNames } from '../ui/platformKeys';
 import { GLRenderer } from './gl/renderer';
 import { layerMatrix, mulMat } from '../core/drawList';
 import type { DrawLayer, Mat2D } from '../core/drawList';
@@ -1469,6 +1470,8 @@ function FoxPack() {
 
 // Text laid out letter by letter (along a path) measures its letters with the browser's fonts.
 setTextMeasurer(canvasMeasurer());
+// Windows and Linux: ⌘ ⌥ ⇧ in the UI text are shown as Ctrl, Alt, Shift.
+showPlatformKeyNames();
 createRoot(document.getElementById('root')!).render(<StrictMode><FoxPack /></StrictMode>);
 
 /** A colour field: Velori's colour picker; a drag in it is one undo step. */

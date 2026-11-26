@@ -267,6 +267,15 @@ function NumberOption({ label, value, min, max, step = 1, onChange, suffix, titl
   );
 }
 
+/** The project's line width (Project → Style defaults), in the bars of the tools that draw lines. */
+function LineWidthOption({ width }: { width: number }) {
+  return (
+    <NumberOption label="Width" value={width} min={0.25} max={200} step={0.25} suffix="px"
+      title="Line width for everything new you draw in this project (Pencil, Pen, lines, outlines). Also under Project → Style defaults"
+      onChange={(v) => setToolOptions({ lineWidth: Math.round(v * 4) / 4 })} />
+  );
+}
+
 /** Floating bar above the canvas with the active tool's settings. */
 export function ToolOptionsBar() {
   const { tool, toolOptions: o, selectedId, selectedIds, selectedPoints, project, time, canvasPrefs, selectedAssistant } = useEditor();
@@ -283,12 +292,12 @@ export function ToolOptionsBar() {
       const animated = !scope && selectedIds.some((id) => { const n = findNode(project.nodes, id); return !!(n?.tracks.x?.length || n?.tracks.y?.length); });
       const whole = animated && (
         <button type="button" className={`btn-chip${o.moveWhole ? ' on' : ''}`} aria-pressed={!!o.moveWhole}
-          title="On: dragging (or the arrow keys) moves the layer's whole animation: its path shifts with it. Off: only this moment moves (it gets a key). Hold Alt for the other one."
+          title="On: dragging (or the arrow keys) moves the layer's whole animation: its path shifts with it. Off: only this moment moves (it gets a key). Alt + arrow keys do the other one; Alt-drag moves a copy."
           onClick={() => setToolOptions({ moveWhole: !o.moveWhole })}>Whole animation</button>
       );
       body = selectedId
         ? <>{whole}<AlignOptions /></>
-        : <Hint>Drag to move{isStill(project) ? '' : ' (an animated layer: that moment; Alt-drag: its whole animation)'} · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</Hint>;
+        : <Hint>Drag to move{isStill(project) ? '' : ' (an animated layer: that moment; the Whole animation chip moves all of it)'} · Alt-drag: move a copy · Square handles resize (Shift keeps proportions, Alt from the centre) · Round knob rotates (Shift: 15° steps) · ⌘D duplicates</Hint>;
       break;
     }
     case 'direct': {
@@ -352,6 +361,7 @@ export function ToolOptionsBar() {
     case 'pen':
       body = (
         <>
+          <LineWidthOption width={o.lineWidth} />
           <NumberOption label="Corner radius" value={o.penRadius} min={0} max={999} onChange={(v) => setToolOptions({ penRadius: v })} />
           <AssistPicker />
           <MirrorChip />
@@ -402,7 +412,7 @@ export function ToolOptionsBar() {
             {o.pencilShapes ? 'Tidiness' : onGrid && o.pencilMode === 'radius' ? 'Rounding' : 'Smoothing'}
             <input type="range" min={0} max={100} value={o.smoothing} disabled={onGrid && o.pencilMode === 'curves'} onChange={(e) => setToolOptions({ smoothing: parseInt(e.target.value, 10) })} />
           </label>
-          <NumberOption label="Width" value={o.pencilWidth ?? 3} min={0.5} max={200} onChange={(v) => setToolOptions({ pencilWidth: v })} suffix="px" />
+          <LineWidthOption width={o.lineWidth} />
           <NumberOption
             label="Close within"
             title="A new drawing that ends this near its start (on screen) is closed. 0: never closes by itself. Press Alt while drawing to do the opposite when you let go"
@@ -647,6 +657,7 @@ export function ToolOptionsBar() {
           {(o.shape === 'rect' || o.shape === 'polygon' || o.shape === 'star') && (
             <NumberOption label="Corner radius" value={o.cornerRadius} min={0} max={999} onChange={(v) => setToolOptions({ cornerRadius: v })} />
           )}
+          {(o.shape === 'line' || o.shape === 'arrow' || (o.shape !== 'logo' && o.shapeLook !== 'fill')) && <LineWidthOption width={o.lineWidth} />}
           {o.shape === 'polygon' && <NumberOption label="Sides" value={o.sides} min={3} max={24} onChange={(v) => setToolOptions({ sides: Math.round(v) })} />}
           {o.shape === 'star' && (
             <>

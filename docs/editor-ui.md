@@ -149,7 +149,7 @@ limit) stays visible as `.opt-editing` text.
 
 | Key | Tool | Main code |
 |---|---|---|
-| V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; Alt (or `toolOptions.moveWhole`, *Whole animation* in the bar; Alt reverses it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
+| V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; `toolOptions.moveWhole` (*Whole animation* in the bar; Alt + arrows reverse it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`). **Alt-drag moves a copy**, and Alt counts whenever it goes down or up during the drag (also with the pointer still: a window key listener; a lone Alt's keyup is prevented so Windows doesn't open the menu bar): `setCopying` puts the project back as the drag began (`restoreDuringGesture(startProject)`; the drag keeps its own snapshot because any keyup runs `finishScopedEdit`, which clears `gestureBefore`), then either makes copies on the same spot with `duplicateInPlace()` (unlocked, selected) or reselects the originals, and moves them the whole way from the start. All one undo step. Copies move with their whole animation, converting the move through the originals' elements (`moves[].via`, as the copies aren't drawn yet) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
 | A | Point select: points, handles, arcs, bend segments, morph pins, joints | `Canvas.tsx`, `core/arcEdit.ts`, `core/joints.ts` |
 | P | Pen | `Canvas.tsx`, `PenUi.tsx` |
 | E | Extend / Shorten (a mode of Point select: `TOOLS` entry with `modeOf: 'direct'`, no toolbar button; `PointMode` in both bars switches; its visibility follows Point select through `toolKey`): click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
@@ -349,13 +349,40 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
   [architecture.md](architecture.md) → Drawing settings kept with the project); other Pencil
   options are for the session.
 
+## Key names on Windows and Linux (`ui/platformKeys.ts`, `core/keyNames.ts`)
+
+UI text (labels, tooltips, toasts, lessons, the Shortcuts list) is written with the Mac symbols
+⌘ ⌥ ⇧. Everywhere but a Mac, `showPlatformKeyNames()` (called in both apps' `main.tsx`) shows
+them the PC way with `pcKeys`: `⇧⌘D` → `Ctrl+Shift+D`, `⌥⌘V` → `Ctrl+Alt+V`, `⌘-click` →
+`Ctrl-click`, `⌘+` → `Ctrl+Plus`, `⌘↵` → `Ctrl+Enter`, and text that already names both
+(`⌘/Ctrl`, `⌘ (Ctrl on Windows)`, `Alt (⌥)`) → just the PC name. A `MutationObserver` rewrites
+text nodes and `title` / `aria-label` / `placeholder` as React writes them (before paint). It
+leaves alone what people make or type: SVG content (the artboard, thumbnails; `<title>`
+tooltips are still converted), inputs, text areas, editable text and `[data-keep-keys]`. So:
+**write new UI text with ⌘ ⌥ ⇧ and nothing else**, and keep a shortcut in one text node
+(`{`⇧${n}`}`, not `⇧{n}`). The shortcuts themselves check `metaKey || ctrlKey` (Ctrl-click and
+⌘-click both add to a selection); `IS_MAC` is exported from `platformKeys.ts`.
+
 ## Properties panel (`ui/PropertiesPanel.tsx`)
 
 Transform has X / Y / R / S, then Stretch, Direction and Slant (one per row), then the pivot, with a **⊕ Show on canvas** chip (`canvasPrefs.showPivot`, off by default and saved on the device): the ⊕ to drag on the canvas only shows when it is on, as it was easy to grab instead of the layer. Opacity has a Blend row (`node.blend`). **Shadow and blur** (`ShadowSection`, folded by default, hidden in *Simple drawing*): Blur (animatable) and a Drop shadow (`node.shadow`: colour, X, Y, softness, opacity).
 Sections (`<Sec id=…>`, foldable with a one-line summary, reorderable, layout remembered:
 `PanelSection.tsx`). **A new section id goes into `DEFAULT_ORDER`** (and `SECTION_LABELS` in `viewItems.ts`); one that is missing sorts after the known ones (it used to jump to the top: Heights did). For layers: Transform, Shape, Morph, Motion path, Appearance / Fill /
 Stroke / Opacity, Text, Mask, Smear, Physics, Joint (groups in a rig), Timing, Applied effects, Bend, Heights, Pouch. With nothing
-selected: Artboard, Animation, Clips, Shortcuts, Colours, Reference images.
+selected: Artboard, Style defaults, Animation, Clips, Shortcuts, Colours, Reference images.
+
+**Style defaults** (`StyleDefaultsSection`, id `p-style`): how new things look in this project:
+Line width (0.25 steps), Line colour, Fill colour, Shapes (Fill / Outline / Both), Corner radius.
+They live in `toolOptions` (`lineWidth`, `lineColor`, `fillColor`, `shapeLook`, `cornerRadius`)
+and are kept with the project (`project.drawing`, no undo step, see architecture → Drawing
+settings). Every way of making a line reads them: Pencil, Pen (and their previews), Line /
+Arrow and shapes (`makeShape` takes them through `ShapeOptions`), text (`makeText` colour), ⇧X
+(`swapFillStroke`: a stroke that is new gets the width) and a stroke colour given to a layer
+without one (`setPropOn`). The **Width** in the Pencil, Pen and Shapes bars (`LineWidthOption`)
+is the same value. **Use … px on every line** (`useLineWidthEverywhere`) gives every stroke the
+width as seen on the artboard (divided by the layer's world scale), skipping locked layers and
+animated widths; one undo step. Width fields are on 0.25 steps everywhere: `NumberField`'s label
+scrub moves by the field's step (< 1) per pixel, Shift 10×.
 
 **Artboard → Fit to content** (`fitArtboardToContent(margin)` in `state/actions.ts`; Margin
 remembered in `localStorage` `velori.artboard.fitMargin`): `core/contentBox.ts` measures what the

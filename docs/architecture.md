@@ -59,7 +59,9 @@ write keyframes.
   fills through `core/gradient.ts` (`lerpGradient`).
 - Layer look: `base.blur` and `base.skew` (animatable), `node.blend` and `node.shadow` (fixed); see [rendering-and-export.md](rendering-and-export.md) → Blur, shadows, blend modes, slant.
 - `Project.mirror` (mirror drawing, editor only, like `assistants`): see [editor-ui.md](editor-ui.md) → Erase and Mirror.
-- `Project.drawing` (`DrawingSettings`, editor only): the pencil's width, pressure and assistant
+- `Project.drawing` (`DrawingSettings`, editor only): the style defaults (`lineWidth`, on 0.25
+  steps; older files' `pencilWidth` is read as it; `lineColor`, `fillColor`, `shapeLook`
+  fill / outline / both, `cornerRadius`), the pencil's pressure and assistant
   (`assistant`: an id, or null for none; missing means the first) and the grid (`grid`,
   `gridSize`, `snapGrid`, `pencilGrid`), so a project opens the way it was drawn. Checked by
   `projectFile.cleanDrawing`. See Editor state → Drawing settings.
@@ -105,7 +107,8 @@ preferences, play state, tablet mode, recent colours, toasts…
   (versions are for that). `HISTORY_LIMIT` steps are kept.
 - `setUi(patch)`: selection and other non-project state (no undo).
 - **Drawing settings kept with the project**: the live values stay in `toolOptions`
-  (`pencilWidth`, `pencilPressure`, `gridSize`, `pencilGrid`), `canvasPrefs` (`grid`, `snapGrid`)
+  (`lineWidth`, `lineColor`, `fillColor`, `shapeLook`, `cornerRadius`, `pencilPressure`,
+  `gridSize`, `pencilGrid`), `canvasPrefs` (`grid`, `snapGrid`)
   and `activeAssistant`, so nothing that reads them changed. A `setUi` patch touching any of those
   three calls `syncDrawing()`, which copies them into `project.drawing` (no undo step) and
   autosaves. `replaceProject` and the first load apply `drawingPatch(project)`: stored values over

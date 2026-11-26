@@ -2,7 +2,7 @@
 
 import { newId } from './ids';
 import { parsePathData, pointsBBox, polygonPoints, rectPoints, starPoints } from './pathPoints';
-import type { PathPoint, SceneNode, Vec } from './types';
+import type { PathPoint, SceneNode, ShapeLook, Vec } from './types';
 import { defaultBase } from './types';
 
 export type ShapeKind = 'rect' | 'ellipse' | 'polygon' | 'star' | 'line' | 'arrow' | 'logo';
@@ -23,6 +23,11 @@ export interface ShapeOptions {
   starPoints: number;
   /** 0.1 … 0.95, inner radius of a star relative to the outer one. */
   innerRatio: number;
+  /** The project's style defaults (Project → Style defaults); missing: Velori's own. */
+  lineWidth?: number;
+  lineColor?: string;
+  fillColor?: string;
+  shapeLook?: ShapeLook;
 }
 
 export const SHAPE_FILL = '#f97316';
@@ -53,7 +58,14 @@ export function makeShape(kind: ShapeKind, a: Vec, b: Vec, opts: ShapeOptions, n
   const h = Math.abs(b.y - a.y);
   const cx = x + w / 2;
   const cy = y + h / 2;
-  const fill = { fill: SHAPE_FILL, stroke: 'none', strokeWidth: 2 };
+  const look = opts.shapeLook ?? 'fill';
+  const ink = opts.lineColor ?? LINE_STROKE;
+  const fill = {
+    fill: look === 'outline' ? 'none' : opts.fillColor ?? SHAPE_FILL,
+    stroke: look === 'fill' ? 'none' : ink,
+    // Without an outline the width is kept for when it gets one (⇧X, a stroke colour).
+    strokeWidth: opts.lineWidth ?? 2,
+  };
   if (kind === 'logo') return veloriLogo(x, y, w, h, name);
   switch (kind) {
     case 'rect':
@@ -69,7 +81,7 @@ export function makeShape(kind: ShapeKind, a: Vec, b: Vec, opts: ShapeOptions, n
       return pathNode(name, starPoints(cx, cy, w / 2, h / 2, opts.starPoints, opts.innerRatio, opts.cornerRadius), true, fill);
     case 'line':
     case 'arrow':
-      return pathNode(name, [{ x: a.x, y: a.y }, { x: b.x, y: b.y }], false, { fill: 'none', stroke: LINE_STROKE, strokeWidth: 4 }, kind === 'arrow' ? 'end' : undefined);
+      return pathNode(name, [{ x: a.x, y: a.y }, { x: b.x, y: b.y }], false, { fill: 'none', stroke: ink, strokeWidth: opts.lineWidth ?? 4 }, kind === 'arrow' ? 'end' : undefined);
   }
 }
 
@@ -136,9 +148,9 @@ export function textCenter(g: SceneNode['geom']): Vec {
   return { x: Math.round(left + w / 2), y: Math.round((g.y ?? 0) - size * 0.35) };
 }
 
-export function makeText(at: Vec, name: string): SceneNode {
+export function makeText(at: Vec, name: string, color = LINE_STROKE): SceneNode {
   const geom: SceneNode['geom'] = { text: 'Text', x: at.x, y: at.y, fontSize: 48, fontWeight: 600, fontFamily: TEXT_FONTS[0].css, textAnchor: 'start', letterSpacing: 0 };
-  return { id: newId(), name, type: 'text', base: defaultBase({ fill: LINE_STROKE }), anchor: textCenter(geom), geom, tracks: {} };
+  return { id: newId(), name, type: 'text', base: defaultBase({ fill: color }), anchor: textCenter(geom), geom, tracks: {} };
 }
 
 /** Width and height the Velori logo is drawn at (its natural proportions). */

@@ -24,9 +24,9 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { chainTo } from '../core/groups';
 import { gridPath, isPoint, pencilToPath, pointsToD, snapToGrid, strokeSegments } from '../core/pathPoints';
 import type { StrokeEvent } from '../core/pathPoints';
-import { ensureEditablePoints, LINE_STROKE, LOGO_SIZE, makeShape, makeText, pathNode, SHAPE_LABELS } from '../core/shapes';
+import { ensureEditablePoints, LOGO_SIZE, makeShape, makeText, pathNode, SHAPE_LABELS } from '../core/shapes';
 import { findNode, walk } from '../core/tree';
-import type { Assistant, PathPoint, SceneNode, ShapeValue, Vec } from '../core/types';
+import type { Assistant, PathPoint, Project, SceneNode, ShapeValue, Vec } from '../core/types';
 import { keyShapesTogether, movePoints } from '../core/joints';
 import { pressureProfile } from '../core/widthStroke';
 import { assistTracker, assistedPath, guideFor, isFixed, snapStrokeEnds } from '../core/assistants';
@@ -43,14 +43,14 @@ import type { StrokeSlot } from '../core/penButtons';
 import { shapeAt, withShapeAt } from '../core/keyframes';
 import { continuePath, insertPointAt, nearestOnSegments, replaceSection, replaceToEnd, segmentCubic } from '../core/pathPoints';
 import { joinProfiles, shapeLength } from '../core/widthStroke';
-import { activeAssistantOf, insideGroupOf, pencilCloseDist, pencilOnGrid, beginGesture, edit, getState, setUi, showToast, useEditor } from '../state/store';
+import { activeAssistantOf, insideGroupOf, pencilCloseDist, pencilOnGrid, beginGesture, edit, getState, restoreDuringGesture, setUi, showToast, useEditor } from '../state/store';
 import { moveByScreen, nodeEl, screenBox, union } from './measure';
 import type { Box } from './measure';
 import { NodeView, SceneContent } from './SceneSvg';
 import { OnionSkins } from './OnionSkins';
 import { ToolOptionsBar } from './Tools';
 import { applyBuilder, computeBuilder } from './builder';
-import { addDrawn, eraseSweep, nextAssistant, previousAssistant, setDrawArea, setMirror, setToolOptions, styleFromLayer } from '../state/actions';
+import { addDrawn, duplicateInPlace, eraseSweep, nextAssistant, previousAssistant, setDrawArea, setMirror, setToolOptions, styleFromLayer } from '../state/actions';
 import type { BuilderState } from './builder';
 import { keptRegions } from '../core/combine';
 import { ringsToD } from '../core/arrangement';
@@ -623,7 +623,7 @@ export function Canvas() {
       return;
     }
     if (d.points.length < 2) return;
-    addDrawn(pathNode(`Path ${nextLayerNumber()}`, d.points, closed, { fill: 'none', stroke: LINE_STROKE, strokeWidth: 3 }), 8 / scale);
+    addDrawn(pathNode(`Path ${nextLayerNumber()}`, d.points, closed, { fill: 'none', stroke: getState().toolOptions.lineColor, strokeWidth: getState().toolOptions.lineWidth }), 8 / scale);
   };
 
   /**
@@ -1035,7 +1035,7 @@ export function Canvas() {
         selectNode(hitNode.id);
         editId = hitNode.id;
       } else {
-        const t = makeText(snapArt(e.clientX, e.clientY, e), `Text ${nextLayerNumber()}`);
+        const t = makeText(snapArt(e.clientX, e.clientY, e), `Text ${nextLayerNumber()}`, getState().toolOptions.lineColor);
         addNode(t); setGuides({});
         editId = t.id; fresh = true;
       }
@@ -1250,7 +1250,7 @@ export function Canvas() {
           });
           return;
         }
-        const node = pathNode(`Drawing ${nextLayerNumber()}`, res.points, res.closed, { fill: 'none', stroke: LINE_STROKE, strokeWidth: o.pencilWidth ?? 3 });
+        const node = pathNode(`Drawing ${nextLayerNumber()}`, res.points, res.closed, { fill: 'none', stroke: o.lineColor, strokeWidth: o.lineWidth });
         if (prof) node.widthProfile = prof;
         addDrawn(node, pencilCloseDist(o) / scale || 8 / scale);
       };
@@ -1413,12 +1413,29 @@ export function Canvas() {
     const sy = e.clientY;
     let applied = { x: 0, y: 0 };
     let began = false;
+    // Alt-drag: the drag moves copies, the originals stay where they were. Alt can go down (or
+    // up) at any time during the drag: the drag starts again from its beginning (same undo
+    // step), with copies or without, and goes on to where the pointer is. copy id → original.
+    let copies: Map<string, string> | null = null;
+    let moving = ids;
+    let startProject: Project | null = null;
+    const setCopying = (on: boolean) => {
+      if (on === !!copies) return;
+      if (startProject) restoreDuringGesture(startProject); // the originals back where they started, earlier copies gone
+      applied = { x: 0, y: 0 };
+      if (on) { setUi({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null }); copies = duplicateInPlace(); moving = [...copies.keys()]; }
+      else { copies = null; moving = ids; setUi({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null, selectedKeys: [] }); }
+    };
+    type Ptr = Pick<PointerEvent, 'clientX' | 'clientY' | 'altKey' | 'shiftKey' | 'ctrlKey' | 'metaKey'>;
+    let last: Ptr | null = null;
     wrap.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => {
+    const move = (ev: Ptr) => {
+      last = { clientX: ev.clientX, clientY: ev.clientY, altKey: ev.altKey, shiftKey: ev.shiftKey, ctrlKey: ev.ctrlKey, metaKey: ev.metaKey };
       let dx = ev.clientX - sx;
       let dy = ev.clientY - sy;
       if (!began && Math.hypot(dx, dy) < dragThreshold(e)) return;
-      if (!began) { beginGesture(); began = true; }
+      if (!began) { beginGesture(); began = true; startProject = getState().project; }
+      setCopying(ev.altKey);
       if (ev.shiftKey) (Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0));
       const g: { x?: number; y?: number } = {};
       if (start && !ev.ctrlKey && !ev.metaKey) {
@@ -1433,17 +1450,28 @@ export function Canvas() {
       const step = { x: dx - applied.x, y: dy - applied.y };
       if (Math.abs(step.x) < 0.01 && Math.abs(step.y) < 0.01) return;
       applied = { x: dx, y: dy };
-      // Alt (or the Select bar's Whole animation, which Alt then reverses): move whole animations.
-      moveByScreen(ids.map((x) => ({ id: x, dx: step.x, dy: step.y })), false, ev.altKey !== !!getState().toolOptions.moveWhole);
+      // Copies move with their whole animation; otherwise the Select bar's Whole animation says.
+      const c = copies as Map<string, string> | null;
+      moveByScreen(moving.map((x) => ({ id: x, dx: step.x, dy: step.y, via: c?.get(x) })), false, !!c || !!getState().toolOptions.moveWhole);
+    };
+    // Alt pressed or let go while the pointer stands still switches too.
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Alt') return;
+      ev.preventDefault(); // Windows: a lone Alt would open the browser's menu bar
+      if (began && last) move({ ...last, altKey: ev.type === 'keydown' });
     };
     const up = () => {
       wrap.removeEventListener('pointermove', move);
       wrap.removeEventListener('pointerup', up);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
       setGuides({});
       if (!began && clickSelect) selectNode(clickSelect);
     };
     wrap.addEventListener('pointermove', move);
     wrap.addEventListener('pointerup', up);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1509,7 +1537,7 @@ export function Canvas() {
     const id = selectedId;
     const s = getState();
     // Shift / ⌘ with a click (no drag) adds or removes the point; Shift held while dragging locks the axis.
-    const toggleOnClick = part === 'point' && (e.shiftKey || e.metaKey);
+    const toggleOnClick = part === 'point' && (e.shiftKey || e.metaKey || e.ctrlKey);
     const sel = part === 'point' && !s.selectedPoints.includes(index)
       ? (toggleOnClick ? [...s.selectedPoints, index] : [index])
       : s.selectedPoints.includes(index) ? s.selectedPoints : [index];
@@ -1807,23 +1835,23 @@ export function Canvas() {
           return <line key={a} className={`pencil-guide${on ? ' active' : ''}`} x1={from.x - Math.cos(r) * L} y1={from.y - Math.sin(r) * L} x2={from.x + Math.cos(r) * L} y2={from.y + Math.sin(r) * L} strokeWidth={(on ? 1.5 : 1) * px} strokeDasharray={on ? undefined : `${4 * px} ${4 * px}`} />;
         })}
         <circle cx={from.x} cy={from.y} r={5 * px} fill="none" stroke="#db2777" strokeWidth={1.5 * px} />
-        <path d={pointsToD(gp.points, gp.closed)} fill="none" stroke={LINE_STROKE} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+        <path d={pointsToD(gp.points, gp.closed)} fill="none" stroke={toolOptions.lineColor} strokeWidth={toolOptions.lineWidth} strokeLinejoin="round" strokeLinecap="round" />
         {gp.points.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={3 * px} fill="var(--accent)" />)}
       </g>
     );
   } else if (draft?.kind === 'pencil') {
     const segs = strokeSegments(draft.raw) as PressurePoint[][];
     const pressured = toolOptions.pencilPressure !== false && segs.some((s) => s.some((q) => typeof q.p === 'number'));
-    const lw = toolOptions.pencilWidth ?? 3;
+    const lw = toolOptions.lineWidth;
     draftView = (
       <g>
         {pressured && segs.map((seg, i) => (
-          <g key={`p${i}`} stroke={LINE_STROKE} strokeLinecap="round" opacity={0.85}>
+          <g key={`p${i}`} stroke={toolOptions.lineColor} strokeLinecap="round" opacity={0.85}>
             {seg.slice(1).map((q, j) => <line key={j} x1={seg[j].x} y1={seg[j].y} x2={q.x} y2={q.y} strokeWidth={Math.max(0.3, lw * (0.12 + 1.78 * (q.p ?? 0.5)))} />)}
           </g>
         ))}
         {segs.map((seg, i) => <polyline key={i} points={seg.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="var(--accent)" strokeOpacity={shapePreview ? 0.35 : 1} strokeWidth={2 * px} strokeLinejoin="round" strokeLinecap="round" />)}
-        {shapePreview && shapePreview.points.length > 1 && <path d={pointsToD(shapePreview.points, shapePreview.closed)} fill="none" stroke={LINE_STROKE} strokeWidth={Math.max(2 * px, toolOptions.pencilWidth ?? 3)} strokeLinejoin="round" strokeLinecap="round" />}
+        {shapePreview && shapePreview.points.length > 1 && <path d={pointsToD(shapePreview.points, shapePreview.closed)} fill="none" stroke={toolOptions.lineColor} strokeWidth={Math.max(2 * px, toolOptions.lineWidth)} strokeLinejoin="round" strokeLinecap="round" />}
         {segs.slice(1).map((seg, i) => <rect key={`c${i}`} x={seg[0].x - 4 * px} y={seg[0].y - 4 * px} width={8 * px} height={8 * px} fill="#fff" stroke="var(--accent)" strokeWidth={1.5 * px} />)}
       </g>
     );
@@ -1831,7 +1859,7 @@ export function Canvas() {
     const last = draft.points[draft.points.length - 1];
     draftView = (
       <g>
-        <path d={pointsToD(draft.points, false)} fill="none" stroke={LINE_STROKE} strokeWidth={3} strokeLinejoin="round" />
+        <path d={pointsToD(draft.points, false)} fill="none" stroke={toolOptions.lineColor} strokeWidth={toolOptions.lineWidth} strokeLinejoin="round" />
         {draft.hover && last && <line x1={last.x} y1={last.y} x2={draft.hover.x} y2={draft.hover.y} stroke="var(--accent)" strokeWidth={1.5 * px} strokeDasharray={`${4 * px} ${3 * px}`} />}
         {draft.points.map((p, i) => (
           <g key={i}>

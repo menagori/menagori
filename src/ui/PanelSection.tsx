@@ -8,7 +8,7 @@ import { Icon, ICONS } from './Icon';
 
 const KEY = 'velori.ui.panel.v1';
 /** The order sections come in until you change it (most used first). */
-export const DEFAULT_ORDER = ['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'shadow', 'timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'joint', 'bend', 'heights', 'pouch', 'effects', 'colors', 'p-animation', 'p-clips', 'p-artboard', 'p-shortcuts'];
+export const DEFAULT_ORDER = ['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'shadow', 'timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'joint', 'bend', 'heights', 'pouch', 'effects', 'colors', 'p-animation', 'p-clips', 'p-artboard', 'p-style', 'p-shortcuts'];
 /** Sections that start folded. */
 const DEFAULT_FOLDED = new Set(['timing', 'motion', 'mask', 'morph', 'smear', 'physics', 'effects', 'p-shortcuts', 'shadow']);
 

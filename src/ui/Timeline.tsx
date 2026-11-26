@@ -80,7 +80,7 @@ export function Timeline() {
     const lane = e.currentTarget;
     const content = contentRef.current;
     if (!content) return;
-    const additive = e.shiftKey || e.metaKey;
+    const additive = e.shiftKey || e.metaKey || e.ctrlKey;
     const initial = additive ? getState().selectedKeys : [];
     const sx = e.clientX;
     const sy = e.clientY;
@@ -504,7 +504,7 @@ export function Timeline() {
                         <Icon d={open ? ICONS.chevronDown : ICONS.chevronRight} size={12} width={2.2} />
                       </button>
                     ) : <span className="mini-spacer" />}
-                    <button type="button" className="tl-name-btn" onClick={(e) => selectNode(node.id, e.shiftKey || e.metaKey)}>{node.name}</button>
+                    <button type="button" className="tl-name-btn" onClick={(e) => selectNode(node.id, e.shiftKey || e.metaKey || e.ctrlKey)}>{node.name}</button>
                   </div>
                   <div className="tl-lane-wrap">
                     <div className="tl-lane" style={{ width: laneW }} onPointerDown={startLaneDown}>

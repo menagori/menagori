@@ -270,7 +270,7 @@ function PolishToolRow({ t, i, last }: { t: PolishTool; i: number; last: boolean
   return (
     <div className="polish-tool-row">
       <div className="polish-tool-head">
-        <span className="polish-tool-key">⇧{i + 1}</span>
+        <span className="polish-tool-key">{`⇧${i + 1}`}</span>
         <input className="polish-group-name" aria-label={`Name of the tool ${t.name}`} defaultValue={t.name} onBlur={(e) => updatePolishTool(t.id, { name: e.target.value })} onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
         <span className="polish-tool-icons" role="radiogroup" aria-label={`Icon of ${t.name}`}>
           {POLISH_TOOL_ICONS.map((ic) => (

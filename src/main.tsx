@@ -6,9 +6,13 @@ import { startAutoVersions } from './state/versions';
 import { App } from './App';
 import './styles.css';
 import { canvasMeasurer, setTextMeasurer } from './core/textMeasure';
+import { showPlatformKeyNames } from './ui/platformKeys';
 
 // Text laid out letter by letter (along a path) measures its letters with the browser's fonts.
 setTextMeasurer(canvasMeasurer());
+
+// Windows and Linux: ⌘ ⌥ ⇧ in the UI text are shown as Ctrl, Alt, Shift.
+showPlatformKeyNames();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
