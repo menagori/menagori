@@ -225,7 +225,7 @@ export function buildRig(list: SceneNode[], plan: RigPlan, toLocal: (p: Vec) => 
     parts.sort((a, b) => a.first - b.first);
     const n = node.get(id)!;
     const g: SceneNode = {
-      id: newId(), name: n.name, type: 'group', base: defaultBase(),
+      id: newId(), name: n.name, ...(n.named ? { named: true as const } : {}), type: 'group', base: defaultBase(),
       anchor: { x: Math.round(pivot.x * 100) / 100, y: Math.round(pivot.y * 100) / 100 }, geom: {}, tracks: {}, children: parts.map((p) => p.n),
     };
     return { g, first: Math.min(...parts.map((p) => p.first)) };

@@ -12,6 +12,7 @@ import { parsePathData, segmentCubic } from './pathPoints';
 import type { BaseProps, Geometry, Keyframe, NodeType, PropName, PropValue, SceneNode, ShapeValue } from './types';
 import { defaultBase } from './types';
 import { formatGradient, middleColor } from './gradient';
+import { importedName, styledClasses } from './svgNames';
 import type { Gradient, GradientStop } from './gradient';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -66,8 +67,15 @@ function pointsToPath(points: string, close: boolean): string {
   return parts.join(' ') + (close ? ' Z' : '');
 }
 
-function niceName(el: Element, type: string, index: number): string {
-  return el.getAttribute('id') || el.getAttribute('inkscape:label') || el.getAttribute('data-name') || `${type}-${index + 1}`;
+/**
+ * The layer's name: the file's own (label before id, its own id and classes kept as `#id.class`,
+ * see core/svgNames.ts) or a made-up one like `path-3`, which is not `named`.
+ */
+function niceName(el: Element, type: string, index: number, styled: ReadonlySet<string>): { name: string; named?: true } {
+  const label = el.getAttribute('data-name') || el.getAttribute('inkscape:label') || el.getAttribute('serif:id');
+  const title = Array.from(el.children).find((c) => c.localName === 'title')?.textContent;
+  const name = importedName({ id: el.getAttribute('id'), label, title, className: el.getAttribute('class') }, styled);
+  return name ? { name, named: true } : { name: `${type}-${index + 1}` };
 }
 
 /**
@@ -82,6 +90,8 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
   // Mount a copy in a hidden, script-less frame of its own, so the browser can measure every
   // shape and play its CSS without the file's styles touching the editor.
   // Strip anything active or external before it touches the page (scripts, images, embedded HTML, event handlers).
+  // Classes the file styles itself are styling, not names (Illustrator's .st0, animation classes).
+  const styled = styledClasses(Array.from(root.querySelectorAll('style'), (st) => st.textContent ?? '').join('\n'));
   const skippedEarly = new Set<string>();
   root.querySelectorAll('script, foreignObject, image, use, iframe, audio, video').forEach((el) => {
     if (el.localName !== 'script') skippedEarly.add(el.localName);
@@ -234,7 +244,7 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
         const g = readGradient(el, inh.fill);
         if (g) { base.fillGradient = formatGradient(g); base.fill = middleColor(g); }
       }
-      const node: SceneNode = { id: newId(), name: niceName(el, tag === 'g' ? 'group' : tag, index), type, base, anchor, geom, tracks: {}, children };
+      const node: SceneNode = { id: newId(), ...niceName(el, tag === 'g' ? 'group' : tag, index, styled), type, base, anchor, geom, tracks: {}, children };
       // Stroke style (SVG's own defaults are flat ends and sharp corners).
       const dash = inh.dash;
       const unit = el.getAttribute('pathLength') === '1';
@@ -283,7 +293,8 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
       const content = parts.map((c, i) => convert(c, maskInh, i)).filter((n): n is SceneNode => !!n);
       if (!content.length) return node;
       const source: SceneNode = content.length === 1 ? content[0] : { id: newId(), name: 'mask', type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: content };
-      source.name = source.name.startsWith('kfm-') ? 'mask' : source.name;
+      // A mask the file didn't name (Velori's own are kfm-…, a made-up id) is just 'mask'.
+      if (!source.named) source.name = 'mask';
       node.mask = { id: source.id, ...(invert ? { invert: true } : {}) };
       return { id: newId(), name: `${node.name} (masked)`, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [source, node] };
     };
@@ -721,7 +732,12 @@ function flatten(n: SceneNode): SceneNode {
   if (n.mask) c.mask = n.mask;
   // Keep the group's id: a mask may point at it.
   c.id = n.id;
-  if (n.name && !/^group-\d+$/.test(n.name) && /^(path|rect|ellipse|circle|text|line|polygon|polyline)-\d+$/.test(c.name)) c.name = n.name;
+  // The group's name when the layer has none of its own (a named group round one shape:
+  // Illustrator, Inkscape; or a group Velori called 'mask'), unless the group's is made up too.
+  if (!c.named && (n.named || !/^group-\d+$/.test(n.name))) {
+    c.name = n.name;
+    if (n.named) c.named = true;
+  }
   return c;
 }
 

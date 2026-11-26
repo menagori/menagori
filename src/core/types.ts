@@ -189,6 +189,11 @@ import type { PouchSettings } from './pouch';
 export interface SceneNode {
   id: string;
   name: string;
+  /**
+   * The name is the user's (typed, or taken from an imported file's id / label), not one Velori
+   * made up (`Rectangle 3`, `path-12`). Only these names go into an exported SVG. Copies keep it.
+   */
+  named?: true;
   type: NodeType;
   base: BaseProps;
   /** Pivot for rotation and scale, in the node's local coordinates. */

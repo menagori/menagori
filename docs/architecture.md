@@ -46,6 +46,12 @@ write keyframes.
   Optional features hang off the node: `effects` (effect clips = bars on the timeline), `mask`,
   `autoOrient`, `strokeStyle`, `widthProfile`, `smear`, `pouch` / `pouchContent`, low-poly
   `meshRole` / `bend` / `autoFill`, `hidden`, `locked`, `driven` (props a generator writes).
+- `SceneNode.named`: the name is the user's (set by `renameNode`, and by SVG import when the
+  file named the element), not one Velori made up (`Rectangle 3`, `path-12`). Copies, splits and
+  outlines keep it (they spread the node); Auto-rig's part groups take it from their layer. Only
+  named layers will go into an exported SVG's ids (see
+  [plans/svg-names-and-clean-export.md](plans/svg-names-and-clean-export.md)). Old projects have
+  no named layers until something is renamed.
 - `Keyframe`: `time`, `value`, `easing` (named or a custom cubic curve), and for motion paths the
   curve handles (`pathIn` / `pathOut`, see `core/motion.ts`).
 - Values at a time: `core/interpolate.ts` (`valueAt`, `resolveProps`) evaluates tracks with their
