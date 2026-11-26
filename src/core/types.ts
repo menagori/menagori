@@ -388,6 +388,28 @@ export interface Project {
   seams?: boolean;
   /** Physics, constraints, springs, skins: settings that write keys (core/generators.ts). */
   generators?: Generator[];
+  /** The pencil and grid settings this project was drawn with (see DrawingSettings). Editor only. */
+  drawing?: DrawingSettings;
+}
+
+/**
+ * Drawing settings kept with a project, so it opens the way it was drawn: the pencil's width,
+ * pressure and assistant, and the grid. Changing them is not an undo step. Missing values keep
+ * what the editor has.
+ */
+export interface DrawingSettings {
+  pencilWidth?: number;
+  pencilPressure?: boolean;
+  /** The assistant strokes snap to (an Assistant id), or null: none. Missing: the first one. */
+  assistant?: string | null;
+  /** The grid is shown. */
+  grid?: boolean;
+  /** Grid size in artboard units. */
+  gridSize?: number;
+  /** Things snap to the grid (with snapping on). */
+  snapGrid?: boolean;
+  /** The Pencil snaps to the grid and draws only straight and 45° lines. */
+  pencilGrid?: boolean;
 }
 
 /** A named stretch of the timeline that plays as an animation of its own. */

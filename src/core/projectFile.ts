@@ -1,5 +1,5 @@
 import { hasAnimation } from './projectMode';
-import type { Project } from './types';
+import type { DrawingSettings, Project } from './types';
 
 export const FILE_EXTENSION = '.velori.json';
 /**
@@ -51,6 +51,7 @@ export function parseProject(text: string): Project {
       ? { references: p.references.filter((r) => r && typeof r.src === 'string' && [r.x, r.y, r.width, r.height].every(Number.isFinite)) }
       : {}),
     ...(p.seams === true ? { seams: true } : {}),
+    ...(() => { const drawing = cleanDrawing(p.drawing); return drawing ? { drawing } : {}; })(),
     // Generators (physics…): kept even when this build doesn't know their kind (their results are in the tracks).
     ...(Array.isArray(p.generators) ? (() => {
       const generators = p.generators.filter((g) => g && typeof g.id === 'string' && typeof g.kind === 'string' && Number.isFinite(g.from) && Number.isFinite(g.to) && !!g.settings && typeof g.settings === 'object');
@@ -61,6 +62,18 @@ export function parseProject(text: string): Project {
       return clips.length ? { clips } : {};
     })() : {}),
   };
+}
+
+/** A project's drawing settings, keeping only values of the right kind (null when none are left). */
+export function cleanDrawing(v: unknown): DrawingSettings | null {
+  if (!v || typeof v !== 'object') return null;
+  const d = v as Record<string, unknown>;
+  const out: DrawingSettings = {};
+  if (typeof d.pencilWidth === 'number' && Number.isFinite(d.pencilWidth)) out.pencilWidth = Math.min(200, Math.max(0.5, d.pencilWidth));
+  if (typeof d.gridSize === 'number' && Number.isFinite(d.gridSize)) out.gridSize = Math.min(500, Math.max(2, Math.round(d.gridSize)));
+  for (const k of ['pencilPressure', 'grid', 'snapGrid', 'pencilGrid'] as const) if (typeof d[k] === 'boolean') out[k] = d[k] as boolean;
+  if (d.assistant === null || typeof d.assistant === 'string') out.assistant = d.assistant as string | null;
+  return Object.keys(out).length ? out : null;
 }
 
 const isVec = (v: unknown): boolean => !!v && typeof v === 'object' && Number.isFinite((v as { x: number }).x) && Number.isFinite((v as { y: number }).y);

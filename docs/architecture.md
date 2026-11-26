@@ -53,6 +53,10 @@ write keyframes.
   fills through `core/gradient.ts` (`lerpGradient`).
 - Layer look: `base.blur` and `base.skew` (animatable), `node.blend` and `node.shadow` (fixed); see [rendering-and-export.md](rendering-and-export.md) → Blur, shadows, blend modes, slant.
 - `Project.mirror` (mirror drawing, editor only, like `assistants`): see [editor-ui.md](editor-ui.md) → Erase and Mirror.
+- `Project.drawing` (`DrawingSettings`, editor only): the pencil's width, pressure and assistant
+  (`assistant`: an id, or null for none; missing means the first) and the grid (`grid`,
+  `gridSize`, `snapGrid`, `pencilGrid`), so a project opens the way it was drawn. Checked by
+  `projectFile.cleanDrawing`. See Editor state → Drawing settings.
 - **Text along a path**: `geom.onPath = { id, flip? }` names any layer with an outline; the
   animatable `textStart` (% of its length) says where. See `core/textPath.ts`.
 - **Gradient fills** (`fillGradient`, `core/gradient.ts`): a text value, so it keys, copies,
@@ -94,6 +98,15 @@ preferences, play state, tablet mode, recent colours, toasts…
   to just after the first n, `clearHistory()` forgets them. History is not kept across reloads
   (versions are for that). `HISTORY_LIMIT` steps are kept.
 - `setUi(patch)`: selection and other non-project state (no undo).
+- **Drawing settings kept with the project**: the live values stay in `toolOptions`
+  (`pencilWidth`, `pencilPressure`, `gridSize`, `pencilGrid`), `canvasPrefs` (`grid`, `snapGrid`)
+  and `activeAssistant`, so nothing that reads them changed. A `setUi` patch touching any of those
+  three calls `syncDrawing()`, which copies them into `project.drawing` (no undo step) and
+  autosaves. `replaceProject` and the first load apply `drawingPatch(project)`: stored values over
+  the current ones (a project without them keeps what the editor has; its assistant is the first).
+  Undo, redo, History jumps and restoring a version keep the open project's `drawing`
+  (`keepDrawing`), so going back in time never changes the pencil or the grid. The device-wide
+  `velori.ui.canvas` still remembers the grid, as the start for projects without settings.
 - Draw / Animate (`phase`, `phaseOf`, `setPhase`, `editScope`) and how edits in Draw are spread
   to the whole animation: see [editor-ui.md](editor-ui.md) → Draw and Animate.
 - Generators (below) run inside `edit()`: `toInputView` before `fn`, `fromInputView` after it.

@@ -18,7 +18,8 @@ import { liveRefs } from '../core/multiKey';
 import type { PencilMode } from '../core/pathPoints';
 import type { ShapeKind, ShapeOptions } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
-import type { Assistant, AssistantKind, Project, Vec } from '../core/types';
+import type { Assistant, AssistantKind, DrawingSettings, Project, Vec } from '../core/types';
+import { cleanDrawing } from '../core/projectFile';
 
 export type TimeUnit = 'seconds' | 'frames';
 export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area'
@@ -316,7 +317,49 @@ let state: EditorState = {
   polishRecording: null,
   scriptEditor: null,
 };
-state.activeAssistant = state.project.assistants?.[0]?.id ?? null;
+state = { ...state, ...drawingPatch(state.project, state) };
+
+// ---------- Drawing settings kept with the project ----------
+// The pencil's width, pressure and assistant and the grid live in toolOptions, canvasPrefs and
+// activeAssistant like every setting; a copy is kept in project.drawing (written without an undo
+// step; undo and versions leave it as it is) and applied when a project opens.
+
+/** The editor's drawing settings as stored with a project. */
+function drawingOf(s: Pick<EditorState, 'toolOptions' | 'canvasPrefs' | 'activeAssistant'>): DrawingSettings {
+  const o = s.toolOptions, c = s.canvasPrefs;
+  return { pencilWidth: o.pencilWidth, pencilPressure: o.pencilPressure !== false, assistant: s.activeAssistant, grid: c.grid, gridSize: o.gridSize, snapGrid: c.snapGrid, pencilGrid: o.pencilGrid };
+}
+
+/** The editor settings for opening `project`: its stored drawing settings over the current ones. */
+function drawingPatch(project: Project, s: Pick<EditorState, 'toolOptions' | 'canvasPrefs'>): Pick<EditorState, 'toolOptions' | 'canvasPrefs' | 'activeAssistant'> {
+  const d = cleanDrawing(project.drawing) ?? {};
+  const first = project.assistants?.[0]?.id ?? null;
+  const pick = <T,>(v: T | undefined, cur: T): T => (v === undefined ? cur : v);
+  return {
+    toolOptions: { ...s.toolOptions, pencilWidth: pick(d.pencilWidth, s.toolOptions.pencilWidth), pencilPressure: pick(d.pencilPressure, s.toolOptions.pencilPressure), gridSize: pick(d.gridSize, s.toolOptions.gridSize), pencilGrid: pick(d.pencilGrid, s.toolOptions.pencilGrid) },
+    canvasPrefs: { ...s.canvasPrefs, grid: pick(d.grid, s.canvasPrefs.grid), snapGrid: pick(d.snapGrid, s.canvasPrefs.snapGrid) },
+    activeAssistant: d.assistant === undefined ? first : d.assistant,
+  };
+}
+
+const sameDrawing = (a: DrawingSettings | undefined, b: DrawingSettings): boolean => !!a && (Object.keys(b) as (keyof DrawingSettings)[]).every((k) => a[k] === b[k]);
+
+/** After a settings change: the project's copy follows (no undo step). */
+function syncDrawing(): void {
+  const d = drawingOf(state);
+  if (sameDrawing(state.project.drawing, d)) return;
+  state = { ...state, project: { ...state.project, drawing: d } };
+  scheduleAutosave();
+}
+
+/** `project` with the open project's drawing settings (undo, redo and versions don't change them). */
+function keepDrawing(project: Project): Project {
+  const d = state.project.drawing;
+  if (project.drawing === d) return project;
+  if (d) return { ...project, drawing: d };
+  const { drawing: _, ...rest } = project;
+  return rest;
+}
 
 /** The Pencil snaps to the grid: its "Snap to grid" is on and the project grid is shown (one grid for everything). */
 export const pencilCloseDist = (o: Pick<ToolOptions, 'pencilClose'>): number => Math.max(0, o.pencilClose ?? 8);
@@ -432,6 +475,7 @@ export function setUi(patch: Partial<EditorState>): void {
   // Any other change of keyframe selection drops the effect highlight.
   if ('selectedKeys' in patch && !('selectedEffect' in patch)) patch = { ...patch, selectedEffect: null };
   state = { ...state, ...patch };
+  if ('toolOptions' in patch || 'canvasPrefs' in patch || 'activeAssistant' in patch) syncDrawing();
   emit();
 }
 
@@ -596,7 +640,7 @@ function stepBy(dir: -1 | 1): boolean {
   const st = from.pop();
   if (!st) return false;
   to.push({ ...st, project: state.project });
-  state = { ...state, project: st.project, selectedKeys: liveRefs(inputView(st.project).nodes, state.selectedKeys) };
+  state = { ...state, project: keepDrawing(st.project), selectedKeys: liveRefs(inputView(st.project).nodes, state.selectedKeys) };
   return true;
 }
 
@@ -640,7 +684,7 @@ export function jumpToStep(done: number): void {
 export function replaceAsStep(project: Project, label: string): void {
   finishScopedEdit();
   pushStep({ project: state.project, label, at: Date.now() });
-  state = { ...state, project, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, insideGroup: null, time: Math.min(state.time, project.duration) };
+  state = { ...state, project: keepDrawing(project), selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, insideGroup: null, time: Math.min(state.time, project.duration) };
   scheduleAutosave();
   emit();
 }
@@ -666,7 +710,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   rememberCurrentId(projectId);
   pending = null;
   lastScoped = null;
-  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, activeAssistant: project.assistants?.[0]?.id ?? null, time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, ...drawingPatch(project, state), time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }

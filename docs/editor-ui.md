@@ -325,6 +325,10 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
   icon-chip`); the assistant chip shows the active number. *Snap to grid* uses the project grid
   (`canvasPrefs.grid`, size `toolOptions.gridSize` in the View menu): `pencilOnGrid(s)` =
   `toolOptions.pencilGrid` && grid shown; turning it on shows the grid.
+- Width, Pressure, the assistant chosen and the grid (shown, size, snap, the Pencil's *Snap to
+  grid*) are saved with the project (`project.drawing`, see
+  [architecture.md](architecture.md) → Drawing settings kept with the project); other Pencil
+  options are for the session.
 
 ## Properties panel (`ui/PropertiesPanel.tsx`)
 

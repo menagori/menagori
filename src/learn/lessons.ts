@@ -334,7 +334,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Pick **Lines & arcs** (the third icon) and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
       { text: 'Draw a loop that ends near where it started: it closes by itself. **Close within** sets how near is near enough (0: never). Press **Alt** while drawing to do the opposite when you let go. Press **Next**.', target: '.tool-options' },
       { text: 'Your drawing stays open for fixing until you press **Done**: start a stroke on it to **redraw that part** (end back on it), or at one of its ends to carry on. **Close path** joins its ends. Press **Next**.', target: '.tool-options' },
-      { text: 'Turn on **Snap to grid** (the grid icon) and draw a shape: the project grid shows, points snap to it and lines go only straight or at 45°. Its size is in the View menu.', target: '#pencil-grid', done: (s, c) => pencilOnGrid(s) && addedSince(s, c.start).length > 0 },
+      { text: 'Turn on **Snap to grid** (the grid icon) and draw a shape: the project grid shows, points snap to it and lines go only straight or at 45°. Its size is in the View menu, and the project keeps the grid and the pencil settings.', target: '#pencil-grid', done: (s, c) => pencilOnGrid(s) && addedSince(s, c.start).length > 0 },
       {
         text: (s) => `While the pen is still down: ${strokeButtons(s) ?? '**Space** drops a corner where you are, **Backspace** removes the last one'}. Try it in one stroke, then press **Next**.`,
         target: 'svg.artboard',
