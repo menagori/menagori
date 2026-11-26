@@ -46,6 +46,8 @@ import type { DrawArea, Mirror, Vec, AnimClip, Project, Assistant, Bezier, Easin
 import { newId } from '../core/ids';
 import { linesArcsTolerance, simplifyToLinesAndArcs } from '../core/lineArcFit';
 import { outlineStroke } from '../core/outlineStroke';
+import { outlineGeom, rasterText, traceRaster } from '../core/textOutline';
+import { lettersAlong } from '../core/textPath';
 import { movePivot, parentToLocal } from '../core/transformGeom';
 import { clampStretch } from '../core/stretch';
 import { DEFAULT_CAP, DEFAULT_JOIN } from '../core/strokes';
@@ -375,7 +377,7 @@ export function renameNode(nodeId: string, name: string): void {
   if (!clean) return;
   edit((p) => {
     const n = findNode(p.nodes, nodeId);
-    if (n) n.name = clean;
+    if (n) { n.name = clean; n.named = true; }
   });
 }
 
@@ -1850,6 +1852,51 @@ export function outlineStrokeSelection(): void {
   if (!made.length) { showToast('Nothing to outline: the selected layers have no visible stroke.'); return; }
   setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedPoints: [], selectedKeys: [] });
   showToast(made.length > 1 ? `${made.length} strokes turned into shapes.` : 'Stroke turned into a shape.');
+}
+
+/**
+ * Outline text: the selected texts (or the texts in selected groups) become path layers with
+ * the letters' outlines, in their own font, as they sit at the playhead. The layer keeps its id,
+ * colours, stroke and animation (not Reveal or Start along a path: there is no text left).
+ */
+export async function outlineTextSelection(): Promise<void> {
+  const st = getState();
+  const texts: SceneNode[] = [];
+  const seen = new Set<string>();
+  const find = (n: SceneNode) => {
+    if (seen.has(n.id)) return;
+    seen.add(n.id);
+    if (n.type === 'group') (n.children ?? []).forEach(find);
+    else if (n.type === 'text' && (n.geom.text ?? '').trim()) texts.push(n);
+  };
+  for (const id of st.selectedIds) { const n = findNode(st.project.nodes, id); if (n) find(n); }
+  if (!texts.length) { showToast('Select a text to outline.'); return; }
+  // The font must be loaded, or the letters would be traced in a stand-in.
+  const fonts = typeof document !== 'undefined' ? (document as Document & { fonts?: FontFaceSet }).fonts : undefined;
+  const geoms = new Map<string, SceneNode['geom']>();
+  for (const n of texts) {
+    const g = n.geom;
+    try { await fonts?.load(`${g.fontWeight ?? 400} ${g.fontSize ?? 16}px ${g.fontFamily ?? 'sans-serif'}`, g.text); } catch { /* traced in what the browser has */ }
+    const raster = rasterText(n, g.onPath ? lettersAlong(st.project.nodes, n, st.time) : null);
+    const geom = raster ? outlineGeom(traceRaster(raster)) : null;
+    if (geom) geoms.set(n.id, geom);
+  }
+  if (!geoms.size) { showToast('Nothing to outline: the text has no letters that can be drawn.'); return; }
+  edit((p) => {
+    for (const [id, geom] of geoms) {
+      const n = findNode(p.nodes, id);
+      if (!n || n.type !== 'text') continue;
+      n.type = 'path';
+      n.geom = { ...geom, ...(n.geom.transform ? { transform: n.geom.transform } : {}) };
+      delete n.tracks.reveal;
+      delete n.tracks.textStart;
+      n.base.reveal = 1;
+      delete n.base.textStart;
+    }
+  });
+  const ids = [...geoms.keys()];
+  setUi({ selectedIds: ids, selectedId: ids[ids.length - 1], selectedPoints: [], selectedKeys: [] });
+  showToast(ids.length > 1 ? `${ids.length} texts turned into shapes.` : 'Text turned into shapes. Its letters can no longer be typed.');
 }
 
 /**

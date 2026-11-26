@@ -18,7 +18,7 @@ import { usedColors } from '../core/palette';
 import { LINE_DEFAULTS, trailBlock } from '../core/smear';
 import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
-import { setPivotInParent, outlineStrokeSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { setPivotInParent, outlineStrokeSelection, outlineTextSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, setCanvasPrefs, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
@@ -896,6 +896,9 @@ function TextSection({ node }: { node: SceneNode }) {
       </div>
       <div className="stack" style={{ marginTop: 8 }}>
         <NumberField node={node} def={APPEARANCE.find((d) => d.prop === 'reveal')!} value={(ownProps(node, getState().time).reveal ?? 1) as number} time={getState().time} wide />
+      </div>
+      <div className="btn-row" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+        <button type="button" className="btn-chip small" id="outline-text" title="Turn the letters into shapes you can reshape, in this font, as they look at the playhead. The text can no longer be typed; colours and animation stay. Undo brings the text back." onClick={() => void outlineTextSelection()}>Outline text</button>
       </div>
     </Sec>
   );

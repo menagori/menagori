@@ -470,6 +470,7 @@ const LESSON_LIST: Lesson[] = [
       { text: (s) => `Now draw a curve for it to follow, with the **Pencil**${s.tabletMode ? '' : ' (N)'} or the **Pen**${s.tabletMode ? '' : ' (P)'}.`, target: tool('Pencil'), done: (s, c) => allNodes(s).filter((n) => n.type === 'path').length > allNodes(c.start).filter((n) => n.type === 'path').length },
       { text: 'Select the text, and in **Properties → Text** set **Along** to the curve. The letters follow it.', target: '#text-path', done: (s) => allNodes(s).some((n) => n.type === 'text' && !!n.geom.onPath) },
       { text: '**Start %** slides the text along the curve (key it with ◇ to animate it), and **Other side** flips it over. Reshape the curve and the text follows. Press **Next**.', target: '#text-path' },
+      { text: 'Want to reshape the letters themselves (for a logo)? **Outline text** turns them into shapes, in the same font; they can no longer be typed, and undo brings the text back. Try it, or press **Next**.', target: '#outline-text', optional: true, done: (s, c) => allNodes(c.start).some((n) => n.type === 'text' && byId(s, n.id)?.type === 'path') },
     ],
   },
   {

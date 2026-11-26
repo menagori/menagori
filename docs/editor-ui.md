@@ -233,6 +233,22 @@ limit) stays visible as `.opt-editing` text.
   id). Known limit: in Draw with *Whole animation*, an in-place change of a morphing outline is
   spread by the first pointer-up inside the panel only.
 
+## Outline text (Properties → Text)
+
+- **Outline text** (`#outline-text`) runs `outlineTextSelection()` (`state/actions.ts`, async):
+  the selected texts (and texts in selected groups) become path layers in place, keeping their
+  id, colours, stroke, effects and transform keys; `reveal` / `textStart` keys go (Reveal is set
+  to 1, so the whole text shows). Along a path, the letters are placed as at the playhead.
+- Core has no font outlines, so `core/textOutline.ts` traces them: `rasterText(node, along)`
+  (browser only, waits for the font through `document.fonts.load` first) draws the letters on a
+  canvas at about 200 px per em (at most 16 M pixels), the same way as FoxPack's text
+  (`letterSpacing`, alignment, letters placed one by one along a path); `traceRaster` runs Shape
+  Pouch's marching squares (`pouchLoops`, step 1 on pixel centres) and fits curves to each loop
+  (`fitCurves`, 0.6 px; small round loops such as the dot of an i are fitted again finer, and
+  may stay as two curved points); `outlineGeom` makes one loop editable `points`, several one
+  compound `geom.d`. Holes run against their letter (nonzero fill). Kerning is the browser's,
+  like the other renderers; tested in `textOutline.test.ts` on drawn rasters.
+
 ## Gradient fills (Properties → Fill)
 
 - `GradientEditor` (`ui/GradientEditor.tsx`) in the Fill section (not for text): **Paint** is
