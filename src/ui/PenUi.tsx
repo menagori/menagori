@@ -20,7 +20,7 @@ import type { PenAction, PenSlot } from '../core/penButtons';
 import { getPenButtons } from './penButtonPrefs';
 import { startModifierHold, usePenModifier } from './penModifiers';
 import { runPolish } from '../state/polish';
-import { Icon, ICONS } from './Icon';
+import { Icon, ICONS, SvgIcon } from './Icon';
 import { SHAPE_ICONS, useAllTools } from './Tools';
 import { currentPolishTool } from '../state/polishTools';
 import { runPolishItem } from './polishPrefs';
@@ -143,7 +143,7 @@ export function useTabletButtons() {
   }, [tabletMode]);
 }
 
-interface MenuItem { id: string; label: string; icon: string; on?: boolean; run: () => void }
+interface MenuItem { id: string; label: string; icon: string; svg?: string; on?: boolean; run: () => void }
 
 const RADIUS = 96;
 
@@ -181,6 +181,7 @@ export function QuickMenu() {
       id: t.id,
       label: t.label,
       icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon || ICONS.toolPolish,
+      svg: t.svg,
       on: tool === t.id,
       run: () => setTool(t.id),
     })),
@@ -217,7 +218,7 @@ export function QuickMenu() {
             onPointerLeave={() => setHover((h) => (h === it.id ? null : h))}
             onClick={() => { setUi({ quickMenu: null }); it.run(); }}
           >
-            <Icon d={it.icon} size={20} fill={it.id === 'play' && !playing ? 'currentColor' : undefined} />
+            {it.svg ? <SvgIcon svg={it.svg} size={20} /> : <Icon d={it.icon} size={20} fill={it.id === 'play' && !playing ? 'currentColor' : undefined} />}
           </button>
         );
       })}

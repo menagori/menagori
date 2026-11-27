@@ -175,7 +175,7 @@ Up to five scripts or recipes as tools of their own (`state/polishTools.ts`, sto
 - **Making one**: *Make a tool* in a row's body (menu and Settings; `canMakeTool`: not an
   untrusted import, not an empty recipe; `makePolishTool` takes the current settings and scope).
   At five it is disabled. Settings → Polish scripts → *Tools*: name, icon (`POLISH_TOOL_ICONS`,
-  or *Draw…*), what it works on, a script's settings, order (▲ ▼), remove.
+  *Draw…* or *SVG…*), what it works on, a script's settings, order (▲ ▼), remove.
 - **Drawn icons** (*Draw…*, `ui/IconPad.tsx`): freehand strokes on the icons' 24 × 24 grid
   (shown at 8×, with a toolbar-size preview; Undo stroke, Clear). `core/iconDraw.ts`
   `strokesToIconPath` keeps straight lines only (RDP at 0.35 units, numbers to 0.25, clamped to
@@ -183,6 +183,16 @@ Up to five scripts or recipes as tools of their own (`state/polishTools.ts`, sto
   characters), so the toolbar draws it with `Icon` like any other icon. Stored as `drawn` (kept
   when another icon is picked; `icon: 'drawn'` uses it); `cleanIconPath` checks it on load (only
   `M`/`L` and numbers in the grid). *Draw…* again starts from the drawing (`iconPathToStrokes`).
+- **SVG icons** (*SVG…*): an SVG file as the icon. `ui/iconSvg.ts` `svgFileToIcon` (DOMParser)
+  drops scripts, `foreignObject`, images, media, metadata, `on…` attributes, external `href`/`src`
+  and `url(…)`, styles with `@import`, and prefixed editor attributes; unwraps links; sets a
+  viewBox from width/height (none of them → refused); removes width/height; at most 32 kB
+  (`MAX_ICON_SVG`). Stored as `svg` (kept when another icon is picked; `icon: 'svg'` uses it);
+  `core/iconDraw.ts` `cleanIconSvg` checks it on save and load. `ui/Icon.tsx` `SvgIcon` draws it
+  as a CSS mask (`.svg-icon`, background `currentColor`), so it takes the button's colour in
+  both themes like the other icons and nothing in it can run or load. Only the shape counts,
+  not its colours: a white part inside a filled shape shows as solid. `ToolDef.svg` carries it
+  to the toolbar and the tablet quick menu.
 - **Removing**: deleting the script or recipe removes its tool (`removePolishToolsFor`; the
   delete question says so, `usedByTool`). When the tool in use goes, the editor goes to Polish.
 

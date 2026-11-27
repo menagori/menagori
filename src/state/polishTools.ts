@@ -8,16 +8,16 @@ import { useSyncExternalStore } from 'react';
 import { getState, setUi } from './store';
 import type { ToolId } from './store';
 import type { PolishValues } from '../core/polish/recipes';
-import { cleanIconPath } from '../core/iconDraw';
+import { cleanIconPath, cleanIconSvg } from '../core/iconDraw';
 
 export const POLISH_TOOL_IDS = ['ptool1', 'ptool2', 'ptool3', 'ptool4', 'ptool5'] as const;
 export type PolishToolId = typeof POLISH_TOOL_IDS[number];
 export const MAX_POLISH_TOOLS = POLISH_TOOL_IDS.length;
 export type PolishToolScope = 'lasso' | 'selection' | 'all';
 
-/** Icons a polish tool can have (names in ui/Icon's ICONS); 'letter' shows the name's first letter; 'drawn' its own drawing. */
+/** Icons a polish tool can have (names in ui/Icon's ICONS); 'letter' shows the name's first letter; 'drawn' its own drawing; 'svg' an SVG file's. */
 export const POLISH_TOOL_ICONS = ['letter', 'toolPolish', 'pencilCurves', 'pencilLinesArcs', 'pencilRadius', 'combineJoin', 'combineCut', 'scissors', 'eraser', 'magnet', 'grid', 'shapeStar', 'toolStyle'] as const;
-export type PolishToolIcon = typeof POLISH_TOOL_ICONS[number] | 'drawn';
+export type PolishToolIcon = typeof POLISH_TOOL_ICONS[number] | 'drawn' | 'svg';
 
 export interface PolishTool {
   /** Its tool id. Stays with the tool when the order changes (pen buttons and view settings follow it). */
@@ -28,6 +28,8 @@ export interface PolishTool {
   icon: PolishToolIcon;
   /** The icon drawn by the user (core/iconDraw.ts path data), kept when another icon is picked. */
   drawn?: string;
+  /** An SVG file loaded as its icon (cleaned, core/iconDraw.ts cleanIconSvg), kept when another icon is picked. */
+  svg?: string;
   scope: PolishToolScope;
   /** A script's own settings (copied when the tool was made; a recipe carries its own). */
   values: PolishValues;
@@ -50,7 +52,10 @@ function load(): PolishTool[] {
     return raw.filter(ok).filter((t) => !seen.has(t.id) && seen.add(t.id)).slice(0, MAX_POLISH_TOOLS).map((t) => ({
       ...t,
       drawn: cleanIconPath(t.drawn) ?? undefined,
-      icon: t.icon === 'drawn' ? (cleanIconPath(t.drawn) ? 'drawn' : 'letter') : (POLISH_TOOL_ICONS as readonly string[]).includes(t.icon) ? t.icon : 'letter',
+      svg: cleanIconSvg(t.svg) ?? undefined,
+      icon: t.icon === 'drawn' ? (cleanIconPath(t.drawn) ? 'drawn' : 'letter')
+        : t.icon === 'svg' ? (cleanIconSvg(t.svg) ? 'svg' : 'letter')
+        : (POLISH_TOOL_ICONS as readonly string[]).includes(t.icon) ? t.icon : 'letter',
       scope: t.scope === 'selection' || t.scope === 'all' ? t.scope : 'lasso',
       values: t.values && typeof t.values === 'object' ? t.values : {},
     }));

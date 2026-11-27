@@ -110,6 +110,18 @@ export const COMBINE_HELPERS = {
   overlap: { d: 'M3 7h12v12H3zM9 3h12v12H9z', dashed: true },
 } as const satisfies Record<string, IconHelper>;
 
+const svgUrls = new Map<string, string>();
+/** An SVG icon (a polish tool's, from a file) as a CSS mask: drawn in the text colour, like the other icons. */
+export function SvgIcon({ svg, size = 16 }: { svg: string; size?: number }) {
+  let url = svgUrls.get(svg);
+  if (!url) {
+    url = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}")`;
+    if (svgUrls.size > 50) svgUrls.clear();
+    svgUrls.set(svg, url);
+  }
+  return <span className="svg-icon" aria-hidden="true" style={{ width: size, height: size, WebkitMaskImage: url, maskImage: url }} />;
+}
+
 export function Icon({ d, size = 16, stroke = 'currentColor', fill = 'none', width = 1.8, helper }: { d: string; size?: number; stroke?: string; fill?: string; width?: number; helper?: IconHelper }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={stroke} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>

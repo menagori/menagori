@@ -44,3 +44,18 @@ export function cleanIconPath(d: unknown): string | null {
   const nums = d.match(/-?[\d.]+/g)!.map(Number);
   return nums.every((n) => Number.isFinite(n) && n >= 0 && n <= ICON_SIZE) ? d : null;
 }
+
+// SVG icons (a polish tool's icon from a file): the file's own SVG, cleaned by ui/iconSvg.ts and
+// drawn as a mask in the button's colour (ui/Icon.tsx SvgIcon), so it follows the theme like the
+// other icons. Drawn as an image, so nothing in it can run or load; still, only plain shapes are kept.
+
+export const MAX_ICON_SVG = 32_000;
+const ICON_SVG_BAD = /<\s*(script|foreignObject|iframe|image|audio|video|object|embed|a)\b|\son\w+\s*=|javascript:|@import|(?:href|src)\s*=\s*["'](?!\s*#)|url\(\s*(?!["']?\s*#)/i;
+
+/** A stored SVG icon when it is one (an <svg> with a viewBox, nothing active or external, not too long), else null. */
+export function cleanIconSvg(svg: unknown): string | null {
+  if (typeof svg !== 'string' || !svg || svg.length > MAX_ICON_SVG) return null;
+  const s = svg.trim();
+  if (!/^<svg\b[^>]*\sviewBox\s*=/i.test(s) || !/<\/svg>$/i.test(s)) return null;
+  return ICON_SVG_BAD.test(s) ? null : s;
+}

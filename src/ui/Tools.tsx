@@ -28,7 +28,7 @@ import { keyAt, shapeAt } from '../core/keyframes';
 import type { ToolId } from '../state/store';
 import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, setUi, showToast, useEditor } from '../state/store';
 import type { AssistantKind } from '../core/types';
-import { COMBINE_HELPERS, Icon, ICONS, PENCIL_HELPERS } from './Icon';
+import { COMBINE_HELPERS, Icon, ICONS, PENCIL_HELPERS, SvgIcon } from './Icon';
 import { COMBINE_LABELS, combineSelection } from './builder';
 import { keepOnScreen } from './fitOnScreen';
 import { setDrawArea, setMirror } from '../state/actions';
@@ -56,7 +56,8 @@ function profileIcon(points: WidthPoint[]): string {
 }
 
 /** A tool as the toolbar, the quick menu and Settings list it. */
-export interface ToolDef { id: ToolId; label: string; key: string; icon: string; modeOf?: ToolId; letter?: string }
+/** `svg`: an SVG file's icon (a polish tool's), drawn instead of `icon`. */
+export interface ToolDef { id: ToolId; label: string; key: string; icon: string; modeOf?: ToolId; letter?: string; svg?: string }
 
 /** `modeOf`: not a button of its own, a mode of that tool (its bar switches to it; its key still works). */
 export const TOOLS: ToolDef[] = [
@@ -162,8 +163,9 @@ export function withPolishTools(list: PolishTool[]): ToolDef[] {
     id: pt.id,
     label: pt.name,
     key: `⇧${i + 1}`,
-    icon: pt.icon === 'drawn' ? pt.drawn ?? '' : pt.icon === 'letter' ? '' : ICONS[pt.icon],
-    ...(pt.icon === 'letter' || (pt.icon === 'drawn' && !pt.drawn) ? { letter: (pt.name.trim()[0] ?? '?').toUpperCase() } : {}),
+    icon: pt.icon === 'drawn' ? pt.drawn ?? '' : pt.icon === 'letter' || pt.icon === 'svg' ? '' : ICONS[pt.icon],
+    ...(pt.icon === 'svg' && pt.svg ? { svg: pt.svg } : {}),
+    ...(pt.icon === 'letter' || (pt.icon === 'drawn' && !pt.drawn) || (pt.icon === 'svg' && !pt.svg) ? { letter: (pt.name.trim()[0] ?? '?').toUpperCase() } : {}),
   }));
   const at = TOOLS.findIndex((t) => t.id === 'polish') + 1;
   return [...TOOLS.slice(0, at), ...extra, ...TOOLS.slice(at)];
@@ -171,8 +173,9 @@ export function withPolishTools(list: PolishTool[]): ToolDef[] {
 /** Every tool, polish tools included (re-renders when they change). */
 export const useAllTools = (): ToolDef[] => withPolishTools(usePolishTools());
 
-/** A tool's icon: its drawing, or a polish tool's letter. */
+/** A tool's icon: its drawing, or a polish tool's letter or SVG. */
 export function ToolGlyph({ t, size = 18, shapeIcon }: { t: ToolDef; size?: number; shapeIcon?: string }) {
+  if (t.svg) return <SvgIcon svg={t.svg} size={size} />;
   if (t.letter) return <span className="tool-letter" style={{ width: size, height: size, fontSize: size * 0.62 }} aria-hidden="true">{t.letter}</span>;
   return <Icon d={t.id === 'shape' && shapeIcon ? shapeIcon : t.icon} size={size} />;
 }

@@ -20,7 +20,8 @@ import { settingValue } from '../core/polish';
 import type { PolishValues } from '../core/polish/recipes';
 import { addRecipe, canMakeTool, deleteRecipe, exportRecipe, getRecipe, importPolishFile, makePolishTool, runPolishItem, resetPolishLayout, setOpenGroups, setPolishLayout, setShowRecent, updateRecipe, usePolishPrefs } from './polishPrefs';
 import { artboardEl } from './measure';
-import { Icon, ICONS } from './Icon';
+import { Icon, ICONS, SvgIcon } from './Icon';
+import { svgFileToIcon } from './iconSvg';
 import { useFitOnScreen } from './fitOnScreen';
 import { IconPad } from './IconPad';
 
@@ -317,6 +318,7 @@ function PolishToolRow({ t, i, last }: { t: PolishTool; i: number; last: boolean
   const script = recipe ? undefined : polishScript(t.item);
   const glyph = (ic: PolishToolIcon) => (ic === 'letter' ? (t.name.trim()[0] ?? '?').toUpperCase() : null);
   const [drawing, setDrawing] = useState(false);
+  const svgInput = useRef<HTMLInputElement>(null);
   return (
     <div className="polish-tool-row">
       <div className="polish-tool-head">
@@ -325,7 +327,7 @@ function PolishToolRow({ t, i, last }: { t: PolishTool; i: number; last: boolean
         <span className="polish-tool-icons" role="radiogroup" aria-label={`Icon of ${t.name}`}>
           {POLISH_TOOL_ICONS.map((ic) => (
             <button key={ic} type="button" role="radio" aria-checked={t.icon === ic} className={`mini-btn${t.icon === ic ? ' on' : ''}`} title={ic === 'letter' ? 'Its first letter' : undefined} onClick={() => updatePolishTool(t.id, { icon: ic })}>
-              {glyph(ic) ? <span className="tool-letter" style={{ width: 14, height: 14, fontSize: 9 }}>{glyph(ic)}</span> : <Icon d={ICONS[ic as Exclude<PolishToolIcon, 'letter' | 'drawn'>]} size={14} />}
+              {glyph(ic) ? <span className="tool-letter" style={{ width: 14, height: 14, fontSize: 9 }}>{glyph(ic)}</span> : <Icon d={ICONS[ic as Exclude<PolishToolIcon, 'letter' | 'drawn' | 'svg'>]} size={14} />}
             </button>
           ))}
           {t.drawn && (
@@ -333,7 +335,14 @@ function PolishToolRow({ t, i, last }: { t: PolishTool; i: number; last: boolean
               <Icon d={t.drawn} size={14} />
             </button>
           )}
+          {t.svg && (
+            <button type="button" role="radio" aria-checked={t.icon === 'svg'} className={`mini-btn${t.icon === 'svg' ? ' on' : ''}`} title="Your SVG" onClick={() => updatePolishTool(t.id, { icon: 'svg' })}>
+              <SvgIcon svg={t.svg} size={14} />
+            </button>
+          )}
           <button type="button" className={`mini-btn icon-draw-btn${drawing ? ' on' : ''}`} aria-expanded={drawing} title={t.drawn ? 'Change your drawing' : 'Draw an icon of your own'} onClick={() => setDrawing(!drawing)}>Draw…</button>
+          <button type="button" className="mini-btn icon-draw-btn" title={t.svg ? 'Use another SVG file as its icon' : 'Use an SVG file as its icon (best: a square, one-colour icon; it takes the toolbar’s colour)'} onClick={() => svgInput.current?.click()}>SVG…</button>
+          <input ref={svgInput} type="file" accept=".svg,image/svg+xml" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadSvgIcon(t, f); }} />
         </span>
         <button type="button" className="mini-btn" aria-label={`Move ${t.name} left in the toolbar`} title="Earlier in the toolbar" disabled={i === 0} onClick={() => movePolishTool(t.id, -1)}>▲</button>
         <button type="button" className="mini-btn" aria-label={`Move ${t.name} right in the toolbar`} title="Later in the toolbar" disabled={last} onClick={() => movePolishTool(t.id, 1)}>▼</button>
@@ -351,6 +360,14 @@ function PolishToolRow({ t, i, last }: { t: PolishTool; i: number; last: boolean
       {drawing && <IconPad initial={t.drawn} onCancel={() => setDrawing(false)} onDone={(d) => { updatePolishTool(t.id, { drawn: d, icon: 'drawn' }); setDrawing(false); }} />}
     </div>
   );
+}
+
+/** An SVG file as a polish tool's icon (ui/iconSvg.ts); a toast says why when it can't be one. */
+async function loadSvgIcon(t: PolishTool, file: File): Promise<void> {
+  if (file.size > 2_000_000) { showToast('This SVG is too big for an icon.'); return; }
+  const r = svgFileToIcon(await file.text());
+  if ('error' in r) { showToast(r.error); return; }
+  updatePolishTool(t.id, { svg: r.svg, icon: 'svg' });
 }
 
 /** ● Record / ■ Stop: scripts run while recording become the steps of a new recipe. */
