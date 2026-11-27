@@ -1819,13 +1819,13 @@ export function Canvas() {
           <path className="area-ants" d={areaD} strokeWidth={1.5 / scale} strokeDasharray={`${4 / scale} ${4 / scale}`} />
         </g>
       )}
-      {areaDraft && (
-        <g className={`area-draft ${areaDraft.op}`} aria-hidden="true">
-          <path d={`M${areaDraft.pts.map((p) => `${p.x} ${p.y}`).join('L')}${areaDraft.poly && areaHover ? `L${areaHover.x} ${areaHover.y}` : ''}${areaDraft.poly ? '' : 'Z'}`} strokeWidth={1.5 / scale} strokeDasharray={`${4 / scale} ${3 / scale}`} />
-          {areaDraft.poly && areaDraft.pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={(i === 0 ? 5 : 3.5) / scale} strokeWidth={1.2 / scale} />)}
-        </g>
-      )}
     </>
+  );
+  const areaDraftView = areaDraft && (
+    <g className={`area-draft ${areaDraft.op}`} aria-hidden="true">
+      <path d={`M${areaDraft.pts.map((p) => `${p.x} ${p.y}`).join('L')}${areaDraft.poly && areaHover ? `L${areaHover.x} ${areaHover.y}` : ''}${areaDraft.poly ? '' : 'Z'}`} strokeWidth={1.5 / scale} strokeDasharray={`${4 / scale} ${3 / scale}`} />
+      {areaDraft.poly && areaDraft.pts.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r={(i === 0 ? 5 : 3.5) / scale} strokeWidth={1.2 / scale} />)}
+    </g>
   );
   let draftView: React.ReactNode = null;
   if (draft?.kind === 'shape') {
@@ -1987,16 +1987,6 @@ export function Canvas() {
       >
         <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
         {areaView}
-        {eraseTrail && (
-          <g className="erase-trail" aria-hidden="true">
-            {eraseTrail.pts.length > 1
-              ? <polyline points={eraseTrail.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" strokeWidth={eraseTrail.r * 2} strokeLinecap="round" strokeLinejoin="round" />
-              : <circle cx={eraseTrail.pts[0].x} cy={eraseTrail.pts[0].y} r={eraseTrail.r} />}
-          </g>
-        )}
-        {!eraseTrail && eraseHover && tool === 'erase' && (
-          <circle className="erase-cursor" cx={eraseHover.x} cy={eraseHover.y} r={(toolOptions.eraseSize ?? 20) / 2 / scale} strokeWidth={1 / scale} aria-hidden="true" />
-        )}
         {tool === 'builder' && builder && (
           <g className={`builder-regions${combineKept ? ' previewing' : ''}`}>
             {builder.regions.map((r, i) => (
@@ -2020,8 +2010,27 @@ export function Canvas() {
             <rect x={0} y={0} width={project.width} height={project.height} fill="url(#kf-grid)" />
           </g>
         )}
+      </svg>
+      {/*
+        Live previews (Pencil, Pen and shape drafts, the eraser, the area lasso) on a layer of their
+        own over the artboard: drawing then repaints only this thin layer, not the thousands of
+        paths under it. Same place, size and units as the artboard; it never takes the pointer.
+      */}
+      <svg className="artboard-draft" style={artStyle} width={project.width * scale} height={project.height * scale} viewBox={`0 0 ${project.width} ${project.height}`} aria-hidden="true">
+        {areaClip && <defs><clipPath id="kf-area-clip-draft"><path d={area!.outside ? BIG + areaD : areaD} clipRule="evenodd" /></clipPath></defs>}
+        {areaDraftView}
+        {eraseTrail && (
+          <g className="erase-trail">
+            {eraseTrail.pts.length > 1
+              ? <polyline points={eraseTrail.pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" strokeWidth={eraseTrail.r * 2} strokeLinecap="round" strokeLinejoin="round" />
+              : <circle cx={eraseTrail.pts[0].x} cy={eraseTrail.pts[0].y} r={eraseTrail.r} />}
+          </g>
+        )}
+        {!eraseTrail && eraseHover && tool === 'erase' && (
+          <circle className="erase-cursor" cx={eraseHover.x} cy={eraseHover.y} r={(toolOptions.eraseSize ?? 20) / 2 / scale} strokeWidth={1 / scale} />
+        )}
         {/* While drawing, the preview shows only what will be kept (inside the drawing area). */}
-        {areaClip ? <g clipPath="url(#kf-area-clip)">{draftView}</g> : draftView}
+        {areaClip ? <g clipPath="url(#kf-area-clip-draft)">{draftView}</g> : draftView}
       </svg>
       {canvasPrefs.showAssistants !== false || tool === 'assistant' ? (
         <AssistantsLayer

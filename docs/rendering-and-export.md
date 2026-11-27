@@ -228,6 +228,11 @@ Feature hooks inside the draw list: width profiles become filled outlines
 - **Drags** edit with `only` (see [architecture](architecture.md)): just the dragged layers are
   copied. Snapping (`buildSnapper` in `ui/snapping.ts`) indexes the layer elements once and
   measures only layers on screen (the pointer is on screen).
+- **Drawing previews** (Pencil, Pen and shape drafts, the eraser trail and cursor, the area
+  lasso being drawn) are in their own `svg.artboard-draft` over the artboard (same transform,
+  size and viewBox, `pointer-events: none`, its own layer), so drawing repaints only that layer,
+  not the artwork under the stroke. It has its own copy of the drawing-area clip
+  (`kf-area-clip-draft`). Pencil at 10,701 paths: 5.7 → 4.8 ms per event (paint 264 → 125 ms).
 - **Panning** moves the artboard with a CSS transform on a layer of its own (`will-change:
   transform` on `.artboard`), so the GPU slides the picture already drawn; zooming redraws it.
 - **Per render**, work that walks every layer is cached by the layer list (edits make a new one):
