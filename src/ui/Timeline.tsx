@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { animatedProps } from '../core/interpolate';
 import { assignLanes, clipRange, clipRefs, liveEffects, looseKeyRange } from '../core/effects';
 import { clampShift, keyRange } from '../core/shift';
-import { flattenForPanel, walk } from '../core/tree';
+import { flattenForPanel, lookupNode, walk } from '../core/tree';
 import type { EffectClip, PropName, SceneNode } from '../core/types';
 import { PROP_LABELS } from '../core/types';
 import { sameKey, timesOf } from '../core/multiKey';
@@ -398,10 +398,8 @@ export function Timeline() {
   const tickLabel = (t: number) => (unit === 'frames' ? String(Math.round(t * project.fps)) : `${Number(t.toFixed(2))}s`);
 
   // Every row's bars and height (cheap); long lists then draw only the rows in view.
-  const shownById = new Map<string, SceneNode>();
-  walk(shownProject.nodes, (n) => { shownById.set(n.id, n); });
   const laid = timelineMode === 'curves' ? [] : rows.map(({ node, depth }) => {
-    const shownNode = shownById.get(node.id);
+    const shownNode = lookupNode(shownProject.nodes, node.id) ?? undefined;
     // Bars and lanes depend only on the layer (and the zoom): cached by its object, which edits keep when they don't touch it.
     const c = rowCache.get(node);
     const info = c && c.pps === pps && c.shown === shownNode && c.gens === shownProject.generators ? c.info : layoutRow(node, shownNode);

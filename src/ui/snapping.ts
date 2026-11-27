@@ -3,9 +3,9 @@
 
 import { shapeAt } from '../core/keyframes';
 import { guideFor, isFixed, projectOnto } from '../core/assistants';
-import { findNode, walk } from '../core/tree';
+import { walk, lookupNode } from '../core/tree';
 import { activeAssistantOf, getState } from '../state/store';
-import { artboardEl, nodeEl, screenBox } from './measure';
+import { artboardEl, screenBox } from './measure';
 
 export const SNAP_PX = 6;
 
@@ -64,20 +64,38 @@ export function buildSnapper(exclude: string[], points = true): Snapper {
   if (prefs.snapLayers) {
     const ab = screenBox(art);
     if (ab) { xs.push(ab.left, (ab.left + ab.right) / 2, ab.right); ys.push(ab.top, (ab.top + ab.bottom) / 2, ab.bottom); }
-    const excluded = exclude.map(nodeEl).filter(Boolean) as Element[];
-    const skip = (el: Element) => excluded.some((x) => x === el || x.contains(el) || el.contains(x));
-    art.querySelectorAll('[data-node-id]').forEach((el) => {
-      if (skip(el)) return;
+    // Every layer element once (a lookup per layer would search the whole drawing each time).
+    const els = new Map<string, Element>();
+    art.querySelectorAll('[data-node-id]').forEach((el) => { const id = el.getAttribute('data-node-id'); if (id && !els.has(id)) els.set(id, el); });
+    // Not snap targets: the layers being edited, what is inside them, and the groups around them.
+    const excluded = new Set(exclude.map((id) => els.get(id)).filter(Boolean) as Element[]);
+    const around = new Set<Element>();
+    for (const x of excluded) for (let a = x.parentElement?.closest('[data-node-id]'); a; a = a.parentElement?.closest('[data-node-id]')) around.add(a);
+    const skip = (el: Element) => {
+      if (around.has(el)) return true;
+      for (let a: Element | null = el; a; a = a.parentElement?.closest('[data-node-id]') ?? null) if (excluded.has(a)) return true;
+      return false;
+    };
+    // Only what is on screen can be snapped to (the pointer is on screen): with thousands of
+    // layers, measuring the rest is most of the work.
+    const wrap = art.parentElement?.getBoundingClientRect();
+    const M = 40;
+    const onScreen = (b: { left: number; top: number; right: number; bottom: number }) =>
+      !wrap || (b.right >= wrap.left - M && b.left <= wrap.right + M && b.bottom >= wrap.top - M && b.top <= wrap.bottom + M);
+    const shown = new Set<Element>();
+    for (const el of els.values()) {
+      if (skip(el)) continue;
       const b = screenBox(el);
-      if (!b) return;
+      if (!b || !onScreen(b)) continue;
+      shown.add(el);
       xs.push(b.left, (b.left + b.right) / 2, b.right);
       ys.push(b.top, (b.top + b.bottom) / 2, b.bottom);
-    });
+    }
     if (points) {
       walk(s.project.nodes, (n) => {
         if (n.hidden || n.type === 'group' || n.type === 'text') return;
-        const el = nodeEl(n.id);
-        if (!el || skip(el)) return;
+        const el = els.get(n.id);
+        if (!el || !shown.has(el)) return;
         const draw = el.querySelector(':scope > :is(path, rect, ellipse), :scope > g:not([data-node-id]) > :is(path, rect, ellipse)') as SVGGraphicsElement | null;
         const m = draw?.getScreenCTM();
         if (!m) return;
@@ -149,4 +167,4 @@ export function buildSnapper(exclude: string[], points = true): Snapper {
 }
 
 /** Ids whose layers should not be snap targets while editing `id` (just the layer itself). */
-export const selfOnly = (id: string | null) => (id && findNode(getState().project.nodes, id) ? [id] : []);
+export const selfOnly = (id: string | null) => (id && lookupNode(getState().project.nodes, id) ? [id] : []);

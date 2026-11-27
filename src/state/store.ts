@@ -21,7 +21,7 @@ import { LINE_STROKE, SHAPE_FILL } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
 import type { Assistant, AssistantKind, DrawingSettings, Project, ShapeLook, Vec } from '../core/types';
 import { cleanDrawing } from '../core/projectFile';
-import { shareUnchanged } from '../core/share';
+import { copyLayers, shareUnchanged } from '../core/share';
 
 export type TimeUnit = 'seconds' | 'frames';
 export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area'
@@ -500,19 +500,26 @@ export interface EditOptions {
   /** The step's name in History ("Pasted 2 layers"); without one it is named by what changed. */
   label?: string;
   meta?: StepMeta;
+  /**
+   * The edit changes only these layers (and what is inside them), nothing else in the project:
+   * only they are copied (`copyLayers`), so it costs the same in a project of ten layers or ten
+   * thousand. For drags. Ignored when the project has generators (they rewrite other layers).
+   */
+  only?: string[];
 }
 
-/** Changes the project. The callback receives a fresh copy it may mutate. */
+/** Changes the project. The callback receives a fresh copy it may mutate (with `only`: those layers are fresh). */
 export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void {
   const inGesture = opts.history === false || holding;
   // A new undoable edit: a drag before it is finished first.
   if (!inGesture) finishScopedEdit();
   const prev = state.project;
-  let draft = structuredClone(prev);
+  const fast = !!opts.only && !prev.generators?.length;
+  let draft = fast ? copyLayers(prev, opts.only!) : structuredClone(prev);
   // Generators: the edit works on the user's own keys; their results are written again after it.
-  toInputView(draft);
+  if (!fast) toInputView(draft);
   fn(draft);
-  fromInputView(draft);
+  if (!fast) fromInputView(draft);
   if (opts.history !== false && !holding) pushStep({ project: state.project, label: opts.label ?? takeNextName(), meta: opts.meta, at: Date.now() });
   // Draw view: a drag is spread to the whole animation when it ends, a single edit right away.
   if (editScope()) {
@@ -610,7 +617,7 @@ export function finishScopedEdit(): void {
   if (!p) return;
   const result = applyScope(p.before, state.project);
   if (result === state.project) return;
-  state = { ...state, project: result };
+  state = { ...state, project: shareUnchanged(state.project, result) };
   scheduleAutosave();
   emit();
 }

@@ -19,7 +19,7 @@ import type { AlignMode, AlignTarget } from './measure';
 import type { PathPoint, SceneNode } from '../core/types';
 import type { ShapeKind } from '../core/shapes';
 import { SHAPE_LABELS } from '../core/shapes';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import { delaunay, fillWithTriangles, mergeFlat } from '../core/mesh';
 import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, clearAssistants, editShape, removeAssistant, pickAssistant, toggleAssistSnap, MAX_ASSISTANTS, selectNode, setTool, setToolOptions, setWidthProfile } from '../state/actions';
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
@@ -280,7 +280,7 @@ function LineWidthOption({ width }: { width: number }) {
 export function ToolOptionsBar() {
   const { tool, toolOptions: o, selectedId, selectedIds, selectedPoints, project, time, canvasPrefs, selectedAssistant } = useEditor();
   const { recent: polishRecent } = usePolishPrefs();
-  const node = selectedId ? findNode(project.nodes, selectedId) : null;
+  const node = selectedId ? lookupNode(project.nodes, selectedId) : null;
   /** Pencil: the selected drawing, which new strokes continue or redraw until it is finished. */
   const editingShape = tool === 'pencil' && node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
 
@@ -289,7 +289,7 @@ export function ToolOptionsBar() {
   let body: React.ReactNode = null;
   switch (tool) {
     case 'select': {
-      const animated = !scope && selectedIds.some((id) => { const n = findNode(project.nodes, id); return !!(n?.tracks.x?.length || n?.tracks.y?.length); });
+      const animated = !scope && selectedIds.some((id) => { const n = lookupNode(project.nodes, id); return !!(n?.tracks.x?.length || n?.tracks.y?.length); });
       const whole = animated && (
         <button type="button" className={`btn-chip${o.moveWhole ? ' on' : ''}`} aria-pressed={!!o.moveWhole}
           title="On: dragging (or the arrow keys) moves the layer's whole animation: its path shifts with it. Off: only this moment moves (it gets a key). Alt + arrow keys do the other one; Alt-drag moves a copy."
@@ -595,7 +595,7 @@ export function ToolOptionsBar() {
               </button>
             ))}
           </div>
-          {target && <WidthProfileEditor ids={selectedIds.filter((sid) => { const n = findNode(project.nodes, sid); return !!n && (n.type === 'path' || n.type === 'rect' || n.type === 'ellipse'); })} profile={target.widthProfile} width={170} height={28} compact />}
+          {target && <WidthProfileEditor ids={selectedIds.filter((sid) => { const n = lookupNode(project.nodes, sid); return !!n && (n.type === 'path' || n.type === 'rect' || n.type === 'ellipse'); })} profile={target.widthProfile} width={170} height={28} compact />}
           <Hint>{target ? 'Drag out from the line to make it wider or thinner there · drag a ◆ along the line · double-click a ◆ to remove it' : 'Select a line or shape with a stroke'}</Hint>
         </>
       );
@@ -786,7 +786,7 @@ const COMBINE_BUTTONS: { op: CombineOp; icon: string; helper?: (typeof COMBINE_H
 function CombineButtons() {
   const { selectedIds, project } = useEditor();
   const closed = selectedIds.filter((id) => {
-    const n = findNode(project.nodes, id);
+    const n = lookupNode(project.nodes, id);
     return !!n && !n.hidden && n.type !== 'group' && n.type !== 'text' && (!n.geom.points || !!n.geom.closed);
   }).length;
   const ok = closed >= 2;

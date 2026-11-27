@@ -1,3 +1,4 @@
+import type { SceneNode } from '../core/types';
 import { useShown } from './viewItems';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animatedProps } from '../core/interpolate';
@@ -8,6 +9,20 @@ import { HistoryPanel } from './HistoryPanel';
 import { insideGroupOf, setUi, useEditorPick } from '../state/store';
 import { chainTo } from '../core/groups';
 import { Icon, ICONS } from './Icon';
+
+const namesCache = new WeakMap<SceneNode[], { maskIds: Set<string>; names: Map<string, string> }>();
+/** Every layer's name and the layers used as masks, once per layer list. */
+function namesOf(nodes: SceneNode[]) {
+  let v = namesCache.get(nodes);
+  if (!v) {
+    const maskIds = new Set<string>();
+    const names = new Map<string, string>();
+    walk(nodes, (n) => { names.set(n.id, n.name); if (n.mask) maskIds.add(n.mask.id); });
+    v = { maskIds, names };
+    namesCache.set(nodes, v);
+  }
+  return v;
+}
 
 /** Rows are this tall (styles.css .layer-row); long lists draw only the rows in view. */
 const ROW_H = 30;
@@ -67,9 +82,7 @@ export function LayersPanel() {
     // Only when the selection changes, not on every edit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, windowed]);
-  const maskIds = new Set<string>();
-  const names = new Map<string, string>();
-  walk(project.nodes, (n) => { names.set(n.id, n.name); if (n.mask) maskIds.add(n.mask.id); });
+  const { maskIds, names } = namesOf(project.nodes);
   const isMaskSource = (id: string) => maskIds.has(id);
   const nameOf = (id: string) => names.get(id) ?? 'a missing layer';
   const [renaming, setRenaming] = useState<string | null>(null);

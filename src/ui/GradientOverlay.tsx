@@ -5,7 +5,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Gradient } from '../core/gradient';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import type { Vec } from '../core/types';
 import { gradientOf, setFillGradient } from '../state/gradient';
 import { beginGesture, useEditor } from '../state/store';
@@ -13,7 +13,7 @@ import { nodeEl } from './measure';
 
 export function GradientOverlay({ canvasEl }: { canvasEl: () => HTMLElement | null }) {
   const { project, time, tool, selectedIds, gradientHandles, view } = useEditor();
-  const node = tool === 'select' && gradientHandles && selectedIds.length === 1 && selectedIds[0] === gradientHandles ? findNode(project.nodes, gradientHandles) : null;
+  const node = tool === 'select' && gradientHandles && selectedIds.length === 1 && selectedIds[0] === gradientHandles ? lookupNode(project.nodes, gradientHandles) : null;
   const g = node ? gradientOf(node, time) : null;
   const [m, setM] = useState<DOMMatrix | null>(null);
   const layer = useRef<HTMLDivElement>(null);

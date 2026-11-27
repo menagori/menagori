@@ -7,6 +7,23 @@ export function walk(nodes: SceneNode[], fn: (node: SceneNode, depth: number, pa
   }
 }
 
+const indexes = new WeakMap<SceneNode[], Map<string, SceneNode>>();
+/**
+ * findNode for layers from the editor state, through an id index made once per layer list.
+ * Only for lists nobody changes afterwards (the state's: edits make new lists): a list changed
+ * after its first lookup would give stale answers. Inside edit() callbacks use findNode.
+ */
+export function lookupNode(nodes: SceneNode[], id: string): SceneNode | null {
+  let m = indexes.get(nodes);
+  if (!m) {
+    const idx = new Map<string, SceneNode>();
+    walk(nodes, (n) => { if (!idx.has(n.id)) idx.set(n.id, n); });
+    indexes.set(nodes, idx);
+    m = idx;
+  }
+  return m.get(id) ?? null;
+}
+
 export function findNode(nodes: SceneNode[], id: string): SceneNode | null {
   for (const n of nodes) {
     if (n.id === id) return n;
@@ -34,7 +51,16 @@ export interface FlatRow {
 }
 
 /** Top-to-bottom list as shown in the layers panel (front-most first). */
+const flatCache = new WeakMap<SceneNode[], { collapsed: Record<string, boolean>; rows: FlatRow[] }>();
+/** The rows of the Layers panel and the Timeline. Cached by the layer list and `collapsed` (don't change the result). */
 export function flattenForPanel(project: Project, collapsed: Record<string, boolean> = {}): FlatRow[] {
+  const hit = flatCache.get(project.nodes);
+  if (hit && hit.collapsed === collapsed) return hit.rows;
+  const rows = flattenRows(project, collapsed);
+  flatCache.set(project.nodes, { collapsed, rows });
+  return rows;
+}
+function flattenRows(project: Project, collapsed: Record<string, boolean>): FlatRow[] {
   const rows: FlatRow[] = [];
   const visit = (nodes: SceneNode[], depth: number) => {
     for (let i = nodes.length - 1; i >= 0; i--) {

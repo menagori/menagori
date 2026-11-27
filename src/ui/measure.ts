@@ -7,7 +7,7 @@ import { setPropValue, shapeAt, upsertKey, withShapeAt } from '../core/keyframes
 import { ensureEditablePoints } from '../core/shapes';
 import { newId } from '../core/ids';
 import type { EffectClip } from '../core/types';
-import { findNode, removeNode } from '../core/tree';
+import { findNode, removeNode, lookupNode } from '../core/tree';
 import { edit, getState, setUi, showToast } from '../state/store';
 import { flipNode } from '../core/transformGeom';
 import { reshapeArcs } from '../core/arcEdit';
@@ -75,7 +75,7 @@ export function moveByScreen(moves: { id: string; dx: number; dy: number; via?: 
       if (Math.abs(d.x) > 1e-6) setPropValue(n, 'x', t, nx);
       if (Math.abs(d.y) > 1e-6) setPropValue(n, 'y', t, ny);
     }
-  }, { history });
+  }, { history, only: deltas.map((m) => m.id) });
 }
 
 export type AlignMode = 'left' | 'hcenter' | 'right' | 'top' | 'vmiddle' | 'bottom';
@@ -132,8 +132,8 @@ export function morphSelectionInto(duration: number): string | null {
   const s = getState();
   if (s.selectedIds.length !== 2) return 'Select exactly two shapes: first the one that changes, then the one it becomes.';
   const [aId, bId] = s.selectedIds;
-  const A = findNode(s.project.nodes, aId);
-  const B = findNode(s.project.nodes, bId);
+  const A = lookupNode(s.project.nodes, aId);
+  const B = lookupNode(s.project.nodes, bId);
   if (!A || !B) return 'Those layers no longer exist.';
   const a2 = structuredClone(A), b2 = structuredClone(B);
   if (!ensureEditablePoints(a2) || !ensureEditablePoints(b2)) return 'Both layers must be shapes (not text or groups).';
@@ -237,7 +237,7 @@ export function turnSelection(deg: number): void {
   const t = s.time;
   const ids = topSelectedIds();
   const items = ids.map((id) => {
-    const n = findNode(s.project.nodes, id);
+    const n = lookupNode(s.project.nodes, id);
     const el = nodeEl(id);
     const ctm = el?.getScreenCTM();
     const parent = (el?.parentNode as SVGGraphicsElement | null)?.getScreenCTM?.();
@@ -274,7 +274,7 @@ export function turnSelection(deg: number): void {
 export function joinSelectedPaths(): void {
   const st = getState();
   const [idA, idB] = st.selectedIds;
-  const A = idA ? findNode(st.project.nodes, idA) : null, B = idB ? findNode(st.project.nodes, idB) : null;
+  const A = idA ? lookupNode(st.project.nodes, idA) : null, B = idB ? lookupNode(st.project.nodes, idB) : null;
   const shA = A ? shapeAt(structuredCloneEditable(A), st.time) : null, shB = B ? shapeAt(structuredCloneEditable(B), st.time) : null;
   const ma = idA ? nodeEl(idA)?.getScreenCTM() : null, mb = idB ? nodeEl(idB)?.getScreenCTM() : null;
   if (st.selectedIds.length !== 2 || !A || !B || !shA || !shB || !ma || !mb || shA.closed || shB.closed || shA.points.length < 2 || shB.points.length < 2) {
@@ -344,7 +344,7 @@ export function nudgePoints(dx: number, dy: number): boolean {
   const s = getState();
   const id = s.selectedId;
   if (s.tool !== 'direct' || !id || !s.selectedPoints.length) return false;
-  const node = findNode(s.project.nodes, id);
+  const node = lookupNode(s.project.nodes, id);
   const shape = node ? shapeAt(node, s.time) : null;
   const el = nodeEl(id)?.querySelector(':scope > path, :scope > g > path') as SVGGraphicsElement | null;
   const m = el?.getScreenCTM(), art = artboardEl()?.getScreenCTM();

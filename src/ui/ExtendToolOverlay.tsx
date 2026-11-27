@@ -13,7 +13,7 @@ import { extendEnd, sceneLines, shortenEnd } from '../core/extendTrim';
 import type { Obstacles } from '../core/extendTrim';
 import { shapeAt } from '../core/keyframes';
 import { sizeDetached } from '../core/size';
-import { findNode, walk } from '../core/tree';
+import { walk, lookupNode } from '../core/tree';
 import type { PathPoint, Project, Vec } from '../core/types';
 import { applyMat, layerMatrices } from '../core/worldPoints';
 import { isFixed } from '../core/assistants';
@@ -160,7 +160,7 @@ export function ExtendToolOverlay() {
       return;
     }
     // Keep the path's other shape data (closed flag etc.); only its points change.
-    if (!findNode(getState().project.nodes, pick.id)) return;
+    if (!lookupNode(getState().project.nodes, pick.id)) return;
     editShape(pick.id, (sh) => { sh.points = p.points.map((q) => ({ ...q })); });
     last.current = { x: e.clientX, y: e.clientY, alt: e.altKey };
   };

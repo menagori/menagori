@@ -9,7 +9,7 @@ import type { BodySettings } from '../core/physics/settings';
 import { inputView } from '../core/generators';
 import { EASINGS } from '../core/easing';
 import { ownProps, resolveProps } from '../core/interpolate';
-import { findNode, walk } from '../core/tree';
+import { findNode, walk, lookupNode } from '../core/tree';
 import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeLook, ShapeValue, BlendMode, LayerShadow } from '../core/types';
 import { PROP_LABELS } from '../core/types';
 import { hasSize, sizeAnimated } from '../core/size';
@@ -155,7 +155,7 @@ function KeyButton(props: { node: SceneNode; prop: PropName; time: number; ids?:
 
 function KeyToggle({ node, prop, time, ids }: { node: SceneNode; prop: PropName; time: number; ids?: string[] }) {
   const project = inputView(useEditor().project); // driven tracks: the user's own keys
-  const many = ids && ids.length > 1 ? ids.map((id) => findNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [findNode(project.nodes, node.id) ?? node];
+  const many = ids && ids.length > 1 ? ids.map((id) => lookupNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [lookupNode(project.nodes, node.id) ?? node];
   const on = many.every((n) => !!keyAt(n.tracks[prop], time));
   const state = on ? 'on' : many.some((n) => n.tracks[prop]?.length) ? 'track' : 'off';
   const label = on ? `Remove ${PROP_LABELS[prop]} keyframe` : `Add ${PROP_LABELS[prop]} keyframe`;
@@ -180,7 +180,7 @@ function NumberField({ node, def, value, time, wide, ids: idsIn, mixed }: { node
   const [focused, setFocused] = useState(false);
   useEffect(() => { if (!focused) setDraft(shown); }, [shown, focused]);
   const { project } = useEditor();
-  const animated = ids.some((id) => (findNode(inputView(project).nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
+  const animated = ids.some((id) => (lookupNode(inputView(project).nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
   const valueRef = useRef(value);
   valueRef.current = value;
 
@@ -275,7 +275,7 @@ function ColorField({ node, def, value, time, ids: idsIn, mixed }: { node: Scene
   const { recentColors, project } = useEditor();
   const canPick = typeof window !== 'undefined' && 'EyeDropper' in window;
   const apply = (c: string) => { setProp(ids, def.prop, c.toLowerCase()); rememberColor(c); };
-  const animated = ids.some((id) => (findNode(inputView(project).nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
+  const animated = ids.some((id) => (lookupNode(inputView(project).nodes, id)?.tracks[def.prop]?.length ?? 0) > 0);
   const hex6 = /^#[0-9a-f]{6}/i.test(value) ? value.slice(0, 7) : /^#[0-9a-f]{3}$/i.test(value) ? '#' + value.slice(1).split('').map((c) => c + c).join('') : '#000000';
   const id = `f-${def.prop}`;
   return (
@@ -318,8 +318,8 @@ function ColorField({ node, def, value, time, ids: idsIn, mixed }: { node: Scene
 
 export function PropertiesPanel() {
   const { project, selectedId, selectedIds, time } = useEditor();
-  const node = selectedId ? findNode(project.nodes, selectedId) : null;
-  const others = node ? selectedIds.filter((id) => id !== node.id).map((id) => findNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [];
+  const node = selectedId ? lookupNode(project.nodes, selectedId) : null;
+  const others = node ? selectedIds.filter((id) => id !== node.id).map((id) => lookupNode(project.nodes, id)).filter((n): n is SceneNode => !!n) : [];
   if (node && others.length) return <MultiProperties nodes={[node, ...others]} time={time} />;
 
   if (!node) {
@@ -709,13 +709,13 @@ function KeySection() {
   const { project, selectedKeys, selectedEffect } = useEditor();
   if (!selectedKeys.length) return null;
   const keys = selectedKeys
-    .map((r) => ({ r, k: findNode(inputView(project).nodes, r.nodeId)?.tracks[r.prop]?.find((x) => x.id === r.keyId) }))
+    .map((r) => ({ r, k: lookupNode(inputView(project).nodes, r.nodeId)?.tracks[r.prop]?.find((x) => x.id === r.keyId) }))
     .filter((x) => x.k);
   if (!keys.length) return null;
   const easings = new Set(keys.map((x) => x.k!.easing));
   const shared = easings.size === 1 ? [...easings][0] : '';
   const one = keys.length === 1 ? keys[0] : null;
-  const fxNode = selectedEffect ? findNode(project.nodes, selectedEffect.nodeId) : null;
+  const fxNode = selectedEffect ? lookupNode(project.nodes, selectedEffect.nodeId) : null;
   const fx = fxNode?.effects?.find((c) => c.id === selectedEffect!.effectId);
   const title = fx
     ? `Effect · ${fx.label}`
@@ -1016,7 +1016,7 @@ function StrokeStyleFields({ node, time, width, dashOffset, multi, ids }: { node
   // Width along the line: every selected line (they all get the same profile when it is changed).
   const allNodes = useEditor().project.nodes;
   const targets = multi && ids?.length ? ids : [node.id];
-  const profiles = targets.map((tid) => JSON.stringify(findNode(allNodes, tid)?.widthProfile ?? []));
+  const profiles = targets.map((tid) => JSON.stringify(lookupNode(allNodes, tid)?.widthProfile ?? []));
   const mixedProfile = profiles.some((p) => p !== profiles[0]);
   const anyProfile = profiles.some((p) => p !== '[]');
   const seg = <T extends string>(label: string, value: T, options: [T, string][], set: (v: T) => void, disabled = false) => (
@@ -1185,7 +1185,7 @@ function MorphSection() {
   const { selectedIds, project } = useEditor();
   const [dur, setDur] = useState('1');
   if (selectedIds.length !== 2) return null;
-  const [a, b] = selectedIds.map((id) => findNode(project.nodes, id));
+  const [a, b] = selectedIds.map((id) => lookupNode(project.nodes, id));
   if (!a || !b || a.type === 'group' || b.type === 'group' || a.type === 'text' || b.type === 'text') return null;
   return (
     <Sec id="morph" title="Morph" summary={`${a.name} → ${b.name}`}>

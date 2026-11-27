@@ -2,7 +2,7 @@
 // letting go starts (dotted), the anchor (a cross), and a handle on the circle to drag Reach.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import { pouchAnchorAt, setPouchQuality } from '../core/drawList';
 import { apply, insideMatrix } from '../core/meshGroup';
 import type { Mat2D } from '../core/drawList';
@@ -16,7 +16,7 @@ export function PouchOverlay() {
   // Pouch skins: a coarser grid while playing keeps playback smooth.
   useEffect(() => { setPouchQuality(playing ? 0.6 : 1); }, [playing]);
   const [m, setM] = useState<Mat2D | null>(null);
-  const g = selectedId ? findNode(project.nodes, selectedId) : null;
+  const g = selectedId ? lookupNode(project.nodes, selectedId) : null;
   const on = !!g?.pouch && (tool === 'select' || tool === 'direct');
   useLayoutEffect(() => {
     if (!on || !g) { setM(null); return; }

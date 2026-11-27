@@ -52,3 +52,25 @@ test('share: added or removed keys and plain values count as changes', () => {
   assert.notEqual(o2.b, prev.b);
   assert.equal(o2.a, prev.a);
 });
+
+test('copyLayers: only the named layers are copied, the groups around them are new, the rest shared', async () => {
+  const { copyLayers } = await import('./share');
+  type L = { id: string; children?: L[] };
+  const prev = { name: 'p', nodes: [layer('a'), { id: 'g', base: { x: 0, y: 0 }, children: [layer('c'), { id: 'h', children: [layer('d'), layer('e')] }] }, layer('b')] } as unknown as { name: string; nodes: L[] };
+  const next = copyLayers(prev, ['d']);
+  type G = { id: string; children: G[]; base?: { x: number } };
+  const g = next.nodes[1] as unknown as G, pg = prev.nodes[1] as unknown as G;
+  assert.notEqual(next, prev);
+  assert.equal(next.nodes[0], prev.nodes[0]);
+  assert.equal(next.nodes[2], prev.nodes[2]);
+  assert.notEqual(g, pg);
+  assert.equal(g.children[0], pg.children[0]);
+  assert.notEqual(g.children[1], pg.children[1]);
+  assert.notEqual(g.children[1].children[0], pg.children[1].children[0]);
+  assert.equal(g.children[1].children[1], pg.children[1].children[1]);
+  // The copy is deep: changing it leaves the original alone.
+  g.children[1].children[0].base!.x = 9;
+  assert.equal(pg.children[1].children[0].base!.x, 0);
+  assert.deepEqual(copyLayers(prev, []).nodes, prev.nodes);
+  assert.equal(copyLayers(prev, ['zz']).nodes, prev.nodes);
+});

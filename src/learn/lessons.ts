@@ -12,7 +12,7 @@ import type { EditorState } from '../state/store';
 import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
 import { activeAssistantOf, insideGroupOf, pencilOnGrid, phaseOf } from '../state/store';
 import { isStill } from '../core/projectMode';
-import { walk } from '../core/tree';
+import { lookupNode, walk } from '../core/tree';
 import { nodeReduction } from '../core/keyReduce';
 import { inputView } from '../core/generators';
 import { physicsSettings } from '../core/physics/settings';
@@ -53,12 +53,20 @@ export interface Lesson {
 }
 
 // ---------- helpers ----------
+// Tips and lesson checks run on every change: these are cached by the layer list (edits make a
+// new one), so a project with thousands of layers isn't walked again on every pointer move.
+const allCache = new WeakMap<SceneNode[], SceneNode[]>();
 export const allNodes = (s: EditorState): SceneNode[] => {
-  const out: SceneNode[] = [];
-  walk(s.project.nodes, (n) => out.push(n));
+  let out = allCache.get(s.project.nodes);
+  if (!out) {
+    const list: SceneNode[] = [];
+    walk(s.project.nodes, (n) => list.push(n));
+    allCache.set(s.project.nodes, list);
+    out = list;
+  }
   return out;
 };
-const byId = (s: EditorState, id: string | null | undefined) => (id ? allNodes(s).find((n) => n.id === id) : undefined);
+const byId = (s: EditorState, id: string | null | undefined) => (id ? lookupNode(s.project.nodes, id) ?? undefined : undefined);
 const sel = (s: EditorState) => byId(s, s.selectedId);
 const addedSince = (s: EditorState, from: EditorState) => {
   const ids = new Set(allNodes(from).map((n) => n.id));
@@ -862,7 +870,13 @@ export const TIPS: Tip[] = [
 /** The selected layer has a long track that Fewer keyframes would thin out. */
 const denseKeys = (s: EditorState) => { const n = sel(s); return !!n && Object.values(n.tracks).some((k) => (k?.length ?? 0) >= 40) && nodeReduction(n, s.project.fps).length > 0; };
 /** Keys the user made (generated ones, like physics, don't count: the input view). */
-const totalKeys = (s: EditorState) => { let t = 0; walk(inputView(s.project).nodes, (n) => { t += keyCount(n); }); return t; };
+const keysCache = new WeakMap<SceneNode[], number>();
+const totalKeys = (s: EditorState) => {
+  const nodes = inputView(s.project).nodes;
+  let t = keysCache.get(nodes);
+  if (t === undefined) { let c = 0; walk(nodes, (n) => { c += keyCount(n); }); keysCache.set(nodes, c); t = c; }
+  return t;
+};
 const effectCount = (s: EditorState) => allNodes(s).reduce((t, n) => t + (n.effects?.length ?? 0), 0);
 const anyNewEffect = (s: EditorState, p: EditorState) => effectCount(s) > effectCount(p);
 

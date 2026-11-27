@@ -3,7 +3,7 @@
 // Force (length) and Direction (Shift: 15° steps).
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import { worldPivot } from '../core/rigSpace';
 import type { Mat2D } from '../core/drawList';
 import { bodyOf, physicsOf, setBody } from '../state/physics';
@@ -18,7 +18,7 @@ export function PhysicsOverlay() {
   const [m, setM] = useState<Mat2D | null>(null);
   const world = physicsOf(project);
   const b = selectedId ? bodyOf(world, selectedId) : undefined;
-  const node = b ? findNode(project.nodes, b.id) : null;
+  const node = b ? lookupNode(project.nodes, b.id) : null;
   const on = !!b && !!node && !playing;
   useLayoutEffect(() => {
     if (!on) { setM(null); return; }

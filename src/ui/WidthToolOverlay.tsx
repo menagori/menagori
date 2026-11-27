@@ -4,7 +4,7 @@
 // Clicking elsewhere selects the layer under the pointer.
 
 import { useLayoutEffect, useRef, useState } from 'react';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import type { SceneNode, Vec, WidthPoint } from '../core/types';
 import { outlineShape, samplePath, widthAt } from '../core/widthStroke';
 import { editNode, selectNode } from '../state/actions';
@@ -57,7 +57,7 @@ export function WidthToolOverlay({ canvasEl }: { canvasEl: () => HTMLElement | n
   const [geo, setGeo] = useState<Geo | null>(null);
   const [hover, setHover] = useState<{ p: Vec; n: Vec; hw: number; mult: number } | null>(null);
   const layerRef = useRef<HTMLDivElement>(null);
-  const node = tool === 'width' && selectedId ? findNode(project.nodes, selectedId) : null;
+  const node = tool === 'width' && selectedId ? lookupNode(project.nodes, selectedId) : null;
   const target = drawable(node) ? node : null;
 
   useLayoutEffect(() => {

@@ -3,7 +3,7 @@
 import { makeRig } from '../state/pose';
 import { bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
 import { useEffect, useRef } from 'react';
-import { findNode, walk } from '../core/tree';
+import { walk, lookupNode } from '../core/tree';
 import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, pasteInPlace, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch, copyStyle, pasteStyle, hasCopiedStyle, invertSelection, selectAllLayers, selectSame } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths, turnSelection } from './measure';
@@ -33,7 +33,7 @@ export function ContextMenu() {
   }, [contextMenu]);
   if (!contextMenu) return null;
 
-  const nodes = selectedIds.map((id) => findNode(project.nodes, id)).filter(Boolean);
+  const nodes = selectedIds.map((id) => lookupNode(project.nodes, id)).filter(Boolean);
   const none = nodes.length === 0;
   const hasGroup = nodes.some((n) => n!.type === 'group');
   const allLocked = !none && nodes.every((n) => n!.locked);

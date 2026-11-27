@@ -25,7 +25,7 @@ import { chainTo } from '../core/groups';
 import { gridPath, isPoint, pencilToPath, pointsToD, snapToGrid, strokeSegments } from '../core/pathPoints';
 import type { StrokeEvent } from '../core/pathPoints';
 import { ensureEditablePoints, LOGO_SIZE, makeShape, makeText, pathNode, SHAPE_LABELS } from '../core/shapes';
-import { findNode, walk } from '../core/tree';
+import { findNode, walk, lookupNode } from '../core/tree';
 import type { Assistant, PathPoint, Project, SceneNode, ShapeValue, Vec } from '../core/types';
 import { keyShapesTogether, movePoints } from '../core/joints';
 import { pressureProfile } from '../core/widthStroke';
@@ -78,6 +78,19 @@ interface PointView { x: number; y: number; in?: Vec; out?: Vec; selected: boole
 /** How long a pen stroke stays open after the tip lifts, waiting for a side button (ms). */
 const STROKE_HOLD_MS = 150;
 
+const maskCache = new WeakMap<SceneNode[], { id: string; mask: string }[]>();
+/** Every masked layer and its mask, once per layer list (a walk per render is slow with thousands of layers). */
+function maskPairs(nodes: SceneNode[]) {
+  let v = maskCache.get(nodes);
+  if (!v) {
+    const list: { id: string; mask: string }[] = [];
+    walk(nodes, (n) => { if (n.mask) list.push({ id: n.id, mask: n.mask.id }); });
+    maskCache.set(nodes, list);
+    v = list;
+  }
+  return v;
+}
+
 export function Canvas() {
   const editor = useEditor();
   const { project, time, selectedId, selectedIds, selectedPoints, tool, toolOptions, view, viewRotation, canvasPrefs, selectedAssistant, selectedRef, pivotBig } = editor;
@@ -91,7 +104,7 @@ export function Canvas() {
     let list = project.nodes;
     for (const gid of insideChain) {
       for (const n of list) if (n.id !== gid) out.push(n.id);
-      list = findNode(project.nodes, gid)?.children ?? [];
+      list = lookupNode(project.nodes, gid)?.children ?? [];
     }
     return out.length ? `${out.map((id) => `svg.artboard [data-node-id="${CSS.escape(id)}"]`).join(',')}{opacity:0.22;pointer-events:none}` : '';
   })();
@@ -316,7 +329,7 @@ export function Canvas() {
       setFrame({ f: fr, pts });
     } else setFrame(null);
 
-    const node = selectedId ? findNode(project.nodes, selectedId) : null;
+    const node = selectedId ? lookupNode(project.nodes, selectedId) : null;
     const pts = node ? shapeAt(node, time)?.points : undefined;
     const pathEl = selectedId ? pathElOf(selectedId) : null;
     if (tool === 'direct' && pts && pathEl && node && !sizeDetached(node)) {
@@ -339,7 +352,7 @@ export function Canvas() {
   const [pivotSnap, setPivotSnap] = useState<Vec | null>(null);
   useLayoutEffect(() => {
     const id = tool === 'select' && selectedIds.length === 1 ? selectedIds[0] : null;
-    const n = id ? findNode(project.nodes, id) : null;
+    const n = id ? lookupNode(project.nodes, id) : null;
     const m = id ? nodeEl(id)?.getScreenCTM() : null;
     if (!id || !n || !m || n.locked) { setPivot(null); return; }
     const w = wrapRect();
@@ -429,7 +442,7 @@ export function Canvas() {
   // Point select: make the selected layer's outline editable as points (once).
   useEffect(() => {
     if (tool !== 'direct' || !selectedId) return;
-    const node = findNode(getState().project.nodes, selectedId);
+    const node = lookupNode(getState().project.nodes, selectedId);
     if (node && sizeDetached(node)) { showToast('Its Width / Height is animated (or zero), so its points can’t be edited. Remove those keyframes or give it a size first.'); return; }
     if (!node || node.geom.points || node.type === 'group') return;
     if (ensureEditablePoints(structuredClone(node))) editNode(selectedId, (n) => ensureEditablePoints(n));
@@ -446,7 +459,7 @@ export function Canvas() {
   const deleteSelectedPoints = (): boolean => {
     const s = getState();
     if (s.tool !== 'direct' || !s.selectedPoints.length || !s.selectedId) return false;
-    const node = findNode(s.project.nodes, s.selectedId);
+    const node = lookupNode(s.project.nodes, s.selectedId);
     const pts = node ? shapeAt(node, s.time)?.points : undefined;
     if (!pts) return false;
     if (pts.length - s.selectedPoints.length < 2) { showToast('A path needs at least two points.'); return true; }
@@ -525,7 +538,7 @@ export function Canvas() {
   const editablePath = (id: string | null) => {
     if (!id) return null;
     const s = getState();
-    const node = findNode(s.project.nodes, id);
+    const node = lookupNode(s.project.nodes, id);
     if (!node || node.type === 'group' || node.type === 'text' || node.hidden || sizeDetached(node)) return null;
     const shape = shapeAt(node, s.time);
     const ctm = pathElOf(id)?.getScreenCTM();
@@ -1028,7 +1041,7 @@ export function Canvas() {
     if (tool === 'text') {
       const hit = (e.target as Element).closest?.('svg.artboard [data-node-id]');
       const hitId = hit?.getAttribute('data-node-id');
-      const hitNode = hitId ? findNode(getState().project.nodes, hitId) : null;
+      const hitNode = hitId ? lookupNode(getState().project.nodes, hitId) : null;
       // Type right there: on the text clicked, or on a new one (its placeholder selected, so typing replaces it).
       let editId: string, fresh = false;
       if (hitNode?.type === 'text') {
@@ -1544,7 +1557,7 @@ export function Canvas() {
     if (!toggleOnClick) setUi({ selectedPoints: sel });
     const pathEl = pathElOf(id);
     const ctm = pathEl?.getScreenCTM();
-    const node = findNode(s.project.nodes, id);
+    const node = lookupNode(s.project.nodes, id);
     const startShape = node ? shapeAt(node, s.time) : null;
     if (!ctm || !startShape) return;
     const inv = ctm.inverse();
@@ -1576,7 +1589,7 @@ export function Canvas() {
         began = true;
         if (toggleOnClick) setUi({ selectedPoints: sel }); // dragging with Shift: move the selection (and the grabbed point)
         // Joined shapes animate together: if some have outline keys, the rest get one now.
-        if (jointIds.length) edit((p) => { keyShapesTogether([id, ...jointIds].map((x) => findNode(p.nodes, x)).filter((n): n is SceneNode => !!n), getState().time); }, { history: false });
+        if (jointIds.length) edit((p) => { keyShapesTogether([id, ...jointIds].map((x) => findNode(p.nodes, x)).filter((n): n is SceneNode => !!n), getState().time); }, { history: false, only: [id, ...jointIds] });
       }
       // Shift: only along the screen's horizontal or vertical, whichever the drag follows most.
       let px = ev.clientX, py = ev.clientY;
@@ -1640,7 +1653,7 @@ export function Canvas() {
       if (joints.length && part === 'point' && !pullHandles) {
         // The grabbed points moved this much on screen; joined points follow them exactly.
         const o0 = original[sel[0]];
-        const nowShape = shapeAt(findNode(getState().project.nodes, id)!, getState().time);
+        const nowShape = shapeAt(lookupNode(getState().project.nodes, id)!, getState().time);
         const n0 = nowShape?.points[sel[0]];
         if (o0 && n0) {
           const a = new DOMPoint(o0.x, o0.y).matrixTransform(ctm), b = new DOMPoint(n0.x, n0.y).matrixTransform(ctm);
@@ -1660,7 +1673,7 @@ export function Canvas() {
               });
               movePoints(n, getState().time, list[0].original, moves, keepArcs);
             }
-          }, { history: false });
+          }, { history: false, only: jointIds });
         }
       }
     };
@@ -1703,7 +1716,7 @@ export function Canvas() {
   const startBendDrag = (e: React.PointerEvent, ep: EditablePath, hit: { seg: number; t: number }) => {
     const id = ep.id;
     const s = getState();
-    const node = findNode(s.project.nodes, id);
+    const node = lookupNode(s.project.nodes, id);
     const startShape = node ? shapeAt(node, s.time) : null;
     const ctm = pathElOf(id)?.getScreenCTM();
     if (!startShape || !ctm) return;
@@ -1874,15 +1887,18 @@ export function Canvas() {
   // Mask layers are invisible: outline the ones that belong to the selection.
   const maskOutlineIds: string[] = [];
   if (tool === 'select' || tool === 'direct') {
-    walk(project.nodes, (n) => {
-      if (n.mask && selectedIds.includes(n.id)) maskOutlineIds.push(n.mask.id);
-      if (n.mask && selectedIds.includes(n.mask.id) && !maskOutlineIds.includes(n.mask.id)) maskOutlineIds.push(n.mask.id);
-    });
+    const picked = new Set(selectedIds);
+    for (const { id, mask } of maskPairs(project.nodes)) {
+      if (picked.has(id)) maskOutlineIds.push(mask);
+      if (picked.has(mask) && !maskOutlineIds.includes(mask)) maskOutlineIds.push(mask);
+    }
   }
   const onionView = <OnionSkins project={project} time={time} />;
 
   const drawing = tool === 'pen' || tool === 'pencil' || tool === 'erase' || tool === 'shape' || tool === 'text' || tool === 'assistant';
-  const artStyle = { left: ox, top: oy, ...(rot ? { transform: `rotate(${rot}deg)`, transformOrigin: `${size.w / 2 - ox}px ${size.h / 2 - oy}px` } : {}) };
+  // Placed with a transform (not left / top) on a layer of its own: panning then slides the
+  // picture already drawn instead of drawing thousands of paths again (zooming redraws it sharp).
+  const artStyle = { left: 0, top: 0, transform: `translate(${ox}px, ${oy}px)${rot ? ` rotate(${rot}deg)` : ''}`, ...(rot ? { transformOrigin: `${size.w / 2 - ox}px ${size.h / 2 - oy}px` } : { transformOrigin: '0 0' }) };
   const showUnion = tool === 'select' && unionBox;
 
   return (
@@ -1916,7 +1932,7 @@ export function Canvas() {
           const at = chain.findIndex((x) => getState().selectedIds.includes(x));
           if (at >= 0 && at < chain.length - 1) { enterGroup(chain[at]); selectNode(chain[at + 1]); return; }
         }
-        const n = findNode(getState().project.nodes, id);
+        const n = lookupNode(getState().project.nodes, id);
         // Text: type on the canvas (text along a path: in Properties, its letters don't sit on a line).
         if (n?.type === 'text') {
           if (n.geom.onPath) window.dispatchEvent(new CustomEvent('velori:edit-text'));
@@ -1940,7 +1956,7 @@ export function Canvas() {
           {insideChain.map((gid) => (
             <Fragment key={gid}>
               <span aria-hidden="true">›</span>
-              <button type="button" className={gid === insideId ? 'on' : ''} onClick={() => gid !== insideId && enterGroup(gid)}>{findNode(project.nodes, gid)?.name ?? 'Group'}</button>
+              <button type="button" className={gid === insideId ? 'on' : ''} onClick={() => gid !== insideId && enterGroup(gid)}>{lookupNode(project.nodes, gid)?.name ?? 'Group'}</button>
             </Fragment>
           ))}
           <span className="crumb-hint">New layers go into this group · Esc leaves</span>
@@ -2193,7 +2209,7 @@ export function Canvas() {
       )}
       {showUnion && selectedIds.length === 1 && unionBox && selectedId && (
         <span className="selection-label" style={{ left: unionBox.left + unionBox.width + 10, top: unionBox.top - 26 }}>
-          {findNode(project.nodes, selectedId)?.name}
+          {lookupNode(project.nodes, selectedId)?.name}
         </span>
       )}
       {tool === 'builder' && builder?.message && <div className="builder-message" role="status">{builder.message}</div>}

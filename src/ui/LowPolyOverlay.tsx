@@ -14,7 +14,7 @@
 // A dashed preview shows what a click would do.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import type { Vec } from '../core/types';
 import { addPoint, anchorAt, anchorPos, boundary, connect, delaunay, edges, faceAt, fillWithTriangles, flip, moveEdge, moveVertex, nearestEdge, nearestVertex, removeFace, removeVertex } from '../core/mesh';
 import type { Anchor, ConnectResult, Mesh } from '../core/mesh';
@@ -52,7 +52,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
   const [line, setLine] = useState<{ from: Anchor; to: Anchor; r: ConnectResult; at: Vec } | null>(null);
   const active = tool === 'lowpoly';
   const target = active ? lowPolyTarget() : null;
-  const group = target ? findNode(project.nodes, target) : null;
+  const group = target ? lookupNode(project.nodes, target) : null;
   const mesh: Mesh | null = group ? readMesh(group, time) : null;
 
   // Where things are on screen (the artboard's transform, and the mesh group's inside).
@@ -204,7 +204,7 @@ export function LowPolyOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nul
     layer.style.pointerEvents = '';
     const hitId = hitEl?.getAttribute('data-node-id');
     if (hitId && !mesh?.faces.some((f) => f.id === hitId)) {
-      const hn = findNode(getState().project.nodes, hitId);
+      const hn = lookupNode(getState().project.nodes, hitId);
       if (hn) { selectNode(hitId); return; }
     }
     // Starting on a corner of the mesh: exactly there.

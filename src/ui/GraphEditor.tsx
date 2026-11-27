@@ -8,7 +8,7 @@ import { EASING_BEZIERS } from '../core/easing';
 import { ownProps } from '../core/interpolate';
 import { moveKeysFrom } from '../core/multiKey';
 import type { KeyRef } from '../core/multiKey';
-import { findNode } from '../core/tree';
+import { findNode, lookupNode } from '../core/tree';
 import type { Bezier, Keyframe, PropName } from '../core/types';
 import { NUMERIC_PROPS, PROP_LABELS } from '../core/types';
 import { beginGesture, edit, getState, setTime, setUi, useEditor } from '../state/store';
@@ -57,7 +57,7 @@ export function GraphRow({ laneW, height, xOf, pps, nameW }: Props) {
   const [hidden, setHidden] = useState<Set<PropName>>(new Set());
   const [normalize, setNormalize] = useState(true);
   const frozen = useRef<Record<string, Range> | null>(null);
-  const node = selectedId ? findNode(project.nodes, selectedId) : null;
+  const node = selectedId ? lookupNode(project.nodes, selectedId) : null;
   const props = node && node.type !== 'group' ? NUMERIC_PROPS.filter((p) => (node.tracks[p]?.length ?? 0) > 0) : [];
   const shown = props.filter((p) => !hidden.has(p));
   const H = Math.max(120, height);

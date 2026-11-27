@@ -5,7 +5,7 @@ import { ownProps, resolveProps } from '../core/interpolate';
 import { setPropValue } from '../core/keyframes';
 import { apply, conjugate, followAnchor, inv, mul, scaleAbout, transformGeometry } from '../core/transformGeom';
 import type { Mat } from '../core/transformGeom';
-import { findNode, replaceNode, walk } from '../core/tree';
+import { findNode, replaceNode, walk, lookupNode } from '../core/tree';
 import type { SceneNode, Vec } from '../core/types';
 import { beginGesture, edit, getState, showToast } from '../state/store';
 import { nodeEl, screenBox, union } from './measure';
@@ -52,7 +52,7 @@ function leavesOf(ids: string[]): Leaf[] {
   const out: Leaf[] = [];
   const seen = new Set<string>();
   for (const id of ids) {
-    const n = findNode(s.project.nodes, id);
+    const n = lookupNode(s.project.nodes, id);
     if (!n) continue;
     walk([n], (x) => {
       if (x.type === 'group' || seen.has(x.id)) return;
@@ -69,7 +69,7 @@ function leavesOf(ids: string[]): Leaf[] {
 function liveEdit(ids: string[], run: (nodes: SceneNode[], originals: Map<string, SceneNode>) => void) {
   const originals = new Map<string, SceneNode>();
   for (const id of ids) {
-    const n = findNode(getState().project.nodes, id);
+    const n = lookupNode(getState().project.nodes, id);
     if (n) originals.set(id, structuredClone(n));
   }
   let began = false;
@@ -78,7 +78,7 @@ function liveEdit(ids: string[], run: (nodes: SceneNode[], originals: Map<string
     edit((p) => {
       for (const o of originals.values()) replaceNode(p.nodes, structuredClone(o));
       run(p.nodes, originals);
-    }, { history: false });
+    }, { history: false, only: [...originals.keys()] });
   };
 }
 
@@ -166,7 +166,7 @@ export function startRotate(e: PointerEvent, ids: string[], frame: Frame, onLabe
   const t = s.time;
   const single = ids.length === 1;
   const items = ids.map((id) => {
-    const n = findNode(s.project.nodes, id);
+    const n = lookupNode(s.project.nodes, id);
     const g = nodeEl(id);
     const ctm = g?.getScreenCTM();
     const parent = (g?.parentNode as SVGGraphicsElement | null)?.getScreenCTM?.();

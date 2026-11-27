@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { circlesOf, knobOf, moveCircle, resizeCircle } from '../core/circleEdit';
 import type { CircleItem } from '../core/circleEdit';
 import { shapeAt } from '../core/keyframes';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import type { ShapeValue, Vec } from '../core/types';
 import { editShape } from '../state/actions';
 import { beginGesture, useEditor } from '../state/store';
@@ -16,7 +16,7 @@ import { nodeEl } from './measure';
 
 export function CircleEditOverlay({ canvasEl }: { canvasEl: () => HTMLElement | null }) {
   const { project, time, tool, selectedId, toolOptions, view } = useEditor();
-  const node = tool === 'direct' && toolOptions.showCircles && selectedId ? findNode(project.nodes, selectedId) : null;
+  const node = tool === 'direct' && toolOptions.showCircles && selectedId ? lookupNode(project.nodes, selectedId) : null;
   const shape = node && node.type === 'path' ? shapeAt(node, time) : null;
   const [m, setM] = useState<DOMMatrix | null>(null);
   const [hover, setHover] = useState<number | null>(null);

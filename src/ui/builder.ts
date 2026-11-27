@@ -10,7 +10,7 @@ import { animatedProps, resolveProps } from '../core/interpolate';
 import { mapGradient } from '../core/gradient';
 import { pointsToD } from '../core/pathPoints';
 import { pathNode } from '../core/shapes';
-import { findNode, removeNode, walk } from '../core/tree';
+import { findNode, removeNode, walk, lookupNode } from '../core/tree';
 import type { SceneNode, Vec } from '../core/types';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
@@ -59,7 +59,7 @@ export function computeBuilder(): BuilderState {
   const ids: string[] = [];
   const mats = new Map<string, DOMMatrix>();
   for (const id of s.selectedIds.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
-    const node = findNode(s.project.nodes, id);
+    const node = lookupNode(s.project.nodes, id);
     if (!node || node.hidden || node.type === 'group' || node.type === 'text') continue;
     if (node.geom.points && !node.geom.closed) continue;
     const el = shapeElement(id);

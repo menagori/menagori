@@ -6,7 +6,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { positionAt } from '../core/interpolate';
 import { autoHandles, pathKeyTimes } from '../core/motion';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import type { SceneNode, Vec } from '../core/types';
 import { editNode } from '../state/actions';
 import { beginGesture, getState, setTime, useEditor } from '../state/store';
@@ -31,7 +31,7 @@ export function MotionPathOverlay({ canvasEl }: { canvasEl: () => HTMLElement | 
   const { project, time, selectedIds, tool, view, playing } = useEditor();
   const [v, setV] = useState<View | null>(null);
   const id = tool === 'select' && selectedIds.length === 1 ? selectedIds[0] : null;
-  const node = id ? findNode(project.nodes, id) : null;
+  const node = id ? lookupNode(project.nodes, id) : null;
   const animated = !!node && !!(node.tracks.x?.length || node.tracks.y?.length);
 
   useLayoutEffect(() => {
@@ -86,13 +86,13 @@ export function MotionPathOverlay({ canvasEl }: { canvasEl: () => HTMLElement | 
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    const n0 = findNode(getState().project.nodes, id);
+    const n0 = lookupNode(getState().project.nodes, id);
     if (!n0) return;
     const x0 = keyAtTime(n0.tracks.x, t)?.value as number | undefined;
     const y0 = keyAtTime(n0.tracks.y, t)?.value as number | undefined;
     const pull = e.altKey && joint;
     const sx = e.clientX, sy = e.clientY;
-    const startScreen = new DOMPoint((x0 ?? 0) + findNode(getState().project.nodes, id)!.anchor.x, (y0 ?? 0) + n0.anchor.y).matrixTransform(v.m);
+    const startScreen = new DOMPoint((x0 ?? 0) + lookupNode(getState().project.nodes, id)!.anchor.x, (y0 ?? 0) + n0.anchor.y).matrixTransform(v.m);
     const snapper = buildSnapper([id]);
     let began = false;
     const move = (ev: PointerEvent) => {
@@ -132,7 +132,7 @@ export function MotionPathOverlay({ canvasEl }: { canvasEl: () => HTMLElement | 
     if (e.button !== 0) return;
     e.stopPropagation();
     e.preventDefault();
-    const n0 = findNode(getState().project.nodes, id);
+    const n0 = lookupNode(getState().project.nodes, id);
     const k0 = n0 ? keyAtTime(n0.tracks.x, t) : undefined;
     if (!k0?.[which]) return;
     const h0 = k0[which]!;
@@ -159,7 +159,7 @@ export function MotionPathOverlay({ canvasEl }: { canvasEl: () => HTMLElement | 
   };
 
   const toggleSmooth = (t: number) => {
-    const n0 = findNode(getState().project.nodes, id);
+    const n0 = lookupNode(getState().project.nodes, id);
     const k = n0 ? keyAtTime(n0.tracks.x, t) : undefined;
     if (!n0 || !k) return;
     const curved = !!(k.pathIn || k.pathOut);

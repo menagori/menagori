@@ -18,7 +18,7 @@ import { valueAt, positionAt } from './interpolate';
 import { morphAt } from './morph';
 import { keyAt } from './keyframes';
 import { insertPointAt, nearestOnSegments } from './pathPoints';
-import { walk, findNode } from './tree';
+import { walk } from './tree';
 
 const EPS_T = 1e-6;
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -70,8 +70,11 @@ export function spreadEdit(before: Project, after: Project, t: number): SpreadRe
   const out = structuredClone(after);
   const touched: string[] = [];
   const partial: string[] = [];
+  // One lookup table (a findNode per layer is quadratic: slow with thousands of layers).
+  const beforeById = new Map<string, SceneNode>();
+  walk(before.nodes, (n) => { beforeById.set(n.id, n); });
   walk(out.nodes, (n) => {
-    const b = findNode(before.nodes, n.id);
+    const b = beforeById.get(n.id);
     if (!b) return;
     let hit = false, part = false;
     const props = new Set([...Object.keys(b.tracks), ...Object.keys(n.tracks)] as PropName[]);

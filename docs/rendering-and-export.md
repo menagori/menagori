@@ -225,12 +225,27 @@ Feature hooks inside the draw list: width profiles become filled outlines
   drawn). Both scroll containers have `overflow-anchor: none` (spacers must not make the view
   jump). Selecting a layer elsewhere scrolls its row into view. Timeline Shift-click ranges read
   the drawn keys, so a range between keys far apart in a long list misses the rows not drawn.
-- **Measured** (a 1,189-path SVG, production build, 60 events at mouse speed, main-thread time
-  per event; before → after): pan 10.9 → 3.4 ms, Pencil stroke 6.3 → 3.1 ms, drag 16.2 → 11.9
-  ms, selecting a layer 61 → 15 ms (a 7-layer project: 2.2, 2.7, 3.3 and 15 ms). What is left
-  in a drag is mostly `edit()` cloning the whole project; copy-on-write edits would be the next
-  step if projects get much bigger (and a canvas bitmap for the layers not being edited after
-  that).
+- **Drags** edit with `only` (see [architecture](architecture.md)): just the dragged layers are
+  copied. Snapping (`buildSnapper` in `ui/snapping.ts`) indexes the layer elements once and
+  measures only layers on screen (the pointer is on screen).
+- **Panning** moves the artboard with a CSS transform on a layer of its own (`will-change:
+  transform` on `.artboard`), so the GPU slides the picture already drawn; zooming redraws it.
+- **Per render**, work that walks every layer is cached by the layer list (edits make a new one):
+  the Layers / Timeline rows (`flattenForPanel`), layer names and masks, mask outlines, the
+  smear check (`trailNodesAt` returns the same list when nothing smears), lesson checks
+  (`allNodes`, `totalKeys`), and `lookupNode` lookups.
+- **Measured** (production build, 60 events at mouse speed, main-thread time per event; groups
+  open):
+
+  | | 7 layers | 1,189 paths: first → now | 10,701 paths: first → now |
+  |---|---|---|---|
+  | Pan | 2.4 ms | 10.9 → 3.2 ms | 10.8 → 8.8 ms (raster 787 → 48 ms in all) |
+  | Pencil | 2.9 ms | 6.3 → 3.4 ms | 6.3 → 5.7 ms |
+  | Drag | 3.3 ms | 16.2 → 4.7 ms | 76.8 → 16.5 ms |
+  | Select a layer | 15 ms | 61 → 15 ms | 30 ms |
+
+  If projects get much bigger still, the next step is a canvas bitmap for the layers not being
+  edited (drawn from the draw list), with the edited ones and the overlays as SVG on top.
 
 - The Export dialog computes the animated SVG size live. Anything slow per frame blocks the UI
   there, so heavy per-frame work must be cached and pre-computed in slices

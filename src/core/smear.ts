@@ -258,11 +258,24 @@ export const stripped = (node: SceneNode, geom: SceneNode['geom']): SceneNode =>
   return out;
 };
 
+const smearCache = new WeakMap<SceneNode[], boolean>();
+/** Some layer in this list (or inside it) has a trail or motion lines. Cached per list (edits make new lists). */
+function smearsIn(nodes: SceneNode[]): boolean {
+  let v = smearCache.get(nodes);
+  if (v === undefined) {
+    v = nodes.some((n) => hasTrail(n) || hasLines(n) || (!!n.children && !n.hidden && smearsIn(n.children)));
+    smearCache.set(nodes, v);
+  }
+  return v;
+}
+
 /** Is this layer a mask of one of its siblings? (A mask is not drawn, so it gets no lines.) */
 const isMaskSource = (n: SceneNode, siblings: SceneNode[]) => siblings.some((o) => o.mask?.id === n.id);
 
 /** The tree as it is drawn at time t: layers with a trail become plain paths with the smeared outline; motion lines are added as layers of their own. */
 export function trailNodesAt(nodes: SceneNode[], t: number, fps: number, ancestors: SceneNode[] = []): SceneNode[] {
+  // Nothing smears in here (the usual case): the same list, without visiting every layer each frame.
+  if (!smearsIn(nodes)) return nodes;
   let changed = false;
   const out = nodes.flatMap((n): SceneNode[] => {
     if (n.hidden) return [n];

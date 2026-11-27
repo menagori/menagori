@@ -11,7 +11,7 @@ import { isStill } from '../core/projectMode';
 import { toolShown, useStill } from './viewItems';
 import { useEffect, useState } from 'react';
 import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, nextAssistant, pasteLast, previousAssistant, selectNode, setPenBarOpen, setTool, setToolOptions, toggleLowPolyMode, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
-import { findNode } from '../core/tree';
+import { lookupNode } from '../core/tree';
 import { shapeAt } from '../core/keyframes';
 import { canRedo, canUndo, getState, redo, setUi, showToast, undo, useEditor } from '../state/store';
 import { canvasCommands } from './canvasCommands';
@@ -325,7 +325,7 @@ export function PenBar({ scale }: { scale: number }) {
 /** Pencil, while a drawing is being edited: close it, or finish it. */
 function PencilEditButtons() {
   const { selectedId, project, time } = useEditor();
-  const node = selectedId ? findNode(project.nodes, selectedId) : null;
+  const node = selectedId ? lookupNode(project.nodes, selectedId) : null;
   const shape = node && node.type !== 'group' && node.type !== 'text' ? shapeAt(node, time) : null;
   if (!node || !shape) return null;
   return (

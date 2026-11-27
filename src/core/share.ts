@@ -53,3 +53,30 @@ function share(prev: Json, next: Json): Json {
   }
   return same ? prev : next;
 }
+
+interface Layered { id: string; children?: Layered[] }
+
+/**
+ * A copy of `project` in which only the layers `ids` (with everything inside them) are fresh
+ * copies, and the groups around them are new objects holding them; every other layer is shared.
+ * For edits that change only those layers (drags): it costs what they cost, not the project.
+ * Project fields other than `nodes` are shared too, so such an edit must not change them.
+ */
+export function copyLayers<P extends { nodes: N[] }, N extends Layered>(project: P, ids: Iterable<string>): P {
+  const want = new Set(ids);
+  const copy = (list: N[]): N[] => {
+    let out: N[] | null = null;
+    for (let i = 0; i < list.length; i++) {
+      const n = list[i];
+      let next: N = n;
+      if (want.has(n.id)) next = structuredClone(n);
+      else if (n.children) {
+        const kids = copy(n.children as N[]);
+        if (kids !== n.children) next = { ...n, children: kids };
+      }
+      if (next !== n) (out ??= list.slice())[i] = next;
+    }
+    return out ?? list;
+  };
+  return { ...project, nodes: copy(project.nodes) };
+}

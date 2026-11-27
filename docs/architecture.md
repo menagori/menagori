@@ -98,6 +98,16 @@ preferences, play state, tablet mode, recent colours, toasts…
   object). **Never mutate `state.project` (or anything from `getState()`) in place**: history
   steps and the current project now share objects. Cloning plus sharing costs ~4 ms on a
   1,200-layer project.
+- `edit(fn, { only: ids })`: the edit changes only those layers (and what is inside them).
+  Only they are copied (`copyLayers` in `core/share.ts`, with the groups around them as new
+  objects); everything else, including the project's other fields, is shared, so `fn` must not
+  touch anything else. Drags use it (`editNode`, `setProp`, `setPropEach`, `editShape`,
+  `moveByScreen`, the resize / rotate handles' `liveEdit`, key moves and joined points), so a
+  drag costs the same in a project of ten layers or ten thousand. Projects with generators take
+  the full path (they rewrite other layers).
+- `lookupNode(nodes, id)` (`core/tree.ts`): `findNode` through an id index made once per layer
+  list. For lists from the state (never changed afterwards); UI code reading the state uses it.
+  Inside `edit()` callbacks use `findNode` (a draft changes after its first lookup).
 - `useEditor()` re-renders on every change; `useEditorPick([...keys])` only when one of those
   keys changes (LayersPanel and Timeline use it, so panning or a toast doesn't redraw them).
 - Drags: call `beginGesture()` once at the start (one undo step), then `edit(…, { history: false })`

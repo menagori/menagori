@@ -7,14 +7,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { textCenter } from '../core/shapes';
 import { letterAdvances } from '../core/textMeasure';
-import { findNode, removeNode } from '../core/tree';
+import { removeNode, lookupNode } from '../core/tree';
 import { editNode } from '../state/actions';
 import { beginGesture, edit, getState, setUi, useEditor } from '../state/store';
 import { nodeEl } from './measure';
 
 export function TextEditOverlay({ canvasEl }: { canvasEl: () => HTMLElement | null }) {
   const { textEdit, project, time, view } = useEditor();
-  const node = textEdit ? findNode(project.nodes, textEdit.id) : null;
+  const node = textEdit ? lookupNode(project.nodes, textEdit.id) : null;
   const [m, setM] = useState<DOMMatrix | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const began = useRef<string | null>(null);
@@ -61,7 +61,7 @@ export function TextEditOverlay({ canvasEl }: { canvasEl: () => HTMLElement | nu
   const finish = () => {
     const id = textEdit.id;
     setUi({ textEdit: null });
-    const n = findNode(getState().project.nodes, id);
+    const n = lookupNode(getState().project.nodes, id);
     if (n && !(n.geom.text ?? '').trim()) {
       edit((p) => { removeNode(p.nodes, id); }, { history: false });
       setUi({ selectedId: null });

@@ -144,7 +144,7 @@ export function editNode(id: string, fn: (n: SceneNode) => void, history = true)
   edit((p) => {
     const n = findNode(p.nodes, id);
     if (n) fn(n);
-  }, { history });
+  }, { history, only: [id] });
 }
 
 /** Number of layers, used for default names like "Rectangle 4". */
@@ -191,7 +191,7 @@ export function setProp(nodeId: string | string[], prop: PropName, value: PropVa
       const n = findNode(p.nodes, id);
       if (n) setPropOn(n, prop, value, t);
     }
-  }, { history });
+  }, { history, only: ids });
 }
 
 /** Sets a property to a different value per layer (scrubbing several layers keeps their differences). */
@@ -202,7 +202,7 @@ export function setPropEach(values: { id: string; value: PropValue }[], prop: Pr
       const n = findNode(p.nodes, id);
       if (n) setPropOn(n, prop, value, t);
     }
-  }, { history });
+  }, { history, only: values.map((v) => v.id) });
 }
 
 /**
@@ -265,7 +265,7 @@ export function shiftAnimation(nodeId: string, original: SceneNode, dt: number, 
   edit((p) => {
     const n = findNode(p.nodes, nodeId);
     if (n) applyShift(n, original, dt, prop);
-  }, { history: false });
+  }, { history: false, only: [nodeId] });
 }
 
 /** Deletes the selected keyframes (or the selected effect). Returns false when none are selected. */
@@ -305,7 +305,7 @@ export function stretchSelected(nodeId: string, original: SceneNode, refs: KeyRe
   edit((p) => {
     const n = findNode(p.nodes, nodeId);
     if (n) stretchKeys(n, original, refs, anchor, factor);
-  }, { history: false });
+  }, { history: false, only: [nodeId] });
 }
 
 export function setSelectedKeysBezier(bezier: Bezier, history = true): void {
@@ -350,12 +350,12 @@ export function setSelectedKeysEasing(easing: EasingName): void {
 
 /** Moves the selected keyframes by dt, from a snapshot taken when the drag began. */
 export function moveSelectedKeys(original: SceneNode[], refs: KeyRef[], dt: number): void {
-  edit((p) => moveKeysFrom(p.nodes, original, refs, dt), { history: false });
+  edit((p) => moveKeysFrom(p.nodes, original, refs, dt), { history: false, only: refs.map((r) => r.nodeId) });
 }
 
 /** Stretches keyframes of any layers around `anchor` during a drag (from an untouched copy). */
 export function scaleSelectedKeys(original: SceneNode[], refs: KeyRef[], anchor: number, factor: number): void {
-  edit((p) => scaleKeysFrom(p.nodes, original, refs, anchor, factor), { history: false });
+  edit((p) => scaleKeysFrom(p.nodes, original, refs, anchor, factor), { history: false, only: refs.map((r) => r.nodeId) });
 }
 
 export function selectAllKeys(): void {
@@ -755,7 +755,7 @@ export function editShape(id: string, fn: (s: ShapeValue) => void, history = tru
   edit((p) => {
     const n = findNode(p.nodes, id);
     if (n) withShapeAt(n, t, fn);
-  }, { history });
+  }, { history, only: [id] });
 }
 
 /** Changes where a shape keyframe's morph starts (rotates the matching of points). */
