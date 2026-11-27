@@ -1,7 +1,7 @@
 # Plan: big groups drawn as images
 
-Status: steps 1–3 **built** (drawing previews on their own layer; group pictures; resize and
-snapping on pictures). Steps 4–5 open. Code: `ui/pictures.ts`, `GroupPicture` in
+Status: steps 1–5 **built** (drawing previews on their own layer; group pictures; resize and
+snapping on pictures; the layers outside an entered group; text).  Code: `ui/pictures.ts`, `GroupPicture` in
 `ui/SceneSvg.tsx`, the picture settings from `Canvas.tsx` (`PictureCtx`), `screenBox` /
 `measureFrame` / `startResize` for pictures. See also
 [rendering-and-export.md](../rendering-and-export.md) → Performance notes.
@@ -70,6 +70,26 @@ show it as one bitmap.
 - **Switch**: View menu → *Big groups as pictures (faster)* (`canvasPrefs.pictures`, on unless
   false).
 
+- **Inside a group** (step 4): at each level of the tree, the layers before the group you are
+  in (or the group around it) are one picture under it and the layers after it one over it
+  (`NodeListView` with `ChainCtx`, keys `r:under:<id>` / `r:over:<id>`), shown at
+  `OUTSIDE_FADE` (the same fade as `fadeCss`) without taking the pointer. Per level rather than
+  two for the whole drawing: the groups around the entered one stay live, so their opacity,
+  masks, blur and blend apply as before (no exception needed). Lists with masks stay live; a run
+  must pass the same rules as a group (`pictureableRun`). Snapping doesn't see layers in these
+  pictures (they had no fade-free hit area before either; their boxes are not snap targets).
+- **Text** (step 5): installed fonts work in a picture as they are; the app's web font (Inter,
+  loaded by `styles.css`) is fetched once from the same Google Fonts URL, turned into data URLs
+  (Latin and Latin Extended) and embedded as `@font-face` in pictures whose markup uses it
+  (`interFontCss` in `ui/pictures.ts`). Exact, unlike tracing outlines (`core/textOutline.ts`
+  is an approximation). Offline (the fetch fails) no picture is made, so the layers stay live;
+  it is tried again next time. Only blend modes inside keep a group live now.
+- **A picture is made with everything inside it live** (`PictureCtx` with `on: false` while
+  capturing): a picture inside a picture would be blank, since an SVG drawn as an image can't
+  load other images (blob URLs).
+- Pictures are kept by key (`getPicture` / `putPicture` in `ui/pictures.ts`), valid while their
+  layers are the same objects; at most 150 are kept, older bitmaps are freed.
+
 ## Open questions
 
 - **Resize.** Resizing changes the outline of every layer inside (`startResize` in
@@ -92,5 +112,5 @@ show it as one bitmap.
 1. ~~Drawing previews on their own layer~~ (done).
 2. ~~Group pictures: eligibility, making the bitmap, swapping, going live; the switch~~ (done).
 3. ~~Resize and snapping on pictures~~ (done).
-4. Inside a group: the two outside pictures.
-5. Text as outlines in pictures (so groups with text qualify).
+4. ~~Inside a group: the layers outside as pictures~~ (done; per level, see Decisions).
+5. ~~Text in pictures~~ (done: the web font is embedded instead of turning text into outlines; see Decisions).

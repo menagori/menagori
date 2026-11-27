@@ -3,7 +3,7 @@ import { layerTransformSvg } from '../core/stretch';
 import { drawnGeom } from '../core/size';
 import { closeSeams } from '../core/joints';
 import { Fragment, memo, useContext, useEffect, useRef, useState } from 'react';
-import { PICTURE_MIN_LAYERS, PictureCtx, layersInside, pictureMargin, pictures, plainInside, rasterize } from './pictures';
+import { ChainCtx, OUTSIDE_FADE, PICTURE_MIN_LAYERS, PictureCtx, getPicture, layersInside, pictureMargin, plainInside, putPicture, rasterize } from './pictures';
 import type { ReactNode } from 'react';
 import { MASK_REGION, maskPlan } from '../core/masks';
 import { pouchSkinD } from '../core/drawList';
@@ -91,36 +91,48 @@ function pictureable(n: SceneNode): boolean {
   return !!kids && !n.pouch && layersInside(kids) >= PICTURE_MIN_LAYERS && plainInside(kids) && kids.every(timeless) && !kids.some(followsPath);
 }
 
-/**
- * A big group's inside: its picture when there is one at about this zoom, else the live layers
- * (drawn once, then captured to make the picture). Live while the canvas says so (entered, holding
- * the selection, a tool working on the layers inside, pictures off).
- */
+/** A group's inside drawn as one picture while nothing is done in it (ui/pictures.ts). */
 function GroupPicture({ node, children }: { node: SceneNode; children: ReactNode }) {
   const ctx = useContext(PictureCtx);
-  const kids = node.children!;
-  const want = !!ctx && ctx.on && !ctx.live.has(node.id);
+  return <Picture cacheKey={`g:${node.id}`} layers={node.children!} on={!!ctx?.on && !ctx.live.has(node.id)}>{children}</Picture>;
+}
+
+/** Layers that can be one picture together: enough of them, none moving, no text or blend modes, nothing following a path. */
+const pictureableRun = (run: SceneNode[]) =>
+  layersInside(run) >= PICTURE_MIN_LAYERS && plainInside(run) && run.every(timeless) && !run.some(followsPath);
+
+/**
+ * Layers drawn as one picture: the picture when there is one at about this zoom, else the live
+ * layers (drawn once, then captured to make it). `fade`: drawn faded (layers outside the group
+ * you are in; while live, the canvas fades them itself).
+ */
+function Picture({ cacheKey, layers, on, fade, children }: { cacheKey: string; layers: SceneNode[]; on: boolean; fade?: number; children: ReactNode }) {
+  const ctx = useContext(PictureCtx);
+  const want = on && !!ctx;
   const scale = ctx?.scale ?? 1;
   const [, redraw] = useState(0);
   const liveRef = useRef<SVGGElement>(null);
+  const known = want ? getPicture(cacheKey, layers) : undefined;
   useEffect(() => {
     if (!want) return;
     let gone = false;
-    const known = pictures.get(kids);
-    if (known?.url && Math.abs(Math.log2(known.asked / scale)) < 0.35) return;
+    const had = getPicture(cacheKey, layers);
+    if (had?.url && Math.abs(Math.log2(had.asked / scale)) < 0.35) return;
     // First the live drawing is on screen (and the pointer free), then the picture is made; on
     // zoom, a sharper one a moment after it stops.
     const t = setTimeout(async () => {
-      let e = pictures.get(kids);
+      let e = getPicture(cacheKey, layers);
       if (!e) {
         const g = liveRef.current;
         if (!g) return;
         let b: DOMRect;
         try { b = g.getBBox(); } catch { return; }
         if (!(b.width > 0 || b.height > 0)) return;
-        const m = pictureMargin(kids);
-        e = { markup: new XMLSerializer().serializeToString(g), box: { x: b.x, y: b.y, w: b.width, h: b.height }, padded: { x: b.x - m, y: b.y - m, w: b.width + 2 * m, h: b.height + 2 * m }, url: null, scale: 0, asked: 0, job: 0 };
-        pictures.set(kids, e);
+        const m = pictureMargin(layers);
+        // The canvas fades layers outside an entered group with a CSS rule, which the markup doesn't
+        // carry: the picture is made unfaded and faded where it is shown.
+        const markup = new XMLSerializer().serializeToString(g);
+        e = putPicture(cacheKey, layers, { markup, box: { x: b.x, y: b.y, w: b.width, h: b.height }, padded: { x: b.x - m, y: b.y - m, w: b.width + 2 * m, h: b.height + 2 * m }, url: null, scale: 0, asked: 0, job: 0 });
       }
       const job = ++e.job;
       const r = await rasterize(e, scale);
@@ -129,15 +141,17 @@ function GroupPicture({ node, children }: { node: SceneNode; children: ReactNode
       e.url = r.url; e.scale = r.scale; e.asked = scale;
       if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
       if (!gone) redraw((x) => x + 1);
-    }, known ? 160 : 80);
+    }, had ? 160 : 80);
     return () => { gone = true; clearTimeout(t); };
-  }, [want, kids, scale]);
-  const e = want ? pictures.get(kids) : undefined;
-  if (e?.url) {
-    const p = e.padded, b = e.box;
-    return <image href={e.url} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" data-picture-box={`${b.x} ${b.y} ${b.w} ${b.h}`} />;
+  }, [want, cacheKey, layers, scale]);
+  if (known?.url) {
+    const p = known.padded, b = known.box;
+    const img = <image href={known.url} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" data-picture-box={`${b.x} ${b.y} ${b.w} ${b.h}`} />;
+    return fade !== undefined ? <g opacity={fade} pointerEvents="none">{img}</g> : img;
   }
-  return <g ref={liveRef}>{children}</g>;
+  // While it is being captured, everything inside is drawn live: a picture inside a picture would
+  // be blank (an SVG drawn as an image can't load other images).
+  return <g ref={liveRef}>{want && ctx ? <PictureCtx.Provider value={{ ...ctx, on: false }}>{children}</PictureCtx.Provider> : children}</g>;
 }
 
 type ViewProps = { node: SceneNode; time: number; ghost?: boolean; outline?: boolean; prefix?: string; fps?: number };
@@ -165,6 +179,24 @@ export const NodeList = memo(NodeListView, (a: ListProps, b: ListProps) =>
 function NodeListView({ nodes, time, ghost, prefix = '', fps = 30 }: ListProps) {
   const plan = maskPlan(nodes);
   const r = MASK_REGION;
+  // Inside an entered group: at each level, the layers before the group you are in (under it)
+  // and after it (over it) are drawn as pictures, faded. Lists with masks stay live.
+  const chain = useContext(ChainCtx);
+  const at = chain && !ghost && !prefix && !plan.sources.size && !plan.targets.size ? nodes.findIndex((n) => chain.has(n.id)) : -1;
+  if (at >= 0) {
+    const before = nodes.slice(0, at), after = nodes.slice(at + 1);
+    const pid = nodes[at].id;
+    const run = (list: SceneNode[], side: string) => !list.length ? null : pictureableRun(list)
+      ? <Picture key={`run-${side}`} cacheKey={`r:${side}:${pid}`} layers={list} on fade={OUTSIDE_FADE}><NodeListView nodes={list} time={time} fps={fps} /></Picture>
+      : <NodeListView key={`run-${side}`} nodes={list} time={time} fps={fps} />;
+    return (
+      <>
+        {run(before, 'under')}
+        <WithEchoes key={pid} node={nodes[at]} time={time} prefix={prefix} fps={fps} />
+        {run(after, 'over')}
+      </>
+    );
+  }
   return (
     <>
       {nodes.map((n) => {

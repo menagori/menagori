@@ -21,7 +21,7 @@ import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { PictureCtx, getForced, pictureOf, subscribeForced } from './pictures';
+import { ChainCtx, OUTSIDE_FADE, PictureCtx, getForced, pictureOf, subscribeForced } from './pictures';
 import { flushSync } from 'react-dom';
 import { chainTo } from '../core/groups';
 import { gridPath, isPoint, pencilToPath, pointsToD, snapToGrid, strokeSegments } from '../core/pathPoints';
@@ -138,7 +138,7 @@ export function Canvas() {
       for (const n of list) if (n.id !== gid) out.push(n.id);
       list = lookupNode(project.nodes, gid)?.children ?? [];
     }
-    return out.length ? `${out.map((id) => `svg.artboard [data-node-id="${CSS.escape(id)}"]`).join(',')}{opacity:0.22;pointer-events:none}` : '';
+    return out.length ? `${out.map((id) => `svg.artboard [data-node-id="${CSS.escape(id)}"]`).join(',')}{opacity:${OUTSIDE_FADE};pointer-events:none}` : '';
   })();
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -182,6 +182,9 @@ export function Canvas() {
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const pictureCtx = useMemo(() => ({ on: picturesOn, scale: scale * dpr, live: new Set(liveIds) }), [picturesOn, scale, dpr, liveKey]);
+  // Inside a group: the layers beside it (at every level) are pictures too.
+  const chainKey = picturesOn ? insideChain.join(',') : '';
+  const chainCtx = useMemo(() => (chainKey ? new Set(chainKey.split(',')) : null), [chainKey]);
   // Where the artboard's top-left corner sits inside the canvas, in screen pixels.
   const ox = view.fit ? (size.w - project.width * fitScale) / 2 : view.x;
   const oy = view.fit ? (size.h - project.height * fitScale) / 2 + 14 : view.y;
@@ -2052,7 +2055,9 @@ export function Canvas() {
         aria-label={`Artboard of ${project.name}`}
       >
         <PictureCtx.Provider value={pictureCtx}>
-          <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+          <ChainCtx.Provider value={chainCtx}>
+            <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+          </ChainCtx.Provider>
         </PictureCtx.Provider>
         {areaView}
         {tool === 'builder' && builder && (

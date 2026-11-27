@@ -233,7 +233,7 @@ Feature hooks inside the draw list: width profiles become filled outlines
   size and viewBox, `pointer-events: none`, its own layer), so drawing repaints only that layer,
   not the artwork under the stroke. It has its own copy of the drawing-area clip
   (`kf-area-clip-draft`). Pencil at 10,701 paths: 5.7 → 4.8 ms per event (paint 264 → 125 ms).
-- **Big groups as pictures** (50+ layers, still, no text or blend modes inside): drawn as one
+- **Big groups as pictures** (50+ layers, still, no blend modes inside; inside an entered group, the layers around it too): drawn as one
   bitmap while nothing is done inside them; see [plans/group-images.md](plans/group-images.md)
   for the rules (what keeps a group live, resize, measuring). At 10,701 paths a drag's paint went
   from 350 to 88 ms (60 events), a pan's from 229 to 37 ms.
