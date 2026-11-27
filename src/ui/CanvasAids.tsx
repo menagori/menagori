@@ -244,6 +244,10 @@ export function ViewMenu() {
           {check(`Reference images${refs ? ` (${refs})` : ''}`, p.showRefs, (v) => setCanvasPrefs({ showRefs: v }))}
           {check(`Drawing assistants${assists ? ` (${assists})` : ''}`, p.showAssistants !== false, (v) => setCanvasPrefs({ showAssistants: v }))}
           {check('Skeleton', !!p.skeleton, (v) => setCanvasPrefs({ skeleton: v }))}
+          <label className="vm-row" title="Groups with 50 layers or more are drawn as one picture while you don't work inside them: moving them and drawing over them stays smooth with thousands of paths. Double-click a group to work inside it">
+            <input type="checkbox" checked={p.pictures !== false} onChange={(e) => setCanvasPrefs({ pictures: e.target.checked })} />
+            <span>Big groups as pictures (faster)</span>
+          </label>
           <div className="vm-sep" />
           {check('Onion skin', p.onion, (v) => setCanvasPrefs({ onion: v }), 'O')}
           <div className={`vm-row sub onion-nums${p.onion ? '' : ' disabled'}`}>

@@ -1,7 +1,10 @@
 # Plan: big groups drawn as images
 
-Status: **proposed** (nothing built yet). Step 1 (drawing previews on their own layer) is done;
-see [rendering-and-export.md](../rendering-and-export.md) → Performance notes.
+Status: steps 1–3 **built** (drawing previews on their own layer; group pictures; resize and
+snapping on pictures). Steps 4–5 open. Code: `ui/pictures.ts`, `GroupPicture` in
+`ui/SceneSvg.tsx`, the picture settings from `Canvas.tsx` (`PictureCtx`), `screenBox` /
+`measureFrame` / `startResize` for pictures. See also
+[rendering-and-export.md](../rendering-and-export.md) → Performance notes.
 
 ## Why
 
@@ -41,6 +44,32 @@ show it as one bitmap.
    together); then the outside stays live.
 6. **A switch** in Settings (on by default once it is solid), to compare and as a way out.
 
+## Decisions (built)
+
+- **Resize**: (b). While dragging, the selected elements get a temporary `transform` (no edits,
+  no live layers); on letting go the attribute is restored, the groups are drawn live at once
+  (`flushSync(() => forceLive(ids))`), the layers inside are measured and changed once (one
+  undo step), and the picture is made again from the new layers.
+- **Snapping** to a picture: its box (edges and centre); points inside only when it is live.
+- **Box selection** (Select tool, drag on empty canvas) takes a picture as one thing: its box,
+  resolved like a click (the group, or the outermost group around it). The walk builds the
+  element map once and finds groups through a cached parent map (`parentMapOf` in
+  `Canvas.tsx`, also used by `chainOf`), so it doesn't slow down with thousands of layers.
+- **Measuring**: a picture has a margin for strokes, blur and shadows (`pictureMargin`), so its
+  `<image>` carries the outlines' box in `data-picture-box`; `screenBox` and `measureFrame` use
+  that box, so the selection frame and alignment are as tight as for the live group.
+- **Pictures are kept by the group's children list**: moving or turning the group (a new group
+  object, the same children) keeps its picture; a change inside makes a new one (drawn live once,
+  then captured with `XMLSerializer`, then rasterized). Zooming re-rasterizes from the kept
+  markup ~160 ms after it stops (when the scale differs by more than ~25%).
+- **Live**: the entered group and the groups around it, the groups around the selection
+  (a selected group itself stays a picture), groups a gesture forces live, and everything while
+  Point select, Extend, Erase, Width, Shape builder, Style, Low-poly, Pose, Polish (and polish
+  tools) or Text is the tool. Double-click on a picture enters the group (drawn live at once) and
+  selects the layer under the pointer.
+- **Switch**: View menu → *Big groups as pictures (faster)* (`canvasPrefs.pictures`, on unless
+  false).
+
 ## Open questions
 
 - **Resize.** Resizing changes the outline of every layer inside (`startResize` in
@@ -61,7 +90,7 @@ show it as one bitmap.
 ## Steps
 
 1. ~~Drawing previews on their own layer~~ (done).
-2. Group pictures: eligibility, making the bitmap, swapping, going live; the Settings switch.
-3. Resize and snapping on pictures (per the answers above).
+2. ~~Group pictures: eligibility, making the bitmap, swapping, going live; the switch~~ (done).
+3. ~~Resize and snapping on pictures~~ (done).
 4. Inside a group: the two outside pictures.
 5. Text as outlines in pictures (so groups with text qualify).

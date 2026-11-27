@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom';
+import { forceLive, pictureBox, pictureOf } from './pictures';
 // Resize and rotate handles of the Select tool. Works on the rendered artboard (DOM matrices),
 // so groups, rotated layers and imported transforms all resize correctly.
 
@@ -24,6 +26,13 @@ const toMat = (m: DOMMatrix): Mat => [m.a, m.b, m.c, m.d, m.e, m.f];
 export function measureFrame(ids: string[]): Frame | null {
   if (ids.length === 1) {
     const el = nodeEl(ids[0]);
+    // A group drawn as a picture: the frame of its outlines' box, in the picture's units.
+    const pic = el ? pictureOf(el) : null;
+    const pm = pic?.getScreenCTM();
+    if (pic && pm) {
+      const b = pictureBox(pic);
+      if (b.w > 0 || b.h > 0) return { F: toMat(pm), box: b };
+    }
     const ctm = el?.getScreenCTM();
     if (el && ctm) {
       try {
@@ -91,8 +100,16 @@ export type DragLabel = { x: number; y: number; text: string; lines?: { x?: numb
 export function startResize(e: PointerEvent, ids: string[], frame: Frame, hx: number, hy: number, onLabel: (l: DragLabel) => void): void {
   const { F, box } = frame;
   const Fi = inv(F);
-  const leaves = leavesOf(ids);
-  if (!leaves.length) return;
+  // A group drawn as a picture (ui/pictures.ts) has no layers on screen to measure: while
+  // dragging, the selection is only stretched on screen; on letting go the groups are drawn live
+  // and the layers inside change once.
+  const pictured = ids.some((id) => { const el = nodeEl(id); return !!el && !!pictureOf(el); });
+  let leaves = pictured ? [] : leavesOf(ids);
+  if (!pictured && !leaves.length) return;
+  const shown = pictured ? (ids.map(nodeEl).filter(Boolean) as SVGGraphicsElement[]) : [];
+  const shownT = shown.map((el) => el.getAttribute('transform'));
+  const shownP = shown.map((el) => { const m = (el.parentNode as SVGGraphicsElement | null)?.getScreenCTM?.(); return m ? toMat(m) : null; });
+  let moved = false;
   const toFrame = (cx: number, cy: number) => apply(Fi, { x: cx, y: cy });
   const H = { x: box.x + hx * box.w, y: box.y + hy * box.h };
   const p0 = toFrame(e.clientX, e.clientY);
@@ -142,7 +159,16 @@ export function startResize(e: PointerEvent, ids: string[], frame: Frame, hx: nu
     sx = Math.max(sx, box.w > 1e-6 ? 1 / box.w : 1);
     sy = Math.max(sy, box.h > 1e-6 ? 1 / box.h : 1);
     cur = { sx, sy, O };
-    run();
+    moved = true;
+    if (pictured) {
+      const M = mul(F, mul(scaleAbout(sx, sy, O.x, O.y), Fi));
+      shown.forEach((el, i) => {
+        const pm = shownP[i];
+        if (!pm) return;
+        const local = mul(inv(pm), mul(M, pm));
+        el.setAttribute('transform', `matrix(${local.join(' ')})${shownT[i] ? ` ${shownT[i]}` : ''}`);
+      });
+    } else run();
     const w = sizeIn({ x: box.x, y: box.y }, { x: box.x + box.w * sx, y: box.y });
     const h = sizeIn({ x: box.x, y: box.y }, { x: box.x, y: box.y + box.h * sy });
     onLabel({ x: ev.clientX, y: ev.clientY, text: `${Math.round(w)} × ${Math.round(h)}`, lines });
@@ -151,6 +177,15 @@ export function startResize(e: PointerEvent, ids: string[], frame: Frame, hx: nu
     target.removeEventListener('pointermove', move as EventListener);
     target.removeEventListener('pointerup', up);
     onLabel(null);
+    if (pictured) {
+      shown.forEach((el, i) => { if (shownT[i] === null) el.removeAttribute('transform'); else el.setAttribute('transform', shownT[i]!); });
+      if (moved) {
+        const release = flushSync(() => forceLive(ids));
+        leaves = leavesOf(ids);
+        if (leaves.length) run();
+        release();
+      }
+    }
     if (failed) showToast('Some layers could not be resized (paths Velori cannot edit as points).');
   };
   target.addEventListener('pointermove', move as EventListener);

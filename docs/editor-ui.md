@@ -268,6 +268,10 @@ limit) stays visible as `.opt-editing` text.
 
 ## Canvas overlays (drawn over the artboard, never exported)
 
+Big groups are pictures on the canvas (`ui/pictures.ts`, View menu → *Big groups as pictures*),
+see [plans/group-images.md](plans/group-images.md). Drawing previews are in `svg.artboard-draft`
+over the artboard.
+
 `CanvasAids.tsx` (rulers, guides, grid, View menu, reference images; solid guides show even with
 rulers off, right-click toggles solid) · `PhysicsOverlay.tsx` (throw arrow, path dots) · `PoseOverlay.tsx` (skeleton, Pose tool) · `MotionPathOverlay.tsx`
 · `OnionSkins.tsx` · `WidthToolOverlay.tsx` · `ExtendToolOverlay.tsx` · `LowPolyOverlay.tsx` · `PouchOverlay.tsx` (Reach

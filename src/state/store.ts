@@ -111,6 +111,8 @@ export interface CanvasPrefs {
   showAssistants: boolean;
   /** The selected layer's pivot (⊕) on the canvas, to drag (Properties → Transform → Pivot). Off by default: it is easy to grab by mistake. */
   showPivot?: boolean;
+  /** Big groups (50+ layers) drawn as one picture on the canvas while nothing is done inside them: much faster with thousands of paths. On unless false. */
+  pictures?: boolean;
   /** Rigs' bones drawn over the canvas with any tool (the Pose tool always shows them). */
   skeleton?: boolean;
   /** Onion skin: faint copies of earlier (orange) and later (blue) moments. */

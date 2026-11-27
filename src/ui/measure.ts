@@ -1,3 +1,4 @@
+import { pictureBox, pictureOf } from './pictures';
 // Measuring layers on screen, and aligning / distributing them.
 // Works on the rendered artboard, so it handles groups, imported transforms and animation.
 
@@ -24,6 +25,14 @@ export function nodeEl(id: string): SVGGraphicsElement | null {
 }
 
 export function screenBox(el: Element): Box | null {
+  // A group drawn as a picture: the outlines' box, not the picture's (it has a margin for strokes).
+  const pic = pictureOf(el);
+  const m = pic?.getScreenCTM();
+  if (pic && m) {
+    const b = pictureBox(pic);
+    const pts = [[b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
+    return { left: Math.min(...pts.map((p) => p.x)), top: Math.min(...pts.map((p) => p.y)), right: Math.max(...pts.map((p) => p.x)), bottom: Math.max(...pts.map((p) => p.y)) };
+  }
   const r = el.getBoundingClientRect();
   if (r.width === 0 && r.height === 0) return null;
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };

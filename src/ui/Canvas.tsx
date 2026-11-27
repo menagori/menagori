@@ -20,7 +20,9 @@ import { PoseOverlay } from './PoseOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { PictureCtx, getForced, pictureOf, subscribeForced } from './pictures';
+import { flushSync } from 'react-dom';
 import { chainTo } from '../core/groups';
 import { gridPath, isPoint, pencilToPath, pointsToD, snapToGrid, strokeSegments } from '../core/pathPoints';
 import type { StrokeEvent } from '../core/pathPoints';
@@ -78,6 +80,30 @@ interface PointView { x: number; y: number; in?: Vec; out?: Vec; selected: boole
 /** How long a pen stroke stays open after the tip lifts, waiting for a side button (ms). */
 const STROKE_HOLD_MS = 150;
 
+/** Tools that work on the layers inside groups: big groups are drawn live while they are in use. */
+const CHILD_TOOLS = new Set<string>(['direct', 'extend', 'erase', 'width', 'builder', 'style', 'lowpoly', 'pose', 'polish', 'text']);
+
+const parentCache = new WeakMap<SceneNode[], Map<string, string>>();
+/** Each layer's group, once per layer list (edits make a new list). */
+function parentMapOf(nodes: SceneNode[]): Map<string, string> {
+  let parents = parentCache.get(nodes);
+  if (!parents) {
+    const m = new Map<string, string>();
+    walk(nodes, (n, _d, parent) => { if (parent) m.set(n.id, parent.id); });
+    parentCache.set(nodes, m);
+    parents = m;
+  }
+  return parents;
+}
+/** The groups around the selected layers (not the layers themselves: a selected group stays a picture). */
+function holdersOf(nodes: SceneNode[], ids: string[]): string[] {
+  if (!ids.length) return [];
+  const parents = parentMapOf(nodes);
+  const out = new Set<string>();
+  for (const id of ids) for (let p = parents.get(id); p && !out.has(p); p = parents.get(p)) out.add(p);
+  return [...out];
+}
+
 const maskCache = new WeakMap<SceneNode[], { id: string; mask: string }[]>();
 /** Every masked layer and its mask, once per layer list (a walk per render is slow with thousands of layers). */
 function maskPairs(nodes: SceneNode[]) {
@@ -98,6 +124,12 @@ export function Canvas() {
   // Enter group: the group, the groups around it, and a style that fades everything else.
   const insideId = insideGroupOf(editor);
   const insideChain = insideId ? chainTo(project.nodes, insideId) : [];
+  // Big groups are pictures (ui/pictures.ts) except: the groups you are in, groups holding the
+  // selection, groups a drag needs live, and while a tool works on the layers inside groups.
+  const forcedLive = useSyncExternalStore(subscribeForced, getForced);
+  const picturesOn = canvasPrefs.pictures !== false && !CHILD_TOOLS.has(tool) && !isPolishTool(tool);
+  const liveIds = picturesOn ? [...insideChain, ...holdersOf(project.nodes, selectedIds), ...forcedLive] : [];
+  const liveKey = liveIds.join(',');
   const fadeCss = (() => {
     if (!insideId) return '';
     const out: string[] = [];
@@ -147,6 +179,9 @@ export function Canvas() {
   }, []);
   const fitScale = Math.max(0.05, Math.min((size.w - 96) / project.width, (size.h - 140) / project.height, 4));
   const scale = view.fit ? fitScale : view.zoom;
+  const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pictureCtx = useMemo(() => ({ on: picturesOn, scale: scale * dpr, live: new Set(liveIds) }), [picturesOn, scale, dpr, liveKey]);
   // Where the artboard's top-left corner sits inside the canvas, in screen pixels.
   const ox = view.fit ? (size.w - project.width * fitScale) / 2 : view.x;
   const oy = view.fit ? (size.h - project.height * fitScale) / 2 + 14 : view.y;
@@ -470,17 +505,23 @@ export function Canvas() {
 
   // ---------- Pen ----------
   /** Layer ids from the top level down to the layer. */
+  /** The groups from the top down to this layer, and the layer (through a parent map made once per layer list). */
   const chainOf = (leafId: string): string[] => {
-    const find = (list: SceneNode[], trail: string[]): string[] | null => {
-      for (const n of list) {
-        const t = [...trail, n.id];
-        if (n.id === leafId) return t;
-        const r = n.children ? find(n.children, t) : null;
-        if (r) return r;
-      }
-      return null;
-    };
-    return find(getState().project.nodes, []) ?? [leafId];
+    const parents = parentMapOf(getState().project.nodes);
+    const out = [leafId];
+    for (let p = parents.get(leafId); p; p = parents.get(p)) out.unshift(p);
+    return out;
+  };
+  // The groups around a selected layer, kept while the selection and the layers stay the same
+  // (a box selection resolves every layer it may touch).
+  const selParentsRef = useRef<{ nodes: SceneNode[]; map: Map<string, string[]> } | null>(null);
+  const selectedParents = (sid: string): string[] => {
+    const nodes = getState().project.nodes;
+    if (selParentsRef.current?.nodes !== nodes) selParentsRef.current = { nodes, map: new Map() };
+    const m = selParentsRef.current.map;
+    let v = m.get(sid);
+    if (!v) { v = chainOf(sid).slice(0, -1); m.set(sid, v); }
+    return v;
   };
   /**
    * What a click on a layer selects: its outermost group. When something inside a group is
@@ -493,7 +534,7 @@ export function Canvas() {
     const inside = insideGroupOf();
     if (inside) { const i = chain.indexOf(inside); if (i >= 0) depth = i + 1; }
     for (const sid of selected) {
-      const parents = chainOf(sid).slice(0, -1);
+      const parents = selectedParents(sid);
       if (parents.length < chain.length && parents.every((p, i) => chain[i] === p)) depth = Math.max(depth, parents.length);
     }
     return chain[Math.min(depth, chain.length - 1)];
@@ -1396,15 +1437,31 @@ export function Canvas() {
         walk(getState().project.nodes, (n) => { if (n.mask) masks.add(n.mask.id); });
         const before = getState().selectedIds;
         const insideNow = insideGroupOf();
-        walk(getState().project.nodes, (n) => {
-          if (n.type === 'group' || n.hidden || masks.has(n.id)) return; // mask layers are not drawn, so a box does not pick them
-          if (insideNow && !chainOf(n.id).includes(insideNow)) return; // outside the entered group
-          const el = nodeEl(n.id);
-          if (!el || el.closest('[data-locked]')) return; // locked layers (or layers in a locked group) are left alone
-          const b = screenBox(el);
-          // Like a click: whole groups, unless you are inside one.
-          if (b) leaves.push({ id: resolveClick(n.id, before), box: b });
-        });
+        // Every layer element once (a lookup per layer is slow with thousands of layers).
+        const els = new Map<string, Element>();
+        svgRef.current?.querySelectorAll('[data-node-id]').forEach((el) => { const k = el.getAttribute('data-node-id'); if (k && !els.has(k)) els.set(k, el); });
+        // `within`: inside the entered group (or no group entered).
+        const visit = (list: SceneNode[], within: boolean) => {
+          for (const n of list) {
+            if (n.hidden || masks.has(n.id)) continue; // mask layers are not drawn, so a box does not pick them
+            const el = els.get(n.id);
+            if (n.type === 'group') {
+              // A group drawn as a picture (ui/pictures.ts) is one thing on the canvas: its box.
+              if (el && pictureOf(el)) {
+                if (within && !el.closest('[data-locked]')) { const b = screenBox(el); if (b) leaves.push({ id: resolveClick(n.id, before), box: b }); }
+                continue;
+              }
+              if (n.children) visit(n.children, within || n.id === insideNow);
+              continue;
+            }
+            if (!within) continue; // outside the entered group
+            if (!el || el.closest('[data-locked]')) continue; // locked layers (or layers in a locked group) are left alone
+            const b = screenBox(el);
+            // Like a click: whole groups, unless you are inside one.
+            if (b) leaves.push({ id: resolveClick(n.id, before), box: b });
+          }
+        };
+        visit(getState().project.nodes, !insideNow);
         startMarquee(e, (box) => {
           const hit = leaves.filter(({ box: b }) => b.left <= box.right && b.right >= box.left && b.top <= box.bottom && b.bottom >= box.top).map((l) => l.id);
           const ids = [...new Set([...had, ...hit])];
@@ -1927,6 +1984,15 @@ export function Canvas() {
         const id = under?.getAttribute('data-node-id');
         if (!id) return;
         if (tool === 'select') {
+          // A group drawn as a picture: enter it (drawn live now), then pick the layer under the pointer.
+          if (under && pictureOf(under)) {
+            flushSync(() => enterGroup(id));
+            const leaf = document.elementsFromPoint(e.clientX, e.clientY).map((el) => el.closest?.('svg.artboard [data-node-id]')).find(Boolean)?.getAttribute('data-node-id');
+            const inner = leaf ? chainOf(leaf) : [];
+            const k = inner.indexOf(id);
+            if (k >= 0 && k < inner.length - 1) selectNode(inner[k + 1]);
+            return;
+          }
           // Double-click a group: enter it (the rest fades, new layers go in) and pick the layer under the pointer.
           const chain = chainOf(id);
           const at = chain.findIndex((x) => getState().selectedIds.includes(x));
@@ -1985,7 +2051,9 @@ export function Canvas() {
         role="img"
         aria-label={`Artboard of ${project.name}`}
       >
-        <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+        <PictureCtx.Provider value={pictureCtx}>
+          <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+        </PictureCtx.Provider>
         {areaView}
         {tool === 'builder' && builder && (
           <g className={`builder-regions${combineKept ? ' previewing' : ''}`}>

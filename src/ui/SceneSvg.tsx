@@ -2,7 +2,8 @@ import { ECHO_FADE, echoCount, echoTime, linesSource, trailNodesAt, trailSource 
 import { layerTransformSvg } from '../core/stretch';
 import { drawnGeom } from '../core/size';
 import { closeSeams } from '../core/joints';
-import { Fragment, memo } from 'react';
+import { Fragment, memo, useContext, useEffect, useRef, useState } from 'react';
+import { PICTURE_MIN_LAYERS, PictureCtx, layersInside, pictureMargin, pictures, plainInside, rasterize } from './pictures';
 import type { ReactNode } from 'react';
 import { MASK_REGION, maskPlan } from '../core/masks';
 import { pouchSkinD } from '../core/drawList';
@@ -84,6 +85,61 @@ function followsPath(n: SceneNode): boolean {
   }
   return v;
 }
+/** A group that may be drawn as a picture: many layers, none of them moving, no text or blend modes inside. */
+function pictureable(n: SceneNode): boolean {
+  const kids = n.children;
+  return !!kids && !n.pouch && layersInside(kids) >= PICTURE_MIN_LAYERS && plainInside(kids) && kids.every(timeless) && !kids.some(followsPath);
+}
+
+/**
+ * A big group's inside: its picture when there is one at about this zoom, else the live layers
+ * (drawn once, then captured to make the picture). Live while the canvas says so (entered, holding
+ * the selection, a tool working on the layers inside, pictures off).
+ */
+function GroupPicture({ node, children }: { node: SceneNode; children: ReactNode }) {
+  const ctx = useContext(PictureCtx);
+  const kids = node.children!;
+  const want = !!ctx && ctx.on && !ctx.live.has(node.id);
+  const scale = ctx?.scale ?? 1;
+  const [, redraw] = useState(0);
+  const liveRef = useRef<SVGGElement>(null);
+  useEffect(() => {
+    if (!want) return;
+    let gone = false;
+    const known = pictures.get(kids);
+    if (known?.url && Math.abs(Math.log2(known.asked / scale)) < 0.35) return;
+    // First the live drawing is on screen (and the pointer free), then the picture is made; on
+    // zoom, a sharper one a moment after it stops.
+    const t = setTimeout(async () => {
+      let e = pictures.get(kids);
+      if (!e) {
+        const g = liveRef.current;
+        if (!g) return;
+        let b: DOMRect;
+        try { b = g.getBBox(); } catch { return; }
+        if (!(b.width > 0 || b.height > 0)) return;
+        const m = pictureMargin(kids);
+        e = { markup: new XMLSerializer().serializeToString(g), box: { x: b.x, y: b.y, w: b.width, h: b.height }, padded: { x: b.x - m, y: b.y - m, w: b.width + 2 * m, h: b.height + 2 * m }, url: null, scale: 0, asked: 0, job: 0 };
+        pictures.set(kids, e);
+      }
+      const job = ++e.job;
+      const r = await rasterize(e, scale);
+      if (!r || e.job !== job) { if (r) URL.revokeObjectURL(r.url); return; }
+      const old = e.url;
+      e.url = r.url; e.scale = r.scale; e.asked = scale;
+      if (old) setTimeout(() => URL.revokeObjectURL(old), 2000);
+      if (!gone) redraw((x) => x + 1);
+    }, known ? 160 : 80);
+    return () => { gone = true; clearTimeout(t); };
+  }, [want, kids, scale]);
+  const e = want ? pictures.get(kids) : undefined;
+  if (e?.url) {
+    const p = e.padded, b = e.box;
+    return <image href={e.url} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" data-picture-box={`${b.x} ${b.y} ${b.w} ${b.h}`} />;
+  }
+  return <g ref={liveRef}>{children}</g>;
+}
+
 type ViewProps = { node: SceneNode; time: number; ghost?: boolean; outline?: boolean; prefix?: string; fps?: number };
 const sameView = (a: ViewProps, b: ViewProps): boolean =>
   a.node === b.node && a.ghost === b.ghost && a.outline === b.outline && a.prefix === b.prefix && a.fps === b.fps
@@ -202,6 +258,8 @@ function NodeViewImpl({ node: original, time, ghost, outline, prefix = '', fps =
   switch (node.type) {
     case 'group':
       inner = <NodeList nodes={node.children ?? []} time={time} ghost={ghost || expanded} prefix={expanded ? `${prefix}s-` : prefix} fps={fps} />;
+      // A big still group on the canvas: one picture while nothing is done inside it (ui/pictures.ts).
+      if (!ghost && !outline && !expanded && !prefix && pictureable(node)) inner = <GroupPicture node={node}>{inner}</GroupPicture>;
       if (node.pouch && !outline) {
         // Shape Pouch: the skin behind the children, the children clipped to it, or both.
         const d = pouchSkinD(node, time, fps);

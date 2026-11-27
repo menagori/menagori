@@ -233,6 +233,10 @@ Feature hooks inside the draw list: width profiles become filled outlines
   size and viewBox, `pointer-events: none`, its own layer), so drawing repaints only that layer,
   not the artwork under the stroke. It has its own copy of the drawing-area clip
   (`kf-area-clip-draft`). Pencil at 10,701 paths: 5.7 → 4.8 ms per event (paint 264 → 125 ms).
+- **Big groups as pictures** (50+ layers, still, no text or blend modes inside): drawn as one
+  bitmap while nothing is done inside them; see [plans/group-images.md](plans/group-images.md)
+  for the rules (what keeps a group live, resize, measuring). At 10,701 paths a drag's paint went
+  from 350 to 88 ms (60 events), a pan's from 229 to 37 ms.
 - **Panning** moves the artboard with a CSS transform on a layer of its own (`will-change:
   transform` on `.artboard`), so the GPU slides the picture already drawn; zooming redraws it.
 - **Per render**, work that walks every layer is cached by the layer list (edits make a new one):
