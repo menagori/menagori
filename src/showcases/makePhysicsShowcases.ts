@@ -316,7 +316,7 @@ function goHomeShowcase(): Project {
   const word = group('HI', tiles);
   const burst = { ...emptyGroup('Burst', { x: 382, y: 300 }), id: newId() };
   const p = project('Physics: go home', [word, burst, ground(420)], { duration: 3.5, guides: [floor(420), wall(4), wall(796)] });
-  return withPhysics(p, tiles.map((node) => ({ node, bounciness: 0.3, friction: 0.5, airDrag: 0.1, squash: 0, home: 0.45, homeAt: 1.5, homeWobble: 0.35, homeExact: true })), { gravity: 980 }, [
+  return withPhysics(p, tiles.map((node) => ({ node, bounciness: 0.3, friction: 0.5, airDrag: 0.1, squash: 0.2, home: 0.45, homeAt: 1.5, homeWobble: 0.35, homeExact: true })), { gravity: 980 }, [
     { node: burst, kind: 'push', when: 'once', strength: 650, reach: 400, fade: 0.3, at: 0.3 },
   ]);
 }

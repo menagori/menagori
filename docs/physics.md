@@ -159,7 +159,10 @@ unwrapped. Key ids: `gen-<generator>-<layer>-<prop>-<n>`.
 **Squash** (visual only; collisions don't see it; below `MIN_SQUASH` = 0.02 nothing is
 written): each impact (`dv` = impulse / mass) squashes
 along the contact normal by `squash × min(1, dv / 800)` (at most 0.8), springing back
-critically damped (`(1 + 25τ)·e^(−25τ)`, ~0.2 s); the pivot moves towards the surface by as
+critically damped (`(1 + 25τ)·e^(−25τ)`, ~0.2 s; once it is under `STRETCH_TAIL` = 0.002 it
+is exactly 0, as is a speed stretch that small: the spring's tail would otherwise leave keys
+like 0.0001 that change nothing and sit at the edge of Optimize's and the renderers'
+tolerances); the pivot moves towards the surface by as
 much as the squash lifts the touching side (`support`), so it keeps touching. *Stretch with
 speed* stretches along the velocity by `speedStretch × speed / 1000` (≤ 1.5) when that is
 bigger. The axis is written in the parent's coordinates and unwrapped by half turns.
@@ -210,16 +213,16 @@ FoxPack parity page. Animated SVG sizes as of writing:
 
 | Example | Shows | SVG |
 |---|---|---|
-| 16 crates | thrown heavy ball, a pile waiting for the hit, squash, a later drop | 32 KB |
+| 16 crates | thrown heavy ball, a pile waiting for the hit, squash, a later drop | 31 KB |
 | 17 bouncing balls | bounciness side by side, squash, jelly + stretch with speed | 15 KB |
 | 18 dominoes | a ramp and its post as obstacles (*Never*), a chain of *when hit* | 30 KB |
 | 19 pool break | no gravity, four cushion guides with their own bounce, air drag as cloth | 27 KB |
-| 20 throw from the hand | a rigged arm swings; the ball lets go mid-swing (*Start from its motion*) | 29 KB |
+| 20 throw from the hand | a rigged arm swings; the ball lets go mid-swing (*Start from its motion*) | 28 KB |
 | 21 falling shapes | 18 outlines, a fixed shelf and a spinning paddle (an animated obstacle), stars as hulls | 93 KB |
 | 28 force points | a tiled badge (one group) bursts from a force point in space, bounces off four guides, then a Gather point pulls the tiles into a heap | 77 KB |
 | 29 come together | a heart of 39 dots: a Burst at 0 s with Backwards on, so the dots fly in from all over and land on the heart at 2 s (physics ends there), then hold | 87 KB |
 | 30 shockwave | 91 dots; a kick spreading at 500 px/s from the middle, softer further out | 235 KB |
-| 32 go home | "HI" in 26 tiles: a Burst under it at 0.3 s, Earth gravity drops them in a heap, from 1.5 s every tile goes home (speed 45 %, wobble 35 %) | 115 KB |
+| 32 go home | "HI" in 26 tiles: a Burst under it at 0.3 s, Earth gravity drops them in a heap, from 1.5 s every tile goes home (speed 45 %, wobble 35 %, a little squash on landing) | 143 KB |
 | 31 black hole | 30 pieces of confetti round a pull with 80 % swirl: they spiral into a turning heap (dark background) | 107 KB |
 
 Choreography is found by looking: render a contact sheet of frames (paused `staticSvg` at

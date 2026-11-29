@@ -94,3 +94,15 @@ test('examples look the same after optimizing (sampled frames)', () => {
     }
   }
 });
+
+test('a squash that fades to a hair of stretch draws the same after optimizing (no empty stretch transform)', () => {
+  const n = makeShape('ellipse', { x: 0, y: 0 }, { x: 40, y: 40 }, { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 }, 'ball');
+  // As physics bakes a squash springing back: exactly 0, then a last trace, then a squash.
+  for (const [t, v] of [[0, 0], [1, 0], [1.5, 0.00005], [2, 0.3], [2.5, 0]] as const) upsertKey(n, 'stretch', t, v, 'linear');
+  for (const [t, v] of [[0, 90], [2.5, 90]] as const) upsertKey(n, 'stretchAngle', t, v, 'linear');
+  const p = proj([n]);
+  p.duration = 3;
+  const o = optimizeProject(p).project;
+  for (const t of [0.5, 1, 1.2, 2.7]) assert.equal(staticSvg(o, t), staticSvg(p, t), `t=${t}`);
+  assert.ok(!staticSvg(o, 1.2).includes('scale(1 1)'), 'no stretch transform that does nothing');
+});

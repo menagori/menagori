@@ -20,6 +20,9 @@ items; new item kinds or paint need support in `foxpack/gl/renderer.ts` and
 **Layer transforms** are built in one place, `core/stretch.ts`: `layerAffine` (matrix: draw
 list `layerMatrix`, smears, `meshGroup.ownMatrix`, FoxPack), `layerTransformSvg` (SceneSvg and
 `staticSvg`; without a stretch the string is exactly as before), `stretchSvg` / `stretchCss`.
+A stretch under `STRETCH_EPS` = 1e-4 (a tenth of a pixel on a 1000 px layer; Optimize's
+tolerance for "the same value") counts as none everywhere (`noStretch`), so a leftover hair of
+stretch between keys never writes `rotate(θ) scale(1 1) rotate(−θ)`.
 Order: `translate(x y) translate(a) [stretch] rotate(r) scale(k) translate(−a)`; the stretch
 (`rotate(θ) scale(1+s, 1/(1+s)) rotate(−θ)`) sits outside the rotation. The animated SVG writes an
 animated stretch as stops sampled at the frames where a straight CSS blend would be off

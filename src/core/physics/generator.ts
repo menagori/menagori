@@ -33,6 +33,12 @@ const STRETCH_SPEED = 1000;
 const SHARP_HIT = 40;
 /** Squash smaller than this isn't seen: not written. */
 const MIN_SQUASH = 0.02;
+/**
+ * A squash springing back (or a speed stretch slowing down) below this is written as exactly 0:
+ * the spring only approaches 0, and its tail (values like 0.0001) would leave stretch keys that
+ * change nothing but sit at the edge of every tolerance (Optimize, the renderers).
+ */
+const STRETCH_TAIL = 0.002;
 
 let backend: PhysicsBackend = planckBackend;
 /** Tests or a WebAssembly engine can swap the backend. */
@@ -118,6 +124,7 @@ function squashAt(r: BodyRun, p: BodyPose): { s: number; axis: Vec; shift: Vec }
     const amp = -Math.min(0.8, b.squash * Math.min(1, im.dv / FULL_SQUASH_DV));
     if (-amp < MIN_SQUASH) continue;
     const v = amp * (1 + SQUASH_RECOVER * tau) * Math.exp(-SQUASH_RECOVER * Math.max(0, tau));
+    if (Math.abs(v) < STRETCH_TAIL) continue;
     if (Math.abs(v) > Math.abs(s)) {
       s = v; axis = im.normal;
       // Squashed round the pivot, the side touching the surface comes away from it: move the
@@ -128,7 +135,7 @@ function squashAt(r: BodyRun, p: BodyPose): { s: number; axis: Vec; shift: Vec }
   }
   if (b.speedStretch > 0) {
     const speed = Math.hypot(p.vx, p.vy), sv = Math.min(1.5, (b.speedStretch * speed) / STRETCH_SPEED);
-    if (sv > Math.abs(s) && speed > 1e-6) { s = sv; axis = { x: p.vx / speed, y: p.vy / speed }; shift = { x: 0, y: 0 }; }
+    if (sv >= STRETCH_TAIL && sv > Math.abs(s) && speed > 1e-6) { s = sv; axis = { x: p.vx / speed, y: p.vy / speed }; shift = { x: 0, y: 0 }; }
   }
   return { s: clampStretch(s), axis, shift };
 }

@@ -20,8 +20,15 @@ export function stretchScales(s: number | undefined): [number, number] {
   return [k, 1 / k];
 }
 
-/** True when a stretch value changes nothing. */
-export const noStretch = (s: number | undefined) => Math.abs(clampStretch(s)) < 1e-9;
+/**
+ * A stretch smaller than this is drawn as none (a tenth of a pixel on a 1000 px layer). The
+ * same tolerance Optimize uses for "the same value", so a squash that fades to a hair of
+ * stretch (left between keys it removed) doesn't write a transform that changes nothing.
+ */
+export const STRETCH_EPS = 1e-4;
+
+/** True when a stretch value changes nothing that can be seen. */
+export const noStretch = (s: number | undefined) => Math.abs(clampStretch(s)) < STRETCH_EPS;
 
 /** 2 × 2 linear part [a, b, c, d] (as in SVG matrix(a b c d e f)) of the stretch alone. */
 export function stretchLinear(s: number | undefined, angle: number | undefined): [number, number, number, number] {
