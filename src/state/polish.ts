@@ -106,7 +106,7 @@ export function polishPreview(id: string): { result: PolishResult; found: Found[
   // Reading the layers is cached per lasso (done when it is drawn); the budget is for the script.
   const found = polishTargets(lasso);
   const t0 = performance.now();
-  const result = script.run({ lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
+  const result = runBuiltIn(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
   return { result, found, ms: performance.now() - t0 };
 }
 
@@ -290,7 +290,7 @@ export type CustomRun = { ok: true; result: PolishResult } | { ok: false; error:
 
 /** Runs a custom script in its sandbox on `input` and checks what it sends back. */
 export async function runCustom(script: PolishScript, input: PolishInput, limit = CUSTOM_LIMIT.run): Promise<CustomRun> {
-  if (!script.custom) return { ok: true, result: script.run(input) };
+  if (!script.custom) return { ok: true, result: runBuiltIn(script, input) };
   if (!script.custom.approved) return { ok: false, error: 'This script came from someone else: read it and press Trust and run first.' };
   const bad = checkCode(script.custom.code);
   if (bad) return { ok: false, error: bad };
@@ -312,6 +312,11 @@ function scriptArea(input: PolishInput): { x: number; y: number; width: number; 
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const q of pts) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x); y1 = Math.max(y1, q.y); }
   return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+/** Runs a built-in script, with the box it works in (`input.area`, for the Patterns). */
+function runBuiltIn(script: PolishScript, input: PolishInput): PolishResult {
+  return script.run({ ...input, area: input.area ?? scriptArea(input) });
 }
 
 /** Says what went wrong with a custom script, with a button to open it. */
@@ -358,8 +363,9 @@ export function runPolish(id: string): void {
   if (polishScope() === 'selection' && !s.selectedIds.length) { showToast('Select the layers to polish first (or choose Whole drawing).'); return; }
   if (script.custom) { void runPolishCustom(id, script); return; }
   const found = polishTargets(lasso);
-  if (!found.length) { showToast(withLeftOut('Nothing to polish here: no visible, unlocked shapes or text.')); return; }
-  const result = script.run({ lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
+  // Patterns make new shapes, so an empty spot is fine for them.
+  if (!found.length && !script.makes) { showToast(withLeftOut('Nothing to polish here: no visible, unlocked shapes or text.')); return; }
+  const result = runBuiltIn(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
   commitPolish(id, script, result, found, s);
 }
 
@@ -403,7 +409,7 @@ export function runPolishChain(steps: { id: string; values: Record<string, numbe
       const script = polishScript(st.id);
       if (!script || script.custom) continue;
       const found = collectTargets({ ...s.project, nodes: p.nodes }, s.time, { text: true });
-      const result = script.run({ lasso: EVERYWHERE, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: getState().project.background });
+      const result = runBuiltIn(script, { lasso: EVERYWHERE, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: getState().project.background });
       applyToProject(p, result, found, s.time, script.name);
     }
   }, { label: steps.length === 1 ? `Polish: ${polishScript(steps[0].id)?.name ?? steps[0].id}` : `Polish: ${steps.length} scripts`, meta: { kind: 'polish', steps: steps.map((st) => ({ script: st.id, values: { ...st.values } })) } });
@@ -430,7 +436,7 @@ function runStepsOn(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso
     if (!script || script.custom) continue;
     // Read again each step: the step before may have changed, removed or added layers.
     const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
-    const result = script.run({ lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
+    const result = runBuiltIn(script, { lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
     applyToProject(p, result, found, t, script.name);
   }
 }

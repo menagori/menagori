@@ -2,6 +2,10 @@
 // numbers). Test runs it on what the Polish tool has now (lasso, selection or whole drawing) and
 // says what it would change, or the error and its line. An imported script shows its code with a
 // warning and can't run until you press Trust.
+//
+// Opened from Settings → Polish scripts it is drawn inside the Settings window in place of the
+// list (SettingsScriptEditor), with a back button to the list; opened from anywhere else (the
+// Polish menu, a failed run's toast, an import) it is its own window (ScriptEditor).
 
 import { usedByTool } from './PolishOverlay';
 import { useEffect, useRef, useState } from 'react';
@@ -15,20 +19,41 @@ import { Icon, ICONS } from './Icon';
 
 type Status = { kind: 'error'; text: string; line?: number } | { kind: 'info'; text: string } | null;
 
+/** The editor as its own window (when Settings is not open). */
 export function ScriptEditor() {
-  const { scriptEditor } = useEditor();
+  const { scriptEditor, settingsOpen } = useEditor();
+  const n = useShownKey(scriptEditor);
+  if (!scriptEditor || settingsOpen) return null;
+  return <ScriptEditorBody key={n} id={scriptEditor} />;
+}
+
+/** The editor inside Settings → Polish scripts, in place of the list. */
+export function SettingsScriptEditor({ id }: { id: string }) {
+  const n = useShownKey(id);
+  return <ScriptEditorBody key={n} id={id} embedded />;
+}
+
+/**
+ * Asks before leaving an editor with unsaved changes (Settings calls it before it closes or
+ * changes tab). True when it is fine to leave.
+ */
+export function canLeaveScriptEditor(): boolean {
+  return leaveCheck ? leaveCheck() : true;
+}
+let leaveCheck: (() => boolean) | null = null;
+
+function useShownKey(scriptEditor: string | null): number {
   // A new editor each time it opens or shows another script (not when a new script is first saved).
   const shown = useRef<{ id: string | null; n: number }>({ id: null, n: 0 });
   if (scriptEditor !== shown.current.id && !(shown.current.id === 'new' && scriptEditor && getStoredScript(scriptEditor) && savedNew === scriptEditor)) shown.current = { id: scriptEditor, n: shown.current.n + 1 };
   else shown.current.id = scriptEditor;
-  if (!scriptEditor) return null;
-  return <ScriptEditorBody key={shown.current.n} id={scriptEditor} />;
+  return shown.current.n;
 }
 
 /** The id a new script got when it was first saved (its editor stays as it is). */
 let savedNew: string | null = null;
 
-function ScriptEditorBody({ id }: { id: string }) {
+function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boolean }) {
   const stored = id === 'new' ? undefined : getStoredScript(id);
   const [name, setName] = useState(stored?.name ?? 'My script');
   const [tip, setTip] = useState(stored?.tip ?? '');
@@ -41,10 +66,13 @@ function ScriptEditorBody({ id }: { id: string }) {
   const dirty = !stored || name !== stored.name || tip !== stored.tip || code !== stored.code;
   const lines = code.split('\n').length;
 
-  const close = () => {
-    if (dirty && trusted && !confirm('Close without saving your changes?')) return;
-    setUi({ scriptEditor: null });
-  };
+  const okToLeave = () => !(dirty && trusted) || confirm(embedded ? 'Leave without saving your changes?' : 'Close without saving your changes?');
+  const close = () => { if (okToLeave()) setUi({ scriptEditor: null }); };
+
+  useEffect(() => {
+    leaveCheck = okToLeave;
+    return () => { if (leaveCheck === okToLeave) leaveCheck = null; };
+  });
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
@@ -111,14 +139,21 @@ function ScriptEditorBody({ id }: { id: string }) {
     el.scrollTop = Math.max(0, (line - 4) * 18);
   };
 
-  return (
-    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="modal script-modal" role="dialog" aria-modal="true" aria-labelledby="script-title" onKeyDown={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2 id="script-title">{stored ? 'Custom script' : 'New custom script'}</h2>
-          <span className="spacer" />
-          <button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon d={ICONS.close} /></button>
-        </div>
+  const title = stored ? (embedded ? stored.name : 'Custom script') : 'New custom script';
+  const body = (
+    <>
+        {embedded ? (
+          <div className="script-head">
+            <button type="button" className="btn small" id="script-back" title="Back to the list of polish scripts (Esc)" onClick={close}>‹ Polish scripts</button>
+            <h3 id="script-title">{title}</h3>
+          </div>
+        ) : (
+          <div className="modal-head">
+            <h2 id="script-title">{title}</h2>
+            <span className="spacer" />
+            <button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon d={ICONS.close} /></button>
+          </div>
+        )}
         {!trusted && (
           <div className="script-warning" role="alert">
             <b>This script came from someone else.</b> It runs in a sandbox: it can’t see your other projects, your files or the internet, and it is stopped after 3 seconds. But it can change the drawing you run it on. Read it, and press <b>Trust</b> only if it looks right.
@@ -171,7 +206,12 @@ function ScriptEditorBody({ id }: { id: string }) {
             </button>
           )}
         </div>
-      </div>
+    </>
+  );
+  if (embedded) return <div className="script-embedded" role="region" aria-labelledby="script-title" onKeyDown={(e) => e.stopPropagation()}>{body}</div>;
+  return (
+    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal script-modal" role="dialog" aria-modal="true" aria-labelledby="script-title" onKeyDown={(e) => e.stopPropagation()}>{body}</div>
     </div>
   );
 }

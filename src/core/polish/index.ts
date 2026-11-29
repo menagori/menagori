@@ -11,6 +11,7 @@ import { outlineStrokes } from './outlineScripts';
 import { snapAngles } from './angleScripts';
 import { mergePoints } from './mergeScripts';
 import { addBridges, cutoutText } from './cutScripts';
+import { PATTERN_SCRIPTS } from './patternScripts';
 
 export const POLISH_SCRIPTS: PolishScript[] = [
   closeCorners, meetAtPoint, mergePoints, joinEnds, removeDuplicates, cleanUp,
@@ -19,6 +20,8 @@ export const POLISH_SCRIPTS: PolishScript[] = [
   hatchFills, removeHidden, singleStrokeText, plotOrder,
   // For cutters:
   cutoutText, addBridges,
+  // Patterns (they make new shapes):
+  ...PATTERN_SCRIPTS,
 ];
 
 /** The Polish menu's built-in groups (a user's layout starts as these: core/polish/recipes.ts). */
@@ -27,6 +30,7 @@ export const DEFAULT_GROUPS: { id: string; name: string; items: string[] }[] = [
   { id: 'lines', name: 'Lines and curves', items: [smooth, linesArcs, straighten, snapAngles, removeBeziers, roundCorners, sharpenCorners, radiusToArcsScript, arcsToRadiusScript, outlineStrokes].map((s) => s.id) },
   { id: 'plotter', name: 'For plotters', items: [hatchFills, removeHidden, singleStrokeText, plotOrder].map((s) => s.id) },
   { id: 'cutter', name: 'For cutters', items: [cutoutText, addBridges].map((s) => s.id) },
+  { id: 'patterns', name: 'Patterns', items: PATTERN_SCRIPTS.map((s) => s.id) },
   { id: 'recipes', name: 'My recipes', items: [] },
 ];
 

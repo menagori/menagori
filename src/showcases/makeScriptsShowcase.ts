@@ -77,7 +77,10 @@ function runScript(id: string, nodes: SceneNode[], values: Record<string, number
   const script = polishScript(id)!;
   const project: Project = { format: 'velori', version: 1, name: 'x', mode: 'still', width: 2000, height: 2000, fps: 30, duration: 1, background: BG, nodes };
   const targets = collectTargets(project, 0, { text: true }).map((f) => f.target);
-  const res = script.run({ lasso: EVERYWHERE, targets, values, unit: 1, background: BG });
+  // The box round the drawing is the area patterns fill when there is no shape to fill (Dot fill).
+  const all = targets.flatMap((t) => t.shape.points);
+  const area = all.length ? { x: Math.min(...all.map((p) => p.x)), y: Math.min(...all.map((p) => p.y)), width: Math.max(...all.map((p) => p.x)) - Math.min(...all.map((p) => p.x)), height: Math.max(...all.map((p) => p.y)) - Math.min(...all.map((p) => p.y)) } : undefined;
+  const res = script.run({ lasso: EVERYWHERE, targets, values, unit: 1, background: BG, area });
   const after = applyResult(targets, res, newId);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const sourceOf = new Map<PolishTarget, SceneNode>();
@@ -175,6 +178,15 @@ const SAMPLES: Sample[] = [
   { id: 'bridges', note: 'Width 6', values: { width: 6 }, draw: () => [
     fill('ring', ellipsePoints(80, 60, 52, 52), '#334155'), fill('hole', ellipsePoints(80, 60, 28, 28), BG),
     fill('frame', rectPoints(170, 12, 130, 96, 0), '#334155'), fill('window', rectPoints(195, 35, 80, 50, 0), BG),
+  ] },
+  // Patterns: they make new shapes in the shapes there (Dot fill: in the box round the drawing).
+  { id: 'dots', note: 'Spacing 10', values: { gap: 10, size: 2.5 }, draw: () => [ink('frame', rectPoints(20, 10, 280, 100, 0), true)] },
+  { id: 'maze', note: 'Corridor 10', values: { cell: 10, width: 1.5 }, draw: () => [ink('box', rectPoints(20, 10, 130, 100, 0), true), ink('circle', ellipsePoints(245, 60, 52, 52), true)] },
+  { id: 'sunflower', note: 'Spacing 5', values: { spread: 5, minSize: 1, maxSize: 2.5 }, draw: () => [fill('disc', ellipsePoints(160, 60, 56, 56), '#f59e0b')] },
+  { id: 'starburst', values: { inner: 8 }, draw: () => [fill('sun', ellipsePoints(80, 60, 52, 52), '#fde68a', '#b45309'), fill('card', rectPoints(170, 10, 130, 100, 0), '#1e3a8a')] },
+  { id: 'glass', note: '30 pieces', values: { count: 30 }, draw: () => [fill('pane', rectPoints(20, 10, 280, 100, 18), '#0f766e')] },
+  { id: 'gear', note: '12 teeth', values: { teeth: 12, depth: 8, bore: 8 }, draw: () => [
+    fill('big circle', ellipsePoints(70, 60, 50, 50), '#64748b'), fill('small circle', ellipsePoints(175, 50, 34, 34), '#e8590c'), fill('circle', ellipsePoints(262, 68, 40, 40), '#1971c2'),
   ] },
 ];
 

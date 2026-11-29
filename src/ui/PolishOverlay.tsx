@@ -394,15 +394,16 @@ interface ListProps { open: string | null; setOpen(id: string | null): void; hov
 
 /** Opens Settings → Polish scripts (and closes the Polish menu, which would float over it). */
 export const openPolishSettings = () => setUi({ polishMenu: false, settingsOpen: true, settingsTab: 'polish' });
-/** Opens the script editor from the menu or from Settings (both close: the editor sits under them). */
-const openScriptEditor = (id: string) => setUi({ scriptEditor: id, polishMenu: false, settingsOpen: false });
+/** Opens the script editor: inside Settings when opened from there (back goes to the list), else as its own window. */
+const openScriptEditor = (id: string) => setUi({ scriptEditor: id, polishMenu: false });
 
 /** Settings → Polish scripts: the Polish menu's list to rearrange, hide and rename; recipes; own scripts. */
 export function PolishListSettings() {
   const [open, setOpen] = useState<string | null>(null);
   const { recent } = usePolishPrefs();
+  // One scroll for the whole tab: with several tools the list would otherwise be squeezed to nothing.
   return (
-    <>
+    <div className="polish-settings-scroll">
       <label className="settings-check" title="A Recent group at the top of the Polish menu with the last 5 scripts and recipes you ran (they stay in their own groups too)">
         <input type="checkbox" checked={recent.on} onChange={(e) => setShowRecent(e.target.checked)} /> Show the last 5 used on top of the menu
       </label>
@@ -414,7 +415,7 @@ export function PolishListSettings() {
       <div className="settings-table polish-settings">
         <PolishMenuList editing open={open} setOpen={setOpen} hover={null} setHover={() => {}} shown={null} slow={new Set()} />
       </div>
-    </>
+    </div>
   );
 }
 

@@ -138,38 +138,70 @@ export async function importRecipeFile(file: File): Promise<void> {
 export const getStoredScript = (id: string): StoredScript | undefined => scripts.find((s) => s.id === id);
 
 /** What a new script starts as: a working example to change. */
-export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(input, h) with the lines the
-// lasso (or selection, or whole drawing) touches and uses what it returns.
-//   input.targets: [{ id, shape: { points: [{ x, y, in?, out? }], closed }, style, kind }]
-//   input.values:  your settings below, by key
-//   input.unit:    drawing units per screen pixel (settings in px are on screen)
-//   input.lasso:   h.inside(input.lasso, point) says if a point is inside
-//   input.area:    { x, y, width, height } round the lasso (or the selection, or the artboard)
-//   h: dist, add, sub, scale, lerp, len, norm, angle, rotate, round, inside,
-//      flatten(shape, step), length(shape), bounds(points), simplify(points, tol),
-//      smooth(points, passes, closed), toShape(points, closed),
-//      circle(centre, r), rect(x, y, w, h), polygon(centre, r, sides, inner?), result()
-// Return { changed: [{ id, shape }], removed: [id], added: [{ shape, style?, from?, group? }], note? }.
-//   added: new shapes. With from: id they look like that layer; without, use
-//   style: { fill, stroke, strokeWidth }. The same group name puts them in one new group.
-// A line needs 2 points or more, a closed shape 3; to delete a layer put its id in removed.
+export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(input, h) and uses what it returns.
+//
+// INPUT
+//   input.targets  the layers the lasso touches (or the selection, or the whole drawing):
+//                  [{ id, kind, shape: { points: [{ x, y, in?, out? }], closed }, style: { fill, stroke, strokeWidth }, filled }]
+//                  kind is 'text' for text layers (no points); in / out are curve handles.
+//   input.values   your settings (below), by key
+//   input.lasso    the lasso: h.inside(input.lasso, p) says if p is in it
+//   input.area     { x, y, width, height } round the lasso (or the selection, or the artboard)
+//   input.unit     drawing units per screen pixel (a 'px' setting × unit = drawing units)
+//   input.background  the artboard's colour
+//
+// RESULT: h.result() makes an empty one to fill in:
+//   changed: [{ id, shape }]   new outlines for layers      removed: [id]   layers to delete
+//   added:   [{ shape, style?, group?, from? }]  new shapes (h.draw adds one)   note: 'said after running'
+//   A line needs 2 points or more, a closed shape 3.
+//
+// HELPERS (h.…)  p, a, b, c are points { x, y }; angles are in degrees (0 right, 90 down)
+//  Points    dist(a, b)  add(a, b)  sub(a, b)  scale(a, k)  lerp(a, b, t)  len(a)  norm(a)
+//            angle(a)  rotate(p, deg, c?)  polar(c, r, deg): the point r from c at deg
+//            round(n, places?)
+//  Shapes    circle(c, r, ry?)  rect(x, y, w, h)  polygon(c, r, sides, inner?): a star with inner
+//            line(a, b)  toShape(points, closed): straight lines through points
+//            flatten(shape, step?): points along a shape, following its curves
+//            length(shape)  bounds(points): { x, y, width, height }  area(points)  centroid(points)
+//            simplify(points, tol): fewer points   smooth(points, passes?, closed?): rounder corners
+//            shrink(points, d): pulled in by d   cutOff(points, m, n): the part on the near side of a line
+//  Where     region(input): where to make things: the closed shapes given (or the lasso if none)
+//              → { inside(p), box, middle, polys, shapes }
+//            inside(input.lasso, p)  edge(region, c, deg): how far the region's edge is from c
+//            clipTo(region, points, toward): an outline cut to the region
+//            circles(input): the circles given: [{ id, target, c, r }]   circleOf(shape): { c, r } or null
+//  Making    grid(box, stepX, stepY?, stagger?): points with row, col   scatter(region, n, rnd): random points
+//            voronoi(seeds, box): a cell outline round each seed
+//            random(seed): rnd() gives 0…1, the same each run for the same seed (so Test matches Run)
+//            colour(input, 'fill' | 'stroke'): the first shape's colour, or black
+//            ink(input): a colour that shows on the shapes being filled   contrast(colour): black or white
+//  Result    result()   draw(out, shape, style?, group?, from?): adds a new shape; the same group puts
+//            shapes in one new group; from: an id the shape looks like and sits with
+//
+// The Patterns in the Polish menu (Dot fill, Maze, Sunflower, Starburst, Stained glass, Gears) are
+// written with these helpers, in 40 lines or fewer each.
 
 const settings = [
-  { key: 'tol', label: 'Tolerance', kind: 'number', unit: 'px', min: 0.5, max: 20, step: 0.5, default: 3,
-    tip: 'How far a line may move: small keeps detail, large makes it simpler' },
+  { key: 'gap', label: 'Spacing', kind: 'number', unit: 'len', min: 4, max: 100, default: 14,
+    tip: 'How far apart the dots are: small packs them tight, large spreads them out' },
+  { key: 'size', label: 'Dot size', kind: 'number', unit: 'len', min: 0.5, max: 40, default: 3,
+    tip: 'The radius of each dot' },
+  { key: 'wobble', label: 'Wobble', kind: 'toggle', default: false,
+    tip: 'Off: a neat grid. On: each dot nudged a little at random' },
 ];
 
+// Fills the shapes the lasso touches (or the lasso itself) with dots.
 function run(input, h) {
   const out = h.result();
-  const tol = input.values.tol * input.unit;
-  for (const t of input.targets) {
-    if (t.kind === 'text' || t.shape.points.length < 3) continue;
-    const shape = h.toShape(h.simplify(h.flatten(t.shape, tol / 2), tol), t.shape.closed);
-    // Too small to keep its form (or no change): leave it as it is.
-    if (shape.points.length < (shape.closed ? 3 : 2) || shape.points.length >= t.shape.points.length) continue;
-    out.changed.push({ id: t.id, shape });
+  const { gap, size, wobble } = input.values;
+  const where = h.region(input);
+  const rnd = h.random(1);
+  const style = { fill: h.ink(input), stroke: 'none' };
+  for (const p of h.grid(where.box, gap, gap, true)) {
+    const c = wobble ? h.add(p, { x: (rnd() - 0.5) * gap / 2, y: (rnd() - 0.5) * gap / 2 }) : p;
+    if (where.inside(c)) h.draw(out, h.circle(c, size), style, 'Dots');
   }
-  out.note = 'Simplified ' + out.changed.length + ' lines.';
+  out.note = 'Added ' + out.added.length + ' dots.';
   return out;
 }
 `;

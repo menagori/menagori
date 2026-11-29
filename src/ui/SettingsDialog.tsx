@@ -1,17 +1,19 @@
 // Settings window (Velori menu → Settings…): which tools, Properties sections and buttons the Draw
 // and Animate views show, with presets (ui/viewItems.ts), what the pen's buttons do per tool
 // (ui/penButtonPrefs.ts) and the Polish menu's list, recipes and own scripts (ui/polishPrefs.ts,
-// drawn by PolishListSettings in ui/PolishOverlay.tsx). All are saved on this device.
+// drawn by PolishListSettings in ui/PolishOverlay.tsx; a script opened from there is edited in
+// this window, in place of the list: ui/ScriptEditor.tsx). All are saved on this device.
 
 import { useEffect } from 'react';
 import { PEN_ACTIONS, PEN_SLOTS, SLOT_ACTIONS, STROKE_ACTIONS, STROKE_ACTION_LIST, STROKE_SLOTS, penAction, withPenAction, withStrokeAction } from '../core/penButtons';
 import type { PenAction, StrokeAction } from '../core/penButtons';
 import type { ToolId } from '../state/store';
 import { resetPenButtons, setPenButtons, usePenButtons } from './penButtonPrefs';
-import { setUi, useEditor } from '../state/store';
+import { getState, setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { useAllTools } from './Tools';
 import { PolishListSettings } from './PolishOverlay';
+import { SettingsScriptEditor, canLeaveScriptEditor } from './ScriptEditor';
 import {
   OTHER_ITEMS, PRESETS, SECTION_LABELS, TIME_ONLY_SECTIONS, TIME_ONLY_TOOLS,
   applyPreset, secKey, setItemShown, toolKey, useViewPrefs,
@@ -20,16 +22,24 @@ import type { ViewName } from './viewItems';
 
 interface Row { key: string; label: string; needsTime: boolean; locked?: boolean; tip?: string }
 
-const close = () => setUi({ settingsOpen: false });
+/** Closes Settings (and a script being edited in it, asking first if it has unsaved changes). */
+const close = () => { if (getState().scriptEditor && !canLeaveScriptEditor()) return; setUi({ settingsOpen: false, scriptEditor: null }); };
 
 export function SettingsDialog() {
-  const { settingsOpen, settingsTab: tab } = useEditor();
+  const { settingsOpen, settingsTab: tab, scriptEditor } = useEditor();
   const prefs = useViewPrefs();
   const allTools = useAllTools();
-  const setTab = (t: typeof tab) => setUi({ settingsTab: t });
+  const setTab = (t: typeof tab) => {
+    if (t === tab) { if (t === 'polish' && scriptEditor && canLeaveScriptEditor()) setUi({ scriptEditor: null }); return; }
+    if (scriptEditor && !canLeaveScriptEditor()) return;
+    setUi({ settingsTab: t, scriptEditor: null });
+  };
+  // Settings always opens on its lists: a script left open from elsewhere (its own window) is dropped.
+  useEffect(() => { if (settingsOpen && getState().scriptEditor) setUi({ scriptEditor: null }); }, [settingsOpen]);
   useEffect(() => {
     if (!settingsOpen) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); } };
+    // Esc while a script is open is the editor's (back to the list), not ours.
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !getState().scriptEditor) { e.stopImmediatePropagation(); close(); } };
     window.addEventListener('keydown', esc, true);
     return () => window.removeEventListener('keydown', esc, true);
   }, [settingsOpen]);
@@ -58,7 +68,7 @@ export function SettingsDialog() {
           <button type="button" role="tab" id="settings-polish-tab" aria-selected={tab === 'polish'} className={tab === 'polish' ? 'on' : ''} onClick={() => setTab('polish')}>Polish scripts</button>
         </div>
 
-        {tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : <>
+        {scriptEditor ? <SettingsScriptEditor id={scriptEditor} /> : tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : <>
         <p className="settings-intro">
           What the two views show. <b>Draw</b> is for drawing (still pictures always use it), <b>Animate</b> for animating.
           Hiding something only hides it: your projects keep it, a hidden tool's key does nothing, and lessons show everything while they run.

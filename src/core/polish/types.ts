@@ -64,6 +64,11 @@ export interface PolishInput {
   unit: number;
   /** Artboard units per 'len' unit (1 in the editor: artboard px; artboard units per mm in the plot export). */
   size?: number;
+  /**
+   * The box to work in when making new shapes (artboard units): round the lasso; for the selection
+   * round the selected shapes; for the whole drawing the artboard. Set by the editor.
+   */
+  area?: { x: number; y: number; width: number; height: number };
   /** The artboard's background colour: shapes filled with it read as holes (Add bridges). Default white. */
   background?: string;
 }
@@ -104,6 +109,8 @@ export interface PolishScript {
   /** What it does, in one sentence. */
   tip: string;
   settings: SettingSpec[];
+  /** Makes new shapes (Patterns): it runs on an empty spot too, where there is nothing to polish. */
+  makes?: boolean;
   run(input: PolishInput): PolishResult;
   /**
    * A custom script (the user's own JavaScript): `run` is not called; the code runs in a sandbox
