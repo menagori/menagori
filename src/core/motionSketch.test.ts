@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareSamples, sketchKeys, sketchPath, splitHolds, writeSketch } from './motionSketch';
+import { clockStart, keysVary, prepareSamples, pressureValue, sketchKeys, sketchPath, splitHolds, tiltAngle, tiltTurns, valueKeys, writeSketch, writeTrack } from './motionSketch';
 import type { SketchOptions, SketchSample } from './motionSketch';
-import { positionAt } from './interpolate';
+import { positionAt, valueAt } from './interpolate';
 import { curvedSegments } from './motion';
 import { pathNode } from './shapes';
 import { rectPoints } from './pathPoints';
@@ -152,4 +152,59 @@ test('keys are in time order, never two at one moment', () => {
   const s = stroke((u) => ({ x: 300 * u, y: 80 * Math.sin(u * 9) }), 1.2, (v) => v * v);
   const { keys } = mover(s);
   for (let i = 1; i < keys.x.length; i++) assert.ok(keys.x[i].time > keys.x[i - 1].time);
+});
+
+// ---------- Values over time ----------
+
+
+test('a value recorded with the path is on the same clock (Start on move)', () => {
+  const s = [{ x: 0, y: 0, t: 0 }, { x: 0.1, y: 0, t: 0.3 }, ...stroke((u) => ({ x: 100 * u, y: 0 }), 1, undefined, 0.4).slice(1)];
+  const o = { ...O, startOnMove: true };
+  const start = clockStart(s, o)!;
+  assert.ok(Math.abs(start - 0.3) < 1e-9, `${start}`);
+  const keys = valueKeys(s.map((q) => ({ t: q.t, v: q.t })), start, 1, 2, 'rotation', 30, null);
+  assert.equal(keys[0].time, 2);
+  assert.ok(Math.abs((keys[0].value as number) - 0.3) < 1e-9);
+  assert.ok(Math.abs(keys[keys.length - 1].time - (2 + 1.1)) < 1e-3);
+});
+
+test('recorded values become a few keys that stay close to what was drawn', () => {
+  const raw = Array.from({ length: 241 }, (_, i) => ({ t: i / 120, v: 90 * Math.sin((i / 120) * Math.PI) }));
+  const keys = valueKeys(raw, 0, 1, 0, 'rotation', 30, { within: 1 });
+  assert.ok(keys.length < 12, `${keys.length} keys`);
+  for (const q of raw) assert.ok(Math.abs((valueAt(keys, q.t, 0) as number) - q.v) < 1.5, `${q.t}`);
+});
+
+test('Speed ½× halves the time of recorded values too', () => {
+  const keys = valueKeys([{ t: 0, v: 0 }, { t: 2, v: 10 }], 0, 0.5, 1, 'opacity', 30, null);
+  assert.equal(keys[keys.length - 1].time, 2);
+});
+
+test('pressure: a medium press keeps the value; size goes half to one and a half', () => {
+  assert.equal(pressureValue('scale', 0.5, 1), 1);
+  assert.equal(pressureValue('scale', 0, 2), 1);
+  assert.equal(pressureValue('scale', 1, 1), 1.5);
+  assert.equal(pressureValue('opacity', 0.5, 0.8), 0.8);
+  assert.equal(pressureValue('opacity', 1, 0.8), 1);
+});
+
+test('tilt: no lean is no angle; turns follow the lean and carry on past ±180°', () => {
+  assert.equal(tiltAngle(0, 0), null);
+  assert.equal(tiltAngle(30, 0), 0);
+  const s = [170, -170, -150].map((tilt, i) => ({ x: 0, y: 0, t: i, tilt }));
+  assert.deepEqual(tiltTurns([{ x: 0, y: 0, t: -1 }, ...s], 10).map((q) => q.v), [10, 10, 30, 50]);
+});
+
+test('a constant recording changes nothing; writeTrack replaces only the range', () => {
+  assert.equal(keysVary([{ id: 'a', time: 0, value: 1, easing: 'linear' }, { id: 'b', time: 1, value: 1.0001, easing: 'linear' }], 0.001), false);
+  const n = node();
+  n.tracks.opacity = [0, 1, 2, 3].map((t) => ({ id: `o${t}`, time: t, value: 1, easing: 'linear' as const }));
+  writeTrack(n, 'opacity', [{ id: 'n', time: 1.5, value: 0.2, easing: 'linear' }], 1, 2);
+  assert.deepEqual(n.tracks.opacity!.map((k) => k.time), [0, 1.5, 3]);
+});
+
+test('a recorded value holds where the pen stood still (no samples for a while)', () => {
+  const raw = [...Array.from({ length: 31 }, (_, i) => ({ t: i / 60, v: 3 * i })), { t: 1.0, v: 87 }, { t: 1.05, v: 80 }];
+  const keys = valueKeys(raw, 0, 1, 0, 'rotation', 30, { within: 1 });
+  for (const t of [0.6, 0.8, 0.95]) assert.ok(Math.abs((valueAt(keys, t, 0) as number) - 90) < 1, `${t}: ${valueAt(keys, t, 0)}`);
 });

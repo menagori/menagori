@@ -561,32 +561,57 @@ export function ToolOptionsBar() {
     case 'motion': {
       const mo = motionOptions(o);
       const many = motionTargets().length > 1;
+      const path = mo.record === 'path';
       const chip = (on: boolean, label: string, title: string, patch: Partial<ToolOptions>) => (
         <button type="button" className={`btn-chip${on ? ' on' : ''}`} aria-pressed={on} title={title} onClick={() => setToolOptions(patch)}>{label}</button>
       );
       body = (
         <>
-          <label className="opt" title="How closely the path follows your hand: low keeps every wobble, high gives a clean curve with few keys">
+          <div className="seg" role="group" aria-label="Record">
+            {([['path', 'Path', 'Draw where the layers go'], ['rotation', 'Turn', 'Record turning: drag up to turn one way, down the other'], ['scale', 'Size', 'Record size: drag up to grow, down to shrink'], ['opacity', 'Fade', 'Record opacity: drag down to fade out, up to come back']] as const).map(([id, label, tip]) => (
+              <button key={id} type="button" className={mo.record === id ? 'on' : ''} aria-pressed={mo.record === id} title={tip} onClick={() => setToolOptions({ motionRecord: id })}>{label}</button>
+            ))}
+          </div>
+          <label className="opt motion-smoothing" title={path ? 'How closely the path follows your hand: low keeps every wobble, high gives a clean curve with few keys' : 'How closely the keys follow your hand: low keeps every wobble, high gives a few smooth keys'}>
             Smoothing
             <input type="range" min={0} max={100} value={mo.smoothing} onChange={(e) => setToolOptions({ motionSmoothing: parseInt(e.target.value, 10) })} />
           </label>
-          <div className="seg" role="group" aria-label="Timing">
-            {([['drawn', 'As drawn', 'Moves at the speed you drew, pauses included'], ['even', 'Even speed', 'Keeps the path and how long it takes, at a steady speed'], ['ease', 'Eased', 'Keeps the path and how long it takes; starts and stops softly']] as const).map(([id, label, tip]) => (
-              <button key={id} type="button" className={mo.timing === id ? 'on' : ''} aria-pressed={mo.timing === id} title={tip} onClick={() => setToolOptions({ motionTiming: id })}>{label}</button>
-            ))}
-          </div>
+          {path && (
+            <label className="opt" title="As drawn: the speed you drew, pauses included · Even speed: your path at a steady speed · Eased: your path, starting and stopping softly (both take as long as you did)">
+              Timing
+              <select value={mo.timing} onChange={(e) => setToolOptions({ motionTiming: e.target.value as 'drawn' | 'even' | 'ease' })}>
+                <option value="drawn">As drawn</option>
+                <option value="even">Even speed</option>
+                <option value="ease">Eased</option>
+              </select>
+            </label>
+          )}
           <div className="seg" role="group" aria-label="Speed">
             {([[0.5, '½×', 'Draw in slow motion: it plays twice as fast as you drew'], [1, '1×', 'Plays as fast as you drew'], [2, '2×', 'Plays at half the speed you drew: a long, slow move drawn quickly']] as const).map(([v, label, tip]) => (
               <button key={v} type="button" className={mo.speed === v ? 'on' : ''} aria-pressed={mo.speed === v} title={tip} onClick={() => setToolOptions({ motionSpeed: v })}>{label}</button>
             ))}
           </div>
           {chip(mo.startOnMove, 'Start on move', 'The clock starts when the pen first moves, so a pause before you start is not recorded', { motionStartOnMove: !mo.startOnMove })}
-          {chip(mo.turn, 'Turn along', 'The layers turn to face the way they go', { motionTurn: !mo.turn })}
-          {chip(mo.loop, 'Loop', 'If you end near where you started, the path ends exactly there, so it can play round and round', { motionLoop: !mo.loop })}
+          {path && chip(mo.turn, 'Turn along', 'The layers turn to face the way they go', { motionTurn: !mo.turn })}
+          {path && chip(mo.loop, 'Loop', 'If you end near where you started, the path ends exactly there, so it can play round and round', { motionLoop: !mo.loop })}
+          {/* Pen-only: shown in Tablet mode (the bar is long enough without it). */}
+          {path && getState().tabletMode && (
+            <label className="opt" title="With a pen: pressing harder makes the layers bigger or more solid (a medium press keeps them as they are), and leaning the pen another way turns them. A mouse does neither">
+              Pen
+              <select value={`${mo.pressure}${mo.tilt ? '+tilt' : ''}`} onChange={(e) => { const [pr, tl] = e.target.value.split('+'); setToolOptions({ motionPressure: pr as 'none' | 'scale' | 'opacity', motionTilt: tl === 'tilt' }); }}>
+                <option value="none">Nothing</option>
+                <option value="scale">Pressure: size</option>
+                <option value="opacity">Pressure: opacity</option>
+                <option value="none+tilt">Tilt: turn</option>
+                <option value="scale+tilt">Size and turn</option>
+                <option value="opacity+tilt">Opacity and turn</option>
+              </select>
+            </label>
+          )}
           {many && (
             <NumberOption label="One after another" title="With several layers selected: each one starts this many seconds after the one before (0: all together)" value={mo.gap} min={0} max={10} step={0.05} suffix="s" onChange={(v) => setToolOptions({ motionGap: Math.max(0, v) })} />
           )}
-          <Hint>{motionTargets().length ? 'Draw the path: the selected layers follow your pen, at the speed you draw · hold still to pause · draw again over the same time to redo it' : 'Select what should move, then draw its path here'}</Hint>
+          <Hint>{!motionTargets().length ? 'Select what should move, then draw its path here' : path ? 'Draw the path: the selected layers follow your pen, at the speed you draw · hold still to pause · draw again over the same time to redo it' : 'Drag up and down anywhere: the value follows while the playhead runs · hold still to keep it · draw again over the same time to redo it'}</Hint>
         </>
       );
       break;

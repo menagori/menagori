@@ -10,13 +10,17 @@
 // layers in different groups.
 
 import { fitCurves } from './curveFit';
+import { reduceTrack } from './keyReduce';
 import { ease } from './easing';
 import { newId } from './ids';
 import { sortKeys } from './interpolate';
-import type { Bezier, EasingName, Keyframe, SceneNode, Vec } from './types';
+import type { Bezier, EasingName, Keyframe, PropName, SceneNode, Vec } from './types';
 
-/** A pointer sample: artboard position, seconds since the press (real time, before Speed). */
-export interface SketchSample { x: number; y: number; t: number }
+/**
+ * A pointer sample: artboard position, seconds since the press (real time, before Speed); with a
+ * pen also its pressure (0…1) and which way it leans (degrees, `tiltAngle`).
+ */
+export interface SketchSample { x: number; y: number; t: number; p?: number; tilt?: number }
 
 /** As drawn (your speed, pauses kept), Even speed, or Ease in and out (path kept, timing replaced). */
 export type SketchTiming = 'drawn' | 'even' | 'ease';
@@ -401,6 +405,112 @@ export function rawPath(raw: SketchSample[], o: SketchOptions, step = 1 / 60): S
     const prev = out[out.length - 1];
     if (prev && q.t - prev.t < step && q !== s[s.length - 1]) continue;
     out.push({ t: prev && q.t - prev.t < MIN_GAP ? prev.t + MIN_GAP : q.t, p: { x: q.x, y: q.y }, easing: 'linear' });
+  }
+  return out;
+}
+
+// ---------- Values over time: pen pressure, tilt, and Record a value ----------
+
+/** A number recorded over drawn time (seconds since the press, before Speed). */
+export interface ValueSample { t: number; v: number }
+
+/**
+ * The drawn time at which the clock starts: the press, or with *Start on move* the last moment
+ * the pen was still on its first spot. Null when it never moved. The path and every recorded
+ * value use this, so they line up.
+ */
+export function clockStart(raw: SketchSample[], o: SketchOptions): number | null {
+  const pts = raw.filter((s) => Number.isFinite(s.x) && Number.isFinite(s.y) && Number.isFinite(s.t));
+  if (pts.length < 2) return null;
+  const start = pts[0];
+  const moved = pts.findIndex((s) => dist(s, start) > START_PX * o.unit);
+  if (moved < 0) return null;
+  if (!o.startOnMove) return pts[0].t;
+  let first = 0;
+  for (let k = 1; k < moved; k++) if (dist(pts[k], start) < 0.25 * o.unit) first = k;
+  return pts[first].t;
+}
+
+/** How closely recorded values are kept, from Smoothing (0…100): a Fewer keyframes closeness. */
+export const valueCloseness = (smoothing: number) => 0.2 + (Math.max(0, Math.min(100, smoothing)) / 100) * 2;
+
+/**
+ * Keys for a value recorded over time, starting at animation time `t0` on the path's clock
+ * (`start` from `clockStart`, × Speed). Dense keys (at most one per 1/60 s); with `reduce` they
+ * become a few keys with fitted curves (`keyReduce.reduceTrack`, closeness `within`).
+ */
+export function valueKeys(raw: ValueSample[], start: number, speed: number, t0: number, prop: PropName, fps: number, reduce: { within: number } | null): Keyframe[] {
+  const s = raw.filter((q) => Number.isFinite(q.v) && Number.isFinite(q.t));
+  if (!s.length) return [];
+  // The value when the clock started, then every sample after it.
+  let i = 0;
+  while (i + 1 < s.length && s[i + 1].t <= start) i++;
+  const pts: { t: number; v: number }[] = [{ t: 0, v: s[i].v }];
+  let lastAt = 0, lastV = s[i].v;
+  for (let k = i + 1; k < s.length; k++) {
+    const at = (s[k].t - start) * speed;
+    // No samples for a while: the pen stood still, so the value held (as for the path).
+    if (at - lastAt >= HOLD_S * speed) {
+      const prev = pts[pts.length - 1], hold = at - Math.min((at - lastAt) / 2, speed / 60);
+      if (prev.t < lastAt - 1e-9) pts.push({ t: lastAt, v: lastV });
+      pts.push({ t: Math.max(hold, pts[pts.length - 1].t + MIN_GAP), v: lastV });
+    }
+    lastAt = at; lastV = s[k].v;
+    const prev = pts[pts.length - 1];
+    if (at - prev.t < 1 / 60 && k < s.length - 1) continue;
+    pts.push({ t: Math.max(at, prev.t + MIN_GAP), v: s[k].v });
+  }
+  const keys: Keyframe[] = pts.map((q) => ({ id: newId('k'), time: Number((t0 + q.t).toFixed(4)), value: Math.round(q.v * 10000) / 10000, easing: 'linear' }));
+  if (keys.length === 1) keys.push({ ...keys[0], id: newId('k'), time: keys[0].time + MIN_GAP });
+  if (!reduce) return keys;
+  return reduceTrack(keys, prop, fps, { within: reduce.within, any: true }) ?? keys;
+}
+
+/** Whether recorded keys change anything (a mouse's pressure, a pen held upright: no). */
+export const keysVary = (keys: Keyframe[], eps: number) => keys.some((k) => Math.abs((k.value as number) - (keys[0].value as number)) > eps);
+
+/** Puts recorded keys of one property on a node: its keys from `from` to `to` go, the new ones go in. */
+export function writeTrack(node: SceneNode, prop: PropName, keys: Keyframe[], from: number, to: number): void {
+  const eps = 1e-4;
+  const kept = (node.tracks[prop] ?? []).filter((k) => k.time < from - eps || k.time > to + eps);
+  node.tracks[prop] = sortKeys([...kept, ...keys]);
+}
+
+/**
+ * Pen pressure as a property value, from the layer's own value `base`: a medium press (0.5)
+ * keeps it; Size goes from half (no pressure) to one and a half times (full); Opacity from
+ * nothing to twice the base (at most 1).
+ */
+export function pressureValue(prop: 'scale' | 'opacity', p: number, base: number): number {
+  const q = Math.max(0, Math.min(1, p));
+  return prop === 'scale' ? base * (0.5 + q) : Math.min(1, base * 2 * q);
+}
+
+/** Which way a pen leans (degrees, 0 = to the right, 90 = towards you), or null when upright or unknown. */
+export function tiltAngle(tiltX: number | undefined, tiltY: number | undefined): number | null {
+  if (!tiltX && !tiltY) return null;
+  if (Math.hypot(tiltX ?? 0, tiltY ?? 0) < 5) return null;
+  return (Math.atan2(tiltY ?? 0, tiltX ?? 0) * 180) / Math.PI;
+}
+
+/**
+ * Tilt angles as Rotation values: the layer turns as much as the pen's lean turned since the
+ * first sample that had one, continuing across ±180° rather than jumping back. Samples without
+ * a lean keep the last turn.
+ */
+export function tiltTurns(samples: SketchSample[], base: number): ValueSample[] {
+  const out: ValueSample[] = [];
+  let first: number | null = null, prev: number | null = null, turn = 0;
+  for (const s of samples) {
+    if (s.tilt !== undefined && s.tilt !== null) {
+      if (first === null) { first = s.tilt; prev = s.tilt; }
+      let d = s.tilt - prev!;
+      while (d > 180) d -= 360;
+      while (d < -180) d += 360;
+      turn += d;
+      prev = s.tilt;
+    }
+    out.push({ t: s.t, v: base + turn });
   }
   return out;
 }

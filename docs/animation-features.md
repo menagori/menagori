@@ -9,7 +9,7 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
 | Keyframes and easing | Any property animates by keying it; named easings or a custom curve with overshoot | `core/keyframes.ts`, `core/easing.ts`, `core/interpolate.ts` |
 | Effects (presets) | One-click entrances, exits, emphasis, loops and text effects that stay editable: they write keyframes, grouped as a bar | `core/presets.ts`, `core/effects.ts`, `ui/EffectsPanel.tsx` |
 | Motion paths | Curved position paths with handles on the X keys, auto-orient, speed measured along the curve | `core/motion.ts`, `ui/MotionPathOverlay.tsx` |
-| Motion pencil | Draw a path with timing (⇧N): the selected layers follow it at the speed you drew, holds included; one stroke → a fitted motion path with custom easings | `core/motionSketch.ts`, `ui/MotionSketchOverlay.tsx` |
+| Motion pencil | Draw a path with timing (⇧N): the selected layers follow it at the speed you drew, holds included; one stroke → a fitted motion path with custom easings. Pen pressure → size / opacity, tilt → turn; or record Turn / Size / Fade by dragging up and down | `core/motionSketch.ts`, `ui/MotionSketchOverlay.tsx` |
 | Width / Height | Grow shapes around the pivot without scaling strokes or corners | `core/size.ts` |
 | Stretch | Squash and stretch along a direction, keeping the area; the direction is outside the rotation (a spinning ball squashes against the floor). Stretch and Direction are keyed together | `core/stretch.ts`, `actions.setPropOn` |
 | Generators | Settings that write keys (physics, constraints, springs, skins); the user's keys stay under the result, editable | `core/generators.ts`, `core/bake.ts`, `core/rigSpace.ts` ([architecture](architecture.md#generators-coregeneratorsts)) |
@@ -86,8 +86,22 @@ The plan and what is still to come: [plans/motion-pencil-and-scripts.md](plans/m
   s; each layer starts that much after the one before, in selection order, the same path
   relative to its own start, with a key holding it at the start until its turn; shown with
   several layers selected).
-- **Not handled yet:** physical layers (physics rewrites their X / Y from its start), pressure
-  and tilt, recording other properties (plan Phase 1b).
+- **Record a value** (`toolOptions.motionRecord`: *Path* / *Turn* / *Size* / *Fade*): instead of
+  a path, dragging records Rotation, Scale or Opacity from the layer's value at the playhead:
+  screen pixels up from the press × `PER_PX` (1° / 0.5 % / 0.5 % per px; Scale at least 0.01,
+  Opacity 0…1). Same clock, Speed, *Start on move* and undo step as a path.
+- **Pen pressure and tilt** (Path only, a `pointerType: 'pen'` stroke; the *Pen* choice shows in
+  Tablet mode): samples carry `p` (pressure) and `tilt` (`tiltAngle`: which way the pen leans,
+  null under 5° of lean). Pressure → Size (`pressureValue`: base × 0.5…1.5) or Opacity (base ×
+  2p, at most 1): a medium press (0.5) keeps the layer as it is. Tilt → Rotation (`tiltTurns`:
+  the lean's change since the first leaning sample, carried on past ±180°). A recording that
+  doesn't vary (`keysVary`: a mouse, an upright pen) writes nothing.
+- **Values over time (`valueKeys`)** run on the path's clock (`clockStart`: the press, or the
+  last still moment with *Start on move*), × Speed, dense (at most one per 1/60 s) while
+  drawing, and on release reduced with *Fewer keyframes* (`keyReduce.reduceTrack`, closeness
+  `valueCloseness(Smoothing)`: 0.2 … 2.2). A gap with no samples for `HOLD_S` holds the value,
+  as for the path. `writeTrack` replaces the property's keys inside the recorded range.
+- **Not handled yet:** physical layers (physics rewrites their X / Y from its start).
 
 ## Play backwards (`retime.reverseRange`, `actions.playBackwards`)
 

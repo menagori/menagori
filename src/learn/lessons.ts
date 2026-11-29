@@ -258,7 +258,8 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Draw on the artboard where the layer should go: start slowly, speed up, and hold still for a moment on the way. The layer follows your pen while the playhead runs.', target: 'svg.artboard', done: (s, c) => !!sel(s) && pathTimes(sel(s)!) >= 2 && !same(sel(s)!.tracks.x, byId(c.start, s.selectedId)?.tracks.x) },
       { text: 'Press **Play**: it moves exactly as you drew it, and waits where you held still.', target: '.play-btn', done: (s) => s.playing },
       { text: 'Pick **½×** above the canvas and draw again from the same moment: you draw in slow motion, and it plays twice as fast. Drawing over the same time replaces only that stretch.', target: '.tool-options', done: (s, c) => s.toolOptions.motionSpeed === 0.5 && !same(sel(s)?.tracks.x, byId(c.start, s.selectedId)?.tracks.x), optional: true },
-      { text: '**Even speed** keeps your path but moves steadily; **Eased** starts and stops softly. **Loop** closes a path that ends near its start, and with several layers selected **One after another** starts each a little later. Drawing past the end makes the animation longer. Press **Finish**.', target: '.tool-options' },
+      { text: 'Pick **Turn** at the start of the bar and drag up and down: the layer turns as you go, while the playhead runs (**Size** and **Fade** work the same way). Pick **Path** again when you are done.', target: '.tool-options', done: (s) => (sel(s)?.tracks.rotation?.length ?? 0) >= 2, optional: true },
+      { text: '**Timing: Even speed** keeps your path but moves steadily; **Eased** starts and stops softly. **Loop** closes a path that ends near its start, and with several layers selected **One after another** starts each a little later. Drawing past the end makes the animation longer. Press **Finish**.', target: '.tool-options' },
     ],
   },
   {

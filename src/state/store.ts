@@ -85,6 +85,12 @@ export interface ToolOptions extends ShapeOptions {
   motionLoop?: boolean;
   /** Motion pencil, several layers: one after another, this many seconds apart (0: together). */
   motionGap?: number;
+  /** Motion pencil: draw a path, or record Turn / Size / Opacity by dragging up and down (default 'path'). */
+  motionRecord?: 'path' | 'rotation' | 'scale' | 'opacity';
+  /** Motion pencil with a pen: its pressure sets Size or Opacity while drawing a path (default 'none'). */
+  motionPressure?: 'none' | 'scale' | 'opacity';
+  /** Motion pencil with a pen: leaning it turns the layers. */
+  motionTilt?: boolean;
   lpFromRef?: boolean;
   lpPalette?: number;
   lpSnap?: boolean;
