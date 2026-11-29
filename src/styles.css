@@ -906,6 +906,9 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 /* Timeline: a generator's bar (physics…): made from settings, so it can't be dragged. */
 .span-bar.gen { background: repeating-linear-gradient(135deg, #fff7ed 0 6px, #ffedd5 6px 12px); border-color: #fdba74; cursor: pointer; }
 .span-bar.gen .gen-dot { position: absolute; top: 50%; width: 4px; height: 4px; margin-top: -2px; border-radius: 50%; background: #c2410c; opacity: .45; pointer-events: none; }
+.span-bar.force { background: #f3e8ff; border-color: #c4b5fd; color: #5b21b6; cursor: grab; }
+.span-bar.force.selected { background: #e9d5ff; border-color: #7c3aed; }
+.span-bar.force .force-tick { position: absolute; top: 3px; bottom: 3px; width: 2px; border-radius: 1px; background: #7c3aed; opacity: .6; pointer-events: none; }
 
 /* Settings window */
 .settings-modal { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }

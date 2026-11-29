@@ -252,6 +252,48 @@ function comeTogetherShowcase(): Project {
   return d;
 }
 
+// ---------- 30: shockwave ----------
+
+function shockwaveShowcase(): Project {
+  // A field of dots; a Shockwave in the middle at 0.4 s: the ring spreads out at 500 px/s, so
+  // the dots near it go first and the far ones after, softer the further they are. No gravity,
+  // a little air drag, so the dots drift to a stop as a hollow ring.
+  const dots: SceneNode[] = [];
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 13; c++) {
+    const x = 85 + c * 52 + (r % 2) * 26, y = 69 + r * 52;
+    dots.push(ball(x, y, 7, `Dot ${dots.length + 1}`, ['#0ea5e9', '#0284c7', '#38bdf8'][(r + c) % 3]));
+  }
+  const field = group('Field', dots);
+  const wave = { ...emptyGroup('Shockwave', { x: 410, y: 225 }), id: newId() };
+  const p = project('Physics: shockwave', [field, wave], { duration: 3, guides: [floor(446), floor(4), wall(4), wall(796)] });
+  return withPhysics(p, dots.map((node) => ({ node, bounciness: 0.5, friction: 0.2, airDrag: 1.2, squash: 0 })), { gravity: 0 }, [
+    { node: wave, kind: 'push', when: 'once', strength: 700, reach: 500, fade: 0.5, spread: 500, at: 0.4 },
+  ]);
+}
+
+// ---------- 31: black hole ----------
+
+function blackHoleShowcase(): Project {
+  // Confetti scattered round the middle; a Black hole (a pull with 80 % swirl) from 0.3 s: the
+  // pieces swing round it clockwise and spiral in, bumping into each other as they pile up.
+  const palette = ['#f97316', '#0ea5e9', '#16a34a', '#e11d48', '#7c3aed', '#eab308'];
+  const bits: SceneNode[] = [];
+  for (let i = 0; i < 30; i++) {
+    // Spread evenly round the hole (golden angle), 110–330 px out.
+    const a = i * 2.39996, r = 110 + 220 * Math.sqrt(i / 29);
+    const w = 14 + (i % 3) * 6, x = 400 + Math.cos(a) * r * 1.15 - w / 2, y = 225 + Math.sin(a) * r * 0.6 - w / 2;
+    const n = shape(i % 2 ? 'rect' : 'polygon', x, y, w, i % 2 ? w * 0.5 : w, `Confetti ${i + 1}`, palette[i % palette.length], 'none', 0, { sides: 3 });
+    n.base.rotation = (i * 37) % 180;
+    bits.push(n);
+  }
+  const confetti = group('Confetti', bits);
+  const hole = { ...emptyGroup('Black hole', { x: 400, y: 225 }), id: newId() };
+  const p = project('Physics: black hole', [confetti, hole], { duration: 4, background: '#1c1917' });
+  return withPhysics(p, bits.map((node) => ({ node, bounciness: 0.2, friction: 0.3, airDrag: 0.1, squash: 0 })), { gravity: 0 }, [
+    { node: hole, kind: 'pull', when: 'steady', strength: 500, reach: 0, fade: 0, swirl: 0.8, at: 0.3, until: 4 },
+  ]);
+}
+
 // ---------- write ----------
 
 export const PHYSICS_SHOWCASES: [string, () => Project][] = [
@@ -263,6 +305,8 @@ export const PHYSICS_SHOWCASES: [string, () => Project][] = [
   ['21-physics-falling-shapes', shapesShowcase],
   ['28-physics-force-points', forcePointsShowcase],
   ['29-physics-come-together', comeTogetherShowcase],
+  ['30-physics-shockwave', shockwaveShowcase],
+  ['31-physics-black-hole', blackHoleShowcase],
 ];
 
 if (process.argv[1]?.includes('makePhysicsShowcases')) {

@@ -66,10 +66,24 @@ parent move it. Empty groups draw nothing anywhere, so nothing else needed to ch
 exports or FoxPack. Plan and later phases (Backwards, swirl, pulse, Go home):
 [plans/force-points.md](plans/force-points.md).
 
-`ForceSettings`: `kind` ('push' | 'pull'), `when` ('once': a kick at `at`; 'steady': from `at`
-to `until`), `strength` (once: px/s of speed given; steady: px/s², like gravity), `reach` (px;
-0 = everywhere), `fade` (0…1), `only` (body ids; absent = all). Defaults: `defaultForce` = the
-*Burst* preset.
+`ForceSettings`: `kind` ('push' | 'pull'), `when` ('once': a kick at `at`; 'pulse': a kick
+every `every` s from `at` while before `until`; 'steady': from `at` to `until`, shown as
+*Steady*), `strength` (kicks: px/s of speed given; steady: px/s², like gravity), `reach` (px;
+0 = everywhere), `fade` (0…1), `swirl` (−1…1), `spread` (px/s, kicks only; 0 = at once), `only`
+(body ids; absent = all). Defaults: `defaultForce` = the *Burst* preset. `kickTimes(f, end)`
+lists a force's kicks.
+
+- **Kicks are waves** (`simulate.ts`): each kick starts a wave from where the point is at its
+  moment; the wave reaches a layer once `spread × (t − kick)` is as far as the layer is now
+  (every layer at once when spread is 0), and kicks each layer once, from the wave's centre.
+  A layer it reaches while kinematic (or an obstacle, or out of reach) is passed over for good.
+- **Swirl**: a kick is turned sideways by swirl × 90° (`forceDirection`; the tangent (−y, x) is
+  clockwise on the artboard). A steady force is different: the pull or push stays at full
+  strength and a *vortex* steers each layer's speed round the point towards swirl × √(a·d)
+  (the speed a circle needs at that distance, a = the force there), at `SWIRL_RATE` = 4 /s,
+  capped at 2a. So swirl 1 with a pull circles (*Orbit*), less spirals in (*Black hole*), and
+  nothing speeds up for ever (a plain sideways acceleration kept pumping speed in: pieces flew
+  off). The pull's soft last 8 px (`NEAR`) is for steady pulls only.
 
 - **Strength by distance** (`forceFactor`): 1 within reach at fade 0; with fade, a smoothstep
   down to `1 − fade` at the edge; 0 past reach. Not 1/d²: nothing near the point flies off at a
@@ -83,8 +97,12 @@ to `until`), `strength` (once: px/s of speed given; steady: px/s², like gravity
 - Only **dynamic** bodies feel it: a *time* body before its start (kinematic) and *Never*
   obstacles don't; a *when hit* body that is asleep is woken by it (that is its start). A
   hidden force point, one whose layer is gone and strength 0 do nothing.
-- Presets (`FORCES`, the **Kind** menu `#fp-kind`): Burst, Gather, Magnet, Blower;
-  `forcePresetOf` recognises one from the values (*Custom* otherwise), like materials.
+- Presets (`FORCES`, the **Kind** menu `#fp-kind`): Burst, Shockwave, Heartbeat, Gather, Magnet,
+  Black hole, Orbit, Blower, Bulldozer; `forcePresetOf` recognises one from the values
+  (*Custom* otherwise; the pulse gap only counts for pulses, the spread only for kicks).
+- Timeline: a force point's row has a bar for when it acts (`Bar.kind` 'force' in
+  `Timeline.tsx`, a tick per kick); drag moves it, the edges set From and To (not for *Once*),
+  snapped to frames, one undo step (`startForceDrag`).
 - *Optimize* keeps force points (it removes other empty groups).
 
 ## Backwards
@@ -158,11 +176,11 @@ targets `#ph-material`.
   Direction, `ARROW` = 0.2 px per px/s, one undo step), solid guides in `CanvasAids.tsx`
   (thick dashed, visible with rulers off, right-click toggles), right-click menu
   (*Make physical* / *Remove physics*), the timeline's **Physics** bar on each body row.
-- Force points: Properties → **Force point** (`ForceSection`, `data-sec="force"`, ids `fp-*`;
+- Force points: Properties → **Force point** (`ForceSection`, `data-sec="force"`, ids `fp-*`; When is Once / Pulse / Steady;
   the Physics and Pouch sections are hidden for a force point), **Add force point** in the
   Physics section and the right-click menu (*Add force point here* on empty canvas: at the
   click), `ForceOverlay` in `PhysicsOverlay.tsx` (a target per force point, arrows out or in,
-  the reach ring; click selects, drag moves (Shift: straight), the ring's handle sets Reach;
+  the reach ring; the arrows point the way a kick goes there, swirl included; click selects, drag moves (Shift: straight), the ring's handle sets Reach;
   faint once the force is over at the playhead), a target icon in Layers.
 - Lesson `physics` (after `pouch`; an optional *Add force point* step), tip on the first physical layer.
 
@@ -181,6 +199,8 @@ FoxPack parity page. Animated SVG sizes as of writing:
 | 21 falling shapes | 18 outlines, a fixed shelf and a spinning paddle (an animated obstacle), stars as hulls | 93 KB |
 | 28 force points | a tiled badge (one group) bursts from a force point in space, bounces off four guides, then a Gather point pulls the tiles into a heap | 77 KB |
 | 29 come together | a heart of 39 dots: a Burst at 0 s with Backwards on, so the dots fly in from all over and land on the heart at 2 s (physics ends there), then hold | 87 KB |
+| 30 shockwave | 91 dots; a kick spreading at 500 px/s from the middle, softer further out | 235 KB |
+| 31 black hole | 30 pieces of confetti round a pull with 80 % swirl: they spiral into a turning heap (dark background) | 107 KB |
 
 Choreography is found by looking: render a contact sheet of frames (paused `staticSvg` at
 12 moments) after changing a scene; small changes in throw or positions change everything.
@@ -204,7 +224,8 @@ worker for big piles (the plan's §7), as previews during drags.
   start and end, a moving point, *only these*, hidden, waking *when hit*, not pushing kinematic
   bodies or obstacles, same keys every run, presets, Optimize keeps them; backwards: lands on
   the drawing and starts where the forward run ends, the shared window and own keys before it,
-  a *when hit* layer ending exactly where it waited).
+  a *when hit* layer ending exactly where it waited; swirl's direction, Black hole spiralling
+  in and Orbit circling, pulse kicks, a kick spreading out).
 - Backwards writes the same run mirrored: it never changes what the engine does.
 - Tests: `src/core/physics/physics.test.ts` (obstacles keep their keys and push, bounce height ≈ bounciness² · drop, rest on the
   floor, ≤ ~4 keys per bounce, same keys every run, a box toppling flat, a stack of five

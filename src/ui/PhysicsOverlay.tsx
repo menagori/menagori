@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { lookupNode } from '../core/tree';
 import { toParentProps, worldAngle, worldPivot } from '../core/rigSpace';
-import { physicsSettings } from '../core/physics/settings';
+import { forceDirection, physicsSettings } from '../core/physics/settings';
 import { setPosition } from '../state/actions';
 import type { Mat2D } from '../core/drawList';
 import { bodyOf, physicsOf, setBody, setForce } from '../state/physics';
@@ -126,14 +126,15 @@ export function ForceOverlay() {
         if (!node || node.hidden) return null;
         const at = worldPivot(project.nodes, node, time), c = scr(at);
         const sel = selectedId === f.id;
-        const active = f.when === 'once' ? time <= f.at + 0.25 : time < f.until;
+        const active = f.when === 'once' ? time <= f.at + 0.25 + (f.spread > 0 && f.reach > 0 ? f.reach / f.spread : 0) : time < f.until;
         const r = f.reach * k;
-        // Four arrows, out for a push, in for a pull.
+        // Four arrows the way the force pushes there: out for a push, in for a pull, turned by the swirl.
         const arrows = [0, 1, 2, 3].map((i) => {
-          const a = (i * Math.PI) / 2 + Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
-          const [r0, r1] = f.kind === 'push' ? [13, 24] : [24, 13];
-          const tip = { x: c.x + ca * r1, y: c.y + sa * r1 }, back = (s: number) => `${tip.x - ca * 5 * Math.sign(r1 - r0) + -sa * s} ${tip.y - sa * 5 * Math.sign(r1 - r0) + ca * s}`;
-          return `M${c.x + ca * r0} ${c.y + sa * r0}L${tip.x} ${tip.y}M${back(4)}L${tip.x} ${tip.y}L${back(-4)}`;
+          const a = (i * Math.PI) / 2 + Math.PI / 4, mid = { x: c.x + Math.cos(a) * 19, y: c.y + Math.sin(a) * 19 };
+          const u = forceDirection(f, Math.cos(a), Math.sin(a), 1);
+          const tail = { x: mid.x - u.x * 6, y: mid.y - u.y * 6 }, tip = { x: mid.x + u.x * 6, y: mid.y + u.y * 6 };
+          const back = (s: number) => `${tip.x - u.x * 5 - u.y * s} ${tip.y - u.y * 5 + u.x * s}`;
+          return `M${tail.x} ${tail.y}L${tip.x} ${tip.y}M${back(4)}L${tip.x} ${tip.y}L${back(-4)}`;
         });
         const startMove = (e: React.PointerEvent) => {
           if (e.button !== 0) return;

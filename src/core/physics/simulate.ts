@@ -14,10 +14,12 @@ import type { Generator, Project, SceneNode, Vec } from '../types';
 import type { PhysicsBackend, PhysicsWorld } from './backend';
 import { bodyShapeAt } from './bodyShape';
 import type { BodyShape } from './bodyShape';
-import { forceFactor, GUIDE_BOUNCINESS, GUIDE_FRICTION, physicsSettings } from './settings';
+import { forceDirection, forceFactor, GUIDE_BOUNCINESS, GUIDE_FRICTION, kickTimes, physicsSettings } from './settings';
 import type { BodySettings, ForceSettings } from './settings';
 
 export const STEP = 1 / 240;
+/** How fast a steady swirl brings the sideways speed to what it wants (per second). */
+const SWIRL_RATE = 4;
 /** A pull fades out within this many px of its point. */
 const NEAR = 8;
 /** Solid guides reach this far past the artboard. */
@@ -98,25 +100,62 @@ export function simulate(project: Project, g: Generator, backend: PhysicsBackend
 
   // Force points: the shown ones whose layer is there.
   const forces = s.forces.map((f) => ({ f, node: findNode(project.nodes, f.id) })).filter((x): x is { f: ForceSettings; node: SceneNode } => !!x.node && !x.node.hidden && x.f.strength !== 0);
-  const kicked = new Set<ForceSettings>();
+  // Kicks ('once', 'pulse'): each becomes a wave from where the point is at its moment, reaching a
+  // layer when it has spread as far as the layer is (at once when Spreads at is 0). Each wave
+  // kicks each layer once.
+  type Wave = { f: ForceSettings; t: number; at: Vec; done: Set<number> };
+  const pending = forces.flatMap(({ f, node }) => kickTimes(f, end).map((t) => ({ f, node, t }))).sort((a, b) => a.t - b.t);
+  let waves: Wave[] = [];
+  /** Push or kick one layer: from `at`, its share `k` of the force; false when it doesn't reach. */
+  const push = (f: ForceSettings, at: Vec, l: Live, kick: boolean): boolean => {
+    if (l.settings.start === 'never' || !world.isDynamic(l.index) || (f.only && !f.only.includes(l.id))) return false;
+    const c = world.centre(l.index), dx = c.x - at.x, dy = c.y - at.y, d = Math.hypot(dx, dy);
+    // Right on the point there is no way out (or in): nothing.
+    if (d < 1e-6) return false;
+    // A steady pull eases off in the last few pixels, so a piece settles on the point instead of shaking across it.
+    const k = forceFactor(f, d) * (f.kind === 'pull' && !kick ? Math.min(1, d / NEAR) : 1);
+    if (k <= 0) return false;
+    const a = f.strength * k;
+    if (kick) { const u = forceDirection(f, dx, dy, d); world.kick(l.index, { x: a * u.x, y: a * u.y }); return true; }
+    // Steady: straight out or in at full strength, plus a vortex: the sideways speed is steered
+    // towards swirl × the speed a circle at this distance needs (√(a·d)), so swirl 1 circles,
+    // less spirals in (pull) or out (push), and nothing speeds up for ever.
+    const sign = f.kind === 'push' ? 1 : -1, rx = dx / d, ry = dy / d;
+    let ax = sign * a * rx, ay = sign * a * ry;
+    if (f.swirl) {
+      const tx = -ry, ty = rx, vt = world.velocity(l.index).v.x * tx + world.velocity(l.index).v.y * ty;
+      const want = Math.max(-1, Math.min(1, f.swirl)) * Math.sqrt(a * d);
+      const at = Math.max(-2 * a, Math.min(2 * a, (want - vt) * SWIRL_RATE));
+      ax += at * tx; ay += at * ty;
+    }
+    world.accelerate(l.index, { x: ax, y: ay });
+    return true;
+  };
   const applyForces = (t: number) => {
+    // Steady forces.
     for (const { f, node } of forces) {
-      const once = f.when === 'once';
-      if (once ? kicked.has(f) || t < f.at - 1e-9 : t < f.at - 1e-9 || t >= f.until - 1e-9) continue;
-      if (once) kicked.add(f);
-      const at = worldPivot(project.nodes, node, t), sign = f.kind === 'push' ? 1 : -1;
+      if (f.when !== 'steady' || t < f.at - 1e-9 || t >= f.until - 1e-9) continue;
+      const at = worldPivot(project.nodes, node, t);
+      for (const l of live) push(f, at, l, false);
+    }
+    // Kicks whose moment has come start a wave.
+    while (pending.length && pending[0].t <= t + 1e-9) {
+      const { f, node, t: tk } = pending.shift()!;
+      waves.push({ f, t: tk, at: worldPivot(project.nodes, node, tk), done: new Set() });
+    }
+    for (const w of waves) {
+      const radius = w.f.spread > 0 ? w.f.spread * (t - w.t) : Infinity;
       for (const l of live) {
-        if (l.settings.start === 'never' || !world.isDynamic(l.index) || (f.only && !f.only.includes(l.id))) continue;
-        const c = world.centre(l.index), dx = c.x - at.x, dy = c.y - at.y, d = Math.hypot(dx, dy);
-        // Right on the point there is no way out (or in): nothing.
-        if (d < 1e-6) continue;
-        // A pull eases off in the last few pixels, so a piece settles on the point instead of shaking across it.
-        const k = forceFactor(f, d) * (f.kind === 'pull' ? Math.min(1, d / NEAR) : 1);
-        if (k <= 0) continue;
-        const v = { x: (sign * f.strength * k * dx) / d, y: (sign * f.strength * k * dy) / d };
-        if (once) world.kick(l.index, v); else world.accelerate(l.index, v);
+        if (w.done.has(l.index)) continue;
+        const c = world.centre(l.index);
+        if (Math.hypot(c.x - w.at.x, c.y - w.at.y) > radius) continue;
+        // Reached: kicked now, or never (out of reach, an obstacle, still kinematic).
+        push(w.f, w.at, l, true);
+        w.done.add(l.index);
       }
     }
+    // A wave is over once it has reached every layer, or gone past its reach.
+    waves = waves.filter((w) => w.done.size < live.length && !(w.f.reach > 0 && w.f.spread > 0 && w.f.spread * (t - w.t) > w.f.reach + 1));
   };
 
   const steps = Math.ceil(end / STEP - 1e-9);

@@ -52,9 +52,10 @@ export interface ForceSettings {
   kind: 'push' | 'pull';
   /**
    * 'once': a kick at `at` (strength = px/s of speed given at the point).
+   * 'pulse': a kick every `every` s from `at` until `until`.
    * 'steady': from `at` to `until` (strength = px/s² at the point, like gravity).
    */
-  when: 'once' | 'steady';
+  when: 'once' | 'pulse' | 'steady';
   strength: number;
   /** Seconds. */
   at: number;
@@ -64,6 +65,16 @@ export interface ForceSettings {
   reach: number;
   /** 0 = the same everywhere in reach … 1 = softer further away, nothing at the edge. */
   fade: number;
+  /**
+   * −1…1: layers also go round the point (positive: clockwise on the artboard). A kick is turned
+   * sideways by swirl × 90°. A steady force steers each layer's speed round the point towards
+   * swirl × the speed of a circle at its distance: with a pull, 1 circles, less spirals in.
+   */
+  swirl: number;
+  /** Seconds between kicks ('pulse'). */
+  every: number;
+  /** px/s: a kick ('once', 'pulse') spreads out from the point at this speed, reaching nearer layers first (a shockwave). 0 = everywhere at once. */
+  spread: number;
   /** Only these physical layers (absent = all of them). */
   only?: string[];
 }
@@ -97,7 +108,29 @@ export function defaultBody(id: string, at: number): BodySettings {
 
 /** A new force point: a burst at `at` (presets.FORCES 'burst'). */
 export function defaultForce(id: string, at: number, until: number): ForceSettings {
-  return { id, kind: 'push', when: 'once', strength: 600, at, until, reach: 400, fade: 0.5 };
+  return { id, kind: 'push', when: 'once', strength: 600, at, until, reach: 400, fade: 0.5, swirl: 0, every: 1, spread: 0 };
+}
+
+/** Kicks of a force ('once': one at `at`; 'pulse': every `every` s from `at` while before `until` and `end`). */
+export function kickTimes(f: Pick<ForceSettings, 'when' | 'at' | 'until' | 'every'>, end: number): number[] {
+  if (f.when === 'steady') return [];
+  if (f.when === 'once') return f.at <= end + 1e-9 ? [f.at] : [];
+  const out: number[] = [];
+  const step = Math.max(0.05, f.every);
+  for (let t = f.at; t < Math.min(f.until, end + 1e-9) - 1e-9 && out.length < 1000; t = f.at + out.length * step) out.push(t);
+  return out;
+}
+
+/**
+ * Which way a kick pushes a layer that is (dx, dy) from the point, at distance d: straight
+ * out (push) or in (pull), turned sideways by the swirl (by swirl × 90°, the same way round for
+ * both). A unit vector.
+ */
+export function forceDirection(f: Pick<ForceSettings, 'kind' | 'swirl'>, dx: number, dy: number, d: number): { x: number; y: number } {
+  const rx = dx / d, ry = dy / d, sign = f.kind === 'push' ? 1 : -1;
+  const s = Math.max(-1, Math.min(1, f.swirl ?? 0)), c = Math.cos((s * Math.PI) / 2), si = Math.sin((s * Math.PI) / 2);
+  // The tangent (−ry, rx) is clockwise on the artboard (y points down).
+  return { x: sign * c * rx - si * ry, y: sign * c * ry + si * rx };
 }
 
 /** Guide defaults. */

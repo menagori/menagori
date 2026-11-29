@@ -7,7 +7,7 @@ import { upsertKey } from '../keyframes';
 import { emptyGroup } from '../groups';
 import { findNode } from '../tree';
 import { worldPivot } from '../rigSpace';
-import { defaultBody, defaultForce, forceFactor, PHYSICS_KIND } from './settings';
+import { defaultBody, defaultForce, forceFactor, kickTimes, PHYSICS_KIND } from './settings';
 import type { BodySettings, ForceSettings } from './settings';
 import { FORCES, forcePresetOf } from './presets';
 import type { Project, SceneNode } from '../types';
@@ -183,4 +183,56 @@ test('backwards: a layer waiting to be hit ends still where it was; the same key
   assert.ok(dist(at(p, wait.id, 3), { x: 600, y: 200 }) < 0.5, `still at its place at the end: ${JSON.stringify(at(p, wait.id, 3))} ${JSON.stringify(findNode(p.nodes, wait.id)!.tracks.x?.slice(-3).map((k) => [k.time, k.value]))}`);
   assert.ok(dist(at(p, wait.id, 0), { x: 600, y: 200 }) > 20, 'was knocked away (so it comes back)');
   assert.equal(JSON.stringify(findNode(mk().nodes, a.id)!.tracks), JSON.stringify(findNode(p.nodes, a.id)!.tracks));
+});
+
+const angleAround = (p: Project, id: string, t: number, c: { x: number; y: number }) => { const q = at(p, id, t); return Math.atan2(q.y - c.y, q.x - c.x); };
+
+test('swirl turns the push sideways: positive goes round clockwise, negative the other way', () => {
+  const f = point(400, 225), b = ball(500, 225);
+  for (const swirl of [1, -1]) {
+    const p = world(proj([f, b], 1), [{ id: b.id, hitsOthers: false }], [{ id: f.id, when: 'once', strength: 200, reach: 0, swirl }]);
+    const q = at(p, b.id, 0.5);
+    assert.ok(Math.abs(q.x - 500) < 1, `straight sideways: ${q.x}`);
+    assert.ok(swirl > 0 ? q.y > 300 : q.y < 150, `${swirl > 0 ? 'clockwise (down, y grows)' : 'anticlockwise (up)'}: ${q.y}`);
+  }
+});
+
+test('black hole: pieces spiral in; orbit: pieces circle the point at about the same distance', () => {
+  const c = { x: 400, y: 225 };
+  const f = point(c.x, c.y), b = ball(550, 225);
+  const hole = FORCES.find((x) => x.id === 'blackhole')!.set, orbit = FORCES.find((x) => x.id === 'orbit')!.set;
+  const ph = world(proj([f, b], 3), [{ id: b.id }], [{ id: f.id, ...hole, at: 0, until: 3 }]);
+  let turned = 0, prev = angleAround(ph, b.id, 0, c);
+  for (let t = 0.02; t <= 3; t += 0.02) { const a = angleAround(ph, b.id, t, c); turned += Math.atan2(Math.sin(a - prev), Math.cos(a - prev)); prev = a; }
+  assert.ok(turned > Math.PI / 2, `it went round: ${turned}`);
+  assert.ok(dist(at(ph, b.id, 3), c) < 40, `ended at the point: ${dist(at(ph, b.id, 3), c)}`);
+  const po = world(proj([f, b], 3), [{ id: b.id }], [{ id: f.id, ...orbit, at: 0, until: 3 }]);
+  turned = 0; prev = angleAround(po, b.id, 0, c);
+  let lo = Infinity, hi = 0;
+  for (let t = 0.02; t <= 3; t += 0.02) {
+    const a = angleAround(po, b.id, t, c); turned += Math.atan2(Math.sin(a - prev), Math.cos(a - prev)); prev = a;
+    const d = dist(at(po, b.id, t), c); lo = Math.min(lo, d); hi = Math.max(hi, d);
+  }
+  assert.ok(turned > 2 * Math.PI, `at least one full turn: ${turned}`);
+  assert.ok(lo > 40 && hi < 400, `stays around the point: ${lo}…${hi}`);
+});
+
+test('pulse: a kick every so often from its start until its end', () => {
+  assert.deepEqual(kickTimes({ when: 'pulse', at: 0.5, until: 2, every: 0.5 }, 5), [0.5, 1, 1.5]);
+  assert.deepEqual(kickTimes({ when: 'once', at: 0.5, until: 2, every: 0.5 }, 5), [0.5]);
+  assert.deepEqual(kickTimes({ when: 'steady', at: 0.5, until: 2, every: 0.5 }, 5), []);
+  const f = point(400, 200), b = ball(420, 200);
+  const p = world(proj([f, b], 2.5), [{ id: b.id }], [{ id: f.id, when: 'pulse', strength: 100, reach: 0, at: 0.5, until: 2, every: 0.5 }]);
+  const v = (t: number) => (at(p, b.id, t + 0.1).x - at(p, b.id, t).x) / 0.1;
+  for (const [t, want] of [[0.3, 0], [0.7, 100], [1.2, 200], [1.7, 300], [2.2, 300]] as const) assert.ok(Math.abs(v(t) - want) < 6, `speed at ${t}: ${v(t)}, want ${want}`);
+});
+
+test('spreads at: a kick reaches far layers later (a shockwave)', () => {
+  const f = point(100, 200), near = ball(200, 200, 10, 'near'), far = ball(700, 200, 10, 'far');
+  const p = world(proj([f, near, far], 2), [{ id: near.id, hitsOthers: false }, { id: far.id, hitsOthers: false }], [{ id: f.id, strength: 300, reach: 0, spread: 600, at: 0.2 }]);
+  const starts = (id: string, x0: number) => { for (let t = 0; t <= 2; t += 1 / 240) if (Math.abs(at(p, id, t).x - x0) > 0.05) return t; return Infinity; };
+  const tn = starts(near.id, 200), tf = starts(far.id, 700);
+  assert.ok(Math.abs(tn - (0.2 + 100 / 600)) < 0.03, `near starts at ${tn}`);
+  assert.ok(Math.abs(tf - (0.2 + 600 / 600)) < 0.03, `far starts at ${tf}`);
+  assert.ok(Math.abs((at(p, far.id, 2).x - at(p, far.id, 1.5).x) / 0.5 - 300) < 6, 'the same kick when it gets there');
 });

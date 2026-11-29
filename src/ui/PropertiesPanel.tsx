@@ -1873,12 +1873,12 @@ function ForceSection({ node }: { node: SceneNode }) {
   if (!f || !world) return null;
   const set = (patch: Partial<ForceSettings>) => setForce(node.id, patch);
   const preset = forcePresetOf(f);
-  const once = f.when === 'once';
+  const once = f.when === 'once', pulse = f.when === 'pulse';
   const bodies = physicsSettings(world).bodies.filter((b) => b.start !== 'never');
   const name = (id: string) => lookupNode(project.nodes, id)?.name ?? 'Layer';
   const info = 'A force point pushes physical layers away from it or pulls them in. It is an empty group: move it, give it keyframes or a motion path, and the force moves with it. It is never drawn in exports. Only physical layers feel it.';
   return (
-    <Sec id="force" title="Force point" summary={`${f.kind === 'push' ? 'push' : 'pull'}, ${once ? `at ${num1(f.at)} s` : `${num1(f.at)}–${num1(f.until)} s`}`} info={info} defaultOpen>
+    <Sec id="force" title="Force point" summary={`${preset ? preset.label.toLowerCase() : f.kind}, ${once ? `at ${num1(f.at)} s` : `${num1(f.at)}–${num1(f.until)} s`}`} info={info} defaultOpen>
       <div className="pouch-form">
         <label className="pouch-row" title={preset ? `${preset.label}: ${preset.hint}` : 'Pick a kind of force: push or pull, once or the whole time, strength and reach at once. Changing any of them makes it Custom.'}>
           <span className="field-label">Kind</span>
@@ -1898,20 +1898,25 @@ function ForceSection({ node }: { node: SceneNode }) {
           <span className="field-label">When</span>
           <div className="seg" role="group" aria-label="When it acts">
             <button type="button" className={once ? 'on' : ''} aria-pressed={once} title="One kick at a moment: the layers get a speed and fly on by themselves" onClick={() => set({ when: 'once' })}>Once</button>
-            <button type="button" className={!once ? 'on' : ''} aria-pressed={!once} title="The whole time from one moment to another, like gravity towards (or away from) the point" onClick={() => set({ when: 'steady' })}>From … to</button>
+            <button type="button" className={pulse ? 'on' : ''} aria-pressed={pulse} title="A kick again and again, every so often, from one moment to another" onClick={() => set({ when: 'pulse' })}>Pulse</button>
+            <button type="button" className={f.when === 'steady' ? 'on' : ''} aria-pressed={f.when === 'steady'} title="The whole time from one moment to another (From … To), like gravity towards (or away from) the point" onClick={() => set({ when: 'steady' })}>Steady</button>
           </div>
         </div>
       </div>
       <div className="pouch-nums" style={{ marginTop: 8 }}>
-        <PlainNumber id="fp-at" label={once ? 'At' : 'From'} unit="s" value={f.at} min={0} max={project.duration} step={0.1} onChange={(v) => set({ at: v })} title={once ? 'When the kick happens' : 'When the force starts'} />
+        <PlainNumber id="fp-at" label={once ? 'At' : 'From'} unit="s" value={f.at} min={0} max={project.duration} step={0.1} onChange={(v) => set({ at: v })} title={once ? 'When the kick happens' : pulse ? 'When the first kick happens' : 'When the force starts'} />
         <button type="button" className="btn-chip small" title="Start at the playhead" onClick={() => set({ at: time })}>Playhead</button>
-        {!once && <PlainNumber id="fp-until" label="To" unit="s" value={f.until} min={0} max={project.duration} step={0.1} onChange={(v) => set({ until: v })} title="When the force stops (the layers go on with the speed they have)" />}
+        {!once && <PlainNumber id="fp-until" label="To" unit="s" value={f.until} min={0} max={project.duration} step={0.1} onChange={(v) => set({ until: v })} title={pulse ? 'No more kicks from here on' : 'When the force stops (the layers go on with the speed they have)'} />}
+        {pulse && <PlainNumber id="fp-every" label="Every" unit="s" value={f.every} min={0.05} max={60} step={0.1} onChange={(v) => set({ every: v })} title="Time between kicks: short = a fast flutter, long = slow beats" />}
       </div>
       <div className="pouch-nums one" style={{ marginTop: 6 }}>
         <PlainNumber id="fp-strength" label="Strength" unit={once ? 'px/s' : 'px/s²'} value={f.strength} min={0} max={20000} step={once ? 50 : 100} onChange={(v) => set({ strength: v })}
           title={once ? 'How fast the kick sends a layer off (at the point; less further out with Softer far away)' : 'How hard it pushes or pulls, like gravity: 980 is as strong as falling on Earth. Light and heavy layers move alike.'} />
         <PlainNumber id="fp-reach" label="Reach" unit="px" value={f.reach} min={0} max={10000} step={10} onChange={(v) => set({ reach: v })} title="Layers further away than this feel nothing (drag the ring on the canvas). 0 = everywhere." />
         <PlainNumber id="fp-fade" label="Softer far away" unit="%" value={Math.round(f.fade * 100)} min={0} max={100} step={5} onChange={(v) => set({ fade: v / 100 })} title="0 = the same everywhere in reach · 100 = strongest at the point, nothing at the edge of the ring" />
+        <PlainNumber id="fp-swirl" label="Swirl" unit="%" value={Math.round(f.swirl * 100)} min={-100} max={100} step={5} onChange={(v) => set({ swirl: v / 100 })}
+          title={f.when === 'steady' ? 'Sends layers round the point: 0 = straight in or out · 100 = round in circles (with Pull) · less = spiralling in. Negative goes anticlockwise.' : 'Turns the kick sideways: 0 = straight out or in · 100 = sideways, round the point. Negative goes anticlockwise.'} />
+        {f.when !== 'steady' && <PlainNumber id="fp-spread" label="Spreads at" unit="px/s" value={f.spread} min={0} max={20000} step={50} onChange={(v) => set({ spread: v })} title="The kick spreads out from the point like a ring at this speed, so near layers go first and far ones after (a shockwave). 0 = all at once." />}
       </div>
       <BackwardsField id="fp-backwards" />
       {!bodies.length && <p className="note">Nothing is physical yet, so nothing moves: select the layers it should push and press <b>Make physical</b> (or Add force point with them selected).</p>}

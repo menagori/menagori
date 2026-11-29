@@ -12,6 +12,10 @@ import type { KeyRef } from '../core/multiKey';
 import { playClip, updateClip, moveSelectedKeys, scaleSelectedKeys, selectEffect, selectNode, stretchSelected, toggleTimelineCollapsed, togglePlay, setPlayRangeEdge } from '../state/actions';
 import { beginGesture, getState, setCanvasPrefs, setTime, setUi, useEditorPick } from '../state/store';
 import { Icon, ICONS } from './Icon';
+import { forceOf, kickTimes, physicsOf } from '../core/physics/settings';
+import type { ForceSettings } from '../core/physics/settings';
+import { forcePresetOf } from '../core/physics/presets';
+import { setForce } from '../state/physics';
 import { GraphRow } from './GraphEditor';
 
 const NAME_W = 220;
@@ -24,7 +28,7 @@ const TL_WINDOW_FROM = 150;
 const TL_MARGIN = 600;
 
 /** A bar on a layer's row: one per effect, one for loose keyframes, one per generator; groups get one for everything inside. */
-type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[] };
+type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen' | 'force'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[]; force?: ForceSettings; ticks?: number[] };
 type RowInfo = { props: PropName[]; isGroup: boolean; bars: Bar[]; lanes: number[]; rowH: number };
 /** Each row's bars and height, by the layer's object (at one zoom). */
 const rowCache = new WeakMap<SceneNode, { pps: number; shown: SceneNode | undefined; gens: unknown; info: RowInfo }>();
@@ -155,6 +159,30 @@ export function Timeline() {
   };
 
   /** Nudges a time offset so one of the moving edges lands on a snap target. */
+  /** A force point's bar: move when it acts, or one of its ends (snapped to frames). One undo step. */
+  const startForceDrag = (e: React.PointerEvent, f: ForceSettings, what: 'move' | 'at' | 'until') => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    let began = false;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.abs(ev.clientX - startX) < dragThreshold(e)) return;
+      if (!began) { beginGesture(); began = true; }
+      const { duration, fps } = getState().project;
+      const snap = (t: number) => Math.round(Math.max(0, Math.min(duration, t)) * fps) / fps;
+      const dt = (ev.clientX - startX) / pps;
+      if (what === 'move') {
+        const span = Math.max(0, f.until - f.at), at = snap(Math.min(f.at + dt, f.when === 'once' ? duration : duration - span));
+        setForce(f.id, { at, until: at + span }, false);
+      } else if (what === 'at') setForce(f.id, { at: Math.min(snap(f.at + dt), f.until - 1 / fps) }, false);
+      else setForce(f.id, { until: Math.max(snap(f.until + dt), f.at + 1 / fps) }, false);
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+
   const snapOffset = (dt: number, edges: number[], targets: number[], off: boolean): number => {
     setSnapLine(null);
     if (!getState().timelineSnap || off) return dt;
@@ -422,6 +450,12 @@ export function Timeline() {
         const times = ks.map((k) => k.time);
         bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks });
       }
+      // A force point: when it acts (a tick per kick).
+      const force = forceOf(physicsOf(shownProject), node.id);
+      if (force) {
+        const end = shownProject.duration;
+        bars.push({ kind: 'force', range: force.when === 'once' ? [force.at, force.at] : [force.at, Math.min(end, force.until)], label: forcePresetOf(force)?.label ?? (force.kind === 'push' ? 'Push' : 'Pull'), force, ticks: kickTimes(force, end) });
+      }
       if (isGroup) {
         const r = keyRange(node, true);
         if (r) bars.push({ kind: 'group', range: r });
@@ -570,6 +604,19 @@ export function Timeline() {
                               onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); selectNode(node.id, false); }}>
                               <span className="span-label">{b.label}</span>
                               {b.genKeys!.map((k) => <span key={k.id} className="gen-dot" style={{ left: xOf(k.time) - left - 2 }} />)}
+                            </div>
+                          );
+                        }
+                        if (b.kind === 'force' && b.force) {
+                          const f = b.force, range = f.when !== 'once';
+                          return (
+                            <div key="force" className={`span-bar force${sel ? ' selected' : ''}`} style={{ left, width, top }}
+                              title={`Force point · ${f.when === 'once' ? `a kick at ${fmtTime(f.at)}` : `${f.when === 'pulse' ? 'kicks' : 'acts'} ${fmtTime(f.at)}–${fmtTime(f.until)}`} · drag to move it in time${range ? ', drag the edges to change when it starts and stops' : ''}`}
+                              onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); selectNode(node.id, false); startForceDrag(e, f, 'move'); }}>
+                              {range && <span className="edge left" onPointerDown={(e) => { e.stopPropagation(); startForceDrag(e, f, 'at'); }} />}
+                              <span className="span-label">{b.label}</span>
+                              {b.ticks!.map((t) => <span key={t} className="force-tick" style={{ left: xOf(t) - left - 1 }} />)}
+                              {range && <span className="edge right" onPointerDown={(e) => { e.stopPropagation(); startForceDrag(e, f, 'until'); }} />}
                             </div>
                           );
                         }

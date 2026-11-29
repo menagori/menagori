@@ -55,19 +55,29 @@ export function worldOf(w: WorldFields): WorldPreset | null {
   return WORLDS.find((p) => near(w.gravity, p.set.gravity) && (p.set.gravity === 0 || sameAngle(w.gravityAngle, p.set.gravityAngle))) ?? null;
 }
 
-export type ForceFields = Pick<ForceSettings, 'kind' | 'when' | 'strength' | 'reach' | 'fade'>;
+export type ForceFields = Pick<ForceSettings, 'kind' | 'when' | 'strength' | 'reach' | 'fade' | 'swirl' | 'every' | 'spread'>;
 
 export interface ForcePreset { id: string; label: string; hint: string; set: ForceFields }
 
+const kick = { swirl: 0, every: 1, spread: 0 };
+
 /** Kinds of force point. 'burst' is exactly settings.defaultForce. */
 export const FORCES: ForcePreset[] = [
-  { id: 'burst', label: 'Burst', hint: 'One kick outwards: the pieces fly apart (with gravity they fall after)', set: { kind: 'push', when: 'once', strength: 600, reach: 400, fade: 0.5 } },
-  { id: 'gather', label: 'Gather', hint: 'Pulls everything in, the whole time: the pieces heap up at the point', set: { kind: 'pull', when: 'steady', strength: 1500, reach: 0, fade: 0 } },
-  { id: 'magnet', label: 'Magnet', hint: 'Pulls hard, but only what is near it: those pieces jump to it', set: { kind: 'pull', when: 'steady', strength: 3000, reach: 150, fade: 1 } },
-  { id: 'blower', label: 'Blower', hint: 'Pushes away the whole time, softer further out', set: { kind: 'push', when: 'steady', strength: 1200, reach: 300, fade: 1 } },
+  { id: 'burst', label: 'Burst', hint: 'One kick outwards: the pieces fly apart (with gravity they fall after)', set: { kind: 'push', when: 'once', strength: 600, reach: 400, fade: 0.5, ...kick } },
+  { id: 'shockwave', label: 'Shockwave', hint: 'A kick that spreads out like a ring: near pieces go first, far ones after', set: { kind: 'push', when: 'once', strength: 700, reach: 500, fade: 0.5, swirl: 0, every: 1, spread: 600 } },
+  { id: 'heartbeat', label: 'Heartbeat', hint: 'A small kick outwards again and again (try it with a Gather point to bring them back)', set: { kind: 'push', when: 'pulse', strength: 250, reach: 300, fade: 0.5, swirl: 0, every: 0.8, spread: 0 } },
+  { id: 'gather', label: 'Gather', hint: 'Pulls everything in, the whole time: the pieces heap up at the point', set: { kind: 'pull', when: 'steady', strength: 1500, reach: 0, fade: 0, ...kick } },
+  { id: 'magnet', label: 'Magnet', hint: 'Pulls hard, but only what is near it: those pieces jump to it', set: { kind: 'pull', when: 'steady', strength: 3000, reach: 150, fade: 1, ...kick } },
+  { id: 'blackhole', label: 'Black hole', hint: 'Pulls in and round: the pieces spiral into the point (best in Space)', set: { kind: 'pull', when: 'steady', strength: 1200, reach: 0, fade: 0, swirl: 0.6, every: 1, spread: 0 } },
+  { id: 'orbit', label: 'Orbit', hint: 'Round and round: the pieces circle the point (best in Space)', set: { kind: 'pull', when: 'steady', strength: 800, reach: 0, fade: 0, swirl: 1, every: 1, spread: 0 } },
+  { id: 'blower', label: 'Blower', hint: 'Pushes away the whole time, softer further out', set: { kind: 'push', when: 'steady', strength: 1200, reach: 300, fade: 1, ...kick } },
+  { id: 'bulldozer', label: 'Bulldozer', hint: 'Shoves hard, but only right next to it: move it along a path and it parts the pieces as it passes', set: { kind: 'push', when: 'steady', strength: 5000, reach: 80, fade: 1, ...kick } },
 ];
 
-/** The force preset these settings are exactly, or null (Custom). */
+/** The force preset these settings are exactly, or null (Custom). Settings a kind doesn't use (the pulse gap of a steady force) don't count. */
 export function forcePresetOf(f: ForceFields): ForcePreset | null {
-  return FORCES.find((p) => p.set.kind === f.kind && p.set.when === f.when && near(p.set.strength, f.strength) && near(p.set.reach, f.reach) && near(p.set.fade, f.fade)) ?? null;
+  return FORCES.find((p) => p.set.kind === f.kind && p.set.when === f.when
+    && near(p.set.strength, f.strength) && near(p.set.reach, f.reach) && near(p.set.fade, f.fade) && near(p.set.swirl, f.swirl ?? 0)
+    && (f.when !== 'pulse' || near(p.set.every, f.every ?? 1))
+    && (f.when === 'steady' || near(p.set.spread, f.spread ?? 0))) ?? null;
 }
