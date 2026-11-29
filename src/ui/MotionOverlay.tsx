@@ -1,0 +1,145 @@
+// The Motion tool (⇧Q): its menu of motion scripts (opened by letting go of a time lasso in the
+// timeline, or with Scripts… in the bar) and the preview of a hovered script: green ghosts of the
+// changed layers at a few moments in the range, drawn under the scene.
+// Groups, Recent and search work like the Polish menu (same look, core/polish/recipes.ts helpers).
+
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MOTION_GROUPS, motionScript } from '../core/motionScripts/index';
+import { matchesSearch } from '../core/polish/recipes';
+import { motionRecent, motionScopeText, motionValuesNow, previewMotion, runMotion, setMotionValue } from '../state/motion';
+import { setUi, useEditor } from '../state/store';
+import { Icon, ICONS } from './Icon';
+import { NodeList } from './SceneSvg';
+import { SettingInputs } from './SettingInputs';
+
+/** A preview that takes longer than this is not shown while hovering (Run to see). */
+const PREVIEW_MS = 80;
+
+/** The settings of one motion script (the menu's rows and the tool's bar). */
+export function MotionSettings({ id }: { id: string }) {
+  useEditor(); // re-render when the values change
+  const sc = motionScript(id);
+  if (!sc || !sc.settings.length) return null;
+  const values = motionValuesNow(id);
+  return <SettingInputs settings={sc.settings} get={(key) => values[key]} set={(key, v) => setMotionValue(id, key, v)} />;
+}
+
+export function MotionMenu() {
+  const { motionMenu, tool, toolOptions, motionLasso, motionPreview } = useEditor();
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [closed, setClosed] = useState<string[]>([]);
+  const slow = useRef(new Set<string>());
+  const shown = tool === 'motiontool' && !!motionMenu;
+
+  // Hovering a script previews it (again when its settings or the range change), unless that was slow.
+  useEffect(() => {
+    if (!shown || !hover || slow.current.has(hover)) { previewMotion(null); return; }
+    const t = performance.now();
+    previewMotion(hover);
+    if (performance.now() - t > PREVIEW_MS) { slow.current.add(hover); previewMotion(null); }
+  }, [shown, hover, toolOptions.motionValues, toolOptions.motionScope, motionLasso]);
+  useEffect(() => () => previewMotion(null), []);
+
+  if (!shown) return null;
+  const searching = query.trim() !== '';
+  const groups = MOTION_GROUPS.map((g) => ({ g, items: g.items.filter((id) => !!motionScript(id) && (!searching || matchesSearch(query, motionScript(id)!.name, g.name))) }));
+  const firstMatch = searching ? groups.find((x) => x.items.length)?.items[0] ?? null : null;
+  const recent = searching ? [] : motionRecent().slice(0, 5);
+  const run = (id: string) => { setUi({ motionMenu: null }); runMotion(id); };
+
+  const row = (id: string, where: string) => {
+    const sc = motionScript(id)!;
+    const opened = open === `${where}:${id}`;
+    return (
+      <div key={`${where}:${id}`} className={`polish-row${opened ? ' open' : ''}${hover === id ? ' on' : ''}`} onMouseEnter={() => setHover(id)} role="menuitem">
+        <div className="polish-row-head">
+          <button type="button" className="polish-name" aria-expanded={opened} title={opened ? 'Hide the settings' : 'Show what it does and its settings'} onClick={() => setOpen(opened ? null : `${where}:${id}`)}>
+            <span className="polish-caret" aria-hidden="true">{opened ? '▾' : '▸'}</span>
+            {sc.name}
+          </button>
+          {hover === id && slow.current.has(id) && <span className="polish-slow">Run to see</span>}
+          <button type="button" className="btn-chip small on" onClick={() => run(id)}>Run</button>
+        </div>
+        {opened && (
+          <div className="polish-row-body">
+            <p>{sc.tip}</p>
+            {sc.settings.length > 0 && <div className="polish-row-settings"><MotionSettings id={id} /></div>}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const note = hover && motionPreview?.note && !motionPreview.nodes.length ? motionPreview.note : null;
+  return createPortal(
+    <div className="polish-menu motion-menu" style={motionMenu} role="menu" aria-label="Motion scripts" onPointerDown={(e) => e.stopPropagation()} onMouseLeave={() => setHover(null)}>
+      <div className="polish-menu-head">
+        <b>Change the motion</b>
+        <span className="spacer" />
+        <button type="button" className="icon-btn small" aria-label="Close" onClick={() => setUi({ motionMenu: null })}><Icon d={ICONS.close} size={14} /></button>
+      </div>
+      <p className="polish-left-out">{motionScopeText()}</p>
+      <input
+        className="polish-search"
+        type="search"
+        placeholder="Find a script…"
+        aria-label="Find a motion script"
+        title="Type part of a name; Enter runs the first one"
+        value={query}
+        onChange={(e) => { setQuery(e.target.value); }}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter' && firstMatch) { e.preventDefault(); run(firstMatch); }
+          else if (e.key === 'Escape') { e.preventDefault(); if (query) setQuery(''); else setUi({ motionMenu: null }); }
+        }}
+        onFocus={() => { if (firstMatch) setHover(firstMatch); }}
+      />
+      {searching && !firstMatch && <p className="polish-empty">Nothing called “{query.trim()}”.</p>}
+      {recent.length > 0 && (
+        <div className="polish-group polish-recent">
+          <div className="polish-section" title="The last motion scripts you ran">Recent</div>
+          {recent.map((id) => row(id, 'recent'))}
+        </div>
+      )}
+      {groups.map(({ g, items }) => {
+        if (!items.length) return null;
+        const groupOpen = searching || !closed.includes(g.id);
+        return (
+          <div key={g.id} className={`polish-group${groupOpen ? '' : ' closed'}`}>
+            <button type="button" className="polish-section polish-group-head" aria-expanded={groupOpen} disabled={searching} onClick={() => setClosed(groupOpen ? [...closed, g.id] : closed.filter((x) => x !== g.id))}>
+              <span className="polish-caret" aria-hidden="true">{groupOpen ? '▾' : '▸'}</span>
+              {g.name}
+              {!groupOpen && <span className="polish-count">{items.length}</span>}
+            </button>
+            {groupOpen && items.map((id) => row(id, g.id))}
+          </div>
+        );
+      })}
+      {note && <p className="polish-empty">{note}</p>}
+    </div>,
+    document.body,
+  );
+}
+
+/** Green ghosts of what the hovered script makes, at a few moments in the range (under the scene, so the current frame stays on top). */
+export function MotionPreviewGhosts() {
+  const { motionPreview, tool } = useEditor();
+  if (tool !== 'motiontool' || !motionPreview?.nodes.length) return null;
+  return (
+    <g className="motion-preview" pointerEvents="none" aria-hidden="true">
+      <defs>
+        <filter id="kf-motion-ghost" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values="0.1 0.2 0.05 0 0.05  0.1 0.2 0.05 0 0.55  0.1 0.2 0.05 0 0.25  0 0 0 1 0" />
+        </filter>
+      </defs>
+      {motionPreview.times.map((t, i) => (
+        <g key={i} filter="url(#kf-motion-ghost)" opacity={0.18 + (0.4 * (i + 1)) / motionPreview.times.length}>
+          <NodeList nodes={motionPreview.nodes} time={t} ghost prefix={`mp${i}-`} />
+        </g>
+      ))}
+    </g>
+  );
+}

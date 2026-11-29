@@ -141,6 +141,8 @@ export function App() {
       if (e.shiftKey && (e.key === 'X' || e.key === 'x')) { e.preventDefault(); swapFillStroke(); return; }
       // ⇧N: the Motion pencil (the Pencil for motion).
       if (e.shiftKey && !mod && !e.altKey && (e.key === 'N' || e.key === 'n')) { e.preventDefault(); pickTool('motion'); return; }
+      // ⇧Q: the Motion tool (Polish for motion).
+      if (e.shiftKey && !mod && !e.altKey && (e.key === 'Q' || e.key === 'q')) { e.preventDefault(); pickTool('motiontool'); return; }
       if (e.shiftKey && !mod && (e.key === 'H' || e.key === 'h')) { e.preventDefault(); flipSelection('h'); return; }
       if (e.shiftKey && !mod && (e.key === 'V' || e.key === 'v')) { e.preventDefault(); flipSelection('v'); return; }
       // 1–9: draw with that assistant; 0: with none.
@@ -206,6 +208,9 @@ export function App() {
         case 'Escape':
           // Polish: Esc lets go of the lasso first.
           if (getState().polishLasso) { setUi({ polishLasso: null, polishMenu: false }); break; }
+          // Motion tool: Esc closes its menu, then lets go of the time lasso.
+          if (getState().motionMenu) { setUi({ motionMenu: null, motionPreview: null }); break; }
+          if (getState().motionLasso) { setUi({ motionLasso: null, motionPreview: null }); break; }
           // Inside a group: the first Esc deselects, the next one leaves the group.
           if (insideGroupOf() && !getState().selectedIds.length) leaveGroup();
           else setUi({ selectedId: null, selectedKeys: [] });

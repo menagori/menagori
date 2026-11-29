@@ -42,7 +42,7 @@ function pickStep(pxPerSec: number, fps: number, unit: 'seconds' | 'frames'): nu
 }
 
 export function Timeline() {
-  const { project: shownProject, time, playing, loop, unit, expanded, collapsed, selectedId, selectedKeys, selectedEffect, timelineSnap, timelineZoom, timelineCollapsed, canvasPrefs, timelineMode, playRange, playSpeed } = useEditorPick(['project', 'time', 'playing', 'loop', 'unit', 'expanded', 'collapsed', 'selectedId', 'selectedKeys', 'selectedEffect', 'timelineSnap', 'timelineZoom', 'timelineCollapsed', 'canvasPrefs', 'timelineMode', 'playRange', 'playSpeed'] as const);
+  const { project: shownProject, time, playing, loop, unit, expanded, collapsed, selectedId, selectedKeys, selectedEffect, timelineSnap, timelineZoom, timelineCollapsed, canvasPrefs, timelineMode, playRange, playSpeed, motionLasso } = useEditorPick(['project', 'time', 'playing', 'loop', 'unit', 'expanded', 'collapsed', 'selectedId', 'selectedKeys', 'selectedEffect', 'timelineSnap', 'timelineZoom', 'timelineCollapsed', 'canvasPrefs', 'timelineMode', 'playRange', 'playSpeed', 'motionLasso'] as const);
   // Driven tracks show the user's own keys (what dragging and editing change).
   const project = inputView(shownProject);
   const [snapLine, setSnapLine] = useState<number | null>(null);
@@ -111,6 +111,7 @@ export function Timeline() {
     const lane = e.currentTarget;
     const content = contentRef.current;
     if (!content) return;
+    if (getState().tool === 'motiontool') { startTimeLasso(e, lane, content); return; }
     const additive = e.shiftKey || e.metaKey || e.ctrlKey;
     const initial = additive ? getState().selectedKeys : [];
     const sx = e.clientX;
@@ -143,6 +144,57 @@ export function Timeline() {
         setUi({ playing: false, ...(additive ? {} : { selectedKeys: [] }) });
         setTime(timeFromEvent(ev.clientX, lane));
       }
+    };
+    lane.addEventListener('pointermove', move);
+    lane.addEventListener('pointerup', up);
+  };
+
+  /**
+   * Motion tool: drag across layer rows and a stretch of time (the time lasso). Shift adds rows,
+   * Alt takes rows away; a click lets go of it and moves the playhead. On release the Motion menu
+   * opens beside it.
+   */
+  const startTimeLasso = (e: React.PointerEvent<HTMLDivElement>, lane: HTMLDivElement, content: HTMLDivElement) => {
+    const s0 = getState();
+    const mode = e.altKey ? 'sub' : e.shiftKey ? 'add' : 'new';
+    const had = mode !== 'new' && s0.motionLasso ? s0.motionLasso : null;
+    const sx = e.clientX, sy = e.clientY;
+    const t0 = Number((Math.round(timeFromEvent(sx, lane) * s0.project.fps) / s0.project.fps).toFixed(6));
+    let boxing = false;
+    lane.setPointerCapture(e.pointerId);
+    const rowsIn = (y1: number, y2: number) => {
+      const ids: string[] = [];
+      content.querySelectorAll<HTMLElement>('[data-row-node]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom > y1 && r.top < y2 && !ids.includes(el.dataset.rowNode!)) ids.push(el.dataset.rowNode!);
+      });
+      return ids;
+    };
+    // The lasso's ends are on frames (like the playhead).
+    const fps = s0.project.fps;
+    const onFrame = (t: number) => Number((Math.round(t * fps) / fps).toFixed(6));
+    const lassoAt = (ev: PointerEvent) => {
+      const t1 = onFrame(timeFromEvent(ev.clientX, lane));
+      const ids = rowsIn(Math.min(sy, ev.clientY), Math.max(sy, ev.clientY));
+      const from = had ? Math.min(had.from, t0, t1) : Math.min(t0, t1), to = had ? Math.max(had.to, t0, t1) : Math.max(t0, t1);
+      const all = mode === 'sub' ? (had?.ids ?? []).filter((id) => !ids.includes(id)) : [...new Set([...(had?.ids ?? []), ...ids])];
+      return { ids: all, from: mode === 'sub' && had ? had.from : from, to: mode === 'sub' && had ? had.to : to };
+    };
+    const move = (ev: PointerEvent) => {
+      if (!boxing && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+      boxing = true;
+      setUi({ motionLasso: lassoAt(ev), motionMenu: null, motionPreview: null, playing: false });
+    };
+    const up = (ev: PointerEvent) => {
+      lane.removeEventListener('pointermove', move);
+      lane.removeEventListener('pointerup', up);
+      if (!boxing) { setUi({ motionLasso: null, motionMenu: null, motionPreview: null, playing: false }); setTime(timeFromEvent(ev.clientX, lane)); return; }
+      const l = lassoAt(ev);
+      if (!l.ids.length || l.to - l.from < 1e-3) { setUi({ motionLasso: null, motionMenu: null }); return; }
+      // The menu above the lasso's right end, kept on screen.
+      const left = Math.min(window.innerWidth - 336, Math.max(8, Math.max(sx, ev.clientX) + 12));
+      const top = Math.max(60, Math.min(sy, ev.clientY) - 440);
+      setUi({ motionLasso: l, motionMenu: { left, top } });
     };
     lane.addEventListener('pointermove', move);
     lane.addEventListener('pointerup', up);
@@ -582,7 +634,7 @@ export function Timeline() {
             {laid.slice(first, last).map(({ node, depth, props, open, sel, bars, lanes, rowH }) => {
             return (
               <div key={node.id} className="tl-group">
-                <div className={`tl-row${sel ? ' selected' : ''}`} style={{ height: rowH }}>
+                <div className={`tl-row${sel ? ' selected' : ''}`} style={{ height: rowH }} data-row-node={node.id}>
                   <div className="tl-name" style={{ paddingLeft: 8 + depth * 14 }}>
                     {props.length > 0 ? (
                       <button type="button" className="mini-btn" aria-label={open ? `Collapse ${node.name}` : `Expand ${node.name}`} aria-expanded={!!open} onClick={() => setUi({ expanded: { ...expanded, [node.id]: !open } })}>
@@ -593,6 +645,7 @@ export function Timeline() {
                   </div>
                   <div className="tl-lane-wrap">
                     <div className="tl-lane" style={{ width: laneW }} onPointerDown={startLaneDown}>
+                      {motionLasso?.ids.includes(node.id) && <span className="tl-motion-lasso" style={{ left: xOf(motionLasso.from), width: Math.max(2, xOf(motionLasso.to - motionLasso.from)) }} aria-hidden="true" />}
                       {bars.map((b, i) => {
                         const left = xOf(b.range[0]) - 6;
                         const width = Math.max(12, xOf(b.range[1] - b.range[0]) + 12);
@@ -665,7 +718,7 @@ export function Timeline() {
                   </div>
                 </div>
                 {open && props.map((prop) => (
-                  <div key={prop} className={`tl-row sub${sel ? ' selected' : ''}`}>
+                  <div key={prop} className={`tl-row sub${sel ? ' selected' : ''}`} data-row-node={node.id}>
                     <div className="tl-name sub-name" style={{ paddingLeft: 34 + depth * 14 }}>{PROP_LABELS[prop]}</div>
                     <div className="tl-lane-wrap">
                       <div className="tl-lane" style={{ width: laneW }} onPointerDown={startLaneDown}>

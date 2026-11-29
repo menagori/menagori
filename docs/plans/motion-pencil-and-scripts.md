@@ -1,6 +1,6 @@
 # Plan: Motion pencil and motion scripts
 
-Status: **Phases 1 and 1b built** (2026-11-29; see [animation-features.md](../animation-features.md) →
+Status: **Phases 1, 1b and 2 built** (2026-11-29; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
 Motion pencil). Decided with the owner: the Motion pencil is **its own tool** on **⇧N**, not a
 Pencil mode; recording past the end **extends the animation**; motion scripts get **a separate
 Motion tool** on **⇧Q** with its own menu, not a side of the Polish menu. Decided while building
@@ -15,7 +15,16 @@ to fit the bar (*Eased*, *Start on move*, *Turn along*); physical layers are not
 out: it needs a direction); a medium press keeps the layer as it is; pen settings are one *Pen*
 choice shown in Tablet mode (the bar is too long otherwise); *Timing* became a dropdown and
 *Opacity* is *Fade* on the Record switch, for the same reason; recorded values become few keys
-through *Fewer keyframes*. When a phase ships, move what it built into
+through *Fewer keyframes*. Decided while building Phase 2: the Motion menu is its own small
+menu (groups, Recent, search, hover preview) with the Polish menu's look and its pure helpers
+(`matchesSearch`, `pushRecent`); making `PolishMenuList`, the layout editing in Settings and
+recipes generic waits for Phase 6 (motion recipes), so there is no Motion scripts tab in
+Settings yet; only the settings inputs are shared now (`ui/SettingInputs.tsx`); scripts return
+whole tracks (§3.1 said "keys in range") and the runner writes only tracks that really change;
+Stagger moves everything from the range's start on (not only inside it); the preview is green
+ghosts under the scene at the script's key moments, not old / new motion paths (the graph
+editor's dashed old curve is not built); a canvas lasso to pick layers is not built (a canvas
+click selects, for *Selection*; the label was *Selected layers*, shortened to fit the bar). When a phase ships, move what it built into
 [animation-features.md](../animation-features.md) (and [editor-ui.md](../editor-ui.md) for the
 tool and the timeline), and mark the phase done here.
 (Index: [CLAUDE.md](../../CLAUDE.md). Builds on [polish.md](../polish.md): the same contract,
@@ -311,7 +320,7 @@ script on just that range:
 |---|---|---|
 | 1 ✓ | **Motion pencil** (built): tool, bar, `core/motionSketch.ts` (+ tests: holds, timing fit within tolerance, edges rule, parent space), live preview, *Follow the leader* | animation-features, editor-ui, README (tool, key); lesson "Draw how it moves"; tip on *Speed ½×*; example 33 (a bee loops in, rests on a flower, flies off; dots one after another) |
 | 1b ✓ | Pressure / tilt to a property, *Record a value* (built) | same |
-| 2 | Motion tool, time lasso, `MotionScript` contract, `applyMotion`, preview, the Motion menu (shared menu code made generic); scripts Smooth motion, Stagger, Overshoot, On twos | new `docs/motion-scripts.md`; README (tool, key); lesson "Polish the motion"; example 34 (before / after) |
+| 2 ✓ | (built) Motion tool, time lasso, `MotionScript` contract, `applyMotion`, preview, the Motion menu (shared menu code made generic); scripts Smooth motion, Stagger, Overshoot, On twos | new `docs/motion-scripts.md`; README (tool, key); lesson "Polish the motion"; example 34 (before / after) |
 | 3 | The rest of §3.5 | motion-scripts.md |
 | 4 | Save as effect, My curves | animation-features, lessons tip |
 | 5 | Motion check | rendering-and-export (next to Optimize) |

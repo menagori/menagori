@@ -19,12 +19,12 @@ import type { PencilMode } from '../core/pathPoints';
 import type { ShapeKind, ShapeOptions } from '../core/shapes';
 import { LINE_STROKE, SHAPE_FILL } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
-import type { Assistant, AssistantKind, DrawingSettings, Project, ShapeLook, Vec } from '../core/types';
+import type { Assistant, AssistantKind, DrawingSettings, Project, SceneNode, ShapeLook, Vec } from '../core/types';
 import { cleanDrawing } from '../core/projectFile';
 import { copyLayers, shareUnchanged } from '../core/share';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area' | 'motion'
+export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area' | 'motion' | 'motiontool'
   /** Polish tools: a script or recipe as a tool of its own (state/polishTools.ts). */
   | 'ptool1' | 'ptool2' | 'ptool3' | 'ptool4' | 'ptool5';
 
@@ -113,6 +113,12 @@ export interface ToolOptions extends ShapeOptions {
   polishScript?: string;
   /** Polish tool: each script's settings (script id → setting key → value). */
   polishValues?: Record<string, Record<string, number | boolean | string>>;
+  /** Motion tool: what the scripts work on (default 'range': the time lasso). */
+  motionScope?: 'range' | 'selection' | 'all';
+  /** Motion tool: the script its bar runs ('ask': the menu). */
+  motionScriptId?: string;
+  /** Motion tool: each script's settings, by script id (only changed ones). */
+  motionValues?: Record<string, Record<string, number | boolean | string>>;
 }
 
 export type { KeyRef } from '../core/multiKey';
@@ -253,6 +259,11 @@ export interface EditorState {
   polishLasso: { add: Vec[][]; sub: Vec[][] } | null;
   polishMenu: boolean;
   polishLast: string | null;
+  /** Motion tool (⇧Q): the time lasso (layers × a stretch of time), its menu, the script that ran last, its hover preview. */
+  motionLasso: { ids: string[]; from: number; to: number } | null;
+  motionMenu: { left: number; top: number } | null;
+  motionLast: string | null;
+  motionPreview: { nodes: SceneNode[]; times: number[]; note?: string } | null;
   /** Polish: the steps recorded so far while Record is on (null: not recording). */
   polishRecording: { script: string; values: Record<string, number | boolean | string> }[] | null;
   /** The custom script editor is open: a custom script's id, or 'new'. */
@@ -346,6 +357,10 @@ let state: EditorState = {
   phase: loadPhase(loadCurrentId()),
   scopeAsk: false,
   polishLasso: null,
+  motionLasso: null,
+  motionMenu: null,
+  motionLast: null,
+  motionPreview: null,
   polishMenu: false,
   polishLast: null,
   leftTab: 'layers',
@@ -768,7 +783,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   rememberCurrentId(projectId);
   pending = null;
   lastScoped = null;
-  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, ...drawingPatch(project, state), time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, motionLasso: null, motionMenu: null, motionPreview: null, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, ...drawingPatch(project, state), time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }

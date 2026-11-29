@@ -18,6 +18,7 @@ import { PouchOverlay } from './PouchOverlay';
 import { ForceOverlay, PhysicsOverlay } from './PhysicsOverlay';
 import { PoseOverlay } from './PoseOverlay';
 import { MotionSketchOverlay } from './MotionSketchOverlay';
+import { MotionMenu, MotionPreviewGhosts } from './MotionOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
@@ -1386,6 +1387,12 @@ export function Canvas() {
     const target = (e.target as Element).closest?.('svg.artboard [data-node-id]');
     let id = target?.getAttribute('data-node-id') ?? null;
 
+    // Motion tool: a click only picks layers (for *Selected layers*); nothing moves.
+    if (tool === 'motiontool') {
+      if (id) selectNode(resolveClick(id), additive); else if (!additive) selectNode(null);
+      return;
+    }
+
     // Style tool, like an eyedropper: a click on a shape gives the selected layers its look (taken
     // from that very shape, not its group). ⌘ / Shift-click selects instead; empty canvas: nothing.
     if (tool === 'style') {
@@ -2073,7 +2080,7 @@ export function Canvas() {
       >
         <PictureCtx.Provider value={pictureCtx}>
           <ChainCtx.Provider value={chainCtx}>
-            <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}</>} over={<RefImages front />} outlineIds={maskOutlineIds} />
+            <SceneContent project={project} time={time} under={<><RefImages front={false} />{onionView}<MotionPreviewGhosts /></>} over={<RefImages front />} outlineIds={maskOutlineIds} />
           </ChainCtx.Provider>
         </PictureCtx.Provider>
         {areaView}
@@ -2156,6 +2163,7 @@ export function Canvas() {
       <ForceOverlay />
       <PoseOverlay />
       <MotionSketchOverlay />
+      <MotionMenu />
       <svg className="overlay" aria-hidden="true">
         {pivot && !draft && canvasPrefs.showPivot && (() => {
           const r = pivotBig ? 11 : 6;

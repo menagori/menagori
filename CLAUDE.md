@@ -33,7 +33,7 @@ npm run build       # typecheck + production build of Velori (what ships)
 npm run build:foxpack # the same with FoxPack and its parity page
 npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
                     # (also showcases:physics → 16–21, showcases:polish → 22–23,
-                    #  showcases:motion → 33)
+                    #  showcases:motion → 33, showcases:motion-scripts → 34)
 ```
 
 ## Map of the code
@@ -55,6 +55,7 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 - [docs/editor-ui.md](docs/editor-ui.md): tools, canvas overlays, Properties sections, timeline and graph editor, tablet mode, shortcuts.
 - [docs/animation-features.md](docs/animation-features.md): keyframes, easing, effects, motion paths, morphs and pins, masks, strokes and width tool, smears, clips, timing and loop tools, joints and rigging.
 - [docs/polish.md](docs/polish.md): the Polish tool (Q) and polish scripts (lasso, selection or whole drawing; tidy-ups and plotter scripts), and the plot export wizard (plotter SVG / DXF).
+- [docs/motion-scripts.md](docs/motion-scripts.md): the Motion tool (⇧Q): the time lasso in the timeline, motion scripts (Overshoot, On twos, Smooth motion, Stagger), the menu and its preview, the rule that keeps motion outside the range as it was.
 - [docs/plans/plotter.md](docs/plans/plotter.md): the plan for plotter scripts and the plot export (decisions, status).
 - [docs/low-poly.md](docs/low-poly.md): the low-poly tool, meshes, parts, joint caps, bend, heights for lighting.
 - [docs/plans/low-poly-connect.md](docs/plans/low-poly-connect.md): the plan for a Low-poly tool that doesn't guess: no automatic Delaunay, a Connect / Move switch, lines that join a point to a side (triangle) or cut across faces (knife), outlines as one shape (phases, decisions, status).

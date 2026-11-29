@@ -10,6 +10,9 @@ import { runPolish } from '../state/polish';
 import { isStill } from '../core/projectMode';
 import { itemShown, toolKey, useViewPrefs } from './viewItems';
 import { motionOptions, motionTargets } from './MotionSketchOverlay';
+import { MotionSettings } from './MotionOverlay';
+import { MOTION_SCRIPTS, motionScript } from '../core/motionScripts/index';
+import { motionScopeText, runMotion } from '../state/motion';
 import { useLearn } from '../learn/learnStore';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -76,6 +79,7 @@ export const TOOLS: ToolDef[] = [
   { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly },
   { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
   { id: 'motion', label: 'Motion pencil', key: '⇧N', icon: ICONS.toolMotion },
+  { id: 'motiontool', label: 'Motion', key: '⇧Q', icon: ICONS.toolMotionScripts },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
   { id: 'polish', label: 'Polish', key: 'Q', icon: ICONS.toolPolish },
   { id: 'area', label: 'Drawing area', key: 'D', icon: ICONS.toolArea },
@@ -612,6 +616,32 @@ export function ToolOptionsBar() {
             <NumberOption label="One after another" title="With several layers selected: each one starts this many seconds after the one before (0: all together)" value={mo.gap} min={0} max={10} step={0.05} suffix="s" onChange={(v) => setToolOptions({ motionGap: Math.max(0, v) })} />
           )}
           <Hint>{!motionTargets().length ? 'Select what should move, then draw its path here' : path ? 'Draw the path: the selected layers follow your pen, at the speed you draw · hold still to pause · draw again over the same time to redo it' : 'Drag up and down anywhere: the value follows while the playhead runs · hold still to keep it · draw again over the same time to redo it'}</Hint>
+        </>
+      );
+      break;
+    }
+    case 'motiontool': {
+      const scope = o.motionScope ?? 'range';
+      const chosen = o.motionScriptId && motionScript(o.motionScriptId) ? o.motionScriptId : 'ask';
+      const again = chosen !== 'ask' ? chosen : getState().motionLast;
+      body = (
+        <>
+          <div className="seg" role="group" aria-label="What to change">
+            {([['range', 'Range', 'What you drag across in the timeline: some layers, over a stretch of time'], ['selection', 'Selection', 'The selected layers, over the play range (or the whole animation)'], ['all', 'Whole animation', 'Every animated layer, start to end']] as const).map(([id, label, tip]) => (
+              <button key={id} type="button" className={scope === id ? 'on' : ''} aria-pressed={scope === id} title={tip} onClick={() => setUi({ toolOptions: { ...o, motionScope: id }, motionPreview: null })}>{label}</button>
+            ))}
+          </div>
+          <label className="opt" title="Ask: a menu of scripts opens when you let go of the range. Or always run one script">
+            Script
+            <select value={chosen} onChange={(e) => setToolOptions({ motionScriptId: e.target.value })}>
+              <option value="ask">Ask</option>
+              {MOTION_SCRIPTS.map((sc) => <option key={sc.id} value={sc.id}>{sc.name}</option>)}
+            </select>
+          </label>
+          {chosen !== 'ask' && <MotionSettings id={chosen} />}
+          {again && <button type="button" className="btn-chip" title={`Run ${motionScript(again)?.name} on ${motionScopeText()}`} onClick={() => runMotion(again)}>{chosen !== 'ask' ? 'Run' : 'Run again'}</button>}
+          <button type="button" className="btn-chip" title="The menu of motion scripts" onClick={() => { const r = document.querySelector('.timeline')?.getBoundingClientRect(); setUi({ motionMenu: { left: Math.max(8, (r?.right ?? window.innerWidth) - 340), top: Math.max(60, (r?.top ?? 500) - 440) } }); }}>Scripts…</button>
+          <Hint>{scope === 'range' ? 'Drag across layers and a stretch of time in the timeline, then pick a script · Shift-drag adds layers, Alt-drag takes them away · Esc lets go' : `${motionScopeText()} · Scripts… or Run`}</Hint>
         </>
       );
       break;

@@ -91,7 +91,9 @@ export function setTool(tool: ToolId): void {
   // Leaving the Polish tool lets go of its lasso (it stays from Polish to a polish tool and back).
   const was = getState().tool;
   const polishing = tool === 'polish' || isPolishTool(tool);
-  setUi({ tool, selectedPoints: [], ...(was !== tool ? { prevTool: was } : {}), ...(!polishing ? { polishLasso: null } : {}), ...(tool !== 'polish' ? { polishMenu: false } : {}) });
+  // Leaving the Motion tool lets go of its time lasso, menu and preview.
+  const motionOff = tool !== 'motiontool' ? { motionLasso: null, motionMenu: null, motionPreview: null } : {};
+  setUi({ tool, selectedPoints: [], ...(was !== tool ? { prevTool: was } : {}), ...(!polishing ? { polishLasso: null } : {}), ...(tool !== 'polish' ? { polishMenu: false } : {}), ...motionOff });
 }
 
 export function setToolOptions(patch: Partial<ToolOptions>): void {
