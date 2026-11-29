@@ -39,6 +39,17 @@ export interface BodySettings {
   hitsOthers: boolean;
   /** Takes the speed and spin its own animation has at the start, plus the throw. */
   fromMotion: boolean;
+  /**
+   * Go home: 0 = off … 1 = snaps back fast. From `homeAt` on, a spring pulls the layer back to
+   * where it was when physics took it over (place and turn); gravity stops pulling it then.
+   */
+  home: number;
+  /** Seconds: when it starts going home. */
+  homeAt: number;
+  /** 0 = settles straight … 1 = wobbles a lot on the way. */
+  homeWobble: number;
+  /** It ends exactly on its place: the last moments are eased onto it (hits on the way can push it off). */
+  homeExact: boolean;
 }
 
 /**
@@ -103,6 +114,7 @@ export function defaultBody(id: string, at: number): BodySettings {
     id, start: 'time', at, force: 0, direction: -45, spin: 0,
     bounciness: 0.5, friction: 0.4, weight: 1, airDrag: 0.02, rest: 4,
     squash: 0.3, speedStretch: 0, hitsOthers: true, fromMotion: true,
+    home: 0, homeAt: at + 1, homeWobble: 0, homeExact: true,
   };
 }
 
@@ -132,6 +144,17 @@ export function forceDirection(f: Pick<ForceSettings, 'kind' | 'swirl'>, dx: num
   // The tangent (−ry, rx) is clockwise on the artboard (y points down).
   return { x: sign * c * rx - si * ry, y: sign * c * ry + si * rx };
 }
+
+/**
+ * The spring that takes a layer home: ω (rad/s) and the damping ratio. Strength 0.5 settles in
+ * about half a second; wobble 0 is critically damped (no overshoot), 1 swings back and forth.
+ */
+export function homeSpring(b: Pick<BodySettings, 'home' | 'homeWobble'>): { w: number; zeta: number } {
+  return { w: 2 + 18 * Math.max(0, Math.min(1, b.home)), zeta: 1 - 0.85 * Math.max(0, Math.min(1, b.homeWobble)) };
+}
+
+/** How long before *Ends at* a layer is eased onto its place (Lands exactly). */
+export const HOME_EASE = 0.25;
 
 /** Guide defaults. */
 /** 0: the layers' own bounciness decides (bounciness mixes as the larger of the two). */

@@ -108,6 +108,11 @@ class PlanckWorld implements PhysicsWorld {
     b.applyForceToCenter({ x: (m * a.x) / M, y: (m * a.y) / M }, true);
   }
 
+  spinUp(i: number, alpha: number): void {
+    const b = this.bodies[i];
+    b.applyTorque(b.getInertia() * alpha, true);
+  }
+
   kick(i: number, dv: Vec): void {
     const b = this.bodies[i], m = b.getMass();
     b.applyLinearImpulse({ x: (m * dv.x) / M, y: (m * dv.y) / M }, b.getWorldCenter(), true);

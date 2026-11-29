@@ -7,7 +7,7 @@ import { registerGenerator } from '../generators';
 import type { GenOutput, GenTarget } from '../generators';
 import { samplesToKeys } from '../bake';
 import type { Sample } from '../bake';
-import { parentMatrix, toParentProps } from '../rigSpace';
+import { parentMatrix, toParentProps, unwrapNear } from '../rigSpace';
 import { splitNodeAt } from '../retime';
 import { invert } from '../meshGroup';
 import { findNode } from '../tree';
@@ -15,7 +15,7 @@ import { clampStretch } from '../stretch';
 import type { Generator, Keyframe, PropName, Project, SceneNode, Vec } from '../types';
 import type { PhysicsBackend } from './backend';
 import { planckBackend } from './planckBackend';
-import { PHYSICS_KIND, physicsSettings, physicsStart } from './settings';
+import { HOME_EASE, PHYSICS_KIND, physicsSettings, physicsStart } from './settings';
 import { simulate, STEP } from './simulate';
 import type { BodyPose, BodyRun } from './simulate';
 
@@ -93,6 +93,21 @@ function poseAt(poses: BodyPose[], start: number, t: number): BodyPose {
   return { t, x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, angle: a.angle + (b.angle - a.angle) * u, vx: a.vx + (b.vx - a.vx) * u, vy: a.vy + (b.vy - a.vy) * u };
 }
 
+/**
+ * Go home with *Lands exactly*: over the last HOME_EASE s before the end (of the run, in its own
+ * time), the pose is eased onto the place it went home to, so hits on the way can't leave it a
+ * little off.
+ */
+function landHome(r: BodyRun, p: BodyPose, end: number): BodyPose {
+  const b = r.settings;
+  if (!(b.home > 0) || !b.homeExact || b.homeAt >= end) return p;
+  const from = Math.max(b.homeAt, end - HOME_EASE), span = end - from;
+  if (span <= 1e-9 || p.t <= from) return p;
+  const u = Math.min(1, (p.t - from) / span), k = u * u * (3 - 2 * u);
+  const angle0 = unwrapNear(r.angle0, p.angle);
+  return { ...p, x: p.x + (r.origin.x - p.x) * k, y: p.y + (r.origin.y - p.y) * k, angle: p.angle + (angle0 - p.angle) * k, vx: p.vx * (1 - k), vy: p.vy * (1 - k) };
+}
+
 /** Squash or stretch on the artboard at t: amount and axis (unit vector), plus how far to move the pivot. */
 function squashAt(r: BodyRun, p: BodyPose): { s: number; axis: Vec; shift: Vec } {
   const b = r.settings;
@@ -150,7 +165,7 @@ function bodyKeys(project: Project, g: Generator, r: BodyRun): GenOutput[] {
   let rot: number | undefined, sAngle: number | undefined;
   for (const t of ts) {
     // The pose physics had at the mirrored moment (squash and stretch too), shown at t.
-    const p = poseAt(r.poses, r.start, mirror(t));
+    const p = landHome(r, poseAt(r.poses, r.start, mirror(t)), end);
     const sq = stretchy ? squashAt(r, p) : null;
     const pivot = sq ? { x: p.x + sq.shift.x, y: p.y + sq.shift.y } : { x: p.x, y: p.y };
     const q = toParentProps(project.nodes, node, t, pivot, p.angle, rot);

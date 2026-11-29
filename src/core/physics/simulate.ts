@@ -14,7 +14,7 @@ import type { Generator, Project, SceneNode, Vec } from '../types';
 import type { PhysicsBackend, PhysicsWorld } from './backend';
 import { bodyShapeAt } from './bodyShape';
 import type { BodyShape } from './bodyShape';
-import { forceDirection, forceFactor, GUIDE_BOUNCINESS, GUIDE_FRICTION, kickTimes, physicsSettings } from './settings';
+import { forceDirection, forceFactor, GUIDE_BOUNCINESS, GUIDE_FRICTION, homeSpring, kickTimes, physicsSettings } from './settings';
 import type { BodySettings, ForceSettings } from './settings';
 
 export const STEP = 1 / 240;
@@ -158,6 +158,24 @@ export function simulate(project: Project, g: Generator, backend: PhysicsBackend
     waves = waves.filter((w) => w.done.size < live.length && !(w.f.reach > 0 && w.f.spread > 0 && w.f.spread * (t - w.t) > w.f.reach + 1));
   };
 
+  // Go home: a spring to where physics took each layer over (its place and turn), from its
+  // moment on; gravity is cancelled for it then, so it rests exactly there, not a little below.
+  const gravity = { x: s.gravity * Math.cos(rad(s.gravityAngle)), y: s.gravity * Math.sin(rad(s.gravityAngle)) };
+  const goHome = (t: number) => {
+    for (const l of live) {
+      const b = l.settings;
+      if (!(b.home > 0) || t < b.homeAt - 1e-9 || l.start === null || !world.isDynamic(l.index)) continue;
+      const { w, zeta } = homeSpring(b);
+      const p = world.pose(l.index), v = world.velocity(l.index);
+      world.accelerate(l.index, {
+        x: w * w * (l.origin.x - p.x) - 2 * zeta * w * v.v.x - gravity.x,
+        y: w * w * (l.origin.y - p.y) - 2 * zeta * w * v.v.y - gravity.y,
+      });
+      const turn = rad(unwrapNear(l.angle0, deg(p.angle))) - p.angle;
+      world.spinUp(l.index, w * w * turn - 2 * zeta * w * v.w);
+    }
+  };
+
   const steps = Math.ceil(end / STEP - 1e-9);
   const record = (l: Live, t: number) => {
     const p = world.pose(l.index), v = world.velocity(l.index);
@@ -184,6 +202,7 @@ export function simulate(project: Project, g: Generator, backend: PhysicsBackend
     if (k === steps) break;
 
     applyForces(t);
+    goHome(t);
     // Waiting layers as they are before the step: one that wakes in it starts from here (exactly where it waited).
     const resting = live.filter((l) => l.start === null && l.settings.start === 'hit').map((l) => ({ l, p: world.pose(l.index) }));
     const begun = world.step(STEP);

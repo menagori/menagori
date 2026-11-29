@@ -6,6 +6,7 @@ import { makeShape } from '../shapes';
 import { upsertKey } from '../keyframes';
 import { emptyGroup } from '../groups';
 import { findNode } from '../tree';
+import { resolveProps } from '../interpolate';
 import { worldPivot } from '../rigSpace';
 import { defaultBody, defaultForce, forceFactor, kickTimes, PHYSICS_KIND } from './settings';
 import type { BodySettings, ForceSettings } from './settings';
@@ -17,6 +18,7 @@ const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'velori',
 const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
 const ball = (cx: number, cy: number, r = 10, name = 'ball') => { const b = makeShape('ellipse', { x: cx - r, y: cy - r }, { x: cx + r, y: cy + r }, o, name); b.base.stroke = 'none'; return b; };
 const point = (x: number, y: number, name = 'force') => emptyGroup(name, { x, y });
+const box = (x: number, y: number, w: number, h: number, name = 'box') => { const b = makeShape('rect', { x, y }, { x: x + w, y: y + h }, o, name); b.base.stroke = 'none'; return b; };
 /** A world in space (no gravity, no drag) with these bodies and force points. */
 function world(p: Project, bodies: Partial<BodySettings>[], forces: Partial<ForceSettings>[], gravity = 0): Project {
   return edit(p, (d) => addGenerator(d, {
@@ -235,4 +237,36 @@ test('spreads at: a kick reaches far layers later (a shockwave)', () => {
   assert.ok(Math.abs(tn - (0.2 + 100 / 600)) < 0.03, `near starts at ${tn}`);
   assert.ok(Math.abs(tf - (0.2 + 600 / 600)) < 0.03, `far starts at ${tf}`);
   assert.ok(Math.abs((at(p, far.id, 2).x - at(p, far.id, 1.5).x) / 0.5 - 300) < 6, 'the same kick when it gets there');
+});
+
+test('go home: a burst piece comes back to its place and turn, and settles there (with gravity too)', () => {
+  const f = point(400, 225), b = box(440, 210, 40, 30);
+  for (const gravity of [0, 980]) {
+    const p = world(proj([f, b], 3), [{ id: b.id, spin: 2, home: 0.5, homeAt: 0.8, homeExact: false }], [{ id: f.id, strength: 500, reach: 0, at: 0 }], gravity);
+    const home = at(p, b.id, 0);
+    assert.ok(dist(at(p, b.id, 0.7), home) > 150, `flew away: ${dist(at(p, b.id, 0.7), home)}`);
+    assert.ok(dist(at(p, b.id, 3), home) < 1, `back home (gravity ${gravity}): ${dist(at(p, b.id, 3), home)}`);
+    // Back to the same look: the nearest matching turn (it doesn't unwind every spin).
+    const r = resolveProps(findNode(p.nodes, b.id)!, 3).rotation, off = ((r % 360) + 360) % 360;
+    assert.ok(Math.min(off, 360 - off) < 1, `turned back (gravity ${gravity}): ${r}`);
+  }
+});
+
+test('go home: settles straight without wobble overshoots less than with wobble', () => {
+  const f = point(100, 200), b = ball(200, 200);
+  const overshoot = (homeWobble: number) => {
+    const p = world(proj([f, b], 3), [{ id: b.id, home: 0.4, homeAt: 0.5, homeWobble, homeExact: false }], [{ id: f.id, strength: 400, reach: 0 }]);
+    let lo = Infinity;
+    for (let t = 0.5; t <= 3; t += 1 / 60) lo = Math.min(lo, at(p, b.id, t).x);
+    return 200 - lo; // past its place, towards the point
+  };
+  assert.ok(overshoot(0) < 2, `straight: ${overshoot(0)}`);
+  assert.ok(overshoot(1) > 20, `wobbly: ${overshoot(1)}`);
+});
+
+test('go home with "lands exactly": ends on its place even when something is in the way', () => {
+  const f = point(400, 200), b = ball(460, 200, 10, 'b'), block = box(395, 160, 10, 80, 'block');
+  // Kicked right, then sent home from the right; the block (an obstacle) sits between, not quite in the way.
+  const mk = (homeExact: boolean) => world(proj([f, b, block], 2), [{ id: b.id, home: 0.3, homeAt: 0.6, homeExact, hitsOthers: true }, { id: block.id, start: 'never' }], [{ id: f.id, strength: 600, reach: 0, only: [b.id] }]);
+  assert.ok(dist(at(mk(true), b.id, 2), { x: 460, y: 200 }) < 0.01, 'exactly home');
 });

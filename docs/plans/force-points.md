@@ -1,6 +1,6 @@
 # Plan: Force points, Backwards and Go home
 
-Status: **Phases 1–3 built** (2026-11-29; see [physics.md](../physics.md) → Force points
+Status: **All four phases built** (2026-11-29; see [physics.md](../physics.md) → Force points
 and Backwards, [animation-features.md](../animation-features.md) → Play backwards). Decided while
 building Phase 2: the mirror window is the world's (earliest start to *Ends at*), shared by every
 layer so hits line up; *Play backwards* jumps 1 ms outside the range where the ends differ (like
@@ -8,7 +8,10 @@ layer so hits line up; *Play backwards* jumps 1 ms outside the range where the e
 while building Phase 3: a steady swirl is a vortex (it steers the speed round the point towards
 swirl × the speed of a circle), not a sideways acceleration (that kept adding speed, so a Black
 hole flung pieces out); Orbit is swirl 100 %; *From … to* is labelled *Steady* (three buttons
-did not fit). The
+did not fit). Decided while building Phase 4: Go home cancels gravity for the layer (it rests
+exactly on its place, not sagging below), turns to the nearest matching angle (no unwinding),
+*Lands exactly* is a setting (on by default) easing the last 0.25 s; the Physics section now
+changes every selected physical layer, so a whole burst can go home in one step. The
 owner agreed to every proposal in §9. Decided while building Phase 1: force settings live in
 the physics world (`PhysicsSettings.forces`, by the empty group's id) rather than as a field on
 the node (§3.1), like bodies; a fourth preset, *Blower* (a steady push), joined Burst, Gather
@@ -237,7 +240,7 @@ critical damping by default (**Wobbly ↔ Settles straight**).
 | **1. Force point** ✅ built | Empty-group role, Push / Pull, Strength, Reach, Fade, *Once* and *steady*, Affects, canvas ring, Properties section, presets Burst / Gather / Magnet / Blower; example 28 | Burst and Gather examples look right; tests below pass |
 | **2. Backwards** ✅ built | World *Backwards* (mirrored bake, warnings), *Play backwards* in Timing (`reverseRange`, shared with Ping-pong); example 29 | An "assemble" example: pieces fly in and land exactly on the drawing (keys equal the drawn pose at *Ends at*) |
 | **3. More forces** ✅ built | Swirl, *Pulse*, *Spreads at*, presets Shockwave / Black hole / Orbit / Heartbeat / Bulldozer, timeline bar; examples 30, 31 | Examples for swirl and shockwave |
-| **4. Go home** | Spring per body, Wobbly ↔ Settles straight | Explode, hang, snap back in one run |
+| **4. Go home** ✅ built | Spring per body, Wobbly ↔ Settles straight, Lands exactly; settings for every selected layer; example 32 | Explode, hang, snap back in one run |
 
 Each phase: update [physics.md](../physics.md), README (Physics paragraph, examples table), the
 physics lesson (a step for force points in Phase 1; a tip for Backwards in Phase 2), and add

@@ -294,6 +294,33 @@ function blackHoleShowcase(): Project {
   ]);
 }
 
+// ---------- 32: go home ----------
+
+function goHomeShowcase(): Project {
+  // "HI" in tiles. A Burst under it at 0.3 s throws the tiles up and apart; Earth gravity drops
+  // them onto the floor in a heap; from 1.5 s every tile goes home (a spring with a little
+  // wobble, gravity lets go of it) and the word snaps back together, exactly in place.
+  const cells = [
+    '#...#.###',
+    '#...#..#.',
+    '#####..#.',
+    '#...#..#.',
+    '#...#.###',
+  ];
+  const palette = ['#f97316', '#fb923c', '#ea580c'];
+  const tiles: SceneNode[] = [];
+  cells.forEach((row, r) => [...row].forEach((ch, c) => {
+    if (ch !== '#') return;
+    tiles.push(shape('rect', 400 - 4.5 * 30 + c * 30 + 2, 110 + r * 30 + 2, 26, 26, `Tile ${tiles.length + 1}`, palette[(r + c) % 3], '#7c2d12', 2, { cornerRadius: 5 }));
+  }));
+  const word = group('HI', tiles);
+  const burst = { ...emptyGroup('Burst', { x: 382, y: 300 }), id: newId() };
+  const p = project('Physics: go home', [word, burst, ground(420)], { duration: 3.5, guides: [floor(420), wall(4), wall(796)] });
+  return withPhysics(p, tiles.map((node) => ({ node, bounciness: 0.3, friction: 0.5, airDrag: 0.1, squash: 0, home: 0.45, homeAt: 1.5, homeWobble: 0.35, homeExact: true })), { gravity: 980 }, [
+    { node: burst, kind: 'push', when: 'once', strength: 650, reach: 400, fade: 0.3, at: 0.3 },
+  ]);
+}
+
 // ---------- write ----------
 
 export const PHYSICS_SHOWCASES: [string, () => Project][] = [
@@ -307,6 +334,7 @@ export const PHYSICS_SHOWCASES: [string, () => Project][] = [
   ['29-physics-come-together', comeTogetherShowcase],
   ['30-physics-shockwave', shockwaveShowcase],
   ['31-physics-black-hole', blackHoleShowcase],
+  ['32-physics-go-home', goHomeShowcase],
 ];
 
 if (process.argv[1]?.includes('makePhysicsShowcases')) {

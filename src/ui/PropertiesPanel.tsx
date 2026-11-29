@@ -1258,6 +1258,14 @@ function PivotRow({ node, x, y }: { node: SceneNode; x: number; y: number }) {
   );
 }
 
+/** Physics for several layers: the settings of the first physical one, changed on all of them (or Make physical). */
+function MultiPhysics({ nodes, primary }: { nodes: SceneNode[]; primary: SceneNode }) {
+  const { project } = useEditor();
+  const world = physicsOf(project);
+  const shown = (bodyOf(world, primary.id) ? primary : nodes.find((n) => bodyOf(world, n.id))) ?? primary;
+  return <PhysicsSection node={shown} />;
+}
+
 /**
  * Several layers selected: the settings they share, applied to all of them at once. A field
  * shows "Mixed" when the layers differ; typing sets the value on all, dragging the label (or
@@ -1302,6 +1310,7 @@ function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) 
       <TimingSection ids={nodes.map((n) => n.id)} />
       <MaskSection node={primary} />
       <MorphSection />
+      <MultiPhysics nodes={nodes} primary={primary} />
       {FOXPACK && <HeightsSection nodes={nodes} />}
       <ColorsSection ids={nodes.map((n) => n.id)} />
       <PanelLayoutReset />
@@ -1722,7 +1731,7 @@ function PouchMemberRow({ node }: { node: SceneNode }) {
 
 /** Physics: make a layer physical, its throw and material, the world, floors and walls. */
 function PhysicsSection({ node }: { node: SceneNode }) {
-  const { project, time } = useEditor();
+  const { project, time, selectedIds } = useEditor();
   const world = physicsOf(project);
   const b = bodyOf(world, node.id);
   const info = 'Physical layers fall, bounce, slide and roll, and hit each other and solid guides (floors and walls). Nothing else collides. The motion is ordinary keyframes, made again whenever you change a setting; your own keys stay underneath.';
@@ -1741,8 +1750,11 @@ function PhysicsSection({ node }: { node: SceneNode }) {
       </Sec>
     );
   }
-  const set = (patch: Partial<BodySettings>) => setBody(node.id, patch);
+  // Every selected physical layer changes together (the one shown first).
   const s = physicsSettings(world!);
+  const ids = [node.id, ...selectedIds.filter((id) => id !== node.id && s.bodies.some((x) => x.id === id))];
+  const set = (patch: Partial<BodySettings>) => setBody(ids, patch);
+  const start = b.start === 'time' ? b.at : 0;
   const material = materialOf(b);
   const worldPreset = worldOf(s);
   const solid = (project.guides ?? []).filter((g) => g.solid);
@@ -1784,6 +1796,23 @@ function PhysicsSection({ node }: { node: SceneNode }) {
       </div>
       <label className="check pouch-check" title="Off: it only hits floors and walls, and passes through other physical layers"><input type="checkbox" checked={b.hitsOthers} onChange={(e) => set({ hitsOthers: e.target.checked })} /> Hits other layers</label>
       {b.start === 'time' && <label className="check pouch-check" title="It keeps the speed and spin its own animation has when physics takes over (a hand-made throw hands over), plus the Force"><input type="checkbox" checked={b.fromMotion} onChange={(e) => set({ fromMotion: e.target.checked })} /> Start from its motion</label>}
+      {b.start !== 'never' && (
+        <>
+          <label className="check pouch-check" title="From a moment on, a spring pulls it back to where it was when physics took over (its place and turn), and gravity lets go of it: burst, hang, snap back">
+            <input id="ph-home-on" type="checkbox" checked={b.home > 0} onChange={(e) => set(e.target.checked ? { home: 0.5, homeAt: time > start + 0.05 ? time : start + 1 } : { home: 0 })} /> Go home
+          </label>
+          {b.home > 0 && (
+            <div className="pouch-nums" style={{ marginTop: 4 }}>
+              <PlainNumber id="ph-home-at" label="From" unit="s" value={b.homeAt} min={0} max={project.duration} step={0.1} onChange={(v) => set({ homeAt: v })} title="When it starts going back" />
+              <button type="button" className="btn-chip small" title="Go home from the playhead" onClick={() => set({ homeAt: time })}>Playhead</button>
+              <PlainNumber id="ph-home" label="Speed" unit="%" value={Math.round(b.home * 100)} min={1} max={100} step={5} onChange={(v) => set({ home: v / 100 })} title="How fast it goes back: 10 = drifts home slowly · 100 = snaps back" />
+              <PlainNumber id="ph-home-wobble" label="Wobble" unit="%" value={Math.round(b.homeWobble * 100)} min={0} max={100} step={5} onChange={(v) => set({ homeWobble: v / 100 })} title="0 = settles straight onto its place · 100 = swings past it and back a few times" />
+            </div>
+          )}
+          {b.home > 0 && <label className="check pouch-check" title="The last quarter second eases it onto its place exactly, even if something knocked it on the way"><input type="checkbox" checked={b.homeExact} onChange={(e) => set({ homeExact: e.target.checked })} /> Lands exactly</label>}
+        </>
+      )}
+      {ids.length > 1 && <p className="note">Changes all {ids.length} selected physical layers.</p>}
 
       <div className="ph-sub">Whole project</div>
       <div className="pouch-form" style={{ marginBottom: 6 }}>

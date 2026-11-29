@@ -47,6 +47,8 @@ export interface PhysicsWorld {
   centre(i: number): Vec;
   /** Speeds it up by `a` (px/s²) during the next step only, whatever its mass, like gravity. Wakes it. */
   accelerate(i: number, a: Vec): void;
+  /** Turns it faster by `alpha` (rad/s²) during the next step only, whatever its size. Wakes it. */
+  spinUp(i: number, alpha: number): void;
   /** Changes its speed at once by `dv` (px/s), at its centre of mass (no spin). Wakes it. */
   kick(i: number, dv: Vec): void;
   /** Finds the contacts there are now without moving anything (so they don't wake sleeping bodies later). */

@@ -21,7 +21,8 @@ whenever a setting or the motion before it changes.
   default 0 and `friction` default 0.6). No other layer is in the world.
 - `BodySettings`: `start` ('time' at `at`, 'hit', or 'never': an obstacle), `force` (px/s) and `direction` (degrees,
   −90 = up), `spin` (turns/s), `bounciness`, `friction`, `weight` (density), `airDrag`,
-  `rest` (px/s), `squash`, `speedStretch`, `hitsOthers`, `fromMotion`.
+  `rest` (px/s), `squash`, `speedStretch`, `hitsOthers`, `fromMotion`, and Go home: `home`
+  (0 = off … 1), `homeAt`, `homeWobble`, `homeExact` (see below).
 - Output per body: `x`, `y`, `rotation` (+ `stretch`, `stretchAngle` when squash or speed
   stretch is on) are driven props. The user's keys before the start are kept, split exactly at
   the start (`retime.splitNodeAt`); from the start on the keys are the simulation's.
@@ -127,6 +128,24 @@ A *when hit* layer starts at the step it wakes in, from its pose before that ste
 where it waited; it used to start one step later, already moved by up to a few px, which a
 backwards run ends on).
 
+## Go home
+
+A spring per layer (`simulate.ts` `goHome`, before each step from `homeAt` on, dynamic layers
+that have started): towards the pose physics took it over at (`BodyRun.origin`, `angle0`: the
+pivot and turn), as an acceleration `ω²·(home − x) − 2ζω·v` (`accelerate`) and a turning one the
+same way (`spinUp`, torque = inertia × α), so weight doesn't matter. `homeSpring`: ω = 2 + 18 ×
+`home` rad/s (0.5 settles in about half a second), ζ = 1 − 0.85 × `homeWobble` (0: critically
+damped, no overshoot). Gravity is cancelled for it then, so it rests exactly on its place, not
+g/ω² below. The turn goes to the nearest matching angle (`unwrapNear`): a piece that spun twice
+doesn't unwind. *Hits other layers* stays as set, so pieces may jostle on the way;
+**Lands exactly** (`homeExact`, default on; `landHome` in `generator.ts`) eases the baked pose
+onto its place over the last `HOME_EASE` = 0.25 s before *Ends at* (smoothstep; in the run's
+own time, so it works backwards too). UI under the body's settings (`#ph-home-on`, `ph-home-*`).
+
+The Physics section changes **every selected physical layer** at once (`setBody` takes several
+ids; a note says how many). With several layers selected, Properties shows it too
+(`MultiPhysics`: the settings of the first physical layer, or *Make physical* for them all).
+
 ## Baking
 
 Samples at every frame from the start, plus every event (start, waking, rest, and hits that
@@ -200,6 +219,7 @@ FoxPack parity page. Animated SVG sizes as of writing:
 | 28 force points | a tiled badge (one group) bursts from a force point in space, bounces off four guides, then a Gather point pulls the tiles into a heap | 77 KB |
 | 29 come together | a heart of 39 dots: a Burst at 0 s with Backwards on, so the dots fly in from all over and land on the heart at 2 s (physics ends there), then hold | 87 KB |
 | 30 shockwave | 91 dots; a kick spreading at 500 px/s from the middle, softer further out | 235 KB |
+| 32 go home | "HI" in 26 tiles: a Burst under it at 0.3 s, Earth gravity drops them in a heap, from 1.5 s every tile goes home (speed 45 %, wobble 35 %) | 115 KB |
 | 31 black hole | 30 pieces of confetti round a pull with 80 % swirl: they spiral into a turning heap (dark background) | 107 KB |
 
 Choreography is found by looking: render a contact sheet of frames (paused `staticSvg` at
@@ -225,7 +245,8 @@ worker for big piles (the plan's §7), as previews during drags.
   bodies or obstacles, same keys every run, presets, Optimize keeps them; backwards: lands on
   the drawing and starts where the forward run ends, the shared window and own keys before it,
   a *when hit* layer ending exactly where it waited; swirl's direction, Black hole spiralling
-  in and Orbit circling, pulse kicks, a kick spreading out).
+  in and Orbit circling, pulse kicks, a kick spreading out; go home with and without gravity,
+  back to the same turn, wobble overshooting, lands exactly).
 - Backwards writes the same run mirrored: it never changes what the engine does.
 - Tests: `src/core/physics/physics.test.ts` (obstacles keep their keys and push, bounce height ≈ bounciness² · drop, rest on the
   floor, ≤ ~4 keys per bounce, same keys every run, a box toppling flat, a stack of five

@@ -102,13 +102,14 @@ export function removePhysical(ids: string[]): void {
   });
 }
 
-/** Changes one physical layer's settings. */
-export function setBody(id: string, patch: Partial<BodySettings>, history = true): void {
+/** Changes a physical layer's settings, or those of several at once (one undo step). */
+export function setBody(id: string | string[], patch: Partial<BodySettings>, history = true): void {
+  const ids = Array.isArray(id) ? id : [id];
   edit((p) => {
     const g = physicsOf(p);
     if (!g) return;
     const s = settingsOf(g);
-    s.bodies = s.bodies.map((b) => (b.id === id ? { ...b, ...patch } : b));
+    s.bodies = s.bodies.map((b) => (ids.includes(b.id) ? { ...b, ...patch } : b));
     save(g, s);
   }, { history });
 }
