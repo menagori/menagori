@@ -6,12 +6,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MOTION_GROUPS, motionScript } from '../core/motionScripts/index';
-import { matchesSearch } from '../core/polish/recipes';
+import { matchesSearch, openGroupIds } from '../core/polish/recipes';
 import { motionRecent, motionScopeText, motionValuesNow, previewMotion, runMotion, setMotionValue } from '../state/motion';
 import { setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { NodeList } from './SceneSvg';
 import { SettingInputs } from './SettingInputs';
+
+/** The groups the user opened (this device); null until they open or close one: then like the Polish menu. */
+const OPEN_KEY = 'velori.ui.motionOpenGroups.v1';
+let openStored: string[] | null = null;
+try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? 'null'); if (Array.isArray(v)) openStored = v.filter((x): x is string => typeof x === 'string'); } catch { /* none */ }
+function storeOpen(ids: string[]) { openStored = ids; try { localStorage.setItem(OPEN_KEY, JSON.stringify(ids)); } catch { /* storage unavailable */ } }
 
 /** A preview that takes longer than this is not shown while hovering (Run to see). */
 const PREVIEW_MS = 80;
@@ -30,7 +36,7 @@ export function MotionMenu() {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
-  const [closed, setClosed] = useState<string[]>([]);
+  const [, redraw] = useState(0);
   const slow = useRef(new Set<string>());
   const shown = tool === 'motiontool' && !!motionMenu;
 
@@ -48,6 +54,9 @@ export function MotionMenu() {
   const groups = MOTION_GROUPS.map((g) => ({ g, items: g.items.filter((id) => !!motionScript(id) && (!searching || matchesSearch(query, motionScript(id)!.name, g.name))) }));
   const firstMatch = searching ? groups.find((x) => x.items.length)?.items[0] ?? null : null;
   const recent = searching ? [] : motionRecent().slice(0, 5);
+  // Open groups: the ones opened before, else none when Recent shows, else the first.
+  const openSet = openGroupIds(openStored, groups.filter((x) => x.items.length).map((x) => x.g.id), recent.length > 0);
+  const toggleGroup = (id: string) => { storeOpen(openSet.has(id) ? [...openSet].filter((x) => x !== id) : [...openSet, id]); redraw((n) => n + 1); };
   const run = (id: string) => { setUi({ motionMenu: null }); runMotion(id); };
 
   const row = (id: string, where: string) => {
@@ -106,10 +115,10 @@ export function MotionMenu() {
       )}
       {groups.map(({ g, items }) => {
         if (!items.length) return null;
-        const groupOpen = searching || !closed.includes(g.id);
+        const groupOpen = searching || openSet.has(g.id);
         return (
           <div key={g.id} className={`polish-group${groupOpen ? '' : ' closed'}`}>
-            <button type="button" className="polish-section polish-group-head" aria-expanded={groupOpen} disabled={searching} onClick={() => setClosed(groupOpen ? [...closed, g.id] : closed.filter((x) => x !== g.id))}>
+            <button type="button" className="polish-section polish-group-head" aria-expanded={groupOpen} disabled={searching} onClick={() => toggleGroup(g.id)}>
               <span className="polish-caret" aria-hidden="true">{groupOpen ? '▾' : '▸'}</span>
               {g.name}
               {!groupOpen && <span className="polish-count">{items.length}</span>}

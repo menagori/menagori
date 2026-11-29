@@ -8,12 +8,12 @@ import type { Keyframe, PropName, SceneNode } from '../types';
 import type { MotionInput, MotionResult, MotionScript, MotionTarget } from './types';
 import { EDGE_EPS } from './run';
 
-type Values = MotionInput['values'];
-const num = (v: Values, key: string, d: number) => (typeof v[key] === 'number' && Number.isFinite(v[key]) ? (v[key] as number) : d);
-const str = (v: Values, key: string, d: string) => (typeof v[key] === 'string' ? (v[key] as string) : d);
+export type Values = MotionInput['values'];
+export const num = (v: Values, key: string, d: number) => (typeof v[key] === 'number' && Number.isFinite(v[key]) ? (v[key] as number) : d);
+export const str = (v: Values, key: string, d: string) => (typeof v[key] === 'string' ? (v[key] as string) : d);
 
 /** Number tracks that have at least one key inside the range (colours, outlines and text are left alone). */
-function numberTracks(t: MotionTarget, start: number, end: number, only?: PropName[]): PropName[] {
+export function numberTracks(t: MotionTarget, start: number, end: number, only?: PropName[]): PropName[] {
   return (Object.entries(t.tracks) as [PropName, Keyframe[] | undefined][])
     .filter(([prop, keys]) => (!only || only.includes(prop)) && !!keys?.length && typeof keys[0].value === 'number' && keys.some((k) => k.time > start - EDGE_EPS && k.time < end + EDGE_EPS))
     .map(([prop]) => prop);
@@ -23,14 +23,14 @@ const before = (keys: Keyframe[], start: number) => keys.filter((k) => k.time <=
 const after = (keys: Keyframe[], end: number) => keys.filter((k) => k.time >= end - EDGE_EPS);
 
 /** The value of a track at t, read the way the layer moves (X and Y along a curved path). */
-function sampler(node: SceneNode, prop: PropName): (t: number) => number {
+export function sampler(node: SceneNode, prop: PropName): (t: number) => number {
   if (prop === 'x' || prop === 'y') return (t) => positionAt(node, t)[prop];
   const keys = node.tracks[prop]!;
   return (t) => valueAt(keys, t, 0) as number;
 }
 
 /** Times at every frame from start to end (both included). */
-function frames(start: number, end: number, fps: number): number[] {
+export function frames(start: number, end: number, fps: number): number[] {
   const out = [start];
   for (let f = Math.ceil(start * fps + 1e-6); f / fps < end - 1e-6; f++) out.push(f / fps);
   out.push(end);
@@ -38,7 +38,7 @@ function frames(start: number, end: number, fps: number): number[] {
 }
 
 /** Simple seeded random numbers (0…1), so a preview is what Run makes. */
-function seeded(seed: number): () => number {
+export function seeded(seed: number): () => number {
   let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1;
   return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
 }
@@ -154,7 +154,7 @@ export const stagger: MotionScript = {
 
 // ---------- Overshoot ----------
 
-const OVERSHOOT_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale'];
+export const OVERSHOOT_PROPS: PropName[] = ['x', 'y', 'rotation', 'scale'];
 
 export const overshoot: MotionScript = {
   id: 'overshoot',

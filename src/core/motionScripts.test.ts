@@ -140,3 +140,97 @@ test('Stagger in Layers order: the top layer (the last in the project) goes firs
   assert.equal(xAt(r.project, 'b', 1), 10);
   assert.equal(xAt(r.project, 'a', 1), 5);
 });
+
+// ---------- Phase 3 scripts ----------
+
+const keysOf = (p: Project, id: string, prop: 'x' | 'y' | 'rotation' = 'x') => lookupNode(p.nodes, id)!.tracks[prop]!;
+/** Speed (per second) just before and just after t. */
+const speeds = (p: Project, id: string, t: number) => { const h = 1e-3; return [(xAt(p, id, t) - xAt(p, id, t - h)) / h, (xAt(p, id, t + h) - xAt(p, id, t)) / h]; };
+
+test('Fix pops: a sudden change of speed at a key becomes smooth; the keys stay where they are', () => {
+  const p = project([layer('a', [k(0, 0), k(1, 20), k(2, 220)])]);
+  const [b0, a0] = speeds(p, 'a', 1);
+  assert.ok(Math.abs(a0 - b0) > 100);
+  const r = run(p, 'fix-pops', ['a'], 0, 2);
+  const [b1, a1] = speeds(r.project, 'a', 1);
+  assert.ok(Math.abs(a1 - b1) < 2, `${b1} → ${a1}`);
+  assert.deepEqual(keysOf(r.project, 'a').map((q) => [q.time, q.value]), [[0, 0], [1, 20], [2, 220]]);
+});
+
+test('Fix pops: turning back at a key slows to a stop there', () => {
+  const p = project([layer('a', [k(0, 0), k(1, 100), k(2, 0)])]);
+  const r = run(p, 'fix-pops', ['a'], 0, 2);
+  const [b, a] = speeds(r.project, 'a', 1);
+  assert.ok(Math.abs(b) < 2 && Math.abs(a) < 2, `${b} ${a}`);
+});
+
+test('Snap to frames: keys inside move onto frames or beats; edge keys stay', () => {
+  const p = project([layer('a', [k(0, 0), k(0.51, 10), k(1.27, 30), k(2, 40)])]);
+  p.fps = 30;
+  const r = run(p, 'snap-frames', ['a'], 0, 2, { every: '4' });
+  assert.deepEqual(keysOf(r.project, 'a').map((q) => q.time), [0, 0.5, 1.25, 2]);
+});
+
+test('Even speed: the same path at a steady speed, start and end kept', () => {
+  const p = project([layer('a', [k(0, 0, 'easeIn'), k(0.5, 100, 'easeOut'), k(2, 400)], [k(0, 0), k(0.5, 0), k(2, 0)])]);
+  const r = run(p, 'even-speed', ['a'], 0, 2);
+  for (const t of [0.25, 0.5, 1, 1.5]) assert.ok(Math.abs(xAt(r.project, 'a', t) - 200 * t) < 1, `${t}: ${xAt(r.project, 'a', t)}`);
+  assert.equal(xAt(r.project, 'a', 2), 400);
+});
+
+test('Fewer keyframes: a straight run of keys becomes two', () => {
+  const p = project([layer('a', Array.from({ length: 11 }, (_, i) => k(i / 10, i * 10)))]);
+  const r = run(p, 'fewer-keys', ['a'], 0, 1);
+  assert.equal(keysOf(r.project, 'a').length, 2);
+});
+
+test('Anticipation: before a move starts, it first goes a little the other way', () => {
+  const p = project([layer('a', [k(0.5, 0, 'easeInOut'), k(1.5, 100), k(2.5, 100)])]);
+  const r = run(p, 'anticipation', ['a'], 0, 3, { amount: 10, length: 0.25 });
+  assert.equal(xAt(r.project, 'a', 0.5), 0);
+  assert.ok(Math.abs(xAt(r.project, 'a', 0.75) + 10) < 1e-6, `${xAt(r.project, 'a', 0.75)}`);
+  assert.equal(xAt(r.project, 'a', 1.5), 100);
+});
+
+test('Arcs: a straight move curves (upwards by default), ends unchanged', () => {
+  const p = project([layer('a', [k(0, 0), k(1, 200)], [k(0, 0), k(1, 0)])]);
+  const r = run(p, 'arcs', ['a'], 0, 1, { bend: 10 });
+  const n = lookupNode(r.project.nodes, 'a')!;
+  const mid = positionAt(n, 0.5);
+  assert.ok(Math.abs(mid.y + 20) < 1.5, `${mid.y}`);
+  assert.deepEqual(positionAt(n, 1), { x: 200, y: 0 });
+});
+
+test('Exaggerate: moves get bigger from the start of the range; the ends stay', () => {
+  const p = project([layer('a', [k(0, 0), k(1, 100), k(2, 0)])]);
+  const r = run(p, 'exaggerate', ['a'], 0, 2, { amount: 150 });
+  assert.equal(xAt(r.project, 'a', 1), 150);
+  assert.equal(xAt(r.project, 'a', 2), 0);
+});
+
+test('Moving hold: a hold keeps drifting a little the way it came', () => {
+  const p = project([layer('a', [k(0, 0), k(1, 100), k(2, 100), k(3, 0)])]);
+  const r = run(p, 'moving-hold', ['a'], 0, 3, { amount: 4 });
+  assert.equal(xAt(r.project, 'a', 1), 100);
+  assert.ok(Math.abs(xAt(r.project, 'a', 2) - 104) < 1e-6);
+  assert.ok(xAt(r.project, 'a', 1.5) > 100 && xAt(r.project, 'a', 1.5) < 104);
+});
+
+test('Mirror motion: the top layer’s moves copied, flipped left-right and half the range later', () => {
+  const top = layer('top', [k(0, 0), k(1, 50), k(2, 0)]), other = layer('other', [k(0, 300), k(2, 300)]);
+  const p = project([other, top], 2);
+  const r = run(p, 'mirror', ['top', 'other'], 0, 2, { flip: 'h', later: 1 });
+  // At 1 s the copy is where the top layer was at 0 s; at 2 s where it was at 1 s, flipped.
+  assert.ok(Math.abs(xAt(r.project, 'other', 1) - 300) < 1e-6, `${xAt(r.project, 'other', 1)}`);
+  assert.ok(Math.abs(xAt(r.project, 'other', 0) - 250) < 1e-3, `${xAt(r.project, 'other', 0)}`);
+  assert.ok(Math.abs(xAt(r.project, 'other', 1.5) - 275) < 1, `${xAt(r.project, 'other', 1.5)}`);
+});
+
+test('Desync: layers end up out of step, the range’s ends untouched, same every time with the same Variation', () => {
+  const mk = () => project(['a', 'b', 'c'].map((id) => layer(id, [k(0, 0), k(1, 100), k(2, 0)])));
+  const r1 = run(mk(), 'desync', ['a', 'b', 'c'], 0, 2, { seed: 3 }), r2 = run(mk(), 'desync', ['a', 'b', 'c'], 0, 2, { seed: 3 });
+  const peaks = ['a', 'b', 'c'].map((id) => keysOf(r1.project, id)[1]);
+  assert.ok(new Set(peaks.map((q) => q.time)).size === 3 && new Set(peaks.map((q) => q.value)).size === 3);
+  for (const id of ['a', 'b', 'c']) { assert.equal(xAt(r1.project, id, 0), 0); assert.equal(xAt(r1.project, id, 2), 0); }
+  assert.deepEqual(keysOf(r1.project, 'b').map((q) => q.time), keysOf(r2.project, 'b').map((q) => q.time));
+});

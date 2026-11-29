@@ -1,6 +1,6 @@
 # Plan: Motion pencil and motion scripts
 
-Status: **Phases 1, 1b and 2 built** (2026-11-29; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
+Status: **Phases 1, 1b, 2 and 3 built** (2026-11-29; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
 Motion pencil). Decided with the owner: the Motion pencil is **its own tool** on **⇧N**, not a
 Pencil mode; recording past the end **extends the animation**; motion scripts get **a separate
 Motion tool** on **⇧Q** with its own menu, not a side of the Polish menu. Decided while building
@@ -24,7 +24,13 @@ whole tracks (§3.1 said "keys in range") and the runner writes only tracks that
 Stagger moves everything from the range's start on (not only inside it); the preview is green
 ghosts under the scene at the script's key moments, not old / new motion paths (the graph
 editor's dashed old curve is not built); a canvas lasso to pick layers is not built (a canvas
-click selects, for *Selection*; the label was *Selected layers*, shortened to fit the bar). When a phase ships, move what it built into
+click selects, for *Selection*; the label was *Selected layers*, shortened to fit the bar).
+Decided while building Phase 3: ten scripts (Fix pops, Snap to frames, Even speed, Fewer
+keyframes, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync); the *Makers*
+group is dropped (Blink, Breathe, Wiggle and Typewriter are effects already); Make seamless,
+Ping-pong and Play backwards stay in Timing; Follow-through and Walk cycle wait for a design on
+top of the rig code; Mirror motion copies the top layer to the others and goes round the range
+when later; Fix pops leaves curved motion paths alone. When a phase ships, move what it built into
 [animation-features.md](../animation-features.md) (and [editor-ui.md](../editor-ui.md) for the
 tool and the timeline), and mark the phase done here.
 (Index: [CLAUDE.md](../../CLAUDE.md). Builds on [polish.md](../polish.md): the same contract,
@@ -321,7 +327,7 @@ script on just that range:
 | 1 ✓ | **Motion pencil** (built): tool, bar, `core/motionSketch.ts` (+ tests: holds, timing fit within tolerance, edges rule, parent space), live preview, *Follow the leader* | animation-features, editor-ui, README (tool, key); lesson "Draw how it moves"; tip on *Speed ½×*; example 33 (a bee loops in, rests on a flower, flies off; dots one after another) |
 | 1b ✓ | Pressure / tilt to a property, *Record a value* (built) | same |
 | 2 ✓ | (built) Motion tool, time lasso, `MotionScript` contract, `applyMotion`, preview, the Motion menu (shared menu code made generic); scripts Smooth motion, Stagger, Overshoot, On twos | new `docs/motion-scripts.md`; README (tool, key); lesson "Polish the motion"; example 34 (before / after) |
-| 3 | The rest of §3.5 | motion-scripts.md |
+| 3 ✓ | (built) The rest of §3.5, but Makers, Follow-through, Walk cycle and the Timing commands (see status) | motion-scripts.md |
 | 4 | Save as effect, My curves | animation-features, lessons tip |
 | 5 | Motion check | rendering-and-export (next to Optimize) |
 | 6 | Motion recipes, Record, from History | motion-scripts.md |

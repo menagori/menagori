@@ -1,8 +1,8 @@
 # Motion tool (⇧Q) and motion scripts
 
 One-click changes to animation, the way polish scripts change drawings: drag across layers and a
-stretch of time in the timeline (the **time lasso**), then pick a script: Overshoot, On twos,
-Smooth motion, Stagger. Every script writes ordinary keyframes, so every output (draw list,
+stretch of time in the timeline (the **time lasso**), then pick a script: 14 of them in three
+groups (Tidy up, Feel alive, Many layers). Every script writes ordinary keyframes, so every output (draw list,
 SceneSvg, animated SVG, Lottie, FoxPack) needs nothing new. Example: `34-motion-scripts` (each
 script on the same move). The plan and what comes next (more scripts, Save as effect, Motion
 check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts.md](plans/motion-pencil-and-scripts.md).
@@ -13,8 +13,9 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 |---|---|
 | `core/motionScripts/types.ts` | `MotionScript` (id, name, tip, `settings: SettingSpec[]` (the polish spec), pure `run`), `MotionInput` (range, fps, duration, targets, values), `MotionTarget` (id, name, a copy of the layer `node` with its own tracks split at the edges, `tracks`, `order` in the Layers panel (top first), `at`: its pivot on the artboard at the start), `MotionResult` (`set`: whole new tracks, `duration`, `note`) |
 | `core/motionScripts/run.ts` | `motionTargets` (the input: each layer copied, `splitNodeAt` at both edges), `computeMotion` (runs a script; keeps only tracks that really change, compared without key ids), `runMotionScript` (the same on a copy of the project: previews), `writeResult` (sorted tracks, an empty list removes one, a longer duration rounded up to 0.1 s) |
-| `core/motionScripts/scripts.ts` | The built-in scripts (below) |
-| `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
+| `core/motionScripts/scripts.ts` | Smooth motion, Stagger, Overshoot, On twos, and the helpers the others use (`numberTracks`, `sampler`, `frames`, `seeded`, `num` / `str`) |
+| `core/motionScripts/more.ts` | Fix pops, Snap to frames, Even speed, Fewer keyframes, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync |
+| `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers; the order in each is the menu's), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
 | `state/motion.ts` | `motionScope()` (ids + range from the scope), `runMotion(id)` (one `edit`, labelled with the script's name; a toast with its note), `previewMotion(id)` (ghosts: `motionPreview`), recent scripts (`velori.ui.motionRecent.v1`), `setMotionValue`, `motionScopeText` |
 | `ui/MotionOverlay.tsx` | `MotionMenu` (the menu), `MotionSettings` (a script's inputs), `MotionPreviewGhosts` (in the artboard, under the scene) |
 | `ui/SettingInputs.tsx` | A script's settings as inputs; shared with the Polish menu (`PolishSettings` uses it) |
@@ -36,7 +37,9 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 - **Bar:** the scope, *Script* (*Ask*: the menu; or always one script, with its settings in the
   bar), **Run** / **Run again** (the last one run: `motionLast`), **Scripts…** (the menu).
 - **Menu:** *Find a script…* (Enter runs the first match), Recent (last 5 run), the groups
-  (open and close on a click of their name), a row's ▸ shows what it does and its settings,
+  (open and close on a click of their name; which are open is kept on this device,
+  `velori.ui.motionOpenGroups.v1`; until then, as the Polish menu: the first one, or none when
+  Recent shows: `openGroupIds`), a row's ▸ shows what it does and its settings,
   **Run**. Hovering a row previews it.
 - **Preview:** green ghosts of the layers the script changes (`pruned`: only those, inside the
   groups they are in), drawn under the scene (the current frame stays on top) at the moments the
@@ -61,7 +64,26 @@ or `valueAt`; they must not change the copy they read from (X then Y read the sa
 | Smooth motion | Every number track with 3+ keys in range: sampled at max(fps, 60), Gaussian-smoothed (σ = 0.01 + 0.15 s × Smoothing / 100; near the ends blended back so the ends stay exactly), then *Fewer keyframes* (`reduceTrack`, closeness 0.5) | Smoothing 50 |
 | Overshoot | Stops: a key in range reached by a change (not from a hold) and followed by the same value, a hold or nothing. Found per layer, so X and Y stop together. The stop key arrives on time with *ease out*, then `bounces` swings (Amount % of the move that led there, × −0.4 each) evenly over *Settle* (shortened to 90 % of the room before the next key), resting on the stop value. Tracks that didn't move into that stop get the keys too, holding. Only X, Y, Rotation, Scale | Amount 12 %, Bounces 1, Settle 0.35 s |
 | On twos | Every number track with a key in range: hold keys every 2 / 3 / 4 frames from the start (each step computed from the start, rounded to 6 decimals like the playhead), the value read along the path; the end key keeps its way out | Every 2 frames |
+| Fix pops | A key strictly inside where the speed jumps (in and out speed, from the easings' slopes, differ by more than *Only jumps over* % of the faster) gets the two easings around it rewritten as custom curves with the same speed through it: the average move around it, or 0 where it turns back or rests. Keys don't move. X / Y on a curved path are left out (their speed is along the curve) | Only jumps over 35 % |
+| Snap to frames | Keys strictly inside go to the nearest frame or beat (1/12, 1/8, 1/4 s), every track; edge keys stay; two on one moment: the one that was nearer keeps it | Onto Frames |
+| Even speed | Per layer: the moments X or Y is keyed in range get new times by distance travelled along the real path (sampled), first and last kept; X / Y keys there get linear easing (a curve's speed is along its length, so it is steady) | — |
+| Fewer keyframes | `reduceTrack` on each track's keys in range (both edges kept); tracks with motion path handles left out | Closeness 0.2 px |
+| Anticipation | Starts: a key in range after which a track changes, having rested (or a hold, or nothing before). Found per layer. The rest key eases in and out to a wind-up key *Length* later (at most 40 % of the move) at −Amount % of the move; the move then goes on from there to its original end. X, Y, Rotation, Scale | Amount 10 %, Length 0.25 s |
+| Arcs | X / Y segments in range keyed together at both ends with no handles and nothing between: handles a third of the way along, pushed sideways so the middle is *Bend* % of the length off the line (`h = bend · len / 0.75`), upwards (a vertical move: to the right), downwards, or back and forth | Bend 12 %, Which way Up |
+| Exaggerate | Keys strictly inside: value = start value + (value − start value) × Amount; handles scale too; opacity-like props stay 0…1, scale ≥ 0 | Amount 130 % |
+| Moving hold | A rest (two keys with one value, at least *Holds from* long, reached by a move) in range: its end key drifts on by Drift % of that move and the rest eases out. X, Y, Rotation, Scale | Drift 4 %, Holds from 0.4 s |
+| Mirror motion | The top layer (first in Layers order) is the source; the others take its moves from the range's start (their own start value + its change), flipped (left ↔ right: X and Rotation; up ↔ down: Y and Rotation) and *Later by* seconds, going round the range (keys either side of the wrap point) | Flip No, Later by 0 |
+| Desync | Per layer (seeded): a time warp `t + dt · sin(π (t − start) / span)` (dt at most Timing either way, and at most 0.3 span / π so keys can't cross) and moves scaled from the start value by 1 ± Amount; edges stay | Timing 0.12 s, Amount 10 %, Variation |
 | Stagger | Orders the layers (Layers order, left to right, top to bottom, from the middle out, random with a seed) and moves each one's keys from the range's start on by i × Gap, with a copy of its start key left in place so it waits there; the animation grows to fit (`result.duration`) | Gap 0.1 s, Order, Variation |
+
+## Not here (on purpose)
+
+- Blink, Breathe, Wiggle and Typewriter are one-click **effects** already (`core/presets.ts`);
+  the plan's *Makers* group would only repeat them.
+- Make seamless, Ping-pong and Play backwards stay in Properties → Timing (they work on the whole
+  project or the play range, not on a lasso).
+- Follow-through (a rig chain's children lagging) and Walk cycle need the rig code
+  ([rigging.md](rigging.md)) and come later.
 
 ## Gotchas
 

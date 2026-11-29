@@ -275,7 +275,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'In the timeline, drag across the layer\'s row over the stretch where it moves. A purple band marks it, and a menu of scripts opens beside it.', target: '.timeline', done: (s) => !!s.motionLasso?.ids.length },
       { text: 'Hover **Overshoot**: green ghosts show where the layer would go. Press its **Run**: the layer now goes a little past its stop and springs back.', target: '.motion-menu', done: (s) => s.motionLast === 'overshoot' },
       { text: 'Press **Play** to see it. **⌘Z** undoes it in one step.', target: '.play-btn', done: (s) => s.playing, optional: true },
-      { text: '**On twos** gives a hand-drawn feel, **Smooth motion** takes the shake out of hand-made moves, and **Stagger** starts several layers one after another. The bar above the canvas can run a script on the **Selection** or the **Whole animation** too. Press **Finish**.', target: '.tool-options' },
+      { text: '**On twos** gives a hand-drawn feel, **Anticipation** winds up before a move, **Arcs** curves straight moves, **Smooth motion** takes the shake out of hand-made moves, and **Stagger** starts several layers one after another. The bar above the canvas can run a script on the **Selection** or the **Whole animation** too. Press **Finish**.', target: '.tool-options' },
     ],
   },
   {
