@@ -225,7 +225,7 @@ The buttons below do what is listed **by default**. **Settings → Pen buttons**
 
 | Pen | Action |
 | --- | --- |
-| Lower side button | Opens a round quick menu at the pen tip: all tools, play / pause, redo, fit to screen. Press it again (or tap outside) to close. **While drawing with the Pencil** it places a point instead, like Space. |
+| Lower side button | Opens a round quick menu at the pen tip: a few items that are always there (by default Select, Play, Redo, Fit to screen) and the tools you used last (5 by default). **Settings → Pen buttons → Quick menu** chooses both: up to 6 fixed items (any tool, or Play, Undo, Redo, Duplicate, Delete, Fit) and 0–8 last used tools. Press it again (or tap outside) to close. **While drawing with the Pencil** it places a point instead, like Space. |
 | Upper side button | Click: undo (while drawing a Pen path it removes the last point; with the Extend tool it switches between Extend and Shorten). Hold and move: pans the canvas. **While drawing with the Pencil** it removes the last placed point, like Backspace, and never pans. |
 | Number fields | Tap a number field and a **slider** appears under it: drag along it with the pen (the further, the faster), or tap − / + for single steps. Values move in fixed steps (whole pixels, degrees and percents; 0.25 for stroke width; tenths for times) and stop at the field's limits while you drag. Each drag is one undo step. |
 | Pressure | With the Pencil, pressing harder draws a wider line: the new path gets a width profile, which you can still change with the Width tool. Turn it off with the **Pressure** icon in the Pencil options; **Width** there sets the normal line width. |

@@ -9,6 +9,9 @@ import { PEN_ACTIONS, PEN_SLOTS, SLOT_ACTIONS, STROKE_ACTIONS, STROKE_ACTION_LIS
 import type { PenAction, StrokeAction } from '../core/penButtons';
 import type { ToolId } from '../state/store';
 import { resetPenButtons, setPenButtons, usePenButtons } from './penButtonPrefs';
+import { MAX_FIXED, MAX_RECENT, QUICK_ACTIONS, toggleFixed } from '../core/quickMenu';
+import { resetQuickMenu, setQuickMenu, useQuickMenu } from './quickMenuPrefs';
+import { QUICK_ACTION_ITEMS } from './PenUi';
 import { getState, setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { useAllTools } from './Tools';
@@ -131,6 +134,8 @@ function PenButtonSettings() {
   ];
   return (
     <>
+      <QuickMenuSettings />
+      <h3 className="settings-h">Buttons</h3>
       <p className="settings-intro">
         What the pen's side buttons and its eraser end do, for every tool or for one tool only. They work in <b>Tablet mode</b>, and only
         when the pen's driver sends them as a middle click (upper) and a right click (lower); drivers such as Wacom's can change that first.
@@ -189,5 +194,45 @@ function PenButtonSettings() {
         <button type="button" className="btn small" onClick={resetPenButtons}>Reset to default</button>
       </div>
     </>
+  );
+}
+
+/** The quick menu's ring: a few items always there, then the tools used last. */
+function QuickMenuSettings() {
+  const prefs = useQuickMenu();
+  const allTools = useAllTools().filter((t) => !t.modeOf);
+  const full = prefs.fixed.length >= MAX_FIXED;
+  const chip = (id: string, label: string, icon?: string, svg?: string) => {
+    const on = prefs.fixed.includes(id);
+    return (
+      <button key={id} type="button" className={`btn-chip qm-pick${on ? ' on' : ''}`} aria-pressed={on} disabled={!on && full}
+        title={on ? `${label}: always in the ring (click to take it out)` : full ? `At most ${MAX_FIXED} items are always in the ring` : `${label}: keep it in the ring`}
+        onClick={() => setQuickMenu(toggleFixed(prefs, id))}>
+        {svg ? null : icon ? <Icon d={icon} size={14} /> : null}{label}
+      </button>
+    );
+  };
+  return (
+    <section className="settings-quick" aria-label="Quick menu">
+      <h3 className="settings-h">Quick menu</h3>
+      <p className="settings-intro">
+        The round menu at the pen tip (the lower button, unless you change it below). It shows the items you keep in it, in the order
+        you picked them, then the tools you used last. Tools you haven't used yet fill in from the top bar.
+      </p>
+      <div className="qm-picks" role="group" aria-label={`Always in the ring (${prefs.fixed.length} of ${MAX_FIXED})`}>
+        <span className="qm-picks-label">Always in it ({prefs.fixed.length} of {MAX_FIXED})</span>
+        {QUICK_ACTIONS.map((a) => chip(a, QUICK_ACTION_ITEMS[a].label, QUICK_ACTION_ITEMS[a].icon))}
+        {allTools.map((t) => chip(t.id, t.label, t.icon, t.svg))}
+      </div>
+      <label className="opt qm-recent" title="How many of the tools you used last come after the items above (0: only those)">
+        Last used tools
+        <select value={prefs.recent} onChange={(e) => setQuickMenu({ ...prefs, recent: Number(e.target.value) })}>
+          {Array.from({ length: MAX_RECENT + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <div className="settings-foot">
+        <button type="button" className="btn small" onClick={resetQuickMenu}>Reset quick menu</button>
+      </div>
+    </section>
   );
 }

@@ -339,7 +339,7 @@ const LESSON_LIST: Lesson[] = [
         target: 'svg.artboard',
         done: (s, c) => addedSince(s, c.start).some((n) => (n.geom.points?.length ?? 0) >= 3),
       },
-      { text: (s) => `Switch to **Point select** (${kp(s, 'A', 'quick menu')}) and click one point of your path.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && s.selectedPoints.length >= 1 },
+      { text: (s) => `Switch to **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one point of your path.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && s.selectedPoints.length >= 1 },
       { text: 'Change its **Point radius** in the bar above the canvas: the corner rounds off.', target: '.tool-options', done: (s, c) => !!sel(s) && !same(sel(s)!.geom.points, byId(c.start, s.selectedId)?.geom.points) },
       { text: 'Drag a point to reshape the path. Double-click a point to switch it between corner and smooth.', target: 'svg.artboard', done: (s, c) => !!sel(s) && !same(sel(s)!.geom.points, byId(c.start, s.selectedId)?.geom.points) },
       { text: 'Double-click on a line between two points to **add a point** there. Select a point and press **Backspace** to remove it.', target: 'svg.artboard', done: (s, c) => (sel(s)?.geom.points?.length ?? 0) > (byId(c.start, s.selectedId)?.geom.points?.length ?? 0) },
@@ -658,7 +658,7 @@ const LESSON_LIST: Lesson[] = [
     steps: [
       { text: 'Turn on **Tablet mode** with the tablet button in the top bar.', target: 'button[aria-label="Tablet mode"]', done: (s) => s.tabletMode },
       { text: (s) => { const b = quickButton(s); return b ? `Hover over the canvas and press the ${b}: the quick menu opens at the pen tip.` : 'None of your pen buttons opens the quick menu (Settings → Pen buttons), so this step is skipped.'; }, target: 'svg.artboard', done: (s) => !!s.quickMenu || !quickButton(s) },
-      { text: 'Pick a tool from the ring.', target: '.quick-menu', done: (s, c) => !s.quickMenu && s.tool !== c.start.tool },
+      { text: 'Pick a tool from the ring. The ring holds a few items that are always there, then the tools you used last; choose both in **Settings → Pen buttons → Quick menu**.', target: '.quick-menu', done: (s, c) => !s.quickMenu && s.tool !== c.start.tool },
       { text: (s) => `The **upper** side button: a click does *${penDoes(s, 'upperClick')}*, holding it and moving the pen does *${penDoes(s, 'upperDrag')}*. Draw something, then try both. What every button does, for every tool, is up to you in **Settings → Pen buttons**. Press **Next** when you have.`, target: 'svg.artboard' },
       { text: 'To select **several** layers with the pen alone, set a side button to **Hold as Shift** in **Settings → Pen buttons**: hold it and tap the layers one by one (a chip at the top says Shift is held). **Hold as Alt** and **Hold as ⌘** work the same way. Press **Next**.', target: 'svg.artboard', optional: true },
       { text: 'Drag the **rotate** slider in the pen bar to turn the canvas, like turning paper. **Reset** turns it back. Rotating is only a view: exports are never rotated.', target: '.pen-bar input[aria-label="Rotate canvas"], .pen-bar-open', done: (s) => (s.viewRotation || 0) !== 0 },

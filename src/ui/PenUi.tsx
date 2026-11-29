@@ -24,6 +24,9 @@ import { Icon, ICONS, SvgIcon } from './Icon';
 import { SHAPE_ICONS, useAllTools } from './Tools';
 import { currentPolishTool } from '../state/polishTools';
 import { runPolishItem } from './polishPrefs';
+import { QUICK_ACTIONS, quickMenuIds } from '../core/quickMenu';
+import type { QuickAction } from '../core/quickMenu';
+import { noteToolUsed, useQuickMenu, useRecentTools } from './quickMenuPrefs';
 
 /** Undo, or take back the last pen point while a path is being drawn. */
 function penUndo() {
@@ -155,11 +158,32 @@ export function PenModifierChip() {
   return <div className="pen-mod-chip" role="status">{MOD_NAMES[mod]} held by the pen</div>;
 }
 
-/** Round menu at the pen tip: tools around the ring, plus play, redo and fit. */
+/** Actions that can be fixed in the quick menu (Settings → Pen buttons → Quick menu). */
+export const QUICK_ACTION_ITEMS: Record<QuickAction, { label: string; icon: string; run: () => void }> = {
+  play: { label: 'Play / pause', icon: ICONS.play, run: togglePlay },
+  undo: { label: 'Undo', icon: ICONS.undo, run: penUndo },
+  redo: { label: 'Redo', icon: ICONS.redo, run: () => canRedo() && redo() },
+  duplicate: { label: 'Duplicate', icon: ICONS.duplicate, run: duplicateSelection },
+  delete: { label: 'Delete', icon: ICONS.trash, run: deleteSelection },
+  fit: { label: 'Fit to screen', icon: ICONS.maximize, run: () => canvasCommands.fit?.() },
+};
+
+/**
+ * Round menu at the pen tip: the items fixed in Settings, then the tools used last
+ * (core/quickMenu.ts), so the ring stays small.
+ */
 export function QuickMenu() {
   const { quickMenu, tool, toolOptions, playing, tabletMode } = useEditor();
   const [hover, setHover] = useState<string | null>(null);
   const allTools = useAllTools();
+  const prefs = useQuickMenu();
+  const recentTools = useRecentTools();
+
+  // Every tool picked counts as used (a mode counts as its tool: Extend → Point select).
+  useEffect(() => {
+    const own = allTools.find((t) => t.id === tool);
+    noteToolUsed(own?.modeOf ?? tool);
+  }, [tool, allTools]);
 
   useEffect(() => {
     if (!quickMenu) return;
@@ -176,20 +200,24 @@ export function QuickMenu() {
   if (!quickMenu || !tabletMode) return null;
 
   const still = isStill(getState().project);
-  const items: MenuItem[] = [
-    ...allTools.filter((t) => !t.modeOf && toolShown(t.id)).map((t) => ({
+  const tools = allTools.filter((t) => !t.modeOf && toolShown(t.id));
+  const byId = new Map<string, MenuItem>();
+  for (const t of tools) {
+    byId.set(t.id, {
       id: t.id,
       label: t.label,
       icon: t.id === 'shape' ? SHAPE_ICONS[toolOptions.shape] : t.icon || ICONS.toolPolish,
       svg: t.svg,
-      on: tool === t.id,
+      on: tool === t.id || allTools.some((m) => m.modeOf === t.id && m.id === tool),
       run: () => setTool(t.id),
-    })),
-    ...(still ? [] : [{ id: 'play', label: playing ? 'Pause' : 'Play', icon: playing ? ICONS.pause : ICONS.play, run: togglePlay }]),
-    { id: 'redo', label: 'Redo', icon: ICONS.redo, run: () => canRedo() && redo() },
-    { id: 'duplicate', label: 'Duplicate', icon: ICONS.duplicate, run: duplicateSelection },
-    { id: 'fit', label: 'Fit to screen', icon: ICONS.maximize, run: () => canvasCommands.fit?.() },
-  ];
+    });
+  }
+  for (const a of QUICK_ACTIONS) {
+    if (a === 'play' && still) continue;
+    const it = QUICK_ACTION_ITEMS[a];
+    byId.set(a, a === 'play' ? { id: a, label: playing ? 'Pause' : 'Play', icon: playing ? ICONS.pause : ICONS.play, run: it.run } : { id: a, label: it.label, icon: it.icon, run: it.run });
+  }
+  const items = quickMenuIds(prefs, recentTools, tools.map((t) => t.id), (id) => byId.has(id)).map((id) => byId.get(id)!);
 
   // Keep the whole ring on screen.
   const m = RADIUS + 30;

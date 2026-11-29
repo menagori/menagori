@@ -470,6 +470,17 @@ is let go, and to the end of a tip press that began then. `PenModifierChip` (App
 held key. The tablet lesson's button texts read the map
 (`quickButton`, `penDoes` in `learn/lessons.ts`).
 
+**Quick menu** (the round menu at the pen tip, `QuickMenu` in `PenUi.tsx`): the items fixed in
+**Settings → Pen buttons → Quick menu** (`QuickMenuSettings` in `SettingsDialog.tsx`, at the top of the tab, above the buttons table: up to
+`MAX_FIXED` = 6, tools or the actions in `QUICK_ACTIONS` / `QUICK_ACTION_ITEMS`: Play, Undo,
+Redo, Duplicate, Delete, Fit), in the order picked, then the `recent` (0–`MAX_RECENT` = 8)
+tools used last that are not fixed; until enough tools were used, the toolbar's order fills
+in (`quickMenuIds` in `core/quickMenu.ts`). Items that don't exist now are left out (Play in a
+still, tools hidden in this view). Every tool picked counts as used (`noteToolUsed`, from an
+effect in `QuickMenu`, which is always mounted; a mode counts as its tool, Extend → Point
+select). Both are saved on this device (`ui/quickMenuPrefs.ts`: `velori.ui.quickMenu.v1`,
+`velori.ui.recentTools.v1`). Default: Select, Play, Redo, Fit + 5 last used tools.
+
 `PenUi.tsx` (side buttons, quick menu, pen bar with zoom/rotate sliders) and `TabletSlider.tsx`
 (a slider under any tapped number field). Fields that commit on blur get their value applied
 live during a slider drag (synthetic input + blur under `holdHistory`), and a drag is one undo
