@@ -17,14 +17,14 @@ export const TIME_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['pose']);
 
 /** Properties sections (their `Sec` ids) that only make sense with a timeline. */
 export const TIME_ONLY_SECTIONS: ReadonlySet<string> = new Set([
-  'p-animation', 'p-clips', 'timing', 'effects', 'motion', 'morph', 'smear', 'physics', 'joint', 'bend',
+  'p-animation', 'p-clips', 'timing', 'effects', 'motion', 'morph', 'smear', 'physics', 'force', 'joint', 'bend',
 ]);
 
 /** Properties sections, as listed in Settings (id → name). */
 export const SECTION_LABELS: Record<string, string> = {
   text: 'Text', transform: 'Transform', shape: 'Shape', fill: 'Fill', stroke: 'Stroke', appearance: 'Appearance',
   opacity: 'Opacity', shadow: 'Shadow and blur', mask: 'Mask', colors: 'Colours', heights: 'Heights', pouch: 'Pouch',
-  timing: 'Timing', motion: 'Motion path', morph: 'Morph', smear: 'Smear', physics: 'Physics', joint: 'Joint', bend: 'Bend',
+  timing: 'Timing', motion: 'Motion path', morph: 'Morph', smear: 'Smear', physics: 'Physics', force: 'Force point', joint: 'Joint', bend: 'Bend',
   effects: 'Applied effects', 'p-animation': 'Animation (project)', 'p-clips': 'Clips (project)',
   'p-artboard': 'Artboard (project)', 'p-style': 'Style defaults (project)', 'p-shortcuts': 'Shortcuts (project)',
 };

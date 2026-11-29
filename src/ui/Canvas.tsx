@@ -15,7 +15,7 @@ import { aboveButton, portalEvents, useFitOnScreen } from './fitOnScreen';
 import { ExtendToolOverlay } from './ExtendToolOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
-import { PhysicsOverlay } from './PhysicsOverlay';
+import { ForceOverlay, PhysicsOverlay } from './PhysicsOverlay';
 import { PoseOverlay } from './PoseOverlay';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
@@ -2152,6 +2152,7 @@ export function Canvas() {
       <LowPolyOverlay canvasEl={() => wrapRef.current} />
       <PouchOverlay />
       <PhysicsOverlay />
+      <ForceOverlay />
       <PoseOverlay />
       <svg className="overlay" aria-hidden="true">
         {pivot && !draft && canvasPrefs.showPivot && (() => {

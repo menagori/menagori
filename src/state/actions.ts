@@ -194,6 +194,17 @@ export function setProp(nodeId: string | string[], prop: PropName, value: PropVa
   }, { history, only: ids });
 }
 
+/** Moves one layer's position to x, y at the playhead (a key when it is animated): one edit, so generators run once. */
+export function setPosition(id: string, x: number, y: number, history = true): void {
+  const t = getState().time;
+  edit((p) => {
+    const n = findNode(p.nodes, id);
+    if (!n) return;
+    setPropOn(n, 'x', x, t);
+    setPropOn(n, 'y', y, t);
+  }, { history, only: [id] });
+}
+
 /** Sets a property to a different value per layer (scrubbing several layers keeps their differences). */
 export function setPropEach(values: { id: string; value: PropValue }[], prop: PropName, history = true): void {
   const t = getState().time;

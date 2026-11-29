@@ -97,6 +97,22 @@ class PlanckWorld implements PhysicsWorld {
   /** In artboard terms: kg per m² × area in m² (only ratios matter). */
   mass(i: number): number { return this.bodies[i].getMass(); }
 
+  centre(i: number): Vec {
+    const c = this.bodies[i].getWorldCenter();
+    return { x: c.x * M, y: c.y * M };
+  }
+
+  // Box2D clears forces after each step (World.autoClearForces), so a force lasts one step.
+  accelerate(i: number, a: Vec): void {
+    const b = this.bodies[i], m = b.getMass();
+    b.applyForceToCenter({ x: (m * a.x) / M, y: (m * a.y) / M }, true);
+  }
+
+  kick(i: number, dv: Vec): void {
+    const b = this.bodies[i], m = b.getMass();
+    b.applyLinearImpulse({ x: (m * dv.x) / M, y: (m * dv.y) / M }, b.getWorldCenter(), true);
+  }
+
   sleep(i: number): void {
     const b = this.bodies[i];
     b.setLinearVelocity({ x: 0, y: 0 }); b.setAngularVelocity(0); b.setAwake(false);

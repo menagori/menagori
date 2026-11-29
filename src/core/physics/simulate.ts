@@ -6,6 +6,7 @@
 //   touches it, and physics moves it from that moment;
 // - start 'never': kinematic all the time (an obstacle moved by its own keys).
 // Bodies only collide with each other and with solid guides; no other layer is in the world.
+// Force points (empty groups) push or pull the dynamic bodies in reach before each step.
 
 import { worldAngle, worldPivot, unwrapNear } from '../rigSpace';
 import { findNode } from '../tree';
@@ -13,10 +14,12 @@ import type { Generator, Project, SceneNode, Vec } from '../types';
 import type { PhysicsBackend, PhysicsWorld } from './backend';
 import { bodyShapeAt } from './bodyShape';
 import type { BodyShape } from './bodyShape';
-import { GUIDE_BOUNCINESS, GUIDE_FRICTION, physicsSettings } from './settings';
-import type { BodySettings } from './settings';
+import { forceFactor, GUIDE_BOUNCINESS, GUIDE_FRICTION, physicsSettings } from './settings';
+import type { BodySettings, ForceSettings } from './settings';
 
 export const STEP = 1 / 240;
+/** A pull fades out within this many px of its point. */
+const NEAR = 8;
 /** Solid guides reach this far past the artboard. */
 const FAR = 1e5;
 
@@ -93,6 +96,29 @@ export function simulate(project: Project, g: Generator, backend: PhysicsBackend
   world.settle();
   for (const l of waiting) world.sleep(l.index);
 
+  // Force points: the shown ones whose layer is there.
+  const forces = s.forces.map((f) => ({ f, node: findNode(project.nodes, f.id) })).filter((x): x is { f: ForceSettings; node: SceneNode } => !!x.node && !x.node.hidden && x.f.strength !== 0);
+  const kicked = new Set<ForceSettings>();
+  const applyForces = (t: number) => {
+    for (const { f, node } of forces) {
+      const once = f.when === 'once';
+      if (once ? kicked.has(f) || t < f.at - 1e-9 : t < f.at - 1e-9 || t >= f.until - 1e-9) continue;
+      if (once) kicked.add(f);
+      const at = worldPivot(project.nodes, node, t), sign = f.kind === 'push' ? 1 : -1;
+      for (const l of live) {
+        if (l.settings.start === 'never' || !world.isDynamic(l.index) || (f.only && !f.only.includes(l.id))) continue;
+        const c = world.centre(l.index), dx = c.x - at.x, dy = c.y - at.y, d = Math.hypot(dx, dy);
+        // Right on the point there is no way out (or in): nothing.
+        if (d < 1e-6) continue;
+        // A pull eases off in the last few pixels, so a piece settles on the point instead of shaking across it.
+        const k = forceFactor(f, d) * (f.kind === 'pull' ? Math.min(1, d / NEAR) : 1);
+        if (k <= 0) continue;
+        const v = { x: (sign * f.strength * k * dx) / d, y: (sign * f.strength * k * dy) / d };
+        if (once) world.kick(l.index, v); else world.accelerate(l.index, v);
+      }
+    }
+  };
+
   const steps = Math.ceil(end / STEP - 1e-9);
   const record = (l: Live, t: number) => {
     const p = world.pose(l.index), v = world.velocity(l.index);
@@ -118,6 +144,7 @@ export function simulate(project: Project, g: Generator, backend: PhysicsBackend
     for (const l of live) if (l.start !== null) record(l, t);
     if (k === steps) break;
 
+    applyForces(t);
     const begun = world.step(STEP);
     const tn = Math.min(end, (k + 1) * STEP);
     // Woken by a hit: physics moves it from now on.

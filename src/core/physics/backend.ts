@@ -43,6 +43,12 @@ export interface PhysicsWorld {
   /** Puts a dynamic body to sleep (it rests until something hits it). */
   sleep(i: number): void;
   awake(i: number): boolean;
+  /** Its centre of mass on the artboard. */
+  centre(i: number): Vec;
+  /** Speeds it up by `a` (px/s²) during the next step only, whatever its mass, like gravity. Wakes it. */
+  accelerate(i: number, a: Vec): void;
+  /** Changes its speed at once by `dv` (px/s), at its centre of mass (no spin). Wakes it. */
+  kick(i: number, dv: Vec): void;
   /** Finds the contacts there are now without moving anything (so they don't wake sleeping bodies later). */
   settle(): void;
   /** One step; returns the contacts that began in it (with their first impulse). */

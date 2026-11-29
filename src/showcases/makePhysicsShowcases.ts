@@ -8,8 +8,9 @@ import { addGenerator, fromInputView, toInputView } from '../core/generators';
 import { newId } from '../core/ids';
 import { serializeProject } from '../core/projectFile';
 import { makeShape, pathNode, TEXT_FONTS, textCenter } from '../core/shapes';
-import { defaultBody, PHYSICS_KIND } from '../core/physics/settings';
-import type { BodySettings, PhysicsSettings } from '../core/physics/settings';
+import { defaultBody, defaultForce, PHYSICS_KIND } from '../core/physics/settings';
+import type { BodySettings, ForceSettings, PhysicsSettings } from '../core/physics/settings';
+import { emptyGroup } from '../core/groups';
 import type { EasingName, Guide, Keyframe, Project, PropValue, SceneNode, Vec } from '../core/types';
 import { defaultBase } from '../core/types';
 import type { ShapeKind } from '../core/shapes';
@@ -48,14 +49,16 @@ const floor = (y: number, extra: Partial<Guide> = {}): Guide => ({ id: newId('g'
 const wall = (x: number, extra: Partial<Guide> = {}): Guide => ({ id: newId('g'), axis: 'x', pos: x, solid: true, ...extra });
 
 type Body = Partial<BodySettings> & { node: SceneNode };
+type Force = Partial<ForceSettings> & { node: SceneNode };
 
-/** Adds the physics world and bakes it, as pressing Make physical and setting these would. */
-function withPhysics(p: Project, bodies: Body[], world: Partial<Omit<PhysicsSettings, 'bodies'>> = {}): Project {
+/** Adds the physics world and bakes it, as pressing Make physical (and Add force point) and setting these would. */
+function withPhysics(p: Project, bodies: Body[], world: Partial<Omit<PhysicsSettings, 'bodies' | 'forces'>> = {}, forces: Force[] = []): Project {
   const d = structuredClone(p);
   toInputView(d);
   const settings: PhysicsSettings = {
     gravity: world.gravity ?? 980, gravityAngle: world.gravityAngle ?? 90,
     bodies: bodies.map(({ node, ...b }) => ({ ...defaultBody(node.id, 0), ...b })),
+    forces: forces.map(({ node, ...f }) => ({ ...defaultForce(node.id, 0, d.duration), ...f })),
   };
   const from = Math.min(...settings.bodies.map((b) => (b.start === 'time' ? b.at : 0)));
   addGenerator(d, { id: newId('ph'), kind: PHYSICS_KIND, label: 'Physics', from, to: d.duration, settings: { ...settings } });
@@ -205,6 +208,29 @@ function shapesShowcase(): Project {
   ]);
 }
 
+// ---------- 28: force points ----------
+
+function forcePointsShowcase(): Project {
+  // A tiled badge in one group: a Burst point in its middle kicks every tile outwards at 0.5 s
+  // (they bounce off the artboard's edges and slow down in the air), then a Gather point pulls
+  // them all back into a heap from 2 s on. No gravity (World → Space).
+  const palette = ['#f97316', '#0ea5e9', '#16a34a', '#e11d48', '#7c3aed', '#eab308'];
+  const tiles: SceneNode[] = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+    if ((r === 0 || r === 3) && (c === 0 || c === 4)) continue; // round the corners off
+    const s = 34, x = 400 - 2.5 * 38 + c * 38 + 2, y = 225 - 2 * 38 + r * 38 + 2;
+    tiles.push(shape('rect', x, y, s, s, `Tile ${tiles.length + 1}`, palette[(r * 5 + c) % palette.length], '#1c1917', 2, { cornerRadius: 6 }));
+  }
+  const badge = group('Badge', tiles, { x: 0, y: 0 });
+  const burst = { ...emptyGroup('Burst', { x: 400, y: 225 }), id: newId() };
+  const gather = { ...emptyGroup('Gather', { x: 400, y: 260 }), id: newId() };
+  const p = project('Physics: force points', [badge, burst, gather], { duration: 5, guides: [floor(446), floor(4), wall(4), wall(796)] });
+  return withPhysics(p, tiles.map((node) => ({ node, bounciness: 0.5, friction: 0.3, airDrag: 0.6, squash: 0 })), { gravity: 0 }, [
+    { node: burst, kind: 'push', when: 'once', strength: 900, reach: 300, fade: 0.3, at: 0.5 },
+    { node: gather, kind: 'pull', when: 'steady', strength: 900, reach: 0, fade: 0, at: 2, until: 5 },
+  ]);
+}
+
 // ---------- write ----------
 
 export const PHYSICS_SHOWCASES: [string, () => Project][] = [
@@ -214,6 +240,7 @@ export const PHYSICS_SHOWCASES: [string, () => Project][] = [
   ['19-physics-pool-break', poolShowcase],
   ['20-physics-throw-from-hand', throwShowcase],
   ['21-physics-falling-shapes', shapesShowcase],
+  ['28-physics-force-points', forcePointsShowcase],
 ];
 
 if (process.argv[1]?.includes('makePhysicsShowcases')) {

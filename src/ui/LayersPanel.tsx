@@ -8,6 +8,7 @@ import { EffectsPanel } from './EffectsPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { insideGroupOf, setUi, useEditorPick } from '../state/store';
 import { chainTo } from '../core/groups';
+import { physicsOf, physicsSettings } from '../core/physics/settings';
 import { Icon, ICONS } from './Icon';
 
 const namesCache = new WeakMap<SceneNode[], { maskIds: Set<string>; names: Map<string, string> }>();
@@ -30,6 +31,8 @@ const ROW_H = 30;
 const WINDOW_FROM = 150;
 const MARGIN_ROWS = 15;
 
+/** A force point (an empty group that pushes or pulls): a target with arrows out. */
+const FORCE_ICON = 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5M12 2v4M12 18v4M2 12h4M18 12h4M9.5 4.5 12 2l2.5 2.5M9.5 19.5 12 22l2.5-2.5M4.5 9.5 2 12l2.5 2.5M19.5 9.5 22 12l-2.5 2.5';
 const TYPE_ICON = { group: ICONS.group, path: ICONS.path, ellipse: ICONS.ellipse, text: ICONS.text, rect: ICONS.rect };
 
 export function LayersPanel() {
@@ -40,6 +43,8 @@ export function LayersPanel() {
   const insideChain = new Set(insideId ? chainTo(project.nodes, insideId) : []);
   const effectsShown = useShown('effectsPanel');
   const rows = flattenForPanel(project, collapsed);
+  const world = physicsOf(project);
+  const forces = new Set(world ? physicsSettings(world).forces.map((f) => f.id) : []);
   // Rows outside the entered group (and not one of the groups around it) are dimmed: the rows
   // under it are the ones after it that are deeper.
   const insideRows = new Set<string>();
@@ -174,7 +179,7 @@ export function LayersPanel() {
                 ) : (
                   <span className="mini-spacer" />
                 )}
-                <Icon d={TYPE_ICON[node.type]} size={15} />
+                <Icon d={forces.has(node.id) ? FORCE_ICON : TYPE_ICON[node.type]} size={15} />
                 {renaming === node.id ? (
                   <input
                     className="rename-input"

@@ -3,6 +3,7 @@
 // Things that need a decision (simplifying shapes, swapping a morph for Width / Height …) are
 // suggestions, made elsewhere.
 
+import { physicsOf, physicsSettings } from './physics/settings';
 import { setBaseValue } from './keyframes';
 import type { Keyframe, PathPoint, Project, PropName, SceneNode, ShapeValue, Vec } from './types';
 import { ALL_PROPS } from './types';
@@ -281,6 +282,9 @@ export function optimizeProject(project: Project): { project: Project; report: O
   const p: Project = structuredClone(project);
   const r = emptyReport();
   const masks = maskSources(p.nodes);
+  // Empty groups that are force points push or pull physical layers: they stay.
+  const world = physicsOf(p);
+  for (const f of world ? physicsSettings(world).forces : []) masks.add(f.id);
 
   const visit = (list: SceneNode[]): SceneNode[] => {
     const out: SceneNode[] = [];

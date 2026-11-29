@@ -2,10 +2,10 @@ import { useStill } from './viewItems';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { setJoint } from '../state/pose';
 import { bonesOf, ownRotation } from '../core/rig';
-import { addFloor, addWalls, bodyOf, makeBodyEditable, makePhysical, physicsOf, removePhysical, setBody, setGuidePhysics, setWorld } from '../state/physics';
+import { addFloor, addForcePoint, addWalls, bodyOf, forceOf, makeBodyEditable, makePhysical, physicsOf, removeForce, removePhysical, setBody, setForce, setGuidePhysics, setWorld } from '../state/physics';
 import { physicsSettings } from '../core/physics/settings';
-import { MATERIALS, WORLDS, materialOf, worldOf } from '../core/physics/presets';
-import type { BodySettings } from '../core/physics/settings';
+import { FORCES, MATERIALS, WORLDS, forcePresetOf, materialOf, worldOf } from '../core/physics/presets';
+import type { BodySettings, ForceSettings } from '../core/physics/settings';
 import { inputView } from '../core/generators';
 import { EASINGS } from '../core/easing';
 import { ownProps, resolveProps } from '../core/interpolate';
@@ -451,10 +451,11 @@ export function PropertiesPanel() {
       <MorphSection />
       <SmearSection node={node} />
       <PhysicsSection node={node} />
+      <ForceSection node={node} />
       {FOXPACK && (node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
       {isMeshPart(node) && <BendSection node={node} />}
       {isGroup && <JointSection node={node} />}
-      {isGroup && <PouchSection node={node} />}
+      {isGroup && !forceOf(physicsOf(project), node.id) && <PouchSection node={node} />}
       <PouchMemberRow node={node} />
       <EffectsList node={node} />
       {isGroup && <ColorsSection ids={[node.id]} />}
@@ -1723,11 +1724,18 @@ function PhysicsSection({ node }: { node: SceneNode }) {
   const world = physicsOf(project);
   const b = bodyOf(world, node.id);
   const info = 'Physical layers fall, bounce, slide and roll, and hit each other and solid guides (floors and walls). Nothing else collides. The motion is ordinary keyframes, made again whenever you change a setting; your own keys stay underneath.';
+  // A force point has its own section.
+  if (forceOf(world, node.id)) return null;
   if (!b) {
+    const empty = node.type === 'group' && !node.children?.length;
     return (
       <Sec id="physics" title="Physics" summary="off" info={info}>
-        <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => { const sel = getState().selectedIds; void makePhysical(sel.includes(node.id) ? sel : [node.id]); }}
-          title="It starts at the playhead: from there physics moves it">Make physical</button>
+        <div className="ph-actions" style={{ marginTop: 0 }}>
+          {!empty && <button type="button" className="btn small" onClick={() => { const sel = getState().selectedIds; void makePhysical(sel.includes(node.id) ? sel : [node.id]); }}
+            title="It starts at the playhead: from there physics moves it">Make physical</button>}
+          <button type="button" className="btn small" onClick={() => void addForcePoint()}
+            title="A point that pushes physical layers away (a burst) or pulls them in. It goes in the middle of the selection, and the selected layers become physical.">Add force point</button>
+        </div>
       </Sec>
     );
   }
@@ -1808,8 +1816,77 @@ function PhysicsSection({ node }: { node: SceneNode }) {
         {!solid.some((g) => g.axis === 'x') && <button type="button" className="btn small" onClick={addWalls}>Add walls</button>}
       </div>
       <div className="ph-actions">
+        <button type="button" className="btn small" title="A point that pushes physical layers away (a burst) or pulls them in, in the middle of the selection" onClick={() => void addForcePoint()}>Add force point</button>
+      </div>
+      <div className="ph-actions">
         <button type="button" className="btn small" title="Its motion becomes ordinary keyframes to change by hand; it leaves physics" onClick={() => makeBodyEditable(node.id)}>Make editable</button>
         <button type="button" className="btn small" title="It leaves physics and gets its own keys back" onClick={() => removePhysical([node.id])}>Remove physics</button>
+      </div>
+    </Sec>
+  );
+}
+
+/** A force point (an empty group): pushes physical layers away or pulls them in. */
+function ForceSection({ node }: { node: SceneNode }) {
+  const { project, time } = useEditor();
+  const world = physicsOf(project);
+  const f = forceOf(world, node.id);
+  if (!f || !world) return null;
+  const set = (patch: Partial<ForceSettings>) => setForce(node.id, patch);
+  const preset = forcePresetOf(f);
+  const once = f.when === 'once';
+  const bodies = physicsSettings(world).bodies.filter((b) => b.start !== 'never');
+  const name = (id: string) => lookupNode(project.nodes, id)?.name ?? 'Layer';
+  const info = 'A force point pushes physical layers away from it or pulls them in. It is an empty group: move it, give it keyframes or a motion path, and the force moves with it. It is never drawn in exports. Only physical layers feel it.';
+  return (
+    <Sec id="force" title="Force point" summary={`${f.kind === 'push' ? 'push' : 'pull'}, ${once ? `at ${num1(f.at)} s` : `${num1(f.at)}–${num1(f.until)} s`}`} info={info} defaultOpen>
+      <div className="pouch-form">
+        <label className="pouch-row" title={preset ? `${preset.label}: ${preset.hint}` : 'Pick a kind of force: push or pull, once or the whole time, strength and reach at once. Changing any of them makes it Custom.'}>
+          <span className="field-label">Kind</span>
+          <select id="fp-kind" value={preset?.id ?? ''} onChange={(e) => { const k = FORCES.find((x) => x.id === e.target.value); if (k) set({ ...k.set }); }}>
+            {!preset && <option value="">Custom</option>}
+            {FORCES.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+          </select>
+        </label>
+        <div className="pouch-row">
+          <span className="field-label">Does</span>
+          <div className="seg" role="group" aria-label="Push or pull">
+            <button type="button" className={f.kind === 'push' ? 'on' : ''} aria-pressed={f.kind === 'push'} title="Pushes physical layers away from the point" onClick={() => set({ kind: 'push' })}>Push</button>
+            <button type="button" className={f.kind === 'pull' ? 'on' : ''} aria-pressed={f.kind === 'pull'} title="Pulls physical layers in towards the point" onClick={() => set({ kind: 'pull' })}>Pull</button>
+          </div>
+        </div>
+        <div className="pouch-row">
+          <span className="field-label">When</span>
+          <div className="seg" role="group" aria-label="When it acts">
+            <button type="button" className={once ? 'on' : ''} aria-pressed={once} title="One kick at a moment: the layers get a speed and fly on by themselves" onClick={() => set({ when: 'once' })}>Once</button>
+            <button type="button" className={!once ? 'on' : ''} aria-pressed={!once} title="The whole time from one moment to another, like gravity towards (or away from) the point" onClick={() => set({ when: 'steady' })}>From … to</button>
+          </div>
+        </div>
+      </div>
+      <div className="pouch-nums" style={{ marginTop: 8 }}>
+        <PlainNumber id="fp-at" label={once ? 'At' : 'From'} unit="s" value={f.at} min={0} max={project.duration} step={0.1} onChange={(v) => set({ at: v })} title={once ? 'When the kick happens' : 'When the force starts'} />
+        <button type="button" className="btn-chip small" title="Start at the playhead" onClick={() => set({ at: time })}>Playhead</button>
+        {!once && <PlainNumber id="fp-until" label="To" unit="s" value={f.until} min={0} max={project.duration} step={0.1} onChange={(v) => set({ until: v })} title="When the force stops (the layers go on with the speed they have)" />}
+      </div>
+      <div className="pouch-nums one" style={{ marginTop: 6 }}>
+        <PlainNumber id="fp-strength" label="Strength" unit={once ? 'px/s' : 'px/s²'} value={f.strength} min={0} max={20000} step={once ? 50 : 100} onChange={(v) => set({ strength: v })}
+          title={once ? 'How fast the kick sends a layer off (at the point; less further out with Softer far away)' : 'How hard it pushes or pulls, like gravity: 980 is as strong as falling on Earth. Light and heavy layers move alike.'} />
+        <PlainNumber id="fp-reach" label="Reach" unit="px" value={f.reach} min={0} max={10000} step={10} onChange={(v) => set({ reach: v })} title="Layers further away than this feel nothing (drag the ring on the canvas). 0 = everywhere." />
+        <PlainNumber id="fp-fade" label="Softer far away" unit="%" value={Math.round(f.fade * 100)} min={0} max={100} step={5} onChange={(v) => set({ fade: v / 100 })} title="0 = the same everywhere in reach · 100 = strongest at the point, nothing at the edge of the ring" />
+      </div>
+      {!bodies.length && <p className="note">Nothing is physical yet, so nothing moves: select the layers it should push and press <b>Make physical</b> (or Add force point with them selected).</p>}
+      {bodies.length > 0 && (
+        <details className="fp-affects">
+          <summary title="Which physical layers feel this force">Affects: {f.only ? `${f.only.length} of ${bodies.length} layers` : 'all physical layers'}</summary>
+          <label className="check pouch-check"><input type="checkbox" checked={!f.only} onChange={(e) => set({ only: e.target.checked ? undefined : bodies.map((b) => b.id) })} /> All physical layers</label>
+          {f.only && bodies.map((b) => (
+            <label key={b.id} className="check pouch-check"><input type="checkbox" checked={f.only!.includes(b.id)}
+              onChange={(e) => set({ only: e.target.checked ? [...f.only!, b.id] : f.only!.filter((x) => x !== b.id) })} /> {name(b.id)}</label>
+          ))}
+        </details>
+      )}
+      <div className="ph-actions">
+        <button type="button" className="btn small" title="It stops pushing or pulling and becomes an ordinary empty group" onClick={() => removeForce(node.id)}>Not a force point</button>
       </div>
     </Sec>
   );

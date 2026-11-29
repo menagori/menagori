@@ -1,0 +1,139 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import './generator';
+import { addGenerator, fromInputView, generatorImpl, inputView, toInputView } from '../generators';
+import { makeShape } from '../shapes';
+import { upsertKey } from '../keyframes';
+import { emptyGroup } from '../groups';
+import { findNode } from '../tree';
+import { worldPivot } from '../rigSpace';
+import { defaultBody, defaultForce, forceFactor, PHYSICS_KIND } from './settings';
+import type { BodySettings, ForceSettings } from './settings';
+import { FORCES, forcePresetOf } from './presets';
+import type { Project, SceneNode } from '../types';
+
+const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
+const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'velori', version: 1, name: 'p', width: 800, height: 450, fps: 30, duration, background: '#fff', nodes, guides: [] } as Project);
+const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
+const ball = (cx: number, cy: number, r = 10, name = 'ball') => { const b = makeShape('ellipse', { x: cx - r, y: cy - r }, { x: cx + r, y: cy + r }, o, name); b.base.stroke = 'none'; return b; };
+const point = (x: number, y: number, name = 'force') => emptyGroup(name, { x, y });
+/** A world in space (no gravity, no drag) with these bodies and force points. */
+function world(p: Project, bodies: Partial<BodySettings>[], forces: Partial<ForceSettings>[], gravity = 0): Project {
+  return edit(p, (d) => addGenerator(d, {
+    id: 'phys', kind: PHYSICS_KIND, label: 'Physics', from: 0, to: d.duration,
+    settings: {
+      gravity, gravityAngle: 90,
+      bodies: bodies.map((b) => ({ ...defaultBody(b.id!, 0), squash: 0, airDrag: 0, ...b })),
+      forces: forces.map((f) => ({ ...defaultForce(f.id!, 0, d.duration), ...f })),
+    },
+  }));
+}
+const at = (p: Project, id: string, t: number) => worldPivot(p.nodes, findNode(p.nodes, id)!, t);
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+test('fade: all of it in reach with fade 0, softer further out, nothing at the edge with fade 1, nothing past reach', () => {
+  assert.equal(forceFactor({ reach: 100, fade: 0 }, 99), 1);
+  assert.equal(forceFactor({ reach: 100, fade: 1 }, 0), 1);
+  assert.ok(forceFactor({ reach: 100, fade: 1 }, 50) > 0.4 && forceFactor({ reach: 100, fade: 1 }, 50) < 0.6);
+  assert.ok(forceFactor({ reach: 100, fade: 1 }, 100) < 1e-9);
+  assert.equal(forceFactor({ reach: 100, fade: 0 }, 101), 0);
+  assert.equal(forceFactor({ reach: 0, fade: 1 }, 5000), 1, 'reach 0: everywhere, no fade');
+});
+
+test('a burst kicks a body straight away from the point at its strength; one out of reach stays', () => {
+  const f = point(400, 200), near = ball(500, 200, 10, 'near'), far = ball(400, 700, 10, 'far');
+  const p = world(proj([f, near, far]), [{ id: near.id }, { id: far.id }], [{ id: f.id, kind: 'push', when: 'once', strength: 300, reach: 400, fade: 0, at: 0.5 }]);
+  // Still before the kick, then 300 px/s to the right.
+  assert.ok(dist(at(p, near.id, 0.5), { x: 500, y: 200 }) < 0.5, 'still until the kick');
+  const a = at(p, near.id, 1), b = at(p, near.id, 2);
+  assert.ok(Math.abs((b.x - a.x) - 300) < 6, `speed ${(b.x - a.x)} px/s`);
+  assert.ok(Math.abs(b.y - 200) < 0.5, 'straight out');
+  assert.ok(dist(at(p, far.id, 2), { x: 400, y: 700 }) < 0.5, 'out of reach: not moved');
+});
+
+test('a burst sends pieces out in every direction from the point (the pieces of a group fly apart)', () => {
+  const f = point(400, 225);
+  const pieces = [0, 1, 2, 3, 4, 5].map((i) => ball(400 + 40 * Math.cos((i * Math.PI) / 3), 225 + 40 * Math.sin((i * Math.PI) / 3), 8, `p${i}`));
+  const group: SceneNode = { ...emptyGroup('cluster', { x: 400, y: 225 }), children: pieces };
+  const p = world(proj([group, f]), pieces.map((x) => ({ id: x.id })), [{ id: f.id, strength: 400, fade: 0 }]);
+  for (const [i, x] of pieces.entries()) {
+    const a = at(p, x.id, 0), b = at(p, x.id, 1);
+    const out = { x: a.x - 400, y: a.y - 225 }, moved = { x: b.x - a.x, y: b.y - a.y };
+    const cos = (out.x * moved.x + out.y * moved.y) / (Math.hypot(out.x, out.y) * Math.hypot(moved.x, moved.y));
+    assert.ok(cos > 0.98, `piece ${i} goes outwards (cos ${cos})`);
+    assert.ok(Math.hypot(moved.x, moved.y) > 300, `piece ${i} moved ${Math.hypot(moved.x, moved.y)}`);
+  }
+});
+
+test('a steady pull brings a light and a heavy body to the point at the same time (like gravity)', () => {
+  const f = point(400, 200), light = ball(200, 200, 10, 'light'), heavy = ball(600, 200, 30, 'heavy');
+  const p = world(proj([f, light, heavy], 3), [{ id: light.id, weight: 0.2, hitsOthers: false }, { id: heavy.id, weight: 10, hitsOthers: false }],
+    [{ id: f.id, kind: 'pull', when: 'steady', strength: 800, reach: 0, fade: 0, at: 0, until: 3 }]);
+  const dl = 400 - at(p, light.id, 0.4).x, dh = at(p, heavy.id, 0.4).x - 400;
+  assert.ok(dl > 0 && Math.abs(dl - dh) < 1, `the same pull: ${dl} vs ${dh}`);
+  // 200 px at 800 px/s²: there after about 0.7 s.
+  assert.ok(dist(at(p, light.id, 0.75), { x: 400, y: 200 }) < 30, `near the point: ${JSON.stringify(at(p, light.id, 0.75))}`);
+});
+
+test('a steady force acts only from its start to its end', () => {
+  const f = point(400, 200), b = ball(500, 200);
+  const p = world(proj([f, b], 2), [{ id: b.id }], [{ id: f.id, kind: 'push', when: 'steady', strength: 400, reach: 0, at: 0.5, until: 1 }]);
+  assert.ok(Math.abs(at(p, b.id, 0.5).x - 500) < 0.5, 'not before');
+  const v1 = at(p, b.id, 1.5).x - at(p, b.id, 1.25).x, v2 = at(p, b.id, 2).x - at(p, b.id, 1.75).x;
+  assert.ok(Math.abs(v1 - v2) < 1, 'no more speeding up after the end');
+  assert.ok(Math.abs(v1 / 0.25 - 200) < 8, `400 px/s² for 0.5 s gives 200 px/s: ${v1 / 0.25}`);
+});
+
+test('a moving force point pushes from where it is at that moment', () => {
+  const f = point(0, 0), b = ball(400, 200);
+  upsertKey(f, 'x', 1, 0, 'linear'); upsertKey(f, 'x', 2, 800, 'linear');
+  upsertKey(f, 'y', 1, 200, 'linear');
+  const p = world(proj([f, b], 2), [{ id: b.id }], [{ id: f.id, when: 'once', strength: 300, reach: 0, at: 1.25 }]);
+  // At 1.25 s the point is at x 200, left of the ball: the ball goes right.
+  assert.ok(at(p, b.id, 2).x - 400 > 150, `pushed right: ${at(p, b.id, 2).x}`);
+});
+
+test('"only these": the force leaves other physical layers alone; a hidden force point does nothing', () => {
+  const f = point(400, 200), a = ball(500, 200, 10, 'a'), b = ball(300, 200, 10, 'b');
+  const p = world(proj([f, a, b]), [{ id: a.id }, { id: b.id }], [{ id: f.id, strength: 300, reach: 0, only: [a.id] }]);
+  assert.ok(at(p, a.id, 1).x > 600);
+  assert.ok(Math.abs(at(p, b.id, 1).x - 300) < 0.5);
+  const hid = structuredClone(f); hid.hidden = true;
+  const q = world(proj([hid, a, b]), [{ id: a.id }, { id: b.id }], [{ id: f.id, strength: 300, reach: 0 }]);
+  assert.ok(Math.abs(at(q, a.id, 1).x - 500) < 0.5);
+});
+
+test('a kick wakes a layer waiting to be hit; layers before their start and obstacles are not pushed', () => {
+  const f = point(400, 200), wait = ball(500, 200, 10, 'wait'), later = ball(300, 200, 10, 'later'), wall = ball(400, 100, 10, 'obstacle');
+  const p = world(proj([f, wait, later, wall]), [{ id: wait.id, start: 'hit' }, { id: later.id, at: 1 }, { id: wall.id, start: 'never' }], [{ id: f.id, strength: 300, reach: 0, at: 0.25 }]);
+  assert.ok(at(p, wait.id, 1).x > 600, 'woken and kicked');
+  assert.ok(Math.abs(at(p, later.id, 2).x - 300) < 0.5, 'kinematic at the kick: not moved');
+  assert.ok(dist(at(p, wall.id, 2), { x: 400, y: 100 }) < 0.5, 'obstacle keeps its place');
+});
+
+test('same keys on every run; moving the force point makes it run again', () => {
+  const f = point(400, 200), b = ball(480, 230);
+  const mk = (fx: number) => world(proj([{ ...f, anchor: { x: fx, y: 200 } }, b]), [{ id: b.id }], [{ id: f.id, strength: 300, reach: 0 }], 980);
+  const p1 = mk(400), p2 = mk(400), p3 = mk(560);
+  assert.equal(JSON.stringify(findNode(p1.nodes, b.id)!.tracks), JSON.stringify(findNode(p2.nodes, b.id)!.tracks));
+  assert.notEqual(JSON.stringify(findNode(p1.nodes, b.id)!.tracks), JSON.stringify(findNode(p3.nodes, b.id)!.tracks));
+  const kind = generatorImpl(PHYSICS_KIND)!;
+  const g = p1.generators![0];
+  assert.notEqual(kind.cacheKey!(inputView(p1), g), kind.cacheKey!(inputView(p3), g));
+});
+
+test('force presets set their settings and are recognised until one is changed', () => {
+  const burst = FORCES.find((x) => x.id === 'burst')!;
+  assert.equal(forcePresetOf(defaultForce('f', 0, 1))?.id, 'burst', 'a new force point is a Burst');
+  for (const pr of FORCES) assert.equal(forcePresetOf({ ...defaultForce('f', 0, 1), ...pr.set })?.id, pr.id);
+  assert.equal(forcePresetOf({ ...burst.set, strength: 601 }), null);
+});
+
+test('Optimize keeps force points (empty groups that push or pull)', async () => {
+  const { optimizeProject } = await import('../optimize');
+  const f = point(400, 200), b = ball(500, 200), plain = point(10, 10, 'plain empty group');
+  const p = world(proj([f, b, plain]), [{ id: b.id }], [{ id: f.id }]);
+  const o = optimizeProject(p).project;
+  assert.ok(findNode(o.nodes, f.id), 'force point kept');
+  assert.ok(!findNode(o.nodes, plain.id), 'other empty groups still go');
+});

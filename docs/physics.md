@@ -13,7 +13,8 @@ whenever a setting or the motion before it changes.
 - **One physics world per project**: a generator (`core/generators.ts`, see
   [architecture](architecture.md#generators-coregeneratorsts)) of kind `'physics'`. Its
   `settings` are `PhysicsSettings` (`core/physics/settings.ts`): `gravity` (px/s²),
-  `gravityAngle` (90 = down), `bodies: BodySettings[]`. `from` = the earliest start, `to` =
+  `gravityAngle` (90 = down), `bodies: BodySettings[]`, `forces: ForceSettings[]` (force points,
+  see below). `from` = the earliest start, `to` =
   *Ends at*. `physicsOf(project)`, `bodyOf(g, id)`, `physicsSettings(g)` (fills defaults).
 - **Physical layers** are the ones in `bodies`. Only they collide: with each other (unless
   *Hits other layers* is off) and with **solid guides** (`Guide.solid`, with `bounciness`
@@ -32,8 +33,8 @@ whenever a setting or the motion before it changes.
 | `backend.ts` | `PhysicsBackend` / `PhysicsWorld`: what the simulation needs from an engine, in artboard units |
 | `planckBackend.ts` | The one file that imports planck.js (Box2D 2.3 port, MIT, pinned 1.5.1). `PX_PER_M` = 50 px per metre. Friction mixes sqrt(a·b), bounciness max(a, b) (Box2D's rules: that is why guides default to 0). Polygons are inset by Box2D's skin (`polygonRadius`) so stacks touch on the artboard. Categories: guides / layers |
 | `bodyShape.ts` | A layer's collision shape at a moment, from the draw list (what is seen): a lone round circle stays a circle; anything else is the convex hull (strokes included, text by its estimated box), simplified to 12 corners (`simplifyHull`) |
-| `simulate.ts` | The run: 240 steps per second from 0 s to *Ends at*; records each body's pivot pose every step from when physics takes it over, its events and impacts |
-| `generator.ts` | Registers the generator: `writes`, a `cacheKey` (settings, solid guides, the bodies' subtrees and their parents' motion), `run` → keys (`bodyKeys`), squash (`squashAt`) |
+| `simulate.ts` | The run: 240 steps per second from 0 s to *Ends at*; applies the force points before each step; records each body's pivot pose every step from when physics takes it over, its events and impacts |
+| `generator.ts` | Registers the generator: `writes`, a `cacheKey` (settings, solid guides, the bodies' and force points' subtrees and their parents' motion), `run` → keys (`bodyKeys`), squash (`squashAt`) |
 
 Bodies in the simulation:
 
@@ -54,6 +55,37 @@ Bodies in the simulation:
   are events.
 - Body origin = the layer's pivot on the artboard, angle = its world angle, so the pose maps
   straight back through `rigSpace.toParentProps` (exact inside moving, scaled, stretched groups).
+
+## Force points
+
+A force point pushes physical layers away or pulls them in. It is an **empty group** listed in
+`PhysicsSettings.forces` by its id (stored with the world, like bodies: undo, the `cacheKey` and
+a deleted layer all work as for bodies; the node itself has no new field). The force acts at the
+group's pivot on the artboard at each step (`worldPivot`), so keys, a motion path or a moving
+parent move it. Empty groups draw nothing anywhere, so nothing else needed to change for
+exports or FoxPack. Plan and later phases (Backwards, swirl, pulse, Go home):
+[plans/force-points.md](plans/force-points.md).
+
+`ForceSettings`: `kind` ('push' | 'pull'), `when` ('once': a kick at `at`; 'steady': from `at`
+to `until`), `strength` (once: px/s of speed given; steady: px/s², like gravity), `reach` (px;
+0 = everywhere), `fade` (0…1), `only` (body ids; absent = all). Defaults: `defaultForce` = the
+*Burst* preset.
+
+- **Strength by distance** (`forceFactor`): 1 within reach at fade 0; with fade, a smoothstep
+  down to `1 − fade` at the edge; 0 past reach. Not 1/d²: nothing near the point flies off at a
+  huge speed. A pull also eases off within `NEAR` = 8 px of the point, so a piece settles on it
+  instead of shaking across it.
+- **Mass doesn't matter**: a steady force is an acceleration (`PhysicsWorld.accelerate`, force =
+  mass × a, cleared after the step by Box2D) and a kick is a change of speed (`kick`, impulse =
+  mass × dv), so light and heavy pieces move alike; Weight still counts in collisions.
+- Direction: from the point to the body's **centre of mass** (`centre`), applied there, so a
+  force alone never spins a piece.
+- Only **dynamic** bodies feel it: a *time* body before its start (kinematic) and *Never*
+  obstacles don't; a *when hit* body that is asleep is woken by it (that is its start). A
+  hidden force point, one whose layer is gone and strength 0 do nothing.
+- Presets (`FORCES`, the **Kind** menu `#fp-kind`): Burst, Gather, Magnet, Blower;
+  `forcePresetOf` recognises one from the values (*Custom* otherwise), like materials.
+- *Optimize* keeps force points (it removes other empty groups).
 
 ## Baking
 
@@ -89,16 +121,28 @@ targets `#ph-material`.
   the browser is idle; `ensurePhysics()` awaits it before the first *Make physical*. Until it is
   loaded the generator's kind is unknown, so its layers are *frozen* (shown as saved). The
   build puts planck in its own chunk (`generator-*.js`, ~51 KB gzipped).
-- Actions: `makePhysical(ids)` (at the playhead; outermost layers only; adds a floor when no
-  guide is solid, with a toast), `removePhysical`, `setBody`, `setWorld` (gravity, *Ends at*),
+- Actions: `makePhysical(ids)` (at the playhead; outermost layers only, never empty groups; adds
+  a floor when no guide is solid, with a toast), `removePhysical`, `setBody`, `setWorld` (gravity, *Ends at*),
   `makeBodyEditable` (the shown result becomes its keys), `joinCopies` (duplicate: the copy
-  joins with the original's settings and own keys), `addFloor`, `addWalls`, `setGuidePhysics`.
+  joins with the original's settings and own keys; a copied force point pushes too), `addFloor`,
+  `addWalls`, `setGuidePhysics`, `addForcePoint(at?)` (an empty group named *Force point* at
+  `at`, else the middle of the selection, else of the artboard, inside the entered group; the
+  selected layers become physical without adding a floor; one undo step), `setForce`,
+  `removeForce` (an ordinary empty group again). The world is removed once it has neither
+  bodies nor forces. `setPosition` (`state/actions.ts`) moves a layer's x and y in one edit (one
+  physics run per drag move).
 - UI: Properties → **Physics** (`PhysicsSection` in `PropertiesPanel.tsx`; ids `ph-*`),
   canvas `PhysicsOverlay.tsx` (dots per frame, start ring, throw arrow: tip drag sets Force and
   Direction, `ARROW` = 0.2 px per px/s, one undo step), solid guides in `CanvasAids.tsx`
   (thick dashed, visible with rulers off, right-click toggles), right-click menu
   (*Make physical* / *Remove physics*), the timeline's **Physics** bar on each body row.
-- Lesson `physics` (after `pouch`), tip on the first physical layer.
+- Force points: Properties → **Force point** (`ForceSection`, `data-sec="force"`, ids `fp-*`;
+  the Physics and Pouch sections are hidden for a force point), **Add force point** in the
+  Physics section and the right-click menu (*Add force point here* on empty canvas: at the
+  click), `ForceOverlay` in `PhysicsOverlay.tsx` (a target per force point, arrows out or in,
+  the reach ring; click selects, drag moves (Shift: straight), the ring's handle sets Reach;
+  faint once the force is over at the playhead), a target icon in Layers.
+- Lesson `physics` (after `pouch`; an optional *Add force point* step), tip on the first physical layer.
 
 ## Examples (`src/showcases/makePhysicsShowcases.ts`, `npm run showcases:physics`)
 
@@ -113,6 +157,7 @@ FoxPack parity page. Animated SVG sizes as of writing:
 | 19 pool break | no gravity, four cushion guides with their own bounce, air drag as cloth | 27 KB |
 | 20 throw from the hand | a rigged arm swings; the ball lets go mid-swing (*Start from its motion*) | 29 KB |
 | 21 falling shapes | 18 outlines, a fixed shelf and a spinning paddle (an animated obstacle), stars as hulls | 93 KB |
+| 28 force points | a tiled badge (one group) bursts from a force point in space, bounces off four guides, then a Gather point pulls the tiles into a heap | 77 KB |
 
 Choreography is found by looking: render a contact sheet of frames (paused `staticSvg` at
 12 moments) after changing a scene; small changes in throw or positions change everything.
@@ -131,6 +176,10 @@ worker for big piles (the plan's §7), as previews during drags.
 - The same inputs give the same keys (fixed step, fixed body order, no randomness).
 - Keys before a body's start are the user's own, exactly; turning physics off or removing it
   gives them back (generators).
+- Force points: tests in `src/core/physics/forces.test.ts` (fade curve, a kick's speed and
+  direction, out of reach, a group's pieces flying apart, light and heavy pulled alike, steady
+  start and end, a moving point, *only these*, hidden, waking *when hit*, not pushing kinematic
+  bodies or obstacles, same keys every run, presets, Optimize keeps them).
 - Tests: `src/core/physics/physics.test.ts` (obstacles keep their keys and push, bounce height ≈ bounciness² · drop, rest on the
   floor, ≤ ~4 keys per bounce, same keys every run, a box toppling flat, a stack of five
   standing, *when hit*, *hits other layers* off, hand-over from a hand-made throw, squash

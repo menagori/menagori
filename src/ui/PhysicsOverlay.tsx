@@ -1,13 +1,15 @@
 // On the canvas, for a selected physical layer: the path it will take (a dot per frame, so the
 // spacing shows the speed), where physics takes over, and the throw arrow: drag its tip to set
-// Force (length) and Direction (Shift: 15° steps).
+// Force (length) and Direction (Shift: 15° steps). ForceOverlay: the force points.
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { lookupNode } from '../core/tree';
-import { worldPivot } from '../core/rigSpace';
+import { toParentProps, worldAngle, worldPivot } from '../core/rigSpace';
+import { physicsSettings } from '../core/physics/settings';
+import { setPosition } from '../state/actions';
 import type { Mat2D } from '../core/drawList';
-import { bodyOf, physicsOf, setBody } from '../state/physics';
-import { beginGesture, useEditor } from '../state/store';
+import { bodyOf, physicsOf, setBody, setForce } from '../state/physics';
+import { beginGesture, getState, setUi, useEditor } from '../state/store';
 
 /** Arrow length on the artboard per px/s of force (a 1000 px/s throw is a 200 px arrow). */
 const ARROW = 0.2;
@@ -71,6 +73,108 @@ export function PhysicsOverlay() {
           <text x={(len > 1 ? tip.x : o.x + 18) + 10} y={(len > 1 ? tip.y : o.y - 18) - 8}>{b.force ? `${b.force} px/s` : 'Throw'}</text>
         </g>
       )}
+    </svg>
+  );
+}
+
+/**
+ * Force points on the canvas (while not playing): a target at each one, its reach as a dashed
+ * ring, and arrows out (push) or in (pull). Click a target to select it, drag it to move it (a
+ * key at the playhead when it is animated), drag the ring's handle to change Reach. Faint once
+ * the force is over at the playhead (after its kick, or past its end).
+ */
+export function ForceOverlay() {
+  const { project, selectedId, view, playing, time } = useEditor();
+  const ref = useRef<SVGSVGElement>(null);
+  const [m, setM] = useState<Mat2D | null>(null);
+  const world = physicsOf(project);
+  const forces = world ? physicsSettings(world).forces : [];
+  const on = forces.length > 0 && !playing;
+  useLayoutEffect(() => {
+    if (!on) { setM(null); return; }
+    const art = document.querySelector('svg.artboard') as SVGSVGElement | null;
+    const ctm = art?.getScreenCTM(), box = ref.current?.getBoundingClientRect();
+    if (!ctm || !box) { setM(null); return; }
+    setM([ctm.a, ctm.b, ctm.c, ctm.d, ctm.e - box.left, ctm.f - box.top]);
+  }, [on, project, view, selectedId, time]);
+  if (!on || !m) return <svg ref={ref} className="physics-overlay" aria-hidden="true" />;
+
+  const scr = (p: { x: number; y: number }) => ({ x: m[0] * p.x + m[2] * p.y + m[4], y: m[1] * p.x + m[3] * p.y + m[5] });
+  const k = Math.hypot(m[0], m[1]) || 1;
+
+  /** Drags with the pointer; `move` gets the artboard offset from where it started. One undo step. */
+  const dragging = (e: React.PointerEvent, move: (dx: number, dy: number, ev: PointerEvent) => void) => {
+    e.stopPropagation(); e.preventDefault();
+    const el = e.currentTarget as SVGElement;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, y0 = e.clientY;
+    let began = false;
+    const mv = (ev: PointerEvent) => {
+      if (!began) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 3) return; beginGesture(); began = true; }
+      move((ev.clientX - x0) / k, (ev.clientY - y0) / k, ev);
+    };
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', mv);
+    el.addEventListener('pointerup', up);
+  };
+
+  return (
+    <svg ref={ref} className="physics-overlay" aria-hidden="true">
+      {forces.map((f) => {
+        const node = lookupNode(project.nodes, f.id);
+        if (!node || node.hidden) return null;
+        const at = worldPivot(project.nodes, node, time), c = scr(at);
+        const sel = selectedId === f.id;
+        const active = f.when === 'once' ? time <= f.at + 0.25 : time < f.until;
+        const r = f.reach * k;
+        // Four arrows, out for a push, in for a pull.
+        const arrows = [0, 1, 2, 3].map((i) => {
+          const a = (i * Math.PI) / 2 + Math.PI / 4, ca = Math.cos(a), sa = Math.sin(a);
+          const [r0, r1] = f.kind === 'push' ? [13, 24] : [24, 13];
+          const tip = { x: c.x + ca * r1, y: c.y + sa * r1 }, back = (s: number) => `${tip.x - ca * 5 * Math.sign(r1 - r0) + -sa * s} ${tip.y - sa * 5 * Math.sign(r1 - r0) + ca * s}`;
+          return `M${c.x + ca * r0} ${c.y + sa * r0}L${tip.x} ${tip.y}M${back(4)}L${tip.x} ${tip.y}L${back(-4)}`;
+        });
+        const startMove = (e: React.PointerEvent) => {
+          if (e.button !== 0) return;
+          if (!sel) setUi({ selectedId: f.id, selectedIds: [f.id], selectedKeys: [] });
+          const angle = worldAngle(project.nodes, node, time);
+          dragging(e, (dx, dy, ev) => {
+            const nodes = getState().project.nodes, n = lookupNode(nodes, f.id);
+            if (!n) return;
+            let x = at.x + dx, y = at.y + dy;
+            if (ev.shiftKey) { if (Math.abs(dx) > Math.abs(dy)) y = at.y; else x = at.x; }
+            const q = toParentProps(nodes, n, getState().time, { x, y }, angle);
+            setPosition(f.id, Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10, false);
+          });
+        };
+        const startReach = (e: React.PointerEvent) => {
+          if (e.button !== 0) return;
+          const box = ref.current!.getBoundingClientRect();
+          dragging(e, (_dx, _dy, ev) => {
+            let v = Math.hypot(ev.clientX - box.left - c.x, ev.clientY - box.top - c.y) / k;
+            v = ev.shiftKey ? Math.round(v / 10) * 10 : Math.round(v);
+            setForce(f.id, { reach: Math.max(10, v) }, false);
+          });
+        };
+        return (
+          <g key={f.id} className={`force-point${sel ? ' on' : ''}${active ? '' : ' idle'}`}>
+            {r > 0 && <circle className="force-reach" cx={c.x} cy={c.y} r={r} />}
+            <path className="force-arrows" d={arrows.join('')} />
+            <g className="force-target" onPointerDown={startMove}>
+              <title>{`${node.name}: ${f.kind === 'push' ? 'pushes away' : 'pulls in'}. Drag to move it (Shift: straight).`}</title>
+              <circle cx={c.x} cy={c.y} r={9} />
+              <path d={`M${c.x - 4} ${c.y}H${c.x + 4}M${c.x} ${c.y - 4}V${c.y + 4}`} />
+            </g>
+            {sel && r > 0 && (
+              <g className="force-reach-handle" onPointerDown={startReach}>
+                <title>Reach: drag to change how far it reaches (Shift: steps of 10 px)</title>
+                <circle cx={c.x + r} cy={c.y} r={6} />
+                <text x={c.x + r + 10} y={c.y - 8}>{`${Math.round(f.reach)} px`}</text>
+              </g>
+            )}
+          </g>
+        );
+      })}
     </svg>
   );
 }

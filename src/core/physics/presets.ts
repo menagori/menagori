@@ -1,7 +1,7 @@
 // Physics presets: what a layer is made of (material) and what the world is like (gravity).
 // A preset only sets ordinary settings; changing any of them afterwards makes it "Custom".
 
-import type { BodySettings, PhysicsSettings } from './settings';
+import type { BodySettings, ForceSettings, PhysicsSettings } from './settings';
 
 export type MaterialFields = Pick<BodySettings, 'bounciness' | 'friction' | 'weight' | 'airDrag' | 'squash' | 'speedStretch'>;
 
@@ -53,4 +53,21 @@ export function materialOf(b: MaterialFields): MaterialPreset | null {
 /** The world preset these settings are exactly, or null (Custom). Without gravity, its direction doesn't matter. */
 export function worldOf(w: WorldFields): WorldPreset | null {
   return WORLDS.find((p) => near(w.gravity, p.set.gravity) && (p.set.gravity === 0 || sameAngle(w.gravityAngle, p.set.gravityAngle))) ?? null;
+}
+
+export type ForceFields = Pick<ForceSettings, 'kind' | 'when' | 'strength' | 'reach' | 'fade'>;
+
+export interface ForcePreset { id: string; label: string; hint: string; set: ForceFields }
+
+/** Kinds of force point. 'burst' is exactly settings.defaultForce. */
+export const FORCES: ForcePreset[] = [
+  { id: 'burst', label: 'Burst', hint: 'One kick outwards: the pieces fly apart (with gravity they fall after)', set: { kind: 'push', when: 'once', strength: 600, reach: 400, fade: 0.5 } },
+  { id: 'gather', label: 'Gather', hint: 'Pulls everything in, the whole time: the pieces heap up at the point', set: { kind: 'pull', when: 'steady', strength: 1500, reach: 0, fade: 0 } },
+  { id: 'magnet', label: 'Magnet', hint: 'Pulls hard, but only what is near it: those pieces jump to it', set: { kind: 'pull', when: 'steady', strength: 3000, reach: 150, fade: 1 } },
+  { id: 'blower', label: 'Blower', hint: 'Pushes away the whole time, softer further out', set: { kind: 'push', when: 'steady', strength: 1200, reach: 300, fade: 1 } },
+];
+
+/** The force preset these settings are exactly, or null (Custom). */
+export function forcePresetOf(f: ForceFields): ForcePreset | null {
+  return FORCES.find((p) => p.set.kind === f.kind && p.set.when === f.when && near(p.set.strength, f.strength) && near(p.set.reach, f.reach) && near(p.set.fade, f.fade)) ?? null;
 }

@@ -57,9 +57,12 @@ registerGenerator({
   reads: () => [],
   cacheKey(project, g) {
     // Everything that shapes the result: settings, solid guides, the bodies (and what's inside
-    // them: their shape), and the layers around them (their motion moves the bodies' keys).
+    // them: their shape), the force points, and the layers around them (their motion moves the
+    // bodies' keys and the forces).
     const parts: unknown[] = [g, project.fps, project.duration, (project.guides ?? []).filter((x) => x.solid)];
-    for (const b of physicsSettings(g).bodies) {
+    // Force points too: where they are and how they move is part of the result.
+    const s = physicsSettings(g);
+    for (const b of [...s.bodies, ...s.forces]) {
       const n = findNode(project.nodes, b.id);
       if (!n) continue;
       parts.push(n);

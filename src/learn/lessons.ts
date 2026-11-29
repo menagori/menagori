@@ -119,6 +119,7 @@ const pouches = (s: EditorState) => allNodes(s).filter((n) => !!n.pouch);
 const rotated = (s: EditorState, from: EditorState) => allNodes(s).some((n) => { const o = byId(from, n.id); return n.type === 'group' && !!o && (n.base.rotation !== o.base.rotation || JSON.stringify(n.tracks.rotation) !== JSON.stringify(o.tracks.rotation)); });
 /** Physical layers' settings. */
 const bodies = (s: EditorState) => { const g = s.project.generators?.find((x) => x.kind === 'physics'); return g ? physicsSettings(g).bodies : []; };
+const forces = (s: EditorState) => { const g = s.project.generators?.find((x) => x.kind === 'physics'); return g ? physicsSettings(g).forces : []; };
 
 const nothingSelected: Step = {
   text: (s) => `Click an empty spot next to the artboard${s.tabletMode ? '' : ' (or press Esc)'} so nothing is selected: Properties now shows the **Project**.`,
@@ -777,7 +778,8 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Pick a **Material** (try *Rubber ball* or *Jelly*), or set **Bounciness** to 80 yourself: it bounces higher. **Friction** is grip: it makes things roll.', target: '#ph-material', done: (s, c) => bodies(s).some((b) => { const o = bodies(c.start).find((x) => x.id === b.id); return !!o && (['bounciness', 'friction', 'weight', 'airDrag', 'squash', 'speedStretch'] as const).some((k) => b[k] !== o[k]); }) },
       { text: 'Press **Add walls** so it stays on the artboard. Any ruler guide can be a floor or wall: right-click it.', target: '[data-sec="physics"]', optional: true, done: (s) => (s.project.guides ?? []).some((g) => g.solid && g.axis === 'x') },
       { text: (s) => `Duplicate the ball (${kp(s, '**⌘D**', '**Duplicate** in the pen bar')}): the copy is physical too, and the two hit each other. Only physical layers collide; everything else is scenery.`, optional: true, done: (s) => bodies(s).length >= 2 },
-      { text: 'The motion is ordinary keyframes, made again whenever you change a setting (the **Physics** bar in the timeline). **Make editable** turns them into keys to change by hand. For a ramp, shelf or paddle, make a layer physical and set **Starts** to **Never**: it keeps its own animation and things bounce off it. Press **Finish**.', target: '[data-sec="physics"]' },
+      { text: 'Make a burst: with the ball selected (or both, shift-click), press **Add force point** under Physics. A point appears in the middle and kicks them away from it at the playhead. Drag the point, or its dashed ring to change how far it reaches; under **Kind**, *Gather* pulls them in instead.', target: '[data-sec="physics"]', optional: true, done: (s) => forces(s).length > 0 },
+      { text: 'The motion is ordinary keyframes, made again whenever you change a setting (the **Physics** bar in the timeline). **Make editable** turns them into keys to change by hand. For a ramp, shelf or paddle, make a layer physical and set **Starts** to **Never**: it keeps its own animation and things bounce off it. Press **Finish**.', target: '[data-sec="physics"], [data-sec="force"]' },
     ],
   },
   {

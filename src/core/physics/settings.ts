@@ -41,18 +41,46 @@ export interface BodySettings {
   fromMotion: boolean;
 }
 
+/**
+ * A force point: an empty group (its pivot is where the force is) that pushes physical layers
+ * away or pulls them in. It moves like any layer, so a keyed or path-following force point
+ * moves the force. A hidden one does nothing.
+ */
+export interface ForceSettings {
+  /** The empty group. */
+  id: string;
+  kind: 'push' | 'pull';
+  /**
+   * 'once': a kick at `at` (strength = px/s of speed given at the point).
+   * 'steady': from `at` to `until` (strength = px/s² at the point, like gravity).
+   */
+  when: 'once' | 'steady';
+  strength: number;
+  /** Seconds. */
+  at: number;
+  /** Seconds ('steady' only). */
+  until: number;
+  /** px: layers further away feel nothing. 0 = everywhere (then nothing fades). */
+  reach: number;
+  /** 0 = the same everywhere in reach … 1 = softer further away, nothing at the edge. */
+  fade: number;
+  /** Only these physical layers (absent = all of them). */
+  only?: string[];
+}
+
 export interface PhysicsSettings {
   /** px/s². */
   gravity: number;
   /** Degrees: 90 = down. */
   gravityAngle: number;
   bodies: BodySettings[];
+  forces: ForceSettings[];
 }
 
 export const PHYSICS_KIND = 'physics' as const;
 export const PX_PER_M = 50;
 
-export const DEFAULT_PHYSICS: Omit<PhysicsSettings, 'bodies'> = { gravity: 980, gravityAngle: 90 };
+export const DEFAULT_PHYSICS: Omit<PhysicsSettings, 'bodies' | 'forces'> = { gravity: 980, gravityAngle: 90 };
 
 export function defaultBody(id: string, at: number): BodySettings {
   return {
@@ -60,6 +88,11 @@ export function defaultBody(id: string, at: number): BodySettings {
     bounciness: 0.5, friction: 0.4, weight: 1, airDrag: 0.02, rest: 4,
     squash: 0.3, speedStretch: 0, hitsOthers: true, fromMotion: true,
   };
+}
+
+/** A new force point: a burst at `at` (presets.FORCES 'burst'). */
+export function defaultForce(id: string, at: number, until: number): ForceSettings {
+  return { id, kind: 'push', when: 'once', strength: 600, at, until, reach: 400, fade: 0.5 };
 }
 
 /** Guide defaults. */
@@ -77,8 +110,24 @@ export function physicsSettings(g: Generator): PhysicsSettings {
     gravity: s.gravity ?? DEFAULT_PHYSICS.gravity,
     gravityAngle: s.gravityAngle ?? DEFAULT_PHYSICS.gravityAngle,
     bodies: (s.bodies ?? []).map((b) => ({ ...defaultBody(b.id, b.at ?? 0), ...b })),
+    forces: (s.forces ?? []).map((f) => ({ ...defaultForce(f.id, f.at ?? 0, f.until ?? g.to), ...f })),
   };
 }
 
 export const bodyOf = (g: Generator | undefined, id: string): BodySettings | undefined =>
   g ? physicsSettings(g).bodies.find((b) => b.id === id) : undefined;
+
+export const forceOf = (g: Generator | undefined, id: string): ForceSettings | undefined =>
+  g ? physicsSettings(g).forces.find((f) => f.id === id) : undefined;
+
+/**
+ * How much of a force's strength a body at distance d gets (0…1): all of it within reach when
+ * fade is 0; with fade, less further out (a smooth curve, not 1/d², so nothing near the point
+ * flies off at a huge speed), none at the edge when fade is 1. Reach 0: everywhere, no fade.
+ */
+export function forceFactor(f: Pick<ForceSettings, 'reach' | 'fade'>, d: number): number {
+  if (f.reach <= 0) return 1;
+  if (d > f.reach) return 0;
+  const u = d / f.reach, smooth = u * u * (3 - 2 * u);
+  return Math.max(0, 1 - Math.max(0, Math.min(1, f.fade)) * smooth);
+}

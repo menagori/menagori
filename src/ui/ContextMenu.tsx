@@ -1,7 +1,7 @@
 // Right-click menu for the selected layers (canvas and Layers panel).
 
 import { makeRig } from '../state/pose';
-import { bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
+import { addForcePoint, bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
 import { useEffect, useRef } from 'react';
 import { walk, lookupNode } from '../core/tree';
 import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, pasteInPlace, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch, copyStyle, pasteStyle, hasCopiedStyle, invertSelection, selectAllLayers, selectSame } from '../state/actions';
@@ -52,6 +52,12 @@ export function ContextMenu() {
     ...(one && isMask ? [{ label: 'Stop using as mask', run: () => releaseMask(one.id) }] : []),
     ...(one?.mask ? [{ label: 'Remove mask', run: () => setMask(one.id, null) }] : []),
   ];
+  // The artboard point under the click (for Add force point with nothing selected).
+  const clicked = () => {
+    const art = document.querySelector('svg.artboard') as SVGSVGElement | null;
+    const m = art?.getScreenCTM()?.inverse();
+    return m ? { x: m.a * contextMenu.x + m.c * contextMenu.y + m.e, y: m.b * contextMenu.x + m.d * contextMenu.y + m.f } : undefined;
+  };
   const items: Item[] = [
     { label: 'Cut', keys: '⌘X', run: cutSelection, off: none },
     { label: 'Copy', keys: '⌘C', run: copySelection, off: none },
@@ -72,6 +78,7 @@ export function ContextMenu() {
     ...(physical
       ? [{ label: 'Remove physics', run: () => removePhysical(selectedIds) }]
       : [{ label: 'Make physical', run: () => void makePhysical(selectedIds), off: none }]),
+    { label: 'Add force point', run: () => void addForcePoint() },
     'sep',
     { label: 'Bring to front', keys: '⇧⌘]', run: () => arrangeSelection('front'), off: none },
     { label: 'Bring forward', keys: '⌘]', run: () => arrangeSelection('forward'), off: none },
@@ -103,7 +110,7 @@ export function ContextMenu() {
   ];
   // Nothing selected (right-click on empty canvas): only what makes sense then.
   const shown: Item[] = none
-    ? [{ label: 'Paste', keys: '⌘V', run: pasteLast }, { label: 'Paste in place', keys: '⇧⌘V', run: pasteInPlace }, { label: 'Select all', keys: '⌘A', run: selectAllLayers }]
+    ? [{ label: 'Paste', keys: '⌘V', run: pasteLast }, { label: 'Paste in place', keys: '⇧⌘V', run: pasteInPlace }, { label: 'Select all', keys: '⌘A', run: selectAllLayers }, 'sep', { label: 'Add force point here', run: () => void addForcePoint(clicked()) }]
     : items;
   // Keep the menu on screen.
   const W = 270;

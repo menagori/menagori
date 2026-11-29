@@ -1,13 +1,16 @@
 // Physics in the editor: loading the engine (lazily: planck.js stays out of the first download),
 // and the commands the Physics section, the canvas and the guides call.
 
-import { edit, getState, showToast } from './store';
+import { edit, getState, insideGroupOf, setUi, showToast } from './store';
 import { newId } from '../core/ids';
 import { inputView, makeEditable } from '../core/generators';
 import { findNode, walk } from '../core/tree';
-import { bodyOf, defaultBody, DEFAULT_PHYSICS, PHYSICS_KIND, physicsOf, physicsSettings } from '../core/physics/settings';
-import type { BodySettings, PhysicsSettings } from '../core/physics/settings';
-import type { Generator, Guide, Keyframe, Project, SceneNode } from '../core/types';
+import { bodyOf, defaultBody, defaultForce, DEFAULT_PHYSICS, forceOf, PHYSICS_KIND, physicsOf, physicsSettings } from '../core/physics/settings';
+import type { BodySettings, ForceSettings, PhysicsSettings } from '../core/physics/settings';
+import { addInto, emptyGroup } from '../core/groups';
+import { layersBox } from '../core/placement';
+import { parentMatrix } from '../core/rigSpace';
+import type { Generator, Guide, Keyframe, Project, SceneNode, Vec } from '../core/types';
 
 let loading: Promise<void> | null = null;
 let loaded = false;
@@ -31,14 +34,23 @@ const save = (g: Generator, s: PhysicsSettings) => { g.settings = { ...s }; g.fr
 function worldOf(p: Project): Generator {
   let g = physicsOf(p);
   if (!g) {
-    g = { id: newId('ph'), kind: PHYSICS_KIND, label: 'Physics', from: 0, to: p.duration, settings: { ...DEFAULT_PHYSICS, bodies: [] } };
+    g = { id: newId('ph'), kind: PHYSICS_KIND, label: 'Physics', from: 0, to: p.duration, settings: { ...DEFAULT_PHYSICS, bodies: [], forces: [] } };
     (p.generators ??= []).push(g);
   }
   return g;
 }
 
-/** Hidden layers and pouch contents can't be physical (pouch contents shape nothing). */
-const canBeBody = (n: SceneNode) => !n.hidden && !n.pouchContent;
+/** An empty group: nothing to collide with (a force point is one). */
+const isEmptyGroup = (n: SceneNode) => n.type === 'group' && !n.children?.length;
+
+/** Hidden layers, pouch contents (they shape nothing) and empty groups (force points) can't be physical. */
+const canBeBody = (n: SceneNode) => !n.hidden && !n.pouchContent && !isEmptyGroup(n);
+
+/** The world is gone once nothing is in it. */
+function saveOrDrop(p: Project, g: Generator, s: PhysicsSettings): void {
+  if (!s.bodies.length && !s.forces.length) p.generators = p.generators!.filter((x) => x !== g);
+  else save(g, s);
+}
 
 /** Makes the layers physical, starting at the playhead. Adds a floor if there is nothing to land on. */
 export async function makePhysical(ids: string[]): Promise<void> {
@@ -46,24 +58,29 @@ export async function makePhysical(ids: string[]): Promise<void> {
   await ensurePhysics();
   const t = getState().time;
   let floor = false;
-  edit((p) => {
-    const g = worldOf(p);
-    const s = settingsOf(g);
-    for (const id of ids) {
-      const n = findNode(p.nodes, id);
-      if (!n || !canBeBody(n) || s.bodies.some((b) => b.id === id)) continue;
-      // Only the outermost: a layer inside a physical group moves with it.
-      s.bodies = s.bodies.filter((b) => !isInside(p.nodes, b.id, id));
-      if (s.bodies.some((b) => isInside(p.nodes, id, b.id))) continue;
-      s.bodies.push(defaultBody(id, t));
-    }
-    if (!(p.guides ?? []).some((gd) => gd.solid)) {
-      p.guides = [...(p.guides ?? []), { id: newId('g'), axis: 'y', pos: p.height - 4, solid: true }];
-      floor = true;
-    }
-    save(g, s);
-  });
+  edit((p) => { floor = addBodies(p, ids, t, true); });
   if (floor) showToast('Added a floor at the bottom (a solid guide): drag it to move it. Guides you make solid are floors and walls.');
+}
+
+/** Puts the layers in the world from time t (outermost only). With `floor`, adds one when nothing is solid; returns whether it did. Inside edit(). */
+function addBodies(p: Project, ids: string[], t: number, floor: boolean): boolean {
+  const g = worldOf(p);
+  const s = settingsOf(g);
+  for (const id of ids) {
+    const n = findNode(p.nodes, id);
+    if (!n || !canBeBody(n) || s.bodies.some((b) => b.id === id) || s.forces.some((f) => f.id === id)) continue;
+    // Only the outermost: a layer inside a physical group moves with it.
+    s.bodies = s.bodies.filter((b) => !isInside(p.nodes, b.id, id));
+    if (s.bodies.some((b) => isInside(p.nodes, id, b.id))) continue;
+    s.bodies.push(defaultBody(id, t));
+  }
+  let added = false;
+  if (floor && !(p.guides ?? []).some((gd) => gd.solid)) {
+    p.guides = [...(p.guides ?? []), { id: newId('g'), axis: 'y', pos: p.height - 4, solid: true }];
+    added = true;
+  }
+  save(g, s);
+  return added;
 }
 
 /** a is inside b (b is one of a's groups). */
@@ -81,8 +98,7 @@ export function removePhysical(ids: string[]): void {
     if (!g) return;
     const s = settingsOf(g);
     s.bodies = s.bodies.filter((b) => !ids.includes(b.id));
-    if (!s.bodies.length) p.generators = p.generators!.filter((x) => x !== g);
-    else save(g, s);
+    saveOrDrop(p, g, s);
   });
 }
 
@@ -117,7 +133,7 @@ export function makeBodyEditable(id: string): void {
     const g = physicsOf(p);
     if (!g) return;
     const s = settingsOf(g);
-    if (s.bodies.length === 1 && s.bodies[0].id === id) { makeEditable(p, g.id); return; }
+    if (s.bodies.length === 1 && s.bodies[0].id === id && !s.forces.length) { makeEditable(p, g.id); return; }
     // The result (what is shown now) becomes its keys; then it leaves the world.
     const n = findNode(p.nodes, id)!;
     for (const prop of Object.keys(shown.driven ?? {}) as (keyof SceneNode['tracks'])[]) {
@@ -149,7 +165,80 @@ export function joinCopies(p: Project, pairs: { from: string; to: string }[]): v
     }
     s.bodies.push({ ...b, id: to });
   }
+  // A copied force point pushes too, with the same settings.
+  for (const { from, to } of pairs) {
+    const f = s.forces.find((x) => x.id === from);
+    if (f && findNode(p.nodes, to)) s.forces.push({ ...f, id: to });
+  }
   save(g, s);
+}
+
+// ---------- Force points ----------
+
+/**
+ * A new force point (an empty group that pushes or pulls physical layers): a Burst at the
+ * playhead, at `at` on the artboard, or else at the middle of the selection, or of the artboard.
+ * Selected layers that aren't physical yet become physical first (no floor is added: a burst
+ * usually wants the pieces to fly). One undo step.
+ */
+export async function addForcePoint(at?: Vec): Promise<void> {
+  await ensurePhysics();
+  const st = getState();
+  const t = st.time;
+  const sel = st.selectedIds.map((id) => findNode(st.project.nodes, id)).filter((n): n is SceneNode => !!n && !isEmptyGroup(n));
+  let where = at;
+  if (!where && sel.length) {
+    // The middle of the selection on the artboard (each layer seen through the groups around it).
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of sel) {
+      const b = layersBox([n], t, parentMatrix(st.project.nodes, n.id, t));
+      if (b) { x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+    }
+    if (x0 <= x1) where = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  }
+  where ??= { x: st.project.width / 2, y: st.project.height / 2 };
+  let n = 0;
+  walk(st.project.nodes, (x) => { if (forceOf(physicsOf(st.project), x.id)) n++; });
+  const node = emptyGroup(n ? `Force point ${n + 1}` : 'Force point', where);
+  const inside = insideGroupOf();
+  let made = 0;
+  edit((p) => {
+    addInto(p, inside, [node], t);
+    const before = settingsOf(worldOf(p)).bodies.length;
+    addBodies(p, sel.map((x) => x.id), t, false);
+    const g = worldOf(p), s = settingsOf(g);
+    made = s.bodies.length - before;
+    s.forces.push(defaultForce(node.id, t, g.to));
+    save(g, s);
+  });
+  setUi({ selectedId: node.id, selectedIds: [node.id], selectedKeys: [] });
+  showToast(made
+    ? `Force point added, and ${made === 1 ? 'the selected layer is' : `the ${made} selected layers are`} physical now. Press Play: they burst away from it.`
+    : settingsOf(worldOf(getState().project)).bodies.length
+      ? 'Force point added: it pushes physical layers away. Drag it, or its ring to change how far it reaches.'
+      : 'Force point added. It moves physical layers only: select some layers and press Make physical.');
+}
+
+/** Changes a force point's settings. */
+export function setForce(id: string, patch: Partial<ForceSettings>, history = true): void {
+  edit((p) => {
+    const g = physicsOf(p);
+    if (!g) return;
+    const s = settingsOf(g);
+    s.forces = s.forces.map((f) => (f.id === id ? { ...f, ...patch } : f));
+    save(g, s);
+  }, { history });
+}
+
+/** It stops being a force point (an ordinary empty group again). */
+export function removeForce(id: string): void {
+  edit((p) => {
+    const g = physicsOf(p);
+    if (!g) return;
+    const s = settingsOf(g);
+    s.forces = s.forces.filter((f) => f.id !== id);
+    saveOrDrop(p, g, s);
+  });
 }
 
 // ---------- Floors and walls (solid guides) ----------
@@ -176,4 +265,4 @@ export function setGuidePhysics(id: string, patch: Partial<Pick<Guide, 'solid' |
   }, { history });
 }
 
-export { bodyOf, physicsOf };
+export { bodyOf, forceOf, physicsOf };
