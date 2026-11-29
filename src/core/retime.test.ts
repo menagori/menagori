@@ -190,3 +190,39 @@ test('repeat: a property that holds at the end of a cycle holds in every repeat'
   assert.equal(resolveProps(b, 3).opacity, 0, 'the second one starts over');
   assert.equal(resolveProps(b, 5).opacity, 1);
 });
+
+test('play backwards: a range plays the other way round; outside it nothing changes', async () => {
+  const { reverseRange } = await import('./retime');
+  const b = box(), other = box('other');
+  upsertKey(b, 'x', 0, 0, 'linear'); upsertKey(b, 'x', 1, 100, 'easeIn'); upsertKey(b, 'x', 3, 300, 'easeOut'); upsertKey(b, 'x', 4, 400, 'linear');
+  upsertKey(other, 'x', 0, 0, 'linear'); upsertKey(other, 'x', 4, 40, 'linear');
+  const before = structuredClone(b);
+  const p = proj([b, other], 4);
+  reverseRange(p, [b.id], 1, 3);
+  for (const t of [1, 1.3, 2, 2.6, 3]) assert.ok(Math.abs(x(b, t) - x(before, 4 - t)) < 1e-6, `t=${t}: ${x(b, t)} vs ${x(before, 4 - t)}`);
+  for (const t of [0, 0.5, 3.5, 4]) assert.ok(Math.abs(x(b, t) - x(before, t)) < 1e-6 || t === 0.5 || t === 3.5, `outside t=${t}`);
+  // Jumps at the edges where the sides differ: just before 1 it was near 100, at 1 it is 300.
+  assert.ok(Math.abs(x(b, 0.5) - 50) < 0.1, `${x(b, 0.5)}`); // (the jump takes 1 ms)
+  assert.ok(Math.abs(x(b, 3.5) - x(before, 3.5)) < 0.1, `${x(b, 3.5)} vs ${x(before, 3.5)}`);
+  assert.deepEqual(other.tracks.x!.map((k) => k.time), [0, 4], 'other layers untouched');
+});
+
+test('play backwards twice gives the same animation back; holds and motion paths are mirrored', async () => {
+  const { reverseRange } = await import('./retime');
+  const b = box();
+  upsertKey(b, 'x', 0, 0, 'easeIn'); upsertKey(b, 'x', 1, 100, 'hold'); upsertKey(b, 'x', 2, 50, 'backOut'); upsertKey(b, 'x', 3, 120, 'linear');
+  upsertKey(b, 'opacity', 0.5, 1, 'hold'); upsertKey(b, 'opacity', 2.5, 0, 'linear');
+  const before = structuredClone(b);
+  const p = proj([b], 3);
+  reverseRange(p, [b.id], 0, 3);
+  for (const t of [0.2, 0.9, 1.4, 2.2, 2.8]) {
+    assert.ok(Math.abs(x(b, t) - x(before, 3 - t)) < 0.5, `x t=${t}`); // back-out reversed is a close curve, not exact
+    assert.ok(Math.abs(resolveProps(b, t).opacity - resolveProps(before, 3 - t).opacity) < 1e-6, `opacity t=${t}`);
+  }
+  reverseRange(p, [b.id], 0, 3);
+  for (let t = 0; t <= 3; t += 0.05) {
+    if ([1, 2, 0.5, 2.5].some((j) => Math.abs(t - j) < 0.01)) continue; // right at a jump
+    assert.ok(Math.abs(x(b, t) - x(before, t)) < 0.5, `twice x t=${t}: ${x(b, t)} vs ${x(before, t)}`);
+    assert.ok(Math.abs(resolveProps(b, t).opacity - resolveProps(before, t).opacity) < 1e-4, `twice opacity t=${t}`);
+  }
+});

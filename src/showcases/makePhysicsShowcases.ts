@@ -52,16 +52,16 @@ type Body = Partial<BodySettings> & { node: SceneNode };
 type Force = Partial<ForceSettings> & { node: SceneNode };
 
 /** Adds the physics world and bakes it, as pressing Make physical (and Add force point) and setting these would. */
-function withPhysics(p: Project, bodies: Body[], world: Partial<Omit<PhysicsSettings, 'bodies' | 'forces'>> = {}, forces: Force[] = []): Project {
+function withPhysics(p: Project, bodies: Body[], world: Partial<Omit<PhysicsSettings, 'bodies' | 'forces'>> & { to?: number } = {}, forces: Force[] = []): Project {
   const d = structuredClone(p);
   toInputView(d);
   const settings: PhysicsSettings = {
-    gravity: world.gravity ?? 980, gravityAngle: world.gravityAngle ?? 90,
+    gravity: world.gravity ?? 980, gravityAngle: world.gravityAngle ?? 90, backwards: world.backwards ?? false,
     bodies: bodies.map(({ node, ...b }) => ({ ...defaultBody(node.id, 0), ...b })),
     forces: forces.map(({ node, ...f }) => ({ ...defaultForce(node.id, 0, d.duration), ...f })),
   };
   const from = Math.min(...settings.bodies.map((b) => (b.start === 'time' ? b.at : 0)));
-  addGenerator(d, { id: newId('ph'), kind: PHYSICS_KIND, label: 'Physics', from, to: d.duration, settings: { ...settings } });
+  addGenerator(d, { id: newId('ph'), kind: PHYSICS_KIND, label: 'Physics', from, to: world.to ?? d.duration, settings: { ...settings } });
   fromInputView(d);
   return d;
 }
@@ -231,6 +231,27 @@ function forcePointsShowcase(): Project {
   ]);
 }
 
+// ---------- 29: come together (Backwards) ----------
+
+function comeTogetherShowcase(): Project {
+  // A heart of dots, as drawn. A Burst point in its middle blows it apart and the dots slow down
+  // in the air; with Backwards on the whole run plays in reverse: the dots fly in from all over,
+  // knock into each other on the way and land exactly on the drawing at the end. No gravity.
+  const palette = ['#e11d48', '#f43f5e', '#be123c', '#fb7185'];
+  const dots: SceneNode[] = [];
+  const heart = (u: number) => ({ x: 16 * Math.sin(u) ** 3, y: -(13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) });
+  for (let i = 0; i < 28; i++) { const q = heart((i / 28) * 2 * Math.PI); dots.push(ball(400 + q.x * 8, 215 + q.y * 8, 9, `Dot ${dots.length + 1}`, palette[i % 4])); }
+  for (const [x, y] of [[-40, -30], [40, -30], [0, 0], [-60, 10], [60, 10], [-30, 40], [30, 40], [0, 70], [-20, 0], [20, 0], [0, -40]]) dots.push(ball(400 + x, 215 + y, 9, `Dot ${dots.length + 1}`, palette[dots.length % 4]));
+  const heartGroup = group('Heart', dots);
+  const burst = { ...emptyGroup('Burst', { x: 400, y: 222 }), id: newId() };
+  // Physics ends at 2 s (the heart is whole), then it holds for a second.
+  const p = project('Physics: come together', [heartGroup, burst], { duration: 3, guides: [floor(446), floor(4), wall(4), wall(796)] });
+  const d = withPhysics(p, dots.map((node) => ({ node, bounciness: 0.4, friction: 0.2, airDrag: 2.5, squash: 0 })), { gravity: 0, backwards: true, to: 2 }, [
+    { node: burst, kind: 'push', when: 'once', strength: 1300, reach: 0, fade: 0, at: 0 },
+  ]);
+  return d;
+}
+
 // ---------- write ----------
 
 export const PHYSICS_SHOWCASES: [string, () => Project][] = [
@@ -241,6 +262,7 @@ export const PHYSICS_SHOWCASES: [string, () => Project][] = [
   ['20-physics-throw-from-hand', throwShowcase],
   ['21-physics-falling-shapes', shapesShowcase],
   ['28-physics-force-points', forcePointsShowcase],
+  ['29-physics-come-together', comeTogetherShowcase],
 ];
 
 if (process.argv[1]?.includes('makePhysicsShowcases')) {

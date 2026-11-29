@@ -236,24 +236,9 @@ export function pingPong(p: Project): void {
     const back: Keyframe[] = [];
     // A mirrored key leaves towards the key that came before it, with that segment's easing reversed.
     for (let i = fwd.length - 1; i >= 0; i--) {
-      const k = fwd[i];
-      const t = 2 * D - k.time;
+      const t = 2 * D - fwd[i].time;
       if (t <= D + TIME_EPS) continue; // the key at the turn is shared
-      const prev = fwd[i - 1];
-      const e = prev ? reverseEasing(prev.easing, prev.bezier) : { easing: 'linear' as EasingName };
-      const c: Keyframe = { ...clone(k), id: newId('k'), time: t6(t), easing: e.easing };
-      if (e.bezier) c.bezier = e.bezier; else delete c.bezier;
-      // Motion path handles swap ends when the way is travelled backwards.
-      const pin = k.pathIn, pout = k.pathOut;
-      delete c.pathIn; delete c.pathOut;
-      if (pout) c.pathIn = clone(pout);
-      if (pin) c.pathOut = clone(pin);
-      back.push(c);
-      // A hold played backwards jumps at the start of the segment, not the end: an extra key just after.
-      if (prev && prev.easing === 'hold') {
-        c.easing = 'linear';
-        back.push({ ...clone(prev), id: newId('k'), time: t6(t + JUMP), easing: 'hold', bezier: undefined, pathIn: undefined, pathOut: undefined });
-      }
+      back.push(...mirrorKey(fwd[i], fwd[i - 1], t, newId('k')));
     }
     // The key at the turn now leaves backwards, towards the one before it.
     const turn = fwd[fwd.length - 1];
@@ -269,6 +254,76 @@ export function pingPong(p: Project): void {
     n.tracks[prop] = [...keys, ...back].sort((a, b) => a.time - b.time);
   });
   p.duration = Math.min(600, 2 * D);
+}
+
+/**
+ * Key k played backwards, now at time t: it leaves towards the key that came before it (prev)
+ * with that segment's easing reversed, and its motion path handles swap ends. A hold played
+ * backwards jumps at the start of the segment, not the end: an extra key just after t.
+ * Without prev it leaves linearly (the caller sets what follows).
+ */
+function mirrorKey(k: Keyframe, prev: Keyframe | undefined, t: number, id: string): Keyframe[] {
+  const e = prev ? reverseEasing(prev.easing, prev.bezier) : { easing: 'linear' as EasingName };
+  const c: Keyframe = { ...clone(k), id, time: t6(t), easing: e.easing };
+  if (e.bezier) c.bezier = e.bezier; else delete c.bezier;
+  const pin = k.pathIn, pout = k.pathOut;
+  delete c.pathIn; delete c.pathOut;
+  if (pout) c.pathIn = clone(pout);
+  if (pin) c.pathOut = clone(pin);
+  if (!prev || prev.easing !== 'hold') return [c];
+  c.easing = 'linear';
+  return [c, { ...clone(prev), id: newId('k'), time: t6(t + JUMP), easing: 'hold', bezier: undefined, pathIn: undefined, pathOut: undefined }];
+}
+
+/**
+ * Play backwards: the animation of these layers (and what's inside them) from `a` to `b` plays
+ * the other way round, in the same time. Keys there move to a + b − t (they keep their ids, so
+ * effects stay on them) with their easings reversed, motion paths followed back and holds
+ * jumping at the right moment. Every animated track gets keys at a and b first, so what's
+ * outside the range doesn't change; where the two sides of an edge differ, the animation jumps
+ * there. Returns how many tracks changed.
+ */
+export function reverseRange(p: Project, ids: string[], a: number, b: number): number {
+  if (b - a < TIME_EPS) return 0;
+  let changed = 0;
+  const seen = new Set<SceneNode>();
+  eachTrack(p, ids, (n) => {
+    if (seen.has(n)) return;
+    seen.add(n);
+    splitNodeAt(n, a);
+    splitNodeAt(n, b);
+    for (const [prop, keys] of Object.entries(n.tracks) as [PropName, Keyframe[] | undefined][]) {
+      if (!keys?.length) continue;
+      // Keys at both edges (before the first key or after the last, the value just holds there).
+      for (const t of [a, b]) {
+        if (keys.some((k) => Math.abs(k.time - t) < TIME_EPS)) continue;
+        const before = [...keys].reverse().find((k) => k.time < t);
+        keys.push({ ...clone(before ?? keys[0]), id: newId('k'), time: t6(t), value: clone(valueAt(keys, t, keys[0].value)), easing: before?.easing === 'hold' ? 'hold' : 'linear', bezier: undefined, pathIn: undefined, pathOut: undefined });
+        keys.sort((x, y) => x.time - y.time);
+      }
+      const inside = keys.filter((k) => k.time >= a - TIME_EPS && k.time <= b + TIME_EPS);
+      if (inside.length < 2) continue;
+      const outside = keys.filter((k) => !inside.includes(k));
+      const first = inside[0], last = inside[inside.length - 1];
+      // The ends swap. Where they differ, the old values stay just outside the range (a jump
+      // there), so the motion before a and after b is exactly as it was.
+      const differ = JSON.stringify(first.value) !== JSON.stringify(last.value);
+      const out: Keyframe[] = [];
+      if (differ && a > TIME_EPS) out.push({ ...clone(first), id: newId('k'), time: t6(a - JUMP), easing: 'linear', bezier: undefined, pathOut: undefined });
+      for (let i = inside.length - 1; i >= 0; i--) out.push(...mirrorKey(inside[i], inside[i - 1], a + b - inside[i].time, inside[i].id));
+      // The key now at b (the one that was at a) leaves as the old one at b did, or jumps to its value.
+      const atB = out.find((k) => k.id === first.id)!;
+      const leave = differ ? { ...clone(last), id: newId('k'), time: t6(b + JUMP), pathIn: undefined } : atB;
+      if (differ) { atB.easing = 'linear'; delete atB.bezier; delete atB.pathOut; }
+      leave.easing = last.easing;
+      if (last.bezier) leave.bezier = clone(last.bezier); else delete leave.bezier;
+      if (last.pathOut) leave.pathOut = clone(last.pathOut); else delete leave.pathOut;
+      if (differ && b < p.duration - TIME_EPS) out.push(leave);
+      n.tracks[prop] = [...outside, ...out].sort((x, y) => x.time - y.time);
+      changed++;
+    }
+  });
+  return changed;
 }
 
 // ---------- Cutting and trimming ----------

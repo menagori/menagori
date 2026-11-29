@@ -75,12 +75,17 @@ export interface PhysicsSettings {
   gravityAngle: number;
   bodies: BodySettings[];
   forces: ForceSettings[];
+  /**
+   * Played backwards: the run is made as usual, then written mirrored in time over the physics
+   * window (from the earliest start to *Ends at*), so the layers end where they were drawn.
+   */
+  backwards: boolean;
 }
 
 export const PHYSICS_KIND = 'physics' as const;
 export const PX_PER_M = 50;
 
-export const DEFAULT_PHYSICS: Omit<PhysicsSettings, 'bodies' | 'forces'> = { gravity: 980, gravityAngle: 90 };
+export const DEFAULT_PHYSICS: Omit<PhysicsSettings, 'bodies' | 'forces'> = { gravity: 980, gravityAngle: 90, backwards: false };
 
 export function defaultBody(id: string, at: number): BodySettings {
   return {
@@ -109,9 +114,16 @@ export function physicsSettings(g: Generator): PhysicsSettings {
   return {
     gravity: s.gravity ?? DEFAULT_PHYSICS.gravity,
     gravityAngle: s.gravityAngle ?? DEFAULT_PHYSICS.gravityAngle,
+    backwards: s.backwards ?? false,
     bodies: (s.bodies ?? []).map((b) => ({ ...defaultBody(b.id, b.at ?? 0), ...b })),
     forces: (s.forces ?? []).map((f) => ({ ...defaultForce(f.id, f.at ?? 0, f.until ?? g.to), ...f })),
   };
+}
+
+/** When the physics window starts: the earliest start of a moving layer ('hit' layers wait from 0 s). */
+export function physicsStart(s: Pick<PhysicsSettings, 'bodies'>, end: number): number {
+  const starts = s.bodies.filter((b) => b.start !== 'never').map((b) => (b.start === 'time' ? b.at : 0));
+  return Math.max(0, Math.min(end, ...starts));
 }
 
 export const bodyOf = (g: Generator | undefined, id: string): BodySettings | undefined =>

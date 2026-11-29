@@ -15,7 +15,7 @@ import { clampStretch } from '../stretch';
 import type { Generator, Keyframe, PropName, Project, SceneNode, Vec } from '../types';
 import type { PhysicsBackend } from './backend';
 import { planckBackend } from './planckBackend';
-import { PHYSICS_KIND, physicsSettings } from './settings';
+import { PHYSICS_KIND, physicsSettings, physicsStart } from './settings';
 import { simulate, STEP } from './simulate';
 import type { BodyPose, BodyRun } from './simulate';
 
@@ -129,10 +129,18 @@ function support(r: BodyRun, p: BodyPose, n: Vec): number {
 function bodyKeys(project: Project, g: Generator, r: BodyRun): GenOutput[] {
   if (r.start === null || !r.poses.length) return [];
   const node = findNode(project.nodes, r.id)!;
-  const start = r.start, end = Math.min(g.to, project.duration);
+  const end = Math.min(g.to, project.duration);
   const fps = project.fps;
-  // Sample moments: every frame from the start, every event, and the end.
-  const events = [...r.events, ...r.impacts.filter((i) => i.dv >= SHARP_HIT).map((i) => i.t)].filter((e) => e >= start && e <= end);
+  const settings = physicsSettings(g);
+  // Backwards: the whole world's window [w0, end] is mirrored (t → w0 + end − t), the same for
+  // every layer, so hits still line up. Before its own start a layer is where physics took it
+  // over (poseAt holds the first pose).
+  const back = settings.backwards;
+  const w0 = back ? Math.min(r.start, physicsStart(settings, end)) : r.start;
+  const start = back ? w0 : r.start;
+  const mirror = (t: number) => (back ? w0 + end - t : t);
+  // Sample moments (in output time): every frame from the start, every event, and the end.
+  const events = [...r.events, ...r.impacts.filter((i) => i.dv >= SHARP_HIT).map((i) => i.t)].filter((e) => e >= r.start! && e <= end).map(mirror);
   const times = new Set<number>([start, end, ...events]);
   for (let f = Math.ceil(start * fps - 1e-9); f / fps <= end + 1e-9; f++) times.add(f / fps);
   const ts = [...times].sort((a, b) => a - b);
@@ -141,7 +149,8 @@ function bodyKeys(project: Project, g: Generator, r: BodyRun): GenOutput[] {
   const samples: Record<string, Sample[]> = { x: [], y: [], rotation: [], stretch: [], stretchAngle: [] };
   let rot: number | undefined, sAngle: number | undefined;
   for (const t of ts) {
-    const p = poseAt(r.poses, start, t);
+    // The pose physics had at the mirrored moment (squash and stretch too), shown at t.
+    const p = poseAt(r.poses, r.start, mirror(t));
     const sq = stretchy ? squashAt(r, p) : null;
     const pivot = sq ? { x: p.x + sq.shift.x, y: p.y + sq.shift.y } : { x: p.x, y: p.y };
     const q = toParentProps(project.nodes, node, t, pivot, p.angle, rot);
@@ -176,6 +185,12 @@ function splice(before: Keyframe[], baked: Keyframe[], start: number): Keyframe[
   if (!before.length) return baked;
   const keys = before.map((k) => ({ ...k }));
   const last = keys[keys.length - 1];
+  // Played backwards, physics starts somewhere else than the layer was: jump there (the own key 1 ms before).
+  if (Math.abs(last.time - start) < 1e-6 && baked.length && Math.abs(baked[0].time - start) < 1e-6 && JSON.stringify(last.value) !== JSON.stringify(baked[0].value)) {
+    const prev = keys[keys.length - 2];
+    if (!prev || prev.time < start - 2e-3) { last.time = start - 1e-3; return [...keys, ...baked]; }
+    return [...keys.slice(0, -1), ...baked];
+  }
   if (Math.abs(last.time - start) < 1e-6 && baked.length && Math.abs(baked[0].time - start) < 1e-6) {
     // Same moment: keep the own key (its incoming curve), leave with the baked easing.
     last.easing = baked[0].easing;

@@ -137,3 +137,50 @@ test('Optimize keeps force points (empty groups that push or pull)', async () =>
   assert.ok(findNode(o.nodes, f.id), 'force point kept');
   assert.ok(!findNode(o.nodes, plain.id), 'other empty groups still go');
 });
+
+/** The same world, played backwards. */
+function backwards(p: Project, bodies: Partial<BodySettings>[], forces: Partial<ForceSettings>[], gravity = 0, extra: Record<string, unknown> = {}): Project {
+  return edit(p, (d) => addGenerator(d, {
+    id: 'phys', kind: PHYSICS_KIND, label: 'Physics', from: 0, to: d.duration,
+    settings: {
+      gravity, gravityAngle: 90, backwards: true, ...extra,
+      bodies: bodies.map((b) => ({ ...defaultBody(b.id!, 0), squash: 0, airDrag: 0, ...b })),
+      forces: forces.map((f) => ({ ...defaultForce(f.id!, 0, d.duration), ...f })),
+    },
+  }));
+}
+
+test('backwards: a burst played in reverse, so the pieces fly in and land exactly where they were drawn', () => {
+  const f = point(400, 225);
+  const pieces = [0, 1, 2, 3].map((i) => ball(400 + 30 * Math.cos((i * Math.PI) / 2), 225 + 30 * Math.sin((i * Math.PI) / 2), 8, `p${i}`));
+  const bodies = pieces.map((x) => ({ id: x.id, airDrag: 2 }));
+  const fwd = world(proj([f, ...pieces], 3), bodies, [{ id: f.id, strength: 400, reach: 0, fade: 0 }]);
+  const rev = backwards(proj([f, ...pieces], 3), bodies, [{ id: f.id, strength: 400, reach: 0, fade: 0 }]);
+  for (const x of pieces) {
+    const drawn = { x: x.anchor.x + x.base.x, y: x.anchor.y + x.base.y };
+    assert.ok(dist(at(rev, x.id, 3), at(fwd, x.id, 0)) < 0.5, `${x.name} lands where it was drawn`);
+    assert.ok(dist(at(rev, x.id, 0), at(fwd, x.id, 3)) < 0.5, `${x.name} starts where the burst left it`);
+    for (const t of [0.4, 1.1, 2.3]) assert.ok(dist(at(rev, x.id, t), at(fwd, x.id, 3 - t)) < 1, `${x.name} at ${t}`);
+    assert.ok(dist(at(fwd, x.id, 0), worldPivot(fwd.nodes, findNode(fwd.nodes, x.id)!, 0)) < 1e-9 && drawn);
+  }
+});
+
+test('backwards: the window starts at the earliest start; keys before it stay the layer\'s own', () => {
+  const b = ball(300, 200);
+  upsertKey(b, 'x', 0, 0, 'linear'); upsertKey(b, 'x', 1, 50, 'linear');
+  const p = backwards(proj([b], 3), [{ id: b.id, at: 1, force: 200, direction: 0 }], []);
+  // Before 1 s: its own keys (moving right from 300 to 350).
+  assert.ok(Math.abs(at(p, b.id, 0.5).x - 325) < 0.5, `own keys: ${at(p, b.id, 0.5).x}`);
+  // At the end: where physics took it over (350); at 1 s: where the throw ended (about 350 + 2 s × 200 + its own speed).
+  assert.ok(Math.abs(at(p, b.id, 3).x - 350) < 0.5, `ends where it was: ${at(p, b.id, 3).x}`);
+  assert.ok(at(p, b.id, 1.01).x > 700, `starts far out: ${at(p, b.id, 1.01).x}`);
+});
+
+test('backwards: a layer waiting to be hit ends still where it was; the same keys on every run', () => {
+  const f = point(200, 200), a = ball(260, 200, 10, 'a'), wait = ball(600, 200, 10, 'wait');
+  const mk = () => backwards(proj([f, a, wait], 3), [{ id: a.id }, { id: wait.id, start: 'hit' }], [{ id: f.id, strength: 500, reach: 0, at: 0.2 }]);
+  const p = mk();
+  assert.ok(dist(at(p, wait.id, 3), { x: 600, y: 200 }) < 0.5, `still at its place at the end: ${JSON.stringify(at(p, wait.id, 3))} ${JSON.stringify(findNode(p.nodes, wait.id)!.tracks.x?.slice(-3).map((k) => [k.time, k.value]))}`);
+  assert.ok(dist(at(p, wait.id, 0), { x: 600, y: 200 }) > 20, 'was knocked away (so it comes back)');
+  assert.equal(JSON.stringify(findNode(mk().nodes, a.id)!.tracks), JSON.stringify(findNode(p.nodes, a.id)!.tracks));
+});

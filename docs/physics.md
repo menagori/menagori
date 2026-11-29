@@ -87,6 +87,28 @@ to `until`), `strength` (once: px/s of speed given; steady: px/s², like gravity
   `forcePresetOf` recognises one from the values (*Custom* otherwise), like materials.
 - *Optimize* keeps force points (it removes other empty groups).
 
+## Backwards
+
+**Whole project → Backwards (come together)** (`PhysicsSettings.backwards`; the same box is in
+the Force point section, `#ph-backwards` / `#fp-backwards`). The engine runs exactly as usual;
+only the bake changes (`bodyKeys`): the physics window [w0, *Ends at*] is mirrored, a sample at
+output time t shows the pose physics had at w0 + end − t, with its squash and stretch. w0 is
+`physicsStart` (the earliest start of a moving layer; *when hit* ones count from 0 s) and is the
+same for every layer, so hits still line up. Before its own start a layer holds the pose
+physics took it over at (`poseAt` holds the first pose). Events mirror too. Keys before w0 stay
+the layer's own; where the layer's own key at w0 differs from the first baked one, the own key
+moves 1 ms earlier (`splice`: a jump).
+
+So the layers end exactly where they were drawn, and a burst becomes pieces that fly in and
+assemble. Hints under the box (`BackwardsField`): with gravity (pieces leap off the floor; *Use
+Space*), when w0 > 0 (the jump), and when layers are still moving at the start (read from the
+shown motion: they start in mid-flight). Air drag played backwards speeds pieces up into place.
+The throw arrow is drawn where the layer was drawn (at the end when backwards).
+
+A *when hit* layer starts at the step it wakes in, from its pose before that step (exactly
+where it waited; it used to start one step later, already moved by up to a few px, which a
+backwards run ends on).
+
 ## Baking
 
 Samples at every frame from the start, plus every event (start, waking, rest, and hits that
@@ -158,6 +180,7 @@ FoxPack parity page. Animated SVG sizes as of writing:
 | 20 throw from the hand | a rigged arm swings; the ball lets go mid-swing (*Start from its motion*) | 29 KB |
 | 21 falling shapes | 18 outlines, a fixed shelf and a spinning paddle (an animated obstacle), stars as hulls | 93 KB |
 | 28 force points | a tiled badge (one group) bursts from a force point in space, bounces off four guides, then a Gather point pulls the tiles into a heap | 77 KB |
+| 29 come together | a heart of 39 dots: a Burst at 0 s with Backwards on, so the dots fly in from all over and land on the heart at 2 s (physics ends there), then hold | 87 KB |
 
 Choreography is found by looking: render a contact sheet of frames (paused `staticSvg` at
 12 moments) after changing a scene; small changes in throw or positions change everything.
@@ -179,7 +202,10 @@ worker for big piles (the plan's §7), as previews during drags.
 - Force points: tests in `src/core/physics/forces.test.ts` (fade curve, a kick's speed and
   direction, out of reach, a group's pieces flying apart, light and heavy pulled alike, steady
   start and end, a moving point, *only these*, hidden, waking *when hit*, not pushing kinematic
-  bodies or obstacles, same keys every run, presets, Optimize keeps them).
+  bodies or obstacles, same keys every run, presets, Optimize keeps them; backwards: lands on
+  the drawing and starts where the forward run ends, the shared window and own keys before it,
+  a *when hit* layer ending exactly where it waited).
+- Backwards writes the same run mirrored: it never changes what the engine does.
 - Tests: `src/core/physics/physics.test.ts` (obstacles keep their keys and push, bounce height ≈ bounciness² · drop, rest on the
   floor, ≤ ~4 keys per bounce, same keys every run, a box toppling flat, a stack of five
   standing, *when hit*, *hits other layers* off, hand-over from a hand-made throw, squash

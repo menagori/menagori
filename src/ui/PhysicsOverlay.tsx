@@ -37,7 +37,8 @@ export function PhysicsOverlay() {
   const end = Math.min(world.to, project.duration);
   const dots: { x: number; y: number }[] = [];
   for (let f = Math.ceil(start * project.fps); f / project.fps <= end + 1e-9; f++) dots.push(scr(worldPivot(project.nodes, node, f / project.fps)));
-  const o = scr(worldPivot(project.nodes, node, start));
+  // The throw starts where the layer was drawn: played backwards, that is at the end.
+  const o = scr(worldPivot(project.nodes, node, physicsSettings(world).backwards ? end : start));
   const rad = (b.direction * Math.PI) / 180;
   const len = b.force * ARROW * k;
   const tip = { x: o.x + Math.cos(rad) * len, y: o.y + Math.sin(rad) * len };

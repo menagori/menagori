@@ -1,6 +1,10 @@
 # Plan: Force points, Backwards and Go home
 
-Status: **Phase 1 built** (2026-11-29; see [physics.md](../physics.md) → Force points). The
+Status: **Phases 1 and 2 built** (2026-11-29; see [physics.md](../physics.md) → Force points
+and Backwards, [animation-features.md](../animation-features.md) → Play backwards). Decided while
+building Phase 2: the mirror window is the world's (earliest start to *Ends at*), shared by every
+layer so hits line up; *Play backwards* jumps 1 ms outside the range where the ends differ (like
+*Cut out*); a *when hit* layer now starts from its pose before the step that wakes it. The
 owner agreed to every proposal in §9. Decided while building Phase 1: force settings live in
 the physics world (`PhysicsSettings.forces`, by the empty group's id) rather than as a field on
 the node (§3.1), like bodies; a fourth preset, *Blower* (a steady push), joined Burst, Gather
@@ -227,7 +231,7 @@ critical damping by default (**Wobbly ↔ Settles straight**).
 | Phase | Builds | Done when |
 |---|---|---|
 | **1. Force point** ✅ built | Empty-group role, Push / Pull, Strength, Reach, Fade, *Once* and *steady*, Affects, canvas ring, Properties section, presets Burst / Gather / Magnet / Blower; example 28 | Burst and Gather examples look right; tests below pass |
-| **2. Backwards** | World *Backwards* (mirrored bake, warnings), *Play backwards* in Timing (`reverseRange`, shared with Ping-pong) | An "assemble" example: pieces fly in and land exactly on the drawing (keys equal the drawn pose at *Ends at*) |
+| **2. Backwards** ✅ built | World *Backwards* (mirrored bake, warnings), *Play backwards* in Timing (`reverseRange`, shared with Ping-pong); example 29 | An "assemble" example: pieces fly in and land exactly on the drawing (keys equal the drawn pose at *Ends at*) |
 | **3. More forces** | Swirl, *Pulse*, *Spreads at*, presets Shockwave / Black hole / Orbit / Heartbeat / Bulldozer, timeline bar | Examples for swirl and shockwave |
 | **4. Go home** | Spring per body, Wobbly ↔ Settles straight | Explode, hang, snap back in one run |
 

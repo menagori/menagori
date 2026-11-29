@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { setJoint } from '../state/pose';
 import { bonesOf, ownRotation } from '../core/rig';
 import { addFloor, addForcePoint, addWalls, bodyOf, forceOf, makeBodyEditable, makePhysical, physicsOf, removeForce, removePhysical, setBody, setForce, setGuidePhysics, setWorld } from '../state/physics';
-import { physicsSettings } from '../core/physics/settings';
+import { physicsSettings, physicsStart } from '../core/physics/settings';
+import { worldPivot } from '../core/rigSpace';
 import { FORCES, MATERIALS, WORLDS, forcePresetOf, materialOf, worldOf } from '../core/physics/presets';
 import type { BodySettings, ForceSettings } from '../core/physics/settings';
 import { inputView } from '../core/generators';
@@ -18,7 +19,7 @@ import { usedColors } from '../core/palette';
 import { LINE_DEFAULTS, trailBlock } from '../core/smear';
 import { clipLoops } from '../core/clips';
 import type { SmearPart } from '../core/smearExtract';
-import { setPivotInParent, outlineStrokeSelection, outlineTextSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, fitArtboardToContent, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setToolOptions, useLineWidthEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
+import { setPivotInParent, outlineStrokeSelection, outlineTextSelection, simplifySelection, swapFillStroke, ARTBOARD_PRESETS, artboardPreset, setArtboardSize, fitArtboardToContent, setBackground, setSeams, setFps, deleteSelectedKeys, editNode, editShape, maskWithFront, setStrokeStyle, setWidthProfile, releaseMask, removeEffectById, setAutoOrient, setMask, siblingsOf, shapeMotionPath, shiftMorphStart, renameNode, selectEffect, setDuration, setProp, setPropEach, closeSelection, layersKeyRange, addClip, extractSmearPart, cutTime, deleteClip, keepTime, playClip, updateClip, fewerKeys, loopFill, playBackwards, loopPingPong, loopRepeat, loopSeamless, replaceColorEverywhere, setToolOptions, useLineWidthEverywhere, setLayersSpan, setSelectedKeysSpan, setSelectedKeysEasing, toggleKey, toggleKeyMany } from '../state/actions';
 import { beginGesture, rememberColor, setCanvasPrefs, useEditor } from '../state/store';
 import { openGrow } from './GrowPanel';
 import { GradientEditor } from './GradientEditor';
@@ -692,6 +693,7 @@ function TimingSection({ ids }: { ids: string[] }) {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
         <button type="button" className="btn-chip small" title="Each moving property gets a keyframe at the end of the animation with the value it starts with" onClick={() => loopSeamless(ids)}>Make seamless</button>
         {span > 0 && <button type="button" className="btn-chip small" title="Repeats this animation back to back, from its first to its last keyframe, until the end" onClick={() => loopFill(ids)}>Repeat to the end</button>}
+        <button type="button" className="btn-chip small" id="timing-backwards" title="Plays this animation the other way round, in the same time: over the timeline's [ ] range if you set one, else the whole animation. Physics on it becomes ordinary keyframes first." onClick={() => playBackwards(ids)}>Play backwards</button>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, alignItems: 'center' }}>
         <button type="button" className="btn-chip small" title="Keeps only the keyframes the motion needs, with curves between them, so it is easier to edit" onClick={() => { const w = parseFloat(within); if (w >= 0) fewerKeys(ids, w); else setWithin('0.2'); }}>Fewer keyframes</button>
@@ -1798,6 +1800,7 @@ function PhysicsSection({ node }: { node: SceneNode }) {
         <PlainNumber id="ph-ga" label="Pulls" unit="°" value={s.gravityAngle} min={-360} max={360} step={5} onChange={(v) => setWorld({ gravityAngle: v })} title="Which way gravity pulls: 90 = down, 0 = right (wind), −90 = up" />
         <PlainNumber id="ph-end" label="Ends at" unit="s" value={world!.to} min={0} max={project.duration} step={0.1} onChange={(v) => setWorld({ to: v })} title="Physics writes keys up to here; afterwards everything holds still" />
       </div>
+      <BackwardsField id="ph-backwards" />
 
       <div className="ph-sub">Floors and walls</div>
       {!solid.length && <p className="note">Nothing to land on: physical layers fall off the artboard. Add a floor, or right-click a ruler guide and make it solid.</p>}
@@ -1823,6 +1826,42 @@ function PhysicsSection({ node }: { node: SceneNode }) {
         <button type="button" className="btn small" title="It leaves physics and gets its own keys back" onClick={() => removePhysical([node.id])}>Remove physics</button>
       </div>
     </Sec>
+  );
+}
+
+/**
+ * Backwards (the whole physics world): the motion is played in reverse, so the layers end where
+ * they were drawn (a burst becomes pieces flying in). With hints for what looks odd backwards.
+ */
+function BackwardsField({ id }: { id: string }) {
+  const { project } = useEditor();
+  const world = physicsOf(project);
+  if (!world) return null;
+  const s = physicsSettings(world);
+  const end = Math.min(world.to, project.duration);
+  const w0 = physicsStart(s, end);
+  // Still moving at the end of the forward run = moving at the start of the reversed one.
+  let moving = 0;
+  if (s.backwards) {
+    for (const b of s.bodies) {
+      if (b.start === 'never') continue;
+      const n = lookupNode(project.nodes, b.id);
+      if (!n) continue;
+      const p0 = worldPivot(project.nodes, n, w0 + 1e-3), p1 = worldPivot(project.nodes, n, Math.min(end, w0 + 2 / project.fps));
+      if (Math.hypot(p1.x - p0.x, p1.y - p0.y) > 1) moving++;
+    }
+  }
+  return (
+    <>
+      <label className="check pouch-check" title="Plays the physics in reverse: the layers start where physics leaves them and end exactly where you drew them. A burst becomes pieces flying in and coming together.">
+        <input id={id} type="checkbox" checked={s.backwards} onChange={(e) => setWorld({ backwards: e.target.checked })} /> Backwards (come together)
+      </label>
+      {s.backwards && s.gravity > 0 && (
+        <p className="note">Backwards looks best without gravity: played in reverse, things leap up off the floor. <button type="button" className="btn-chip small" onClick={() => setWorld({ gravity: 0 })}>Use Space</button></p>
+      )}
+      {s.backwards && w0 > 1e-3 && <p className="note">Physics starts at {num1(w0)} s: there the layers jump from where they were to where physics leaves them, then fly back.</p>}
+      {s.backwards && moving > 0 && <p className="note">{moving === 1 ? 'A layer is' : `${moving} layers are`} still moving at the start, so {moving === 1 ? 'it starts' : 'they start'} in mid-flight: give physics more time (Ends at) or more Air drag.</p>}
+    </>
   );
 }
 
@@ -1874,6 +1913,7 @@ function ForceSection({ node }: { node: SceneNode }) {
         <PlainNumber id="fp-reach" label="Reach" unit="px" value={f.reach} min={0} max={10000} step={10} onChange={(v) => set({ reach: v })} title="Layers further away than this feel nothing (drag the ring on the canvas). 0 = everywhere." />
         <PlainNumber id="fp-fade" label="Softer far away" unit="%" value={Math.round(f.fade * 100)} min={0} max={100} step={5} onChange={(v) => set({ fade: v / 100 })} title="0 = the same everywhere in reach · 100 = strongest at the point, nothing at the edge of the ring" />
       </div>
+      <BackwardsField id="fp-backwards" />
       {!bodies.length && <p className="note">Nothing is physical yet, so nothing moves: select the layers it should push and press <b>Make physical</b> (or Add force point with them selected).</p>}
       {bodies.length > 0 && (
         <details className="fp-affects">

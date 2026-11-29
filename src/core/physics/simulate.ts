@@ -145,11 +145,15 @@ export function simulate(project: Project, g: Generator, backend: PhysicsBackend
     if (k === steps) break;
 
     applyForces(t);
+    // Waiting layers as they are before the step: one that wakes in it starts from here (exactly where it waited).
+    const resting = live.filter((l) => l.start === null && l.settings.start === 'hit').map((l) => ({ l, p: world.pose(l.index) }));
     const begun = world.step(STEP);
     const tn = Math.min(end, (k + 1) * STEP);
-    // Woken by a hit: physics moves it from now on.
-    for (const l of live) {
-      if (l.start === null && l.settings.start === 'hit' && world.awake(l.index)) { l.start = tn; l.events.push(tn); }
+    // Woken by a hit (or a force): physics moves it from the start of this step on.
+    for (const { l, p } of resting) {
+      if (!world.awake(l.index)) continue;
+      l.start = t; l.events.push(t);
+      l.poses.push({ t, x: p.x, y: p.y, angle: deg(p.angle), vx: 0, vy: 0 });
     }
     for (const c of begun) {
       for (const [i, sign] of [[c.a, 1], [c.b, -1]] as const) {

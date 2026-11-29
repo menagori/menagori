@@ -18,7 +18,7 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
 | Width tool | Variable stroke width along a line, exported as a filled outline; light draw-on | `core/widthStroke.ts`, `core/outlineStroke.ts` |
 | Smear | Echoes (fading copies at earlier moments), trails (outline drawn out backwards), motion lines; can be extracted to layers | `core/smear.ts`, `core/smearExtract.ts` |
 | Clips | Named stretches of the timeline, played and exported on their own or in one switchable SVG | `core/clips.ts` |
-| Timing and loops | Stretch, Plays in, make seamless, repeat, ping-pong, cut / keep only | `core/retime.ts`, `core/shift.ts` |
+| Timing and loops | Stretch, Plays in, make seamless, repeat, ping-pong, play backwards, cut / keep only | `core/retime.ts`, `core/shift.ts` |
 | Fewer keyframes | Number tracks become a few of their own keys with fitted custom curves, within a closeness (default 0.2 px, 0.1°, 1/255 opacity: looks the same; bigger simplifies any motion) | `core/keyReduce.ts` |
 | Joints | Points of different shapes on the same spot move together (found by position, not stored); seams hidden | `core/joints.ts` |
 | Rigging | Nested groups with pivots at the joints; pivot moves keep the layer in place | `actions.ts` (pivot), README "Pivots and rigging" |
@@ -36,6 +36,20 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
   echoed group costs that many times per frame, so it must be cached.
 - Time edits (stretch, cut, repeat) split and move keys exactly, including easing and motion
   path handles; clips move with the timeline.
+
+## Play backwards (`retime.reverseRange`, `actions.playBackwards`)
+
+Timing → **Play backwards** (`#timing-backwards`): the selected layers' keys (and those of
+layers inside them) over the play range, or the whole animation, move to a + b − t. Mirroring
+one key is `mirrorKey`, shared with `pingPong`: the key leaves towards the one that was before
+it with that segment's easing reversed (`reverseEasing`; a named back / elastic easing becomes
+a close custom curve, not an exact one), motion path handles swap ends, and a hold gets an extra
+key 1 ms after (a reversed hold jumps at the start of its segment). Keys keep their ids, so
+effect bars stay on them. Every animated track first gets keys at a and b (`splitNodeAt`, or a
+held value past its first or last key). Where the values at a and b differ, the old ones stay
+1 ms outside the range (a jump there), so the motion before a and after b is unchanged (its
+segment loses 1 ms). Physical layers among them first leave physics with their shown motion as
+keys (`physics.detachBodies`, the same undo step). Reversing twice gives the animation back.
 
 ## Fewer keyframes (`core/keyReduce.ts`)
 

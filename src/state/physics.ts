@@ -134,15 +134,33 @@ export function makeBodyEditable(id: string): void {
     if (!g) return;
     const s = settingsOf(g);
     if (s.bodies.length === 1 && s.bodies[0].id === id && !s.forces.length) { makeEditable(p, g.id); return; }
-    // The result (what is shown now) becomes its keys; then it leaves the world.
-    const n = findNode(p.nodes, id)!;
+    detachBodies(p, [id]);
+  });
+}
+
+/**
+ * The physical layers among `ids` (and inside them) leave the world, keeping the motion shown
+ * now as ordinary keys (Make editable). Call inside edit(). Returns how many left.
+ */
+export function detachBodies(p: Project, ids: string[]): number {
+  const g = physicsOf(p);
+  if (!g) return 0;
+  const s = settingsOf(g);
+  const shownNodes = getState().project.nodes;
+  const under = new Set<string>();
+  for (const id of ids) { const n = findNode(p.nodes, id); if (n) walk([n], (x) => { under.add(x.id); }); }
+  const leaving = s.bodies.filter((b) => under.has(b.id));
+  for (const b of leaving) {
+    const n = findNode(p.nodes, b.id), shown = findNode(shownNodes, b.id);
+    if (!n || !shown) continue;
     for (const prop of Object.keys(shown.driven ?? {}) as (keyof SceneNode['tracks'])[]) {
       const keys = shown.tracks[prop];
       if (keys?.length) n.tracks[prop] = keys.map((k, i): Keyframe => ({ ...k, id: `${k.id}e${i}` })); else delete n.tracks[prop];
     }
-    s.bodies = s.bodies.filter((b) => b.id !== id);
-    save(g, s);
-  });
+  }
+  s.bodies = s.bodies.filter((b) => !under.has(b.id));
+  saveOrDrop(p, g, s);
+  return leaving.length;
 }
 
 /** Physical copies (duplicate): the copy starts from the original's own keys and joins the world with its settings. Call inside edit(). */

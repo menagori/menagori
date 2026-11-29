@@ -29,7 +29,8 @@ import type { PouchSettings } from '../core/pouch';
 import type { HeightNoise } from '../core/heights';
 import type { SmearPart } from '../core/smearExtract';
 import { DEFAULT_CLOSENESS, reduceKeys, reducePlan } from '../core/keyReduce';
-import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, scaleKeys, setLength, trimTo } from '../core/retime';
+import { cutRange, makeSeamless, pingPong, repeatAll, repeatToFill, reverseRange, scaleKeys, setLength, trimTo } from '../core/retime';
+import { detachBodies } from './physics';
 import { allKeyRefs, deleteKeys, timesOf, moveKeysFrom, scaleKeysFrom, setKeysEasing } from '../core/multiKey';
 import { clipRefs, removeEffect, stretchKeys } from '../core/effects';
 import { copyKeys, pasteKeys } from '../core/clipboard';
@@ -605,6 +606,23 @@ export function loopFill(ids: string[]): void {
   let made = 0;
   edit((p) => { made = repeatToFill(p, ids); });
   showToast(made ? 'Repeated to the end of the animation.' : 'Nothing to repeat: the animation needs at least two keyframes at different times, and room after them.');
+}
+
+/**
+ * Play backwards: these layers' animation over the play range (the timeline's [ ]), or the
+ * whole animation, plays the other way round. Physical layers among them first become
+ * editable (their motion turns into plain keys), in the same undo step.
+ */
+export function playBackwards(ids: string[]): void {
+  const st = getState();
+  const r = st.playRange ?? { from: 0, to: st.project.duration };
+  const a = Math.max(0, Math.min(r.from, r.to)), b = Math.min(st.project.duration, Math.max(r.from, r.to));
+  if (b - a < 1e-3) { showToast('Pick a stretch of time with the timeline\'s [ ] first, or clear it to reverse the whole animation.', 'error'); return; }
+  let changed = 0, detached = 0;
+  edit((p) => { detached = detachBodies(p, ids); changed = reverseRange(p, ids, a, b); });
+  if (!changed) { showToast('Nothing to play backwards: there are no keyframes here.'); return; }
+  const span = st.playRange ? `from ${a.toFixed(2)} to ${b.toFixed(2)} s` : 'over the whole animation';
+  showToast(`Plays backwards ${span}.${detached ? ` Its physics became ordinary keyframes first (${detached === 1 ? 'one layer' : `${detached} layers`}).` : ''} ⌘Z undoes it.`);
 }
 
 /** Removes the time from `from` to `to`: what came after plays earlier. */
