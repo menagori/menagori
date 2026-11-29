@@ -365,7 +365,7 @@ export function PropertiesPanel() {
             <li><kbd>\</kbd> collapse or expand the timeline</li>
             <li><kbd>F</kbd> full screen</li>
             <li><kbd>J</kbd> Pose tool: drag hands and feet, the limbs follow</li>
-            <li><kbd>E</kbd> Extend / Shorten a line's end (<kbd>Alt</kbd> switches)</li>
+            <li><kbd>A</kbd> again: Extend / Shorten a line's end (<kbd>Alt</kbd> switches) · <kbd>E</kbd> Erase</li>
             <li><kbd>1</kbd>–<kbd>9</kbd> draw with that assistant · <kbd>0</kbd> with none</li>
             <li><kbd>Alt</kbd>-drag a layer: move a copy of it · <kbd>Alt</kbd> + arrows: the other way of moving an animated layer (whole animation or this moment)</li>
             <li><kbd>⇧R</kbd> rulers and guides · <kbd>⌘'</kbd> grid · <kbd>O</kbd> onion skin · <kbd>G</kbd> curves</li>

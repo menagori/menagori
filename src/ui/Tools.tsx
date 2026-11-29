@@ -64,9 +64,9 @@ export const TOOLS: ToolDef[] = [
   { id: 'select', label: 'Select', key: 'V', icon: ICONS.toolSelect },
   { id: 'direct', label: 'Point select', key: 'A', icon: ICONS.toolDirect },
   { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen },
-  { id: 'extend', label: 'Extend / Shorten', key: 'E', icon: ICONS.toolExtend, modeOf: 'direct' },
+  { id: 'extend', label: 'Extend / Shorten', key: 'A', icon: ICONS.toolExtend, modeOf: 'direct' },
   { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil },
-  { id: 'erase', label: 'Erase', key: 'X', icon: ICONS.eraser },
+  { id: 'erase', label: 'Erase', key: 'E', icon: ICONS.eraser },
   { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth },
   { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect },
   { id: 'text', label: 'Text', key: 'T', icon: ICONS.text },
@@ -393,10 +393,10 @@ export function ToolOptionsBar() {
     }
     case 'pencil': {
       const onGrid = pencilOnGrid({ toolOptions: o, canvasPrefs });
-      // Erase is a tool of its own (X); this chip switches to it.
+      // Erase is a tool of its own (E); this chip switches to it.
       const eraseChip = (
         <button type="button" id="pencil-erase" className="btn-chip" aria-pressed={false}
-          title="Erase (X): drag over lines and shapes to rub them out (a pen's eraser end does this too)"
+          title="Erase (E): drag over lines and shapes to rub them out (a pen's eraser end does this too)"
           onClick={() => setTool('erase')}>
           <Icon d={ICONS.eraser} size={15} /> Erase
         </button>
@@ -854,13 +854,13 @@ function AreaChip() {
   );
 }
 
-/** Point select's two modes: editing points, and Extend / Shorten (key E) for lines' ends. */
+/** Point select's two modes: editing points, and Extend / Shorten (A again) for lines' ends. */
 function PointMode() {
   const { tool } = useEditor();
   return (
     <div className="seg" role="group" aria-label="Point select does">
       <button type="button" id="mode-points" className={tool === 'direct' ? 'on' : ''} aria-pressed={tool === 'direct'} title="Move points and handles, bend segments (A)" onClick={() => setTool('direct')}>Points</button>
-      <button type="button" id="mode-extend" className={tool === 'extend' ? 'on' : ''} aria-pressed={tool === 'extend'} title="Click a line's end: grow it to the next thing it meets, or cut it back to the last crossing (E)" onClick={() => setTool('extend')}>Extend / Shorten</button>
+      <button type="button" id="mode-extend" className={tool === 'extend' ? 'on' : ''} aria-pressed={tool === 'extend'} title="Click a line's end: grow it to the next thing it meets, or cut it back to the last crossing (A again)" onClick={() => setTool('extend')}>Extend / Shorten</button>
     </div>
   );
 }

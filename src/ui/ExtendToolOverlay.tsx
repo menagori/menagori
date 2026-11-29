@@ -1,4 +1,4 @@
-// The Extend tool on the canvas (key E). Point at an end of any open line: Extend shows how far it
+// The Extend tool on the canvas (A again from Point select). Point at an end of any open line: Extend shows how far it
 // would grow (to the next layer, the line itself, a ruler or circle assistant, or the artboard's
 // edge); Shorten shows in red the part that would go (back to the nearest crossing). Click to do
 // it (one undo step). Alt held flips between the two; so does the pen's upper button in tablet mode.

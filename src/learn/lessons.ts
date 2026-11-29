@@ -349,7 +349,7 @@ const LESSON_LIST: Lesson[] = [
         text: (s) => `While the pen is still down: ${strokeButtons(s) ?? '**Space** drops a corner where you are, **Backspace** removes the last one'}. Try it in one stroke, then press **Next**.`,
         target: 'svg.artboard',
       },
-      { text: (s) => `Click **Erase** in the bar${s.tabletMode ? ' (or turn the pen round: its eraser end erases)' : ' (or press **X**)'} and drag over a line: the part you went over goes.`, target: (s) => (s.tool === 'erase' ? 'svg.artboard' : '#pencil-erase'), done: (s, c) => s.tool === 'erase' && JSON.stringify(s.project.nodes) !== JSON.stringify(c.start.project.nodes) },
+      { text: (s) => `Click **Erase** in the bar${s.tabletMode ? ' (or turn the pen round: its eraser end erases)' : ' (or press **E**)'} and drag over a line: the part you went over goes.`, target: (s) => (s.tool === 'erase' ? 'svg.artboard' : '#pencil-erase'), done: (s, c) => s.tool === 'erase' && JSON.stringify(s.project.nodes) !== JSON.stringify(c.start.project.nodes) },
       { text: (s) => `Erase works on filled shapes too: rub across one and it splits, or dab in the middle for a hole. Each stroke is one undo step. Click **Erase** again${s.tabletMode ? '' : ' (or press **N**)'} to draw with the Pencil, then press **Next**.`, target: '.tool-options' },
     ],
   },
@@ -385,7 +385,7 @@ const LESSON_LIST: Lesson[] = [
     minutes: 1,
     next: 'area',
     steps: [
-      { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Point select**${quick(s)} and **Extend / Shorten** in its bar (or press **E**).`, target: tool('Point select'), done: (s) => s.tool === 'extend' },
+      { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Point select**${quick(s)} and **Extend / Shorten** in its bar (or press **A** again).`, target: tool('Point select'), done: (s) => s.tool === 'extend' },
       { text: 'Point at the end of a line: a dashed line shows how far it would grow (to the next line or shape, a ruler, or the artboard edge). Click to extend it.', target: 'svg.artboard', done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start) },
       {
         text: (s) => `Pick **Shorten** above the canvas (or hold **Alt**${s.tabletMode ? ', or press the upper pen button' : ''}) and click the end of a line that crosses something: the red part goes, back to the nearest crossing.`,

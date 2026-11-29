@@ -174,11 +174,16 @@ export function App() {
           if (!deleteSelectedKeys()) deleteSelectedNode();
           break;
         case 'v': case 'V': pickTool('select'); break;
-        case 'a': case 'A': pickTool('direct'); break;
+        // A again switches Point select ⇄ Extend / Shorten (its mode), like L in the Low-poly tool.
+        case 'a': case 'A': {
+          if (e.repeat) break;
+          const t = getState().tool;
+          pickTool(t === 'direct' ? 'extend' : 'direct');
+          break;
+        }
         case 'p': case 'P': pickTool('pen'); break;
-        case 'e': case 'E': pickTool('extend'); break;
+        case 'e': case 'E': pickTool('erase'); break;
         case 'n': case 'N': pickTool('pencil'); break;
-        case 'x': case 'X': pickTool('erase'); break;
         case 'i': case 'I': pickTool('style'); break;
         case 'r': case 'R': pickTool('shape'); break;
         case 'k': case 'K': pickTool('assistant'); break;
