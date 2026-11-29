@@ -936,6 +936,8 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pen-row.stroke { grid-template-columns: 1fr repeat(2, 132px) 276px; }
 .pen-row.stroke.head { position: static; margin-top: 10px; border-top: 1px solid var(--border); padding-top: 8px; }
 .settings-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
+.settings-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
+.settings-scroll .settings-table { overflow: visible; }
 .settings-quick { margin-bottom: 18px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
 .settings-h { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
 .qm-picks { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }

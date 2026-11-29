@@ -132,8 +132,9 @@ function PenButtonSettings() {
     { tool: null, label: 'All tools' },
     ...allTools.map((t) => ({ tool: t.id, label: `${t.label} (${t.key})` })),
   ];
+  // The whole tab scrolls (the quick menu above would squeeze a table that scrolled alone to nothing).
   return (
-    <>
+    <div className="settings-scroll">
       <QuickMenuSettings />
       <h3 className="settings-h">Buttons</h3>
       <p className="settings-intro">
@@ -193,7 +194,7 @@ function PenButtonSettings() {
       <div className="settings-foot">
         <button type="button" className="btn small" onClick={resetPenButtons}>Reset to default</button>
       </div>
-    </>
+    </div>
   );
 }
 
