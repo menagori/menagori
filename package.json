@@ -19,7 +19,8 @@
     "showcases:gradients": "tsx src/showcases/makeGradientShowcase.ts examples",
     "showcases:text": "tsx src/showcases/makeTextShowcase.ts examples",
     "showcases:look": "tsx src/showcases/makeLookShowcase.ts examples",
-    "showcases:scripts": "tsx src/showcases/makeScriptsShowcase.ts examples"
+    "showcases:scripts": "tsx src/showcases/makeScriptsShowcase.ts examples",
+    "showcases:motion": "tsx src/showcases/makeMotionShowcase.ts examples"
   },
   "dependencies": {
     "planck": "1.5.1",

@@ -9,6 +9,7 @@ import { isRecipeId } from '../core/polish/recipes';
 import { runPolish } from '../state/polish';
 import { isStill } from '../core/projectMode';
 import { itemShown, toolKey, useViewPrefs } from './viewItems';
+import { motionOptions, motionTargets } from './MotionSketchOverlay';
 import { useLearn } from '../learn/learnStore';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -25,7 +26,7 @@ import { editMesh, lowPolyTarget, setPointHeight, cutPathAtPoint, clearAssistant
 import { WIDTH_PROFILES, widthAt } from '../core/widthStroke';
 import type { WidthPoint } from '../core/types';
 import { keyAt, shapeAt } from '../core/keyframes';
-import type { ToolId } from '../state/store';
+import type { ToolId, ToolOptions } from '../state/store';
 import { activeAssistantOf, editScope, getState, pencilCloseDist, pencilOnGrid, setCanvasPrefs, setUi, showToast, useEditor } from '../state/store';
 import type { AssistantKind } from '../core/types';
 import { COMBINE_HELPERS, Icon, ICONS, PENCIL_HELPERS, SvgIcon } from './Icon';
@@ -74,6 +75,7 @@ export const TOOLS: ToolDef[] = [
   { id: 'style', label: 'Style', key: 'I', icon: ICONS.toolStyle },
   { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly },
   { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
+  { id: 'motion', label: 'Motion pencil', key: '⇧N', icon: ICONS.toolMotion },
   { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
   { id: 'polish', label: 'Polish', key: 'Q', icon: ICONS.toolPolish },
   { id: 'area', label: 'Drawing area', key: 'D', icon: ICONS.toolArea },
@@ -552,6 +554,39 @@ export function ToolOptionsBar() {
           <button type="button" className="btn-chip" title="The selected parts of a figure (body, head, arms, legs… side by side) become a rig: groups with pivots where the parts overlap. Make sure each part overlaps the one it hangs from." onClick={() => makeRig()}>Make rig</button>
           <button type="button" className={`btn-chip${o.poseKeyAll ? ' on' : ''}`} aria-pressed={!!o.poseKeyAll} title="Key every joint you turn, even ones that aren't animated yet (so poses at different moments don't change each other)" onClick={() => setToolOptions({ poseKeyAll: !o.poseKeyAll })}>Key every joint</button>
           <Hint>{hasRig() ? 'Drag a hand or foot: the limb follows · drag a bone to turn it · Shift: only that bone · drag the root to move the figure · click a joint for its limits' : 'Nothing to pose yet: select the parts of a figure and press Make rig (or group them by hand, pivots at the joints)'}</Hint>
+        </>
+      );
+      break;
+    }
+    case 'motion': {
+      const mo = motionOptions(o);
+      const many = motionTargets().length > 1;
+      const chip = (on: boolean, label: string, title: string, patch: Partial<ToolOptions>) => (
+        <button type="button" className={`btn-chip${on ? ' on' : ''}`} aria-pressed={on} title={title} onClick={() => setToolOptions(patch)}>{label}</button>
+      );
+      body = (
+        <>
+          <label className="opt" title="How closely the path follows your hand: low keeps every wobble, high gives a clean curve with few keys">
+            Smoothing
+            <input type="range" min={0} max={100} value={mo.smoothing} onChange={(e) => setToolOptions({ motionSmoothing: parseInt(e.target.value, 10) })} />
+          </label>
+          <div className="seg" role="group" aria-label="Timing">
+            {([['drawn', 'As drawn', 'Moves at the speed you drew, pauses included'], ['even', 'Even speed', 'Keeps the path and how long it takes, at a steady speed'], ['ease', 'Eased', 'Keeps the path and how long it takes; starts and stops softly']] as const).map(([id, label, tip]) => (
+              <button key={id} type="button" className={mo.timing === id ? 'on' : ''} aria-pressed={mo.timing === id} title={tip} onClick={() => setToolOptions({ motionTiming: id })}>{label}</button>
+            ))}
+          </div>
+          <div className="seg" role="group" aria-label="Speed">
+            {([[0.5, '½×', 'Draw in slow motion: it plays twice as fast as you drew'], [1, '1×', 'Plays as fast as you drew'], [2, '2×', 'Plays at half the speed you drew: a long, slow move drawn quickly']] as const).map(([v, label, tip]) => (
+              <button key={v} type="button" className={mo.speed === v ? 'on' : ''} aria-pressed={mo.speed === v} title={tip} onClick={() => setToolOptions({ motionSpeed: v })}>{label}</button>
+            ))}
+          </div>
+          {chip(mo.startOnMove, 'Start on move', 'The clock starts when the pen first moves, so a pause before you start is not recorded', { motionStartOnMove: !mo.startOnMove })}
+          {chip(mo.turn, 'Turn along', 'The layers turn to face the way they go', { motionTurn: !mo.turn })}
+          {chip(mo.loop, 'Loop', 'If you end near where you started, the path ends exactly there, so it can play round and round', { motionLoop: !mo.loop })}
+          {many && (
+            <NumberOption label="One after another" title="With several layers selected: each one starts this many seconds after the one before (0: all together)" value={mo.gap} min={0} max={10} step={0.05} suffix="s" onChange={(v) => setToolOptions({ motionGap: Math.max(0, v) })} />
+          )}
+          <Hint>{motionTargets().length ? 'Draw the path: the selected layers follow your pen, at the speed you draw · hold still to pause · draw again over the same time to redo it' : 'Select what should move, then draw its path here'}</Hint>
         </>
       );
       break;

@@ -1,0 +1,1487 @@
+{
+  "format": "velori",
+  "version": 1,
+  "name": "motion pencil",
+  "mode": "animated",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 5.1,
+  "background": "#e0f2fe",
+  "nodes": [
+    {
+      "id": "grass",
+      "name": "grass",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#86efac",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 395
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 360
+          },
+          {
+            "x": 260,
+            "y": 340,
+            "radius": 200
+          },
+          {
+            "x": 560,
+            "y": 372
+          },
+          {
+            "x": 800,
+            "y": 350
+          },
+          {
+            "x": 800,
+            "y": 450
+          },
+          {
+            "x": 0,
+            "y": 450
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "stem",
+      "name": "stem",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#16a34a",
+        "strokeWidth": 5,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 431,
+        "y": 321
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 430,
+            "y": 352
+          },
+          {
+            "x": 432,
+            "y": 290
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "petal 1",
+      "name": "petal 1",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f472b6",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 448,
+        "y": 278
+      },
+      "geom": {
+        "cx": 448,
+        "cy": 278,
+        "rx": 13,
+        "ry": 13
+      },
+      "tracks": {}
+    },
+    {
+      "id": "petal 2",
+      "name": "petal 2",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f472b6",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 436.94427190999915,
+        "y": 293.21690426072246
+      },
+      "geom": {
+        "cx": 436.94427190999915,
+        "cy": 293.21690426072246,
+        "rx": 13,
+        "ry": 13
+      },
+      "tracks": {}
+    },
+    {
+      "id": "petal 3",
+      "name": "petal 3",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f472b6",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 419.05572809000085,
+        "y": 287.4045640366796
+      },
+      "geom": {
+        "cx": 419.05572809000085,
+        "cy": 287.4045640366796,
+        "rx": 13,
+        "ry": 13
+      },
+      "tracks": {}
+    },
+    {
+      "id": "petal 4",
+      "name": "petal 4",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f472b6",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 419.05572809000085,
+        "y": 268.5954359633204
+      },
+      "geom": {
+        "cx": 419.05572809000085,
+        "cy": 268.5954359633204,
+        "rx": 13,
+        "ry": 13
+      },
+      "tracks": {}
+    },
+    {
+      "id": "petal 5",
+      "name": "petal 5",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f472b6",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 436.94427190999915,
+        "y": 262.78309573927754
+      },
+      "geom": {
+        "cx": 436.94427190999915,
+        "cy": 262.78309573927754,
+        "rx": 13,
+        "ry": 13
+      },
+      "tracks": {}
+    },
+    {
+      "id": "flower middle",
+      "name": "flower middle",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#facc15",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 432,
+        "y": 278
+      },
+      "geom": {
+        "cx": 432,
+        "cy": 278,
+        "rx": 10,
+        "ry": 10
+      },
+      "tracks": {}
+    },
+    {
+      "id": "dot-1",
+      "name": "dot 1",
+      "type": "ellipse",
+      "base": {
+        "x": 60,
+        "y": 410,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "geom": {
+        "cx": 0,
+        "cy": 0,
+        "rx": 9,
+        "ry": 9
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "dot 1-wait-x",
+            "time": 0,
+            "value": 60,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i752ycvo8",
+            "time": 0.4,
+            "value": 60,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.371,
+              0.667,
+              0.716
+            ],
+            "pathOut": {
+              "x": 143.19,
+              "y": -58.72
+            }
+          },
+          {
+            "id": "kmx25i75210b3c5",
+            "time": 0.9085,
+            "value": 317.58,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.375,
+              0.667,
+              0.733
+            ],
+            "pathIn": {
+              "x": -109.52,
+              "y": 1.7
+            },
+            "pathOut": {
+              "x": 66.51,
+              "y": -1.03
+            }
+          },
+          {
+            "id": "kmx25i75212ii90",
+            "time": 1.3914,
+            "value": 506.28,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.34,
+              0.667,
+              0.709
+            ],
+            "pathIn": {
+              "x": -68.15,
+              "y": -9.8
+            },
+            "pathOut": {
+              "x": 28.54,
+              "y": 4.1
+            }
+          },
+          {
+            "id": "kmx25i752142k8p",
+            "time": 1.6669,
+            "value": 588.21,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.618,
+              0.667,
+              0.924
+            ],
+            "pathIn": {
+              "x": -26.31,
+              "y": -11.3
+            },
+            "pathOut": {
+              "x": 51.95,
+              "y": 22.32
+            }
+          },
+          {
+            "id": "kmx25i752167lwc",
+            "time": 2.7167,
+            "value": 739.49,
+            "easing": "linear",
+            "pathIn": {
+              "x": -49.49,
+              "y": 21.09
+            }
+          },
+          {
+            "id": "kmx25i752189czs",
+            "time": 2.8,
+            "value": 739.49,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "dot 1-wait-y",
+            "time": 0,
+            "value": 410,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i752zxwrd",
+            "time": 0.4,
+            "value": 410,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.371,
+              0.667,
+              0.716
+            ]
+          },
+          {
+            "id": "kmx25i75211fifv",
+            "time": 0.9085,
+            "value": 431.94,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.375,
+              0.667,
+              0.733
+            ]
+          },
+          {
+            "id": "kmx25i75213cw00",
+            "time": 1.3914,
+            "value": 389.69,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.34,
+              0.667,
+              0.709
+            ]
+          },
+          {
+            "id": "kmx25i75215vw40",
+            "time": 1.6669,
+            "value": 417.71,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.618,
+              0.667,
+              0.924
+            ]
+          },
+          {
+            "id": "kmx25i75217r8na",
+            "time": 2.7167,
+            "value": 410.13,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i75219a8xq",
+            "time": 2.8,
+            "value": 410.13,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "dot-2",
+      "name": "dot 2",
+      "type": "ellipse",
+      "base": {
+        "x": 60,
+        "y": 410,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#a855f7",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "geom": {
+        "cx": 0,
+        "cy": 0,
+        "rx": 9,
+        "ry": 9
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "dot 2-wait-x",
+            "time": 0,
+            "value": 60,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i7541awx54",
+            "time": 0.65,
+            "value": 60,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.371,
+              0.667,
+              0.716
+            ],
+            "pathOut": {
+              "x": 143.19,
+              "y": -58.72
+            }
+          },
+          {
+            "id": "kmx25i7541cahl2",
+            "time": 1.1585,
+            "value": 317.58,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.375,
+              0.667,
+              0.733
+            ],
+            "pathIn": {
+              "x": -109.52,
+              "y": 1.7
+            },
+            "pathOut": {
+              "x": 66.51,
+              "y": -1.03
+            }
+          },
+          {
+            "id": "kmx25i7541en4z2",
+            "time": 1.6414,
+            "value": 506.28,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.34,
+              0.667,
+              0.709
+            ],
+            "pathIn": {
+              "x": -68.15,
+              "y": -9.8
+            },
+            "pathOut": {
+              "x": 28.54,
+              "y": 4.1
+            }
+          },
+          {
+            "id": "kmx25i7541gc952",
+            "time": 1.9169,
+            "value": 588.21,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.618,
+              0.667,
+              0.924
+            ],
+            "pathIn": {
+              "x": -26.31,
+              "y": -11.3
+            },
+            "pathOut": {
+              "x": 51.95,
+              "y": 22.32
+            }
+          },
+          {
+            "id": "kmx25i7541i6avh",
+            "time": 2.9667,
+            "value": 739.49,
+            "easing": "linear",
+            "pathIn": {
+              "x": -49.49,
+              "y": 21.09
+            }
+          },
+          {
+            "id": "kmx25i7541ksjnj",
+            "time": 3.05,
+            "value": 739.49,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "dot 2-wait-y",
+            "time": 0,
+            "value": 410,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i7541b6ljw",
+            "time": 0.65,
+            "value": 410,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.371,
+              0.667,
+              0.716
+            ]
+          },
+          {
+            "id": "kmx25i7541dnkrn",
+            "time": 1.1585,
+            "value": 431.94,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.375,
+              0.667,
+              0.733
+            ]
+          },
+          {
+            "id": "kmx25i7541fl0vf",
+            "time": 1.6414,
+            "value": 389.69,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.34,
+              0.667,
+              0.709
+            ]
+          },
+          {
+            "id": "kmx25i7541hs2jn",
+            "time": 1.9169,
+            "value": 417.71,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.618,
+              0.667,
+              0.924
+            ]
+          },
+          {
+            "id": "kmx25i7541j4vet",
+            "time": 2.9667,
+            "value": 410.13,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i7541lga1s",
+            "time": 3.05,
+            "value": 410.13,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "dot-3",
+      "name": "dot 3",
+      "type": "ellipse",
+      "base": {
+        "x": 60,
+        "y": 410,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#0ea5e9",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "geom": {
+        "cx": 0,
+        "cy": 0,
+        "rx": 9,
+        "ry": 9
+      },
+      "tracks": {
+        "x": [
+          {
+            "id": "dot 3-wait-x",
+            "time": 0,
+            "value": 60,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i7551magb8",
+            "time": 0.9,
+            "value": 60,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.371,
+              0.667,
+              0.716
+            ],
+            "pathOut": {
+              "x": 143.19,
+              "y": -58.72
+            }
+          },
+          {
+            "id": "kmx25i7551on984",
+            "time": 1.4085,
+            "value": 317.58,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.375,
+              0.667,
+              0.733
+            ],
+            "pathIn": {
+              "x": -109.52,
+              "y": 1.7
+            },
+            "pathOut": {
+              "x": 66.51,
+              "y": -1.03
+            }
+          },
+          {
+            "id": "kmx25i7551qxb1i",
+            "time": 1.8914,
+            "value": 506.28,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.34,
+              0.667,
+              0.709
+            ],
+            "pathIn": {
+              "x": -68.15,
+              "y": -9.8
+            },
+            "pathOut": {
+              "x": 28.54,
+              "y": 4.1
+            }
+          },
+          {
+            "id": "kmx25i7551suloa",
+            "time": 2.1669,
+            "value": 588.21,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.618,
+              0.667,
+              0.924
+            ],
+            "pathIn": {
+              "x": -26.31,
+              "y": -11.3
+            },
+            "pathOut": {
+              "x": 51.95,
+              "y": 22.32
+            }
+          },
+          {
+            "id": "kmx25i7551unku8",
+            "time": 3.2167,
+            "value": 739.49,
+            "easing": "linear",
+            "pathIn": {
+              "x": -49.49,
+              "y": 21.09
+            }
+          },
+          {
+            "id": "kmx25i7551wse8n",
+            "time": 3.3,
+            "value": 739.49,
+            "easing": "linear"
+          }
+        ],
+        "y": [
+          {
+            "id": "dot 3-wait-y",
+            "time": 0,
+            "value": 410,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i7551npyw0",
+            "time": 0.9,
+            "value": 410,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.371,
+              0.667,
+              0.716
+            ]
+          },
+          {
+            "id": "kmx25i7551pfxa2",
+            "time": 1.4085,
+            "value": 431.94,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.375,
+              0.667,
+              0.733
+            ]
+          },
+          {
+            "id": "kmx25i7551rlnzh",
+            "time": 1.8914,
+            "value": 389.69,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.34,
+              0.667,
+              0.709
+            ]
+          },
+          {
+            "id": "kmx25i7551tbabl",
+            "time": 2.1669,
+            "value": 417.71,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.618,
+              0.667,
+              0.924
+            ]
+          },
+          {
+            "id": "kmx25i7551vvuw2",
+            "time": 3.2167,
+            "value": 410.13,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i7551xox5w",
+            "time": 3.3,
+            "value": 410.13,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bee",
+      "name": "bee",
+      "type": "group",
+      "base": {
+        "x": 90,
+        "y": 300,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 0,
+        "y": 0
+      },
+      "geom": {},
+      "tracks": {
+        "x": [
+          {
+            "id": "kmx25i74z4r2sn",
+            "time": 0,
+            "value": 90,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.134,
+              0.667,
+              0.406
+            ],
+            "pathOut": {
+              "x": 2.8,
+              "y": -1.54
+            }
+          },
+          {
+            "id": "kmx25i74z6u5qi",
+            "time": 0.125,
+            "value": 98.37,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.218,
+              0.667,
+              0.55
+            ],
+            "pathIn": {
+              "x": -2.78,
+              "y": 1.66
+            },
+            "pathOut": {
+              "x": 7.67,
+              "y": -4.59
+            }
+          },
+          {
+            "id": "kmx25i74z8l9ml",
+            "time": 0.2667,
+            "value": 121.11,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.215,
+              0.667,
+              0.988
+            ],
+            "pathIn": {
+              "x": -7.48,
+              "y": 5.43
+            },
+            "pathOut": {
+              "x": 73.78,
+              "y": -53.63
+            }
+          },
+          {
+            "id": "kmx25i74za5ytr",
+            "time": 1.1,
+            "value": 261.34,
+            "easing": "linear",
+            "pathIn": {
+              "x": -4.33,
+              "y": 88.07
+            }
+          },
+          {
+            "id": "kmx25i74zcc0wl",
+            "time": 1.1833,
+            "value": 261.34,
+            "easing": "linear",
+            "pathOut": {
+              "x": 0.29,
+              "y": 1.58
+            }
+          },
+          {
+            "id": "kmx25i74zeyxnm",
+            "time": 1.1917,
+            "value": 262.26,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.188,
+              0.667,
+              0.56
+            ],
+            "pathIn": {
+              "x": -0.32,
+              "y": -1.57
+            },
+            "pathOut": {
+              "x": 1.68,
+              "y": 8.14
+            }
+          },
+          {
+            "id": "kmx25i74zg2qbl",
+            "time": 1.3167,
+            "value": 268.59,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.377,
+              0.667,
+              1.028
+            ],
+            "pathIn": {
+              "x": -2.53,
+              "y": -7.79
+            },
+            "pathOut": {
+              "x": 25.49,
+              "y": 78.36
+            }
+          },
+          {
+            "id": "kmx25i74zi383w",
+            "time": 2.175,
+            "value": 431.63,
+            "easing": "linear",
+            "pathIn": {
+              "x": -70.57,
+              "y": -38.59
+            }
+          },
+          {
+            "id": "kmx25i74zk656b",
+            "time": 3.1167,
+            "value": 431.63,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.1,
+              0.667,
+              0.094
+            ],
+            "pathOut": {
+              "x": 57.18,
+              "y": 22.41
+            }
+          },
+          {
+            "id": "kmx25i74zmk0k4",
+            "time": 3.8917,
+            "value": 527.49,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.394,
+              0.667,
+              0.674
+            ],
+            "pathIn": {
+              "x": -28.99,
+              "y": 37.51
+            },
+            "pathOut": {
+              "x": 5.44,
+              "y": -7.04
+            }
+          },
+          {
+            "id": "kmx25i74zouhww",
+            "time": 3.9662,
+            "value": 546.3,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.294,
+              0.667,
+              0.623
+            ],
+            "pathIn": {
+              "x": -7.25,
+              "y": 4.66
+            },
+            "pathOut": {
+              "x": 24.49,
+              "y": -15.76
+            }
+          },
+          {
+            "id": "kmx25i74zq29a4",
+            "time": 4.2084,
+            "value": 617.14,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.157,
+              0.667,
+              0.7
+            ],
+            "pathIn": {
+              "x": -24.71,
+              "y": 10.22
+            },
+            "pathOut": {
+              "x": 38.12,
+              "y": -15.78
+            }
+          },
+          {
+            "id": "kmx25i74zsoa17",
+            "time": 4.4163,
+            "value": 693.12,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.318,
+              0.667,
+              0.655
+            ],
+            "pathIn": {
+              "x": -31.52,
+              "y": 24
+            },
+            "pathOut": {
+              "x": 25.51,
+              "y": -19.42
+            }
+          },
+          {
+            "id": "kmx25i74zu5qpe",
+            "time": 4.5834,
+            "value": 762.63,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.188,
+              0.667,
+              0.54
+            ],
+            "pathIn": {
+              "x": -26.44,
+              "y": 1.68
+            },
+            "pathOut": {
+              "x": 24.15,
+              "y": -1.53
+            }
+          },
+          {
+            "id": "kmx25i74zwxgh6",
+            "time": 4.6917,
+            "value": 812.15,
+            "easing": "linear",
+            "pathIn": {
+              "x": -10.63,
+              "y": 17.39
+            }
+          }
+        ],
+        "y": [
+          {
+            "id": "kmx25i74z555n2",
+            "time": 0,
+            "value": 300,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.134,
+              0.667,
+              0.406
+            ]
+          },
+          {
+            "id": "kmx25i74z70ddc",
+            "time": 0.125,
+            "value": 295.18,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.218,
+              0.667,
+              0.55
+            ]
+          },
+          {
+            "id": "kmx25i74z9fdet",
+            "time": 0.2667,
+            "value": 280.13,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.215,
+              0.667,
+              0.988
+            ]
+          },
+          {
+            "id": "kmx25i74zbisi2",
+            "time": 1.1,
+            "value": 45.66,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i74zdedyh",
+            "time": 1.1833,
+            "value": 45.66,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i74zfd3a3",
+            "time": 1.1917,
+            "value": 50.4,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.188,
+              0.667,
+              0.56
+            ]
+          },
+          {
+            "id": "kmx25i74zh5ka5",
+            "time": 1.3167,
+            "value": 74.28,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.377,
+              0.667,
+              1.028
+            ]
+          },
+          {
+            "id": "kmx25i74zjit92",
+            "time": 2.175,
+            "value": 251.68,
+            "easing": "linear"
+          },
+          {
+            "id": "kmx25i74zl480s",
+            "time": 3.1167,
+            "value": 251.67,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.1,
+              0.667,
+              0.094
+            ]
+          },
+          {
+            "id": "kmx25i74zniw99",
+            "time": 3.8917,
+            "value": 175.37,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.394,
+              0.667,
+              0.674
+            ]
+          },
+          {
+            "id": "kmx25i74zpv433",
+            "time": 3.9662,
+            "value": 157.46,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.294,
+              0.667,
+              0.623
+            ]
+          },
+          {
+            "id": "kmx25i74zrqczb",
+            "time": 4.2084,
+            "value": 164.71,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.157,
+              0.667,
+              0.7
+            ]
+          },
+          {
+            "id": "kmx25i74zt3gu9",
+            "time": 4.4163,
+            "value": 69.16,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.318,
+              0.667,
+              0.655
+            ]
+          },
+          {
+            "id": "kmx25i74zvafjt",
+            "time": 4.5834,
+            "value": 74.55,
+            "easing": "custom",
+            "bezier": [
+              0.333,
+              0.188,
+              0.667,
+              0.54
+            ]
+          },
+          {
+            "id": "kmx25i74zxjeo1",
+            "time": 4.6917,
+            "value": 21.53,
+            "easing": "linear"
+          }
+        ]
+      },
+      "children": [
+        {
+          "id": "wing back",
+          "name": "wing back",
+          "type": "ellipse",
+          "base": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "opacity": 0.85,
+            "fill": "#e0f2fe",
+            "stroke": "none",
+            "strokeWidth": 1,
+            "draw": 1,
+            "fillOpacity": 1,
+            "reveal": 1,
+            "dashOffset": 0
+          },
+          "anchor": {
+            "x": -4,
+            "y": -14
+          },
+          "geom": {
+            "cx": -4,
+            "cy": -14,
+            "rx": 10,
+            "ry": 7
+          },
+          "tracks": {}
+        },
+        {
+          "id": "body",
+          "name": "body",
+          "type": "ellipse",
+          "base": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "opacity": 1,
+            "fill": "#facc15",
+            "stroke": "none",
+            "strokeWidth": 1,
+            "draw": 1,
+            "fillOpacity": 1,
+            "reveal": 1,
+            "dashOffset": 0
+          },
+          "anchor": {
+            "x": 0,
+            "y": 0
+          },
+          "geom": {
+            "cx": 0,
+            "cy": 0,
+            "rx": 17,
+            "ry": 12
+          },
+          "tracks": {}
+        },
+        {
+          "id": "stripes",
+          "name": "stripes",
+          "type": "path",
+          "base": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "opacity": 1,
+            "fill": "#1f2937",
+            "stroke": "none",
+            "strokeWidth": 1,
+            "draw": 1,
+            "fillOpacity": 1,
+            "reveal": 1,
+            "dashOffset": 0
+          },
+          "anchor": {
+            "x": -2,
+            "y": 0
+          },
+          "geom": {
+            "points": [
+              {
+                "x": -6,
+                "y": -11
+              },
+              {
+                "x": -6,
+                "y": 11
+              },
+              {
+                "x": 2,
+                "y": 12
+              },
+              {
+                "x": 2,
+                "y": -12
+              }
+            ],
+            "closed": true
+          },
+          "tracks": {}
+        },
+        {
+          "id": "wing front",
+          "name": "wing front",
+          "type": "ellipse",
+          "base": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "opacity": 0.9,
+            "fill": "#f0f9ff",
+            "stroke": "none",
+            "strokeWidth": 1,
+            "draw": 1,
+            "fillOpacity": 1,
+            "reveal": 1,
+            "dashOffset": 0
+          },
+          "anchor": {
+            "x": 4,
+            "y": -15
+          },
+          "geom": {
+            "cx": 4,
+            "cy": -15,
+            "rx": 10,
+            "ry": 7
+          },
+          "tracks": {}
+        },
+        {
+          "id": "eye",
+          "name": "eye",
+          "type": "ellipse",
+          "base": {
+            "x": 0,
+            "y": 0,
+            "rotation": 0,
+            "scale": 1,
+            "opacity": 1,
+            "fill": "#1f2937",
+            "stroke": "none",
+            "strokeWidth": 1,
+            "draw": 1,
+            "fillOpacity": 1,
+            "reveal": 1,
+            "dashOffset": 0
+          },
+          "anchor": {
+            "x": 11,
+            "y": -3
+          },
+          "geom": {
+            "cx": 11,
+            "cy": -3,
+            "rx": 2.5,
+            "ry": 2.5
+          },
+          "tracks": {}
+        }
+      ],
+      "autoOrient": false
+    }
+  ]
+}

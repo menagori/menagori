@@ -30,7 +30,8 @@ const keyAtTime = <K extends { time: number }>(keys: K[] | undefined, t: number)
 export function MotionPathOverlay({ canvasEl }: { canvasEl: () => HTMLElement | null }) {
   const { project, time, selectedIds, tool, view, playing } = useEditor();
   const [v, setV] = useState<View | null>(null);
-  const id = tool === 'select' && selectedIds.length === 1 ? selectedIds[0] : null;
+  // Also with the Motion pencil, to see the path just drawn (its layer takes the pointer there).
+  const id = (tool === 'select' || tool === 'motion') && selectedIds.length === 1 ? selectedIds[0] : null;
   const node = id ? lookupNode(project.nodes, id) : null;
   const animated = !!node && !!(node.tracks.x?.length || node.tracks.y?.length);
 

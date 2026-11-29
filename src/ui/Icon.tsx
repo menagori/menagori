@@ -51,6 +51,7 @@ export const ICONS = {
   // A magic wand with sparkles (the lasso icon is the Drawing area's).
   toolPolish: 'M4 20l9.5-9.5M13.5 10.5l1.8-1.8 2 2-1.8 1.8zM18 3v4M16 5h4M8.5 3.5v2.5M7.25 4.75h2.5M19.5 12.5v3M18 14h3',
   toolPencil: 'M4 20l4-1 11-11-3-3L5 16zM14 7l3 3',
+  toolMotion: 'M10 19l2.5-.6L20 11l-1.9-1.9-7.5 7.5zM3 15c1.5-4 3-4 4.5-1.5M3 9c2-5 5-5 7-2',
   // Pencil outputs: an arch, a zigzag with rounded corners, a straight line into a half circle.
   // Their helper shapes (handles, corner points, the arc's circle) are in PENCIL_HELPERS.
   pencilCurves: 'M3 20C3 13 7 9 12 9s9 4 9 11',

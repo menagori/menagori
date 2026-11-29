@@ -810,6 +810,9 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .lowpoly-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* Pose tool / skeleton (PoseOverlay). */
 .pose-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.motion-sketch-layer { position: absolute; inset: 0; z-index: 2; cursor: crosshair; touch-action: none; }
+.motion-sketch-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.motion-sketch-trail { fill: none; stroke: #7c3aed; stroke-width: 1.5; stroke-dasharray: 4 4; stroke-linecap: round; stroke-linejoin: round; opacity: .85; }
 .pose-layer.active { pointer-events: auto; cursor: default; }
 .pose-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .pose-bone { fill: rgba(124, 58, 237, .22); stroke: #7c3aed; stroke-width: 1.2; stroke-linejoin: round; }

@@ -165,6 +165,7 @@ limit) stays visible as `.opt-editing` text.
 | Q | Polish: lasso + clean-up scripts, see [polish.md](polish.md) | `PolishOverlay.tsx`, `state/polish.ts`, `core/polish/` |
 | D | Drawing area: a lasso (free hand or polygon) the Pencil, Pen, Shapes and Erase stay inside, see *Erase and Mirror* below | `Canvas.tsx`, `core/drawArea.ts` |
 | J | Pose (skeleton, IK, joint limits) | `PoseOverlay.tsx`, `state/pose.ts`, see [rigging.md](rigging.md) |
+| ⇧N | Motion pencil (`tool: 'motion'`, Animate view only: `TIME_ONLY_TOOLS`; read in `App.tsx` before the plain letters): draw the path the selected layers follow, with the drawn timing. Its own layer takes the pointer (`Canvas` returns early); the motion path of a single selected layer shows (not draggable) so the result is seen at once. See [animation-features](animation-features.md) → Motion pencil | `MotionSketchOverlay.tsx`, `core/motionSketch.ts` |
 | K | Drawing assistants (ruler, parallel, circle, concentric, vanishing point), see below | `AssistantsLayer.tsx`, `core/assistants.ts` |
 
 ## Select tool bar, selection and style

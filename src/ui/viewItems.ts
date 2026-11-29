@@ -13,7 +13,7 @@ import { isStill } from '../core/projectMode';
 import { getLearn, useLearn } from '../learn/learnStore';
 
 /** Tools that only make sense with a timeline (Pose writes rotation keys). */
-export const TIME_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['pose']);
+export const TIME_ONLY_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['pose', 'motion']);
 
 /** Properties sections (their `Sec` ids) that only make sense with a timeline. */
 export const TIME_ONLY_SECTIONS: ReadonlySet<string> = new Set([
@@ -44,7 +44,7 @@ export interface ViewPrefs { preset: PresetId; hidden: Record<ViewName, string[]
 export const toolKey = (id: ToolId) => `tool:${id === 'extend' ? 'direct' : id}`;
 export const secKey = (id: string) => `sec:${id}`;
 
-const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'width', 'shape', 'text', 'builder', 'style', 'assistant', 'lowpoly', 'pose', 'polish', 'area'];
+const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'width', 'shape', 'text', 'builder', 'style', 'assistant', 'lowpoly', 'pose', 'polish', 'area', 'motion'];
 const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'shape', 'text', 'builder', 'style', 'polish', 'area']);
 const SIMPLE_SECTIONS = new Set(['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'colors', 'p-artboard', 'p-style', 'p-shortcuts']);
 
@@ -70,7 +70,7 @@ export const PRESETS: Record<Exclude<PresetId, 'custom'>, { label: string; tip: 
   animator: {
     label: 'Animator',
     tip: 'Draw keeps every drawing tool but no animation sections; Animate shows everything',
-    hidden: { draw: [...[...TIME_ONLY_SECTIONS].map(secKey), toolKey('pose'), 'effectsPanel', 'foxpack'], animate: [] },
+    hidden: { draw: [...[...TIME_ONLY_SECTIONS].map(secKey), toolKey('pose'), toolKey('motion'), 'effectsPanel', 'foxpack'], animate: [] },
   },
 };
 

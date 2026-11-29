@@ -139,6 +139,8 @@ export function App() {
       }
       if (e.shiftKey && (e.key === 'R' || e.key === 'r')) { setCanvasPrefs({ rulers: !getState().canvasPrefs.rulers }); return; }
       if (e.shiftKey && (e.key === 'X' || e.key === 'x')) { e.preventDefault(); swapFillStroke(); return; }
+      // ⇧N: the Motion pencil (the Pencil for motion).
+      if (e.shiftKey && !mod && !e.altKey && (e.key === 'N' || e.key === 'n')) { e.preventDefault(); pickTool('motion'); return; }
       if (e.shiftKey && !mod && (e.key === 'H' || e.key === 'h')) { e.preventDefault(); flipSelection('h'); return; }
       if (e.shiftKey && !mod && (e.key === 'V' || e.key === 'v')) { e.preventDefault(); flipSelection('v'); return; }
       // 1–9: draw with that assistant; 0: with none.

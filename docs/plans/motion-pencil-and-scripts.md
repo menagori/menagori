@@ -1,9 +1,17 @@
 # Plan: Motion pencil and motion scripts
 
-Status: **Planned** (2026-11-29). Nothing built yet. Decided with the owner: the Motion pencil
-is **its own tool** on **⇧N** (Pencil for motion), not a Pencil mode; recording past the end **extends the animation**;
-motion scripts get **a separate Motion tool** on **⇧Q** (Polish for motion) with its own menu, not a side of the Polish menu.
-When a phase ships, move what it built into
+Status: **Phase 1 built** (2026-11-29; see [animation-features.md](../animation-features.md) →
+Motion pencil). Decided with the owner: the Motion pencil is **its own tool** on **⇧N**, not a
+Pencil mode; recording past the end **extends the animation**; motion scripts get **a separate
+Motion tool** on **⇧Q** with its own menu, not a side of the Polish menu. Decided while building
+Phase 1: the rest of the animation always plays while you draw (no *Play along* switch);
+*Follow the leader* became **One after another** (each layer runs the same path relative to its
+own start, a gap later, rather than jumping onto the leader's path); the parent's matrix is
+taken once at the start (a parent moving during the stroke is not followed); a gap with no
+pointer samples for 0.12 s counts as a hold whatever the next sample's distance (pointers only
+report moves); a longer animation is rounded up to a tenth of a second; labels were shortened
+to fit the bar (*Eased*, *Start on move*, *Turn along*); physical layers are not handled yet
+(§2.5). When a phase ships, move what it built into
 [animation-features.md](../animation-features.md) (and [editor-ui.md](../editor-ui.md) for the
 tool and the timeline), and mark the phase done here.
 (Index: [CLAUDE.md](../../CLAUDE.md). Builds on [polish.md](../polish.md): the same contract,
@@ -297,7 +305,7 @@ script on just that range:
 
 | Phase | What | Docs, lessons, examples |
 |---|---|---|
-| 1 | **Motion pencil**: tool, bar, `core/motionSketch.ts` (+ tests: holds, timing fit within tolerance, edges rule, parent space), live preview, *Follow the leader* | animation-features, editor-ui, README (tool, key); lesson "Draw how it moves"; tip on *Speed ½×*; example 33 (a bee drawn in one stroke, with pauses) |
+| 1 ✓ | **Motion pencil** (built): tool, bar, `core/motionSketch.ts` (+ tests: holds, timing fit within tolerance, edges rule, parent space), live preview, *Follow the leader* | animation-features, editor-ui, README (tool, key); lesson "Draw how it moves"; tip on *Speed ½×*; example 33 (a bee loops in, rests on a flower, flies off; dots one after another) |
 | 1b | Pressure / tilt to a property, *Record a value* | same |
 | 2 | Motion tool, time lasso, `MotionScript` contract, `applyMotion`, preview, the Motion menu (shared menu code made generic); scripts Smooth motion, Stagger, Overshoot, On twos | new `docs/motion-scripts.md`; README (tool, key); lesson "Polish the motion"; example 34 (before / after) |
 | 3 | The rest of §3.5 | motion-scripts.md |

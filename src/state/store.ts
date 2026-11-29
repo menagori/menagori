@@ -24,7 +24,7 @@ import { cleanDrawing } from '../core/projectFile';
 import { copyLayers, shareUnchanged } from '../core/share';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area'
+export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area' | 'motion'
   /** Polish tools: a script or recipe as a tool of its own (state/polishTools.ts). */
   | 'ptool1' | 'ptool2' | 'ptool3' | 'ptool4' | 'ptool5';
 
@@ -71,6 +71,20 @@ export interface ToolOptions extends ShapeOptions {
   lpColor?: string;
   /** Low-poly tool: what a drag from a point or a side does (default connect). */
   lpMode?: 'connect' | 'move';
+  /** Motion pencil (⇧N): how closely the path follows the stroke (0…100, like the Pencil's Smoothing; default 50). */
+  motionSmoothing?: number;
+  /** Motion pencil: the drawn speed, steady speed, or easing in and out (default 'drawn'). */
+  motionTiming?: 'drawn' | 'even' | 'ease';
+  /** Motion pencil: animation seconds per drawn second (½: draw in slow motion; default 1). */
+  motionSpeed?: number;
+  /** Motion pencil: the clock starts at the first move, not at the press (default on). */
+  motionStartOnMove?: boolean;
+  /** Motion pencil: the layers turn to face where they go (sets autoOrient). */
+  motionTurn?: boolean;
+  /** Motion pencil: a path that comes back near its start ends on it. */
+  motionLoop?: boolean;
+  /** Motion pencil, several layers: one after another, this many seconds apart (0: together). */
+  motionGap?: number;
   lpFromRef?: boolean;
   lpPalette?: number;
   lpSnap?: boolean;

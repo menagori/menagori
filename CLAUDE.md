@@ -32,7 +32,8 @@ npm run typecheck   # tsc --noEmit: must pass before every commit
 npm run build       # typecheck + production build of Velori (what ships)
 npm run build:foxpack # the same with FoxPack and its parity page
 npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
-                    # (also showcases:physics → 16–21, showcases:polish → 22–23)
+                    # (also showcases:physics → 16–21, showcases:polish → 22–23,
+                    #  showcases:motion → 33)
 ```
 
 ## Map of the code

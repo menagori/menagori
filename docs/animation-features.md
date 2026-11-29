@@ -9,6 +9,7 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
 | Keyframes and easing | Any property animates by keying it; named easings or a custom curve with overshoot | `core/keyframes.ts`, `core/easing.ts`, `core/interpolate.ts` |
 | Effects (presets) | One-click entrances, exits, emphasis, loops and text effects that stay editable: they write keyframes, grouped as a bar | `core/presets.ts`, `core/effects.ts`, `ui/EffectsPanel.tsx` |
 | Motion paths | Curved position paths with handles on the X keys, auto-orient, speed measured along the curve | `core/motion.ts`, `ui/MotionPathOverlay.tsx` |
+| Motion pencil | Draw a path with timing (⇧N): the selected layers follow it at the speed you drew, holds included; one stroke → a fitted motion path with custom easings | `core/motionSketch.ts`, `ui/MotionSketchOverlay.tsx` |
 | Width / Height | Grow shapes around the pivot without scaling strokes or corners | `core/size.ts` |
 | Stretch | Squash and stretch along a direction, keeping the area; the direction is outside the rotation (a spinning ball squashes against the floor). Stretch and Direction are keyed together | `core/stretch.ts`, `actions.setPropOn` |
 | Generators | Settings that write keys (physics, constraints, springs, skins); the user's keys stay under the result, editable | `core/generators.ts`, `core/bake.ts`, `core/rigSpace.ts` ([architecture](architecture.md#generators-coregeneratorsts)) |
@@ -36,6 +37,57 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
   echoed group costs that many times per frame, so it must be cached.
 - Time edits (stretch, cut, repeat) split and move keys exactly, including easing and motion
   path handles; clips move with the timeline.
+
+## Motion pencil (`core/motionSketch.ts`, `ui/MotionSketchOverlay.tsx`)
+
+The plan and what is still to come: [plans/motion-pencil-and-scripts.md](plans/motion-pencil-and-scripts.md).
+
+- **Recording.** A press on the tool's layer takes the selection (unlocked, visible:
+  `motionTargets`) with each layer's X / Y at the playhead and its artboard → parent linear map
+  (`invert(parentMatrix(…, t0))`, taken once at the start: a parent that moves during the stroke
+  is not followed). Samples are `{ x, y, t }` (artboard, seconds since the press) from
+  `getCoalescedEvents()` with each event's `timeStamp`. Nothing is written until the pen moves
+  (more than 2 screen px from the press, *Start on move*); then `beginGesture('Motion pencil')`
+  and a rAF loop runs the playhead (`t0 + elapsed × Speed`) and writes the raw samples as linear
+  keys each frame (`rawPath`, at most one per 1/60 s; `edit` with `history: false, only: ids`).
+  Each frame starts again from the layer's original X / Y tracks, so the range only grows.
+  The rest of the animation always plays along (there is no *Play along* switch: freezing other
+  layers would need a second time). On release the stroke is fitted (`sketchPath`) and written
+  once more; a stroke that never moved is undone. The playhead goes back to where it started.
+- **Past the end:** the duration grows with the recording, rounded up to a tenth of a second,
+  in the same undo step, with a toast ("Made the animation 1.4 s longer").
+- **`prepareSamples`:** finite, time-ordered, repeats within 0.25 screen px dropped (only the
+  time moves on), time from the last moment the pen was still on its first spot (*Start on
+  move*), × Speed.
+- **Holds (`splitHolds`, *As drawn* only).** A pause is either samples within `HOLD_PX` (2.5
+  screen px) for `HOLD_S` (0.12 drawn s): the hold starts at the sample before the longest wait
+  (the pen was still coming in before that) — or no samples at all for `HOLD_S` (pointers only
+  report moves), whatever the distance to the next one: then the hold lasts until 1/60 s
+  before it. A hold is two keys on one spot; the move after it starts from the held spot.
+- **The path (`fitMove`):** `curveFit.fitCurves` (the Pencil's fit, tolerance from Smoothing
+  via `curveTolerance`); each fitted point is placed along the stroke (`arcPosition`, searching
+  forward), which gives its time (`timeAtArc`).
+- **The timing (`fitSpan`).** Speed along a motion path follows the X key's easing measured
+  along the curve (`core/motion.ts`), so each curve gets an easing from progress (share of the
+  stroke's length) over time share: a cubic with time handles at 0.333 / 0.667, inner values a
+  least-squares fit (as `keyReduce`), kept within −0.5…1.5 (further out the layer would run
+  backwards along the path), or linear if that is closer. If the worst sample is more than
+  max(tolerance, 2 screen px) off along the path, the curve is split there (de Casteljau at
+  that share of its length, `uAtLength`), up to 6 times. Straight pieces split the same way
+  without handles. *Even speed* / *Eased* first give every sample the time it would have at a
+  steady (or easeInOut) speed over the same total time, then fit the same way (no holds).
+- **`sketchKeys`** maps the path into each layer's parent (keeping its offset from the press),
+  X keys with `pathIn` / `pathOut`, Y keys with the same easing. **`writeSketch`** removes the
+  layer's X / Y keys inside the recorded range and puts the new ones in; keys before and after
+  stay, losing a handle that pointed into the range.
+- **Options** (`toolOptions.motion*`, defaults in `motionOptions`): Smoothing 50, Timing As
+  drawn, Speed 1×, Start on move on, Turn along (sets `autoOrient`), Loop (the end within 24
+  screen px of the start is put on it, its handle moved with it), One after another (`motionGap`
+  s; each layer starts that much after the one before, in selection order, the same path
+  relative to its own start, with a key holding it at the start until its turn; shown with
+  several layers selected).
+- **Not handled yet:** physical layers (physics rewrites their X / Y from its start), pressure
+  and tilt, recording other properties (plan Phase 1b).
 
 ## Play backwards (`retime.reverseRange`, `actions.playBackwards`)
 
