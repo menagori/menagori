@@ -118,9 +118,18 @@ export const ChainCtx = createContext<ReadonlySet<string> | null>(null);
 /** How faded layers outside the entered group are (Canvas.tsx fadeCss uses the same). */
 export const OUTSIDE_FADE = 0.22;
 
-/** Bitmaps have at most this many pixels a side and in all (very deep zoom draws them coarser). */
+/** Bitmaps have at most this many pixels a side and in all. */
 const MAX_SIDE = 8192;
 const MAX_PIXELS = 24_000_000;
+/**
+ * A sharp bitmap of these layers fits at this scale. At deeper zoom it would have to be coarser
+ * than the screen (blocky edges), so the layers are drawn live there: only a small part of them
+ * is on screen then, which is cheap.
+ */
+export function fitsAt(entry: PictureEntry, scale: number): boolean {
+  const w = entry.padded.w * scale, h = entry.padded.h * scale;
+  return w <= MAX_SIDE && h <= MAX_SIDE && w * h <= MAX_PIXELS;
+}
 
 /** The mask filters the canvas defines once per document (ui/SceneSvg.tsx MaskFilters); a picture needs its own copy. */
 const MASK_DEFS = '<defs><filter id="kf-mask-white" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter><filter id="kf-mask-black" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/></filter></defs>';

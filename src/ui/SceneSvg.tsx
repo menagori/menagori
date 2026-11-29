@@ -3,7 +3,7 @@ import { layerTransformSvg } from '../core/stretch';
 import { drawnGeom } from '../core/size';
 import { closeSeams } from '../core/joints';
 import { Fragment, memo, useContext, useEffect, useRef, useState } from 'react';
-import { ChainCtx, OUTSIDE_FADE, PICTURE_MIN_LAYERS, PictureCtx, getPicture, layersInside, pictureMargin, plainInside, putPicture, rasterize } from './pictures';
+import { ChainCtx, OUTSIDE_FADE, PICTURE_MIN_LAYERS, PictureCtx, fitsAt, getPicture, layersInside, pictureMargin, plainInside, putPicture, rasterize } from './pictures';
 import type { ReactNode } from 'react';
 import { MASK_REGION, maskPlan } from '../core/masks';
 import { pouchSkinD } from '../core/drawList';
@@ -108,8 +108,10 @@ const pictureableRun = (run: SceneNode[]) =>
  */
 function Picture({ cacheKey, layers, on, fade, children }: { cacheKey: string; layers: SceneNode[]; on: boolean; fade?: number; children: ReactNode }) {
   const ctx = useContext(PictureCtx);
-  const want = on && !!ctx;
   const scale = ctx?.scale ?? 1;
+  // Too deep a zoom for a sharp bitmap: live (fitsAt).
+  const kept = on && ctx ? getPicture(cacheKey, layers) : undefined;
+  const want = on && !!ctx && (!kept || fitsAt(kept, scale));
   const [, redraw] = useState(0);
   const liveRef = useRef<SVGGElement>(null);
   const known = want ? getPicture(cacheKey, layers) : undefined;
@@ -117,7 +119,8 @@ function Picture({ cacheKey, layers, on, fade, children }: { cacheKey: string; l
     if (!want) return;
     let gone = false;
     const had = getPicture(cacheKey, layers);
-    if (had?.url && Math.abs(Math.log2(had.asked / scale)) < 0.35) return;
+    // Kept when it is at least as sharp as the screen needs (a bigger one shrinks cleanly, up to 2×).
+    if (had?.url && had.asked >= scale * 0.97 && had.asked <= scale * 2) return;
     // First the live drawing is on screen (and the pointer free), then the picture is made; on
     // zoom, a sharper one a moment after it stops.
     const t = setTimeout(async () => {

@@ -213,7 +213,17 @@ export function Canvas() {
     setDrawArea({ [d.op]: pts });
   };
 
+  // While panning or zooming the artboard is on a GPU layer of its own (the picture slides
+  // instead of being drawn again); a moment after it stops it is drawn normally, so it is sharp.
+  const [moving, setMoving] = useState(false);
+  const movingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const viewMoves = () => {
+    if (!moving) setMoving(true);
+    clearTimeout(movingTimer.current);
+    movingTimer.current = setTimeout(() => setMoving(false), 250);
+  };
   const zoomTo = (z: number, cx?: number, cy?: number) => {
+    viewMoves();
     const v = viewRef.current;
     const zoom = Math.min(32, Math.max(0.05, z));
     const u = unrotate(cx ?? v.size.w / 2, cy ?? v.size.h / 2);
@@ -224,6 +234,7 @@ export function Canvas() {
     setUi({ view: { fit: false, zoom, x: px - ax * zoom, y: py - ay * zoom } });
   };
   const panBy = (sdx: number, sdy: number) => {
+    viewMoves();
     const v = viewRef.current;
     const { x: dx, y: dy } = unrotate(sdx, sdy, true);
     setUi({ view: { fit: false, zoom: v.scale, x: v.ox + dx, y: v.oy + dy } });
@@ -1958,7 +1969,12 @@ export function Canvas() {
   const drawing = tool === 'pen' || tool === 'pencil' || tool === 'erase' || tool === 'shape' || tool === 'text' || tool === 'assistant';
   // Placed with a transform (not left / top) on a layer of its own: panning then slides the
   // picture already drawn instead of drawing thousands of paths again (zooming redraws it sharp).
-  const artStyle = { left: 0, top: 0, transform: `translate(${ox}px, ${oy}px)${rot ? ` rotate(${rot}deg)` : ''}`, ...(rot ? { transformOrigin: `${size.w / 2 - ox}px ${size.h / 2 - oy}px` } : { transformOrigin: '0 0' }) };
+  // Placed with a transform (not left / top): with a GPU layer while the view moves (see
+  // viewMoves), panning slides the picture already drawn. Whole device pixels: a layer at a
+  // fraction of a pixel is resampled, which softens every edge.
+  const snapPx = (v: number) => Math.round(v * dpr) / dpr;
+  const tx = snapPx(ox), ty = snapPx(oy);
+  const artStyle = { left: 0, top: 0, transform: `translate(${tx}px, ${ty}px)${rot ? ` rotate(${rot}deg)` : ''}`, ...(rot ? { transformOrigin: `${size.w / 2 - tx}px ${size.h / 2 - ty}px` } : { transformOrigin: '0 0' }) };
   const showUnion = tool === 'select' && unionBox;
 
   return (
@@ -2046,7 +2062,7 @@ export function Canvas() {
       )}
       <svg
         ref={svgRef}
-        className="artboard"
+        className={`artboard${moving ? ' view-moving' : ''}`}
         style={artStyle}
         width={project.width * scale}
         height={project.height * scale}

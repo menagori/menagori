@@ -237,8 +237,11 @@ Feature hooks inside the draw list: width profiles become filled outlines
   bitmap while nothing is done inside them; see [plans/group-images.md](plans/group-images.md)
   for the rules (what keeps a group live, resize, measuring). At 10,701 paths a drag's paint went
   from 350 to 88 ms (60 events), a pan's from 229 to 37 ms.
-- **Panning** moves the artboard with a CSS transform on a layer of its own (`will-change:
-  transform` on `.artboard`), so the GPU slides the picture already drawn; zooming redraws it.
+- **Panning** moves the artboard with a CSS transform rounded to whole device pixels. It gets
+  its own GPU layer (`will-change: transform`, class `view-moving`) only while the view moves
+  (`viewMoves` in `Canvas.tsx`, until 250 ms after the last pan or zoom), so the GPU slides the
+  picture already drawn; at rest it is drawn normally. A layer kept all the time, or placed at a
+  fraction of a pixel, made lines soft (resampled).
 - **Per render**, work that walks every layer is cached by the layer list (edits make a new one):
   the Layers / Timeline rows (`flattenForPanel`), layer names and masks, mask outlines, the
   smear check (`trailNodesAt` returns the same list when nothing smears), lesson checks

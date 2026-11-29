@@ -62,6 +62,12 @@ show it as one bitmap.
   object, the same children) keeps its picture; a change inside makes a new one (drawn live once,
   then captured with `XMLSerializer`, then rasterized). Zooming re-rasterizes from the kept
   markup ~160 ms after it stops (when the scale differs by more than ~25%).
+- **Sharp at every zoom**: a picture is reused only when it is at least as sharp as the screen
+  needs (made at ≥ 97% and ≤ 200% of the current scale); otherwise a new one is made 160 ms
+  after the zoom stops. When a sharp bitmap would be bigger than 8,192 px a side or 24 million
+  pixels (`fitsAt`), the layers are drawn live instead (deep zoom: only a little of them is on
+  screen); groups inside them can still be pictures. Earlier, bitmaps were capped and came out
+  coarser than the screen (blocky edges at deep zoom).
 - **Live**: the entered group and the groups around it, the groups around the selection
   (a selected group itself stays a picture), groups a gesture forces live, and everything while
   Point select, Extend, Erase, Width, Shape builder, Style, Low-poly, Pose, Polish (and polish
