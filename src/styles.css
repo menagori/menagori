@@ -36,7 +36,7 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .app { height: 100%; min-width: 1100px; display: flex; flex-direction: column; overflow: hidden; }
 
 /* ---------- Top bar ---------- */
-.topbar { height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 12px 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.topbar { height: 52px; flex-shrink: 0; box-sizing: border-box; max-width: 100vw; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 12px 0 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .brand { display: flex; align-items: center; gap: 10px; flex: 1 1 0; }
 /* Narrow windows: the logo without its name, so the project name, view switch and tools fit. */
 @media (max-width: 1400px) { .brand-name, .app-menu-dots, .topbar .btn-label { display: none; } }
@@ -53,7 +53,7 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .ctx-menu.app-menu-list { position: absolute; top: calc(100% + 6px); left: 0; min-width: 190px; }
 .assist-pick button { min-width: 26px; font-variant-numeric: tabular-nums; }
 .ctx-menu.app-menu-list hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
-.name-input { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 4px 6px; color: var(--text-2); width: clamp(64px, 11vw, 240px); }
+.name-input { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 4px 6px; color: var(--text-2); max-width: min(240px, 18vw); box-sizing: content-box; }
 .name-input:hover { border-color: var(--border); }
 .name-input:focus { border-color: var(--accent-line); outline: none; color: var(--text); }
 .topbar-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; justify-content: flex-end; }
@@ -214,6 +214,18 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .tool-btn:hover { background: rgba(28, 25, 23, 0.06); color: var(--text); }
 .tool-btn.on { background: #fff; color: var(--accent-text); box-shadow: 0 1px 2px rgba(28, 25, 23, 0.12); }
 .tool-btn.small { width: 28px; height: 28px; }
+/* The top bar when the toolbar wraps onto rows (Toolbar measures it). */
+.topbar.toolbar-rows { height: auto; min-height: 52px; padding-top: 4px; padding-bottom: 4px; }
+.toolbar.rows { flex-wrap: wrap; justify-content: center; }
+/* Your polish tools folded into one button with a list. */
+.tool-group { position: relative; display: inline-flex; }
+.tool-group > .tool-btn { position: relative; }
+.tool-group-mark { position: absolute; right: 2px; bottom: 1px; font-size: 8px; line-height: 1; color: var(--text-3); }
+.tool-group-list { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 95; display: flex; flex-direction: column; min-width: 190px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(28, 25, 23, 0.18); }
+.tool-group-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: var(--text); text-align: left; cursor: pointer; }
+.tool-group-item:hover, .tool-group-item.on { background: var(--muted-fill); }
+.tool-group-item .tool-group-name { flex: 1; }
+.tool-group-item kbd { font-size: 11px; color: var(--text-3); font-family: inherit; }
 .tool-options { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 2px 8px rgba(28, 25, 23, 0.06); white-space: nowrap; font-size: 12px; color: var(--text-2); z-index: 3; max-width: calc(100% - 32px); overflow-x: auto; }
 .opt-title { font-weight: 600; color: var(--text); }
 .opt-divider { width: 1px; height: 20px; background: var(--border); }

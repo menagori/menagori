@@ -175,7 +175,7 @@ Written the Mac way. On Windows and Linux, ⌘ is **Ctrl**, ⌥ is **Alt** and �
 | V / A / P / E / N / W / R / T / M / K / L / J / Q / D | Select, Point select, Pen, Erase, Pencil, Width, Shapes, Text, Shape builder, Assistant, Low-poly, Pose, Polish, Drawing area |
 | ⇧N | Motion pencil: draw the path the selected layers follow, at the speed you draw (Animate view) |
 | ⇧Q | Motion tool: drag across the timeline, then a script changes the motion there (Animate view) |
-| ⇧1 … ⇧5 | Your polish tools (in toolbar order); Enter runs the one in use |
+| ⇧1 … ⇧5 | Your polish tools (in toolbar order; in a narrow window they fold into one button); Enter runs the one in use |
 | 1–9 / 0 | Draw with drawing assistant 1–9 / with none (free drawing) |
 | Alt (Extend tool) | Switch between Extend and Shorten while held |
 | L (Low-poly tool) | Switch between Connect (drag draws a line) and Move (drag moves points and sides) |

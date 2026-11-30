@@ -165,6 +165,9 @@ Settings in px are screen pixels (`unit`), so they feel the same at any zoom.
 
 ## Polish tools
 
+In a narrow window the top bar folds them into one button with a list (see
+[editor-ui](editor-ui.md) → the top bar); ⇧1 … ⇧5 still pick them.
+
 Up to five scripts or recipes as tools of their own (`state/polishTools.ts`, stored in
 `velori.polishTools.v1`): `{ id: 'ptool1'…'ptool5', item, name, icon, scope, values }`.
 

@@ -12,7 +12,16 @@ Open…, Save, Add animation / Make still…; the lesson count sits on the logo.
 the **Draw | Animate** switch (animated projects), tools, undo/redo, tablet mode, full screen,
 Add animation (stills), Import SVG, Use in FoxPack (Animate; in Draw when Settings turn it on), Export). The bar fits narrow windows: below 1500 px the tool buttons are 30 px wide, below
 1400 px the logo loses its name and Import SVG its label (`.btn-label`); the project name's width
-follows the window (`clamp`). · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
+follows the window (`clamp`). The name field is as wide as the name (`ch`, at most min(240 px,
+18vw)); the top bar is never wider than the window (`max-width: 100vw`, even below the app's
+minimum width). When the tools still don't fit, the toolbar measures the room the rest of the
+top bar *needs* (a `ResizeObserver`; the name area grows to fill spare room, so its contents are
+measured, not its box) and
+`core/toolbarLayout.ts` decides: first your polish tools (after Polish, 2 or more) fold into one
+button (`.tool-group`: it shows the one in use, or the first; its list has their names and ⇧
+keys), then the toolbar wraps onto rows of equal length (`.toolbar.rows`; the top bar gets
+`.toolbar-rows` and grows). Below the app's minimum width (1100 px) the panels scroll sideways, the top bar
+stays on screen. · Tools (`Tools.tsx`, left) · Layers (`LayersPanel.tsx`) · Canvas (`Canvas.tsx`) ·
 Properties (`PropertiesPanel.tsx`, right) · Timeline (`Timeline.tsx`, bottom; `GraphEditor.tsx`
 when switched to Curves).
 

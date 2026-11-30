@@ -3,7 +3,7 @@ import { DEFAULT_STYLE_PARTS, STYLE_PARTS } from '../core/style';
 import type { StylePart } from '../core/style';
 import { PolishSettings, openPolishSettings } from './PolishOverlay';
 import { getRecipe, runPolishItem, usePolishPrefs } from './polishPrefs';
-import { polishToolById, updatePolishTool, usePolishTools } from '../state/polishTools';
+import { isPolishTool, polishToolById, updatePolishTool, usePolishTools } from '../state/polishTools';
 import type { PolishTool } from '../state/polishTools';
 import { isRecipeId } from '../core/polish/recipes';
 import { runPolish } from '../state/polish';
@@ -14,7 +14,8 @@ import { MotionSettings } from './MotionOverlay';
 import { MOTION_SCRIPTS, motionScript } from '../core/motionScripts/index';
 import { motionScopeText, openMotionCheck, runMotion } from '../state/motion';
 import { useLearn } from '../learn/learnStore';
-import { useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { toolbarLayout } from '../core/toolbarLayout';
 import { createPortal } from 'react-dom';
 import { chainNow, flipBend, makeRig } from '../state/pose';
 import { hasRig } from './PoseOverlay';
@@ -193,24 +194,99 @@ export function Toolbar() {
   const prefs = useViewPrefs();
   const lesson = !!useLearn().active;
   const all = useAllTools();
+  const navRef = useRef<HTMLElement>(null);
+  const [layout, setLayout] = useState<{ group: boolean; perRow: number | null }>({ group: false, perRow: null });
+  const [groupOpen, setGroupOpen] = useState(false);
+  const shown = all.filter((t) => !t.modeOf && itemShown(toolKey(t.id), s, prefs, lesson));
+  const polish = shown.filter((t) => isPolishTool(t.id));
+  const total = shown.length, polishCount = polish.length;
+
+  // Measure the room left by the rest of the top bar (and again whenever it changes size).
+  useLayoutEffect(() => {
+    const nav = navRef.current, header = nav?.closest('.topbar') as HTMLElement | null;
+    if (!nav || !header) return;
+    const measure = () => {
+      const cs = getComputedStyle(header);
+      const kids = [...header.children] as HTMLElement[];
+      // What the other parts need, not what they take: the name area grows to fill spare room.
+      const need = (el: HTMLElement): number => {
+        const st = getComputedStyle(el);
+        if (st.display !== 'flex' || parseFloat(st.flexGrow) === 0) return el.offsetWidth;
+        const inner = ([...el.children] as HTMLElement[]).filter((c) => c.offsetWidth > 0);
+        return inner.reduce((s, c) => s + c.offsetWidth, 0) + (parseFloat(st.columnGap) || 0) * Math.max(0, inner.length - 1) + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight);
+      };
+      const others = kids.filter((c) => c !== nav).reduce((sum, c) => sum + need(c), 0);
+      const gaps = (parseFloat(cs.columnGap) || 0) * Math.max(0, kids.filter((c) => c.offsetWidth > 0).length - 1);
+      const avail = header.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - others - gaps;
+      const btn = nav.querySelector<HTMLElement>('.tool-btn');
+      const next = toolbarLayout(avail, (btn?.offsetWidth ?? 36) + 2, total, polishCount);
+      setLayout((l) => (l.group === next.group && l.perRow === next.perRow ? l : next));
+      header.classList.toggle('toolbar-rows', next.perRow !== null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(header);
+    for (const c of header.children) if (c !== nav) ro.observe(c);
+    return () => ro.disconnect();
+  }, [total, polishCount]);
+
+  // The fold's list closes on a click elsewhere.
+  useEffect(() => {
+    if (!groupOpen) return;
+    const close = (e: PointerEvent) => { if (!(e.target as Element)?.closest?.('.tool-group')) setGroupOpen(false); };
+    window.addEventListener('pointerdown', close, true);
+    return () => window.removeEventListener('pointerdown', close, true);
+  }, [groupOpen]);
+
+  const button = (t: ToolDef, extra = '') => {
+    const on = tool === t.id || TOOLS.some((m) => m.modeOf === t.id && m.id === tool);
+    return (
+      <button
+        key={t.id}
+        type="button"
+        className={`tool-btn${on ? ' on' : ''}${extra}`}
+        aria-label={`${t.label} (${t.key})`}
+        aria-pressed={on}
+        title={`${t.label} (${t.key})`}
+        onClick={() => { setTool(t.id); setGroupOpen(false); }}
+      >
+        <ToolGlyph t={t} shapeIcon={SHAPE_ICONS[toolOptions.shape]} />
+      </button>
+    );
+  };
+  const folded = layout.group && polishCount >= 2;
+  const current = polish.find((t) => t.id === tool);
+  const items: React.ReactNode[] = [];
+  for (const t of shown) {
+    if (folded && isPolishTool(t.id)) {
+      if (t !== polish[0]) continue;
+      // One button for all your polish tools: it shows the one in use (or the first) and opens the list.
+      const face = current ?? polish[0];
+      items.push(
+        <span key="polish-tools" className="tool-group">
+          <button type="button" className={`tool-btn${current ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={groupOpen} aria-label={`Your polish tools (${polishCount})`} title={`Your polish tools (${polishCount}): ⇧1 … ⇧${polishCount}`} onClick={() => setGroupOpen((o) => !o)}>
+            <ToolGlyph t={face} />
+            <span className="tool-group-mark" aria-hidden="true">▾</span>
+          </button>
+          {groupOpen && (
+            <span className="tool-group-list" role="menu" aria-label="Your polish tools">
+              {polish.map((p) => (
+                <button key={p.id} type="button" role="menuitem" className={`tool-group-item${tool === p.id ? ' on' : ''}`} onClick={() => { setTool(p.id); setGroupOpen(false); }}>
+                  <ToolGlyph t={p} size={16} /> <span className="tool-group-name">{p.label}</span> <kbd>{p.key}</kbd>
+                </button>
+              ))}
+            </span>
+          )}
+        </span>,
+      );
+      continue;
+    }
+    items.push(button(t));
+  }
+  const style = layout.perRow ? { width: layout.perRow * ((navRef.current?.querySelector<HTMLElement>('.tool-btn')?.offsetWidth ?? 36) + 2) + 4 } : undefined;
   return (
-    <nav className="toolbar" aria-label="Tools">
-      {all.filter((t) => !t.modeOf && itemShown(toolKey(t.id), s, prefs, lesson)).map((t) => {
-        const on = tool === t.id || TOOLS.some((m) => m.modeOf === t.id && m.id === tool);
-        return (
-        <button
-          key={t.id}
-          type="button"
-          className={`tool-btn${on ? ' on' : ''}`}
-          aria-label={`${t.label} (${t.key})`}
-          aria-pressed={on}
-          title={`${t.label} (${t.key})`}
-          onClick={() => setTool(t.id)}
-        >
-          <ToolGlyph t={t} shapeIcon={SHAPE_ICONS[toolOptions.shape]} />
-        </button>
-        );
-      })}
+    <nav ref={navRef} className={`toolbar${layout.perRow ? ' rows' : ''}`} aria-label="Tools" style={style}>
+      {items}
     </nav>
   );
 }

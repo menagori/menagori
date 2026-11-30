@@ -36,6 +36,8 @@ export function TopBar() {
         <input
           id="project-name"
           className="name-input"
+          // As wide as the name (a long one scrolls inside), so the top bar keeps its room for the tools.
+          style={{ width: `${Math.min(28, Math.max(6, Array.from(name).length + 1))}ch` }}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => (name.trim() ? renameProject(name) : setName(project.name))}
