@@ -93,7 +93,7 @@ export function setTool(tool: ToolId): void {
   const was = getState().tool;
   const polishing = tool === 'polish' || isPolishTool(tool);
   // Leaving the Motion tool lets go of its time lasso, menu and preview.
-  const motionOff = tool !== 'motiontool' ? { motionLasso: null, motionMenu: null, motionPreview: null } : {};
+  const motionOff = tool !== 'motiontool' ? { motionLasso: null, motionMenu: null, motionPreview: null, motionCheck: null } : {};
   setUi({ tool, selectedPoints: [], ...(was !== tool ? { prevTool: was } : {}), ...(!polishing ? { polishLasso: null } : {}), ...(tool !== 'polish' ? { polishMenu: false } : {}), ...motionOff });
 }
 

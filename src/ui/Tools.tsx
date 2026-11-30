@@ -12,7 +12,7 @@ import { itemShown, toolKey, useViewPrefs } from './viewItems';
 import { motionOptions, motionTargets } from './MotionSketchOverlay';
 import { MotionSettings } from './MotionOverlay';
 import { MOTION_SCRIPTS, motionScript } from '../core/motionScripts/index';
-import { motionScopeText, runMotion } from '../state/motion';
+import { motionScopeText, openMotionCheck, runMotion } from '../state/motion';
 import { useLearn } from '../learn/learnStore';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -640,7 +640,8 @@ export function ToolOptionsBar() {
           </label>
           {chosen !== 'ask' && <MotionSettings id={chosen} />}
           {again && <button type="button" className="btn-chip" title={`Run ${motionScript(again)?.name} on ${motionScopeText()}`} onClick={() => runMotion(again)}>{chosen !== 'ask' ? 'Run' : 'Run again'}</button>}
-          <button type="button" className="btn-chip" title="The menu of motion scripts" onClick={() => { const r = document.querySelector('.timeline')?.getBoundingClientRect(); setUi({ motionMenu: { left: Math.max(8, (r?.right ?? window.innerWidth) - 340), top: Math.max(60, (r?.top ?? 500) - 440) } }); }}>Scripts…</button>
+          <button type="button" className="btn-chip" title="The menu of motion scripts" onClick={() => { const r = document.querySelector('.timeline')?.getBoundingClientRect(); setUi({ motionMenu: { left: Math.max(8, (r?.right ?? window.innerWidth) - 340), top: Math.max(60, (r?.top ?? 500) - 440) }, motionCheck: null }); }}>Scripts…</button>
+          <button type="button" className="btn-chip" title="Look over the whole animation for pops, flashing, keys between frames, lockstep moves and jumps at the loop, each with a fix" onClick={() => { const r = document.querySelector('.timeline')?.getBoundingClientRect(); openMotionCheck({ left: Math.max(8, (r?.right ?? window.innerWidth) - 380), top: Math.max(60, (r?.top ?? 500) - 440) }); }}>Check</button>
           <Hint>{scope === 'range' ? 'Drag across layers and a stretch of time in the timeline, then pick a script · Shift-drag adds layers, Alt-drag takes them away · Esc lets go' : `${motionScopeText()} · Scripts… or Run`}</Hint>
         </>
       );

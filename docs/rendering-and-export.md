@@ -208,6 +208,8 @@ Feature hooks inside the draw list: width profiles become filled outlines
 - `core/suggest.ts`: "Where the bytes go" and changes that need the user's say (light draw-on,
   rectangle morph → Width/Height, simplify, line up keys, fewer keyframes via
   `core/keyReduce.ts`), each measurable before applying.
+- Flashing: the Export window lists fast flashing first (`flashFindings` from `core/motionCheck.ts`,
+  see [motion-scripts](motion-scripts.md) → Motion check), for every moving format.
 - Visual check (`core/visualCheck.ts` + `ui/visualCheck.ts`): renders before/after at chosen
   moments and compares pixels, ignoring anti-aliased edge noise. Optimize and suggestion
   previews run it; "checked, not trusted" is the principle.

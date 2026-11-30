@@ -20,6 +20,7 @@ import type { ShapeKind, ShapeOptions } from '../core/shapes';
 import { LINE_STROKE, SHAPE_FILL } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
 import type { Assistant, AssistantKind, DrawingSettings, Project, SceneNode, ShapeLook, Vec } from '../core/types';
+import type { MotionFinding } from '../core/motionCheck';
 import { cleanDrawing } from '../core/projectFile';
 import { copyLayers, shareUnchanged } from '../core/share';
 
@@ -264,6 +265,8 @@ export interface EditorState {
   motionMenu: { left: number; top: number } | null;
   motionLast: string | null;
   motionPreview: { nodes: SceneNode[]; times: number[]; note?: string } | null;
+  /** Motion tool: the Motion check's findings and where its list is (null: closed). */
+  motionCheck: { findings: MotionFinding[]; left: number; top: number } | null;
   /** Polish: the steps recorded so far while Record is on (null: not recording). */
   polishRecording: { script: string; values: Record<string, number | boolean | string> }[] | null;
   /** The custom script editor is open: a custom script's id, or 'new'. */
@@ -361,6 +364,7 @@ let state: EditorState = {
   motionMenu: null,
   motionLast: null,
   motionPreview: null,
+  motionCheck: null,
   polishMenu: false,
   polishLast: null,
   leftTab: 'layers',
@@ -783,7 +787,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   rememberCurrentId(projectId);
   pending = null;
   lastScoped = null;
-  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, motionLasso: null, motionMenu: null, motionPreview: null, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, ...drawingPatch(project, state), time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
+  state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, motionLasso: null, motionMenu: null, motionPreview: null, motionCheck: null, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, ...drawingPatch(project, state), time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };
   scheduleAutosave();
   emit();
 }

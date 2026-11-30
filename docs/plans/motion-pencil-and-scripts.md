@@ -1,6 +1,6 @@
 # Plan: Motion pencil and motion scripts
 
-Status: **Phases 1, 1b, 2, 3 and 4 built** (2026-11-30; Phase 4: see [animation-features.md](../animation-features.md) → My effects and my curves; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
+Status: **Phases 1 to 5 built** (2026-11-30; Phase 5: see [motion-scripts.md](../motion-scripts.md) → Motion check; Phase 4: see [animation-features.md](../animation-features.md) → My effects and my curves; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
 Motion pencil). Decided with the owner: the Motion pencil is **its own tool** on **⇧N**, not a
 Pencil mode; recording past the end **extends the animation**; motion scripts get **a separate
 Motion tool** on **⇧Q** with its own menu, not a side of the Polish menu. Decided while building
@@ -35,7 +35,13 @@ Decided while building Phase 4: effects are relative to the layer's resting look
 with no animation), not to where it starts, so a saved entrance lands any layer in its own
 place; Length / Distance / Strength / Flip are one set of settings for the whole Mine tab (not
 per effect); a rest of 0 keeps a factor property as an offset; outlines and gradients are not
-saved; curves and effects are shared as two separate file kinds. When a phase ships, move what it built into
+saved; curves and effects are shared as two separate file kinds.
+Decided while building Phase 5: the check lives in the Motion tool's bar (**Check**) and the
+Export window warns about flashing; flashing gets its own fix script, **Soften flashing** (Smooth
+motion keeps its edges too exactly to stop it), and flashing is judged by opacity and colour keys
+against the background, not by rendering; fix ranges run from key to key or frame to frame so a
+fix never adds keys between frames; pops are not looked for on tracks keyed every frame; red
+flashes are not checked apart. When a phase ships, move what it built into
 [animation-features.md](../animation-features.md) (and [editor-ui.md](../editor-ui.md) for the
 tool and the timeline), and mark the phase done here.
 (Index: [CLAUDE.md](../../CLAUDE.md). Builds on [polish.md](../polish.md): the same contract,
@@ -334,7 +340,7 @@ script on just that range:
 | 2 ✓ | (built) Motion tool, time lasso, `MotionScript` contract, `applyMotion`, preview, the Motion menu (shared menu code made generic); scripts Smooth motion, Stagger, Overshoot, On twos | new `docs/motion-scripts.md`; README (tool, key); lesson "Polish the motion"; example 34 (before / after) |
 | 3 ✓ | (built) The rest of §3.5, but Makers, Follow-through, Walk cycle and the Timing commands (see status) | motion-scripts.md |
 | 4 ✓ | (built) Save as effect, My curves | animation-features, lessons tip |
-| 5 | Motion check | rendering-and-export (next to Optimize) |
+| 5 ✓ | (built) Motion check | rendering-and-export (next to Optimize) |
 | 6 | Motion recipes, Record, from History | motion-scripts.md |
 | 7 | Custom motion scripts | motion-scripts.md |
 | 8 | Custom generators | architecture (generators) |

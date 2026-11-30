@@ -8,6 +8,9 @@ import { pushRecent } from '../core/polish/recipes';
 import { walk } from '../core/tree';
 import type { SceneNode } from '../core/types';
 import { edit, getState, setUi, showToast } from './store';
+import { checkMotion } from '../core/motionCheck';
+import type { MotionFinding } from '../core/motionCheck';
+import { loopSeamless } from './actions';
 
 /** What the scripts work on now: layer ids and a stretch of time, or null (with why). */
 export function motionScope(s = getState()): { ids: string[]; start: number; end: number } | { none: string } {
@@ -56,13 +59,16 @@ function noteRecent(id: string) {
 
 // ---------- Run and preview ----------
 
-/** Runs a script on the current scope: one undo step, then a toast with what it did. */
-export function runMotion(id: string): void {
+/**
+ * Runs a script on the current scope: one undo step, then a toast with what it did. `override`:
+ * settings to use instead of the user's (a Motion check fix).
+ */
+export function runMotion(id: string, override?: Record<string, number | boolean | string>): void {
   const sc = motionScript(id);
   if (!sc) return;
   const scope = motionScope();
   if ('none' in scope) { showToast(scope.none); return; }
-  const values = motionValuesNow(id);
+  const values = override ? motionValues(sc, override) : motionValuesNow(id);
   let note: string | undefined, changed = 0;
   edit((draft) => {
     const r = computeMotion(draft, sc, scope.ids, { start: scope.start, end: scope.end }, values);
@@ -120,3 +126,33 @@ export function motionScopeText(): string {
   return `${n} layer${n === 1 ? '' : 's'}, ${sc.start.toFixed(2)}–${sc.end.toFixed(2)} s`;
 }
 
+
+// ---------- Motion check ----------
+
+/** Checks the animation and opens the list of findings at `at` (screen px). */
+export function openMotionCheck(at: { left: number; top: number }): void {
+  const s = getState();
+  const findings = checkMotion(s.project, { loops: s.loop });
+  setUi({ motionCheck: { findings, ...at }, motionMenu: null, motionPreview: null });
+}
+
+/** Checks again (after a fix), keeping the list where it is. */
+function recheck(): void {
+  const s = getState();
+  if (s.motionCheck) setUi({ motionCheck: { ...s.motionCheck, findings: checkMotion(s.project, { loops: s.loop }) } });
+}
+
+/** Shows what a finding is about: its layers selected, its stretch marked, the playhead on it. */
+export function showFinding(f: MotionFinding): void {
+  const o = getState().toolOptions;
+  setUi({ selectedId: f.ids[0], selectedIds: [...f.ids], motionLasso: { ids: [...f.ids], from: f.start, to: f.end }, toolOptions: { ...o, motionScope: 'range' }, time: f.start, playing: false });
+}
+
+/** Runs a finding's fix on exactly its layers and stretch of time (one undo step), then checks again. */
+export function fixFinding(f: MotionFinding): void {
+  if (!f.fix) return;
+  if ('action' in f.fix) { loopSeamless(f.ids); recheck(); return; }
+  showFinding(f);
+  runMotion(f.fix.script, f.fix.values ?? {});
+  recheck();
+}

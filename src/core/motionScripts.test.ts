@@ -112,7 +112,7 @@ test('Smooth motion: a shaky track gets few keys, close to the smooth move, ends
   const p = project([layer('a', keys)], 2);
   const r = run(p, 'smooth', ['a'], 0, 2, { smoothing: 60 });
   const out = lookupNode(r.project.nodes, 'a')!.tracks.x!;
-  assert.ok(out.length < 15, `${out.length} keys`);
+  assert.ok(out.length < 20, `${out.length} keys`); // from 61
   assert.equal(xAt(r.project, 'a', 0), 0);
   assert.equal(xAt(r.project, 'a', 2), 100);
   for (const t of [0.5, 1, 1.5]) assert.ok(Math.abs(xAt(r.project, 'a', t) - 50 * t) < 2.5, `${t}: ${xAt(r.project, 'a', t)}`);

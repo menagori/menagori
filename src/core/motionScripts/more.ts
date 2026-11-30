@@ -33,6 +33,33 @@ function bezierWithSlopes(s0: number, s1: number): Bezier {
 
 // ---------- Fix pops ----------
 
+/**
+ * The keys (indexes, never the first or last) where a number track's speed jumps: the speed
+ * arriving and the speed leaving (from the easings' slopes) differ by more than `limit` of the
+ * faster one. Holds and two keys on one moment are left out.
+ */
+export function popIndices(keys: Keyframe[], limit: number): number[] {
+  const out: number[] = [];
+  // Slow moments don't count: at the top of a smooth swing the speed turns round between two
+  // keys a frame apart, which is no pop. Speeds under a quarter of the track's fastest are left.
+  let fastest = 0;
+  for (let i = 1; i < keys.length; i++) {
+    const dt = keys[i].time - keys[i - 1].time;
+    if (dt > 1e-6 && typeof keys[i].value === 'number') fastest = Math.max(fastest, Math.abs((keys[i].value as number) - (keys[i - 1].value as number)) / dt);
+  }
+  for (let i = 1; i < keys.length - 1; i++) {
+    const a = keys[i - 1], k = keys[i], b = keys[i + 1];
+    if (typeof k.value !== 'number' || a.easing === 'hold' || k.easing === 'hold') continue;
+    const T1 = k.time - a.time, T2 = b.time - k.time;
+    if (T1 < 1e-6 || T2 < 1e-6) continue;
+    const D1 = (k.value as number) - (a.value as number), D2 = (b.value as number) - (k.value as number);
+    const vIn = (D1 / T1) * easeSlopes(a).s1, vOut = (D2 / T2) * easeSlopes(k).s0;
+    const top = Math.max(Math.abs(vIn), Math.abs(vOut));
+    if (top > 1e-9 && top >= 0.25 * fastest && Math.abs(vIn - vOut) / top > limit) out.push(i);
+  }
+  return out;
+}
+
 export const fixPops: MotionScript = {
   id: 'fix-pops',
   name: 'Fix pops',
@@ -50,16 +77,11 @@ export const fixPops: MotionScript = {
         // Motion path curves: their speed is along the curve, not per track.
         if ((prop === 'x' || prop === 'y') && (hasHandles(keys) || hasHandles(t.tracks[prop === 'x' ? 'y' : 'x'] ?? []))) continue;
         let any = false;
-        for (let i = 1; i < keys.length - 1; i++) {
+        for (const i of popIndices(keys, limit)) {
           const a = keys[i - 1], k = keys[i], b = keys[i + 1];
           if (!strictlyInside(k.time, start, end)) continue;
-          if (a.easing === 'hold' || k.easing === 'hold') continue;
           const T1 = k.time - a.time, T2 = b.time - k.time;
           const D1 = (k.value as number) - (a.value as number), D2 = (b.value as number) - (k.value as number);
-          if (T1 < 1e-6 || T2 < 1e-6) continue;
-          const vIn = (D1 / T1) * easeSlopes(a).s1, vOut = (D2 / T2) * easeSlopes(k).s0;
-          const top = Math.max(Math.abs(vIn), Math.abs(vOut));
-          if (top < 1e-9 || Math.abs(vIn - vOut) / top <= limit) continue;
           // The speed through the key: the average move around it, or 0 where it turns back or rests.
           const v = D1 * D2 > 0 ? (D1 + D2) / (T1 + T2) : 0;
           if (Math.abs(D1) > 1e-9) { a.bezier = bezierWithSlopes(easeSlopes(a).s0, (v * T1) / D1); a.easing = 'custom'; }
@@ -465,3 +487,48 @@ export const desync: MotionScript = {
   },
 };
 
+
+// ---------- Soften flashing ----------
+
+const FLASH_PROPS: PropName[] = ['opacity', 'fillOpacity'];
+
+export const softenFlashing: MotionScript = {
+  id: 'soften-flashing',
+  name: 'Soften flashing',
+  tip: 'Calms fast flashing (a seizure risk): opacity that flips faster than about 3 times a second is averaged out into a gentle change',
+  settings: [],
+  run({ range: { start, end }, fps, targets }) {
+    // A Gaussian this wide leaves under a tenth of a full on / off swing at 3 flashes a second.
+    const sigma = 0.12, blend = 0.1;
+    const set: MotionResult['set'] = [];
+    let tracks = 0;
+    for (const t of targets) {
+      for (const prop of numberTracks(t, start, end, FLASH_PROPS)) {
+        const keys = t.tracks[prop]!;
+        const at = sampler(t.node, prop);
+        const ts: number[] = [start];
+        for (let f = Math.ceil(start * fps + 1e-6); f / fps < end - 1e-6; f++) ts.push(f / fps);
+        ts.push(end);
+        // Read a little past the range too, so the average near the edges is fair.
+        const sm = ts.map((ti) => {
+          let w = 0, s = 0;
+          for (let d = -3 * sigma; d <= 3 * sigma + 1e-9; d += 1 / (2 * fps)) { const g = Math.exp(-0.5 * (d / sigma) ** 2); w += g; s += g * at(ti + d); }
+          return s / w;
+        });
+        // The two ends stay exactly (the motion outside joins on), reached within a tenth of a second.
+        const out: Keyframe[] = ts.map((ti, i) => {
+          // Eased in and out of the blend, so joining the motion outside makes no jump in speed.
+          const u = Math.min(1, Math.min(ti - start, end - ti) / blend), edge = u * u * (3 - 2 * u);
+          const v = at(ti) + (sm[i] - at(ti)) * edge;
+          return { id: newId('k'), time: r6(ti), value: Math.round(v * 1000) / 1000, easing: 'linear' };
+        });
+        const first = keys.find((k) => Math.abs(k.time - start) < EDGE_EPS), last = keys.find((k) => Math.abs(k.time - end) < EDGE_EPS);
+        if (first) out[0] = { ...out[0], id: first.id };
+        if (last) out[out.length - 1] = { ...last };
+        set.push({ id: t.id, prop, keys: [...keys.filter((k) => k.time < start - EDGE_EPS), ...out, ...keys.filter((k) => k.time > end + EDGE_EPS)] });
+        tracks++;
+      }
+    }
+    return { set, note: tracks ? 'Flashing softened' : 'Nothing fades in or out here: Soften flashing works on Opacity' };
+  },
+};

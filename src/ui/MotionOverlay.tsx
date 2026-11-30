@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MOTION_GROUPS, motionScript } from '../core/motionScripts/index';
 import { matchesSearch, openGroupIds } from '../core/polish/recipes';
-import { motionRecent, motionScopeText, motionValuesNow, previewMotion, runMotion, setMotionValue } from '../state/motion';
+import { fixFinding, motionRecent, motionScopeText, motionValuesNow, previewMotion, runMotion, setMotionValue, showFinding } from '../state/motion';
 import { setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { NodeList } from './SceneSvg';
@@ -150,5 +150,33 @@ export function MotionPreviewGhosts() {
         </g>
       ))}
     </g>
+  );
+}
+
+/** The Motion check's findings: what was found, Show (select and mark it) and Fix (run its script there). */
+export function MotionCheckPanel() {
+  const { motionCheck, tool } = useEditor();
+  if (tool !== 'motiontool' || !motionCheck) return null;
+  const { findings, left, top } = motionCheck;
+  return createPortal(
+    <div className="polish-menu motion-check" style={{ left, top }} role="dialog" aria-label="Motion check" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="polish-menu-head">
+        <b>Motion check</b>
+        <span className="spacer" />
+        <button type="button" className="icon-btn small" aria-label="Close" onClick={() => setUi({ motionCheck: null })}><Icon d={ICONS.close} size={14} /></button>
+      </div>
+      {!findings.length && <p className="polish-empty">Nothing to fix: no pops, flashing, keys between frames, lockstep moves or jumps at the loop.</p>}
+      {findings.map((f, i) => (
+        <div key={`${f.kind}-${i}`} className={`check-row${f.level === 'warn' ? ' warn' : ''}`}>
+          <span className="check-icon" aria-hidden="true">{f.level === 'warn' ? '⚠' : '•'}</span>
+          <span className="check-text">{f.text}</span>
+          <span className="check-btns">
+            <button type="button" className="btn-chip small" title="Select it and mark the stretch of time in the timeline" onClick={() => showFinding(f)}>Show</button>
+            {f.fix && <button type="button" className="btn-chip small on" title={`${f.fix.label}: just these layers and this stretch of time (⌘Z undoes it)`} onClick={() => fixFinding(f)}>{f.fix.label}</button>}
+          </span>
+        </div>
+      ))}
+    </div>,
+    document.body,
   );
 }

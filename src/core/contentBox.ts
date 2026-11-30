@@ -159,3 +159,19 @@ export function fitPlan(project: Project, margin = 0): { width: number; height: 
   // Smaller than the smallest artboard: centred in it.
   return { width, height, dx: -x0 + m + Math.round((width - w) / 2), dy: -y0 + m + Math.round((height - h) / 2) };
 }
+
+/** Each layer's box on the artboard at time t (groups and the layers inside them), by id. */
+export function layerBoxes(project: Project, t: number): Map<string, Box> {
+  const out = new Map<string, Box>();
+  const visit = (items: DrawItem[], m: Mat2D) => {
+    for (const it of items) {
+      if (it.kind === 'layer') {
+        const b = itemBox(it, m);
+        if (b) out.set(it.id, b);
+        visit(it.body, mulMat(m, layerMatrix(it)));
+      } else if ('body' in it && Array.isArray(it.body)) visit(it.body, m);
+    }
+  };
+  visit(drawList(project, t).items, IDENTITY);
+  return out;
+}

@@ -810,6 +810,13 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .lowpoly-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* Pose tool / skeleton (PoseOverlay). */
 .pose-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.motion-check { width: 360px; }
+.check-row { display: grid; grid-template-columns: 14px 1fr; gap: 2px 6px; padding: 6px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; }
+.check-row + .check-row { border-top: 1px solid var(--border); border-radius: 0; }
+.check-row.warn { background: #fef3c7; border-radius: 8px; }
+.check-icon { color: var(--text-3); }
+.check-row.warn .check-icon { color: #b45309; }
+.check-btns { grid-column: 2; display: flex; gap: 6px; }
 .my-curves { margin-top: 8px; font-size: 12px; }
 .my-curves-head { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
 .my-curves-head > span { flex: 1; font-weight: 600; }

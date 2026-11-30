@@ -1,3 +1,4 @@
+import { flashFindings } from '../core/motionCheck';
 import { PlotWizard } from './PlotWizard';
 import { isStill } from '../core/projectMode';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -96,6 +97,8 @@ export function ExportDialog() {
     return oneClip ? clipProject(base, oneClip) : base;
   }, [exportOpen, project, onlySelected, selectedIds, oneClip]);
 
+  // Fast flashing is checked while the window is open (a hook: before the early return).
+  const flashing = useMemo(() => (exportOpen ? flashFindings(project) : []), [exportOpen, project]);
   if (!exportOpen) return null;
 
   const raster = format !== 'svg' && format !== 'svg-still' && format !== 'lottie';
@@ -104,6 +107,8 @@ export function ExportDialog() {
   const svgFormat = format === 'svg' || format === 'svg-still';
   const names: SvgNames = svgFormat ? (keepNames ? (devNames ? 'dev' : 'ids') : 'off') : format === 'lottie' && devNames ? 'dev' : 'off';
   const notes = exportCheck(project, format, names);
+  // Fast flashing is a seizure risk in every moving format: say so before it goes out.
+  if (!still) for (const f of flashing) notes.unshift(`⚠ ${f.text}. The Motion tool's Check (⇧Q) can soften it.`);
   if (format === 'webm' && transparent) notes.push('Transparent WebM plays in Chrome, Edge and Firefox. Safari shows a black background; give Safari users WebP or APNG.');
   const frames = Math.round(project.duration * project.fps);
   // Custom width: any size, height follows the artboard's shape.

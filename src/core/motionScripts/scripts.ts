@@ -61,7 +61,8 @@ export const smoothMotion: MotionScript = {
         const keys = t.tracks[prop]!;
         if (keys.filter((k) => k.time > start - EDGE_EPS && k.time < end + EDGE_EPS).length < 3) continue;
         const at = sampler(t.node, prop);
-        const ts = frames(start, end, Math.max(fps, 60));
+        // On frames (finer would leave keys between frames, which can't be seen).
+        const ts = frames(start, end, fps);
         const raw = ts.map(at);
         // Gaussian smoothing over time; the two ends stay exactly where they were.
         const sm = ts.map((ti, i) => {

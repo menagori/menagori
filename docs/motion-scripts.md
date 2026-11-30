@@ -1,8 +1,9 @@
 # Motion tool (⇧Q) and motion scripts
 
 One-click changes to animation, the way polish scripts change drawings: drag across layers and a
-stretch of time in the timeline (the **time lasso**), then pick a script: 14 of them in three
-groups (Tidy up, Feel alive, Many layers). Every script writes ordinary keyframes, so every output (draw list,
+stretch of time in the timeline (the **time lasso**), then pick a script: 15 of them in three
+groups (Tidy up, Feel alive, Many layers). **Check** looks the whole animation over for
+problems, each with a fix (§ Motion check). Every script writes ordinary keyframes, so every output (draw list,
 SceneSvg, animated SVG, Lottie, FoxPack) needs nothing new. Example: `34-motion-scripts` (each
 script on the same move). The plan and what comes next (more scripts, Save as effect, Motion
 check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts.md](plans/motion-pencil-and-scripts.md).
@@ -14,7 +15,9 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 | `core/motionScripts/types.ts` | `MotionScript` (id, name, tip, `settings: SettingSpec[]` (the polish spec), pure `run`), `MotionInput` (range, fps, duration, targets, values), `MotionTarget` (id, name, a copy of the layer `node` with its own tracks split at the edges, `tracks`, `order` in the Layers panel (top first), `at`: its pivot on the artboard at the start), `MotionResult` (`set`: whole new tracks, `duration`, `note`) |
 | `core/motionScripts/run.ts` | `motionTargets` (the input: each layer copied, `splitNodeAt` at both edges), `computeMotion` (runs a script; keeps only tracks that really change, compared without key ids), `runMotionScript` (the same on a copy of the project: previews), `writeResult` (sorted tracks, an empty list removes one, a longer duration rounded up to 0.1 s) |
 | `core/motionScripts/scripts.ts` | Smooth motion, Stagger, Overshoot, On twos, and the helpers the others use (`numberTracks`, `sampler`, `frames`, `seeded`, `num` / `str`) |
-| `core/motionScripts/more.ts` | Fix pops, Snap to frames, Even speed, Fewer keyframes, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync |
+| `core/motionScripts/more.ts` | Fix pops (and `popIndices`, shared with the check), Snap to frames, Even speed, Fewer keyframes, Soften flashing, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync |
+| `core/motionCheck.ts` | The Motion check: `checkMotion(project, { loops })`, `flashFindings` (the Export window), `luminance`, `busiestFlashes` |
+| `core/contentBox.ts` (`layerBoxes`) | Every layer's box on the artboard at a moment (off-artboard and flash-size checks) |
 | `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers; the order in each is the menu's), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
 | `state/motion.ts` | `motionScope()` (ids + range from the scope), `runMotion(id)` (one `edit`, labelled with the script's name; a toast with its note), `previewMotion(id)` (ghosts: `motionPreview`), recent scripts (`velori.ui.motionRecent.v1`), `setMotionValue`, `motionScopeText` |
 | `ui/MotionOverlay.tsx` | `MotionMenu` (the menu), `MotionSettings` (a script's inputs), `MotionPreviewGhosts` (in the artboard, under the scene) |
@@ -74,7 +77,31 @@ or `valueAt`; they must not change the copy they read from (X then Y read the sa
 | Moving hold | A rest (two keys with one value, at least *Holds from* long, reached by a move) in range: its end key drifts on by Drift % of that move and the rest eases out. X, Y, Rotation, Scale | Drift 4 %, Holds from 0.4 s |
 | Mirror motion | The top layer (first in Layers order) is the source; the others take its moves from the range's start (their own start value + its change), flipped (left ↔ right: X and Rotation; up ↔ down: Y and Rotation) and *Later by* seconds, going round the range (keys either side of the wrap point) | Flip No, Later by 0 |
 | Desync | Per layer (seeded): a time warp `t + dt · sin(π (t − start) / span)` (dt at most Timing either way, and at most 0.3 span / π so keys can't cross) and moves scaled from the start value by 1 ± Amount; edges stay | Timing 0.12 s, Amount 10 %, Variation |
+| Soften flashing | Opacity and fill opacity in range: a Gaussian average (σ 0.12 s, sampled at half frames, reading past the range) on every frame, eased back to the exact values over 0.1 s at both edges. A full on / off swing at 3 flashes a second keeps under 8 % of its size, so nothing counts as a flash any more | — |
 | Stagger | Orders the layers (Layers order, left to right, top to bottom, from the middle out, random with a seed) and moves each one's keys from the range's start on by i × Gap, with a copy of its start key left in place so it waits there; the animation grows to fit (`result.duration`) | Gap 0.1 s, Order, Variation |
+
+## Motion check
+
+**Check** in the bar (or `openMotionCheck`) runs `checkMotion` on the user's own keys
+(`toInputView`: physics output bounces on purpose) and lists what it finds, risks first. Each
+row: **Show** (`showFinding`: selects the layers, marks the stretch as the time lasso, puts the
+playhead there) and, when there is one, its fix (`fixFinding`: the script on exactly those layers
+and that stretch, with the script's default settings plus the finding's own, one undo step;
+then the list is checked again).
+
+| Finding | When | Fix |
+|---|---|---|
+| Flashing (warning) | A leaf layer with opacity, fill opacity or colour keys (on it or a group it is in) whose luminance against the background changes by 10 % or more, both ways, more than 3 times in any second (sampled at 60 fps; `busiestFlashes`), and covers at least 2.5 % of the artboard. WCAG 2.3.1, simply: red flashes are not checked apart | Soften flashing, from 0.2 s before the first change to 0.2 s after the last, on frames |
+| Pops | `popIndices` at 60 % (Fix pops itself uses 35 %), not on curved motion paths, not on tracks keyed (nearly) every frame (`dense`: half the gaps are 2 frames or less), not at speeds under a quarter of the track's fastest | Fix pops, from the key before to the key after |
+| Keys between frames | Two keys of a track less than a frame apart (but not on one moment: that is a jump) | Snap to frames, from the key before the pair to the key after |
+| Same stop | 3+ top-level layers whose last change is on the same frame | Stagger (0.06 s, left to right) |
+| Alike | Layers whose motion is the same apart from where it starts (times, changes from the first value, easings) | Desync, or Stagger (random) when they only have two keys a track |
+| Loop jump | Only with the loop on (`EditorState.loop`): layers whose animated values differ at the start and the end | Make seamless (`loopSeamless`) |
+| Leaves | A top-level layer on the artboard at some moment (every 0.1 s) but not at the end, and not after its last moment on it | Show only (it may be an exit) |
+
+Fix ranges start and end on keys or frames, so the runner's edge split adds no key between
+frames (a fix must not cause a new finding; a test checks Fix pops and Soften flashing). The
+**Export window** lists flashing too (`flashFindings`, on the project as shown), first.
 
 ## Not here (on purpose)
 
