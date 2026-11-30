@@ -2,6 +2,8 @@ import { EASING_BEZIERS } from '../core/easing';
 import type { Bezier, EasingName } from '../core/types';
 import { setSelectedKeysBezier } from '../state/actions';
 import { beginGesture } from '../state/store';
+import { useRef } from 'react';
+import { deleteCurve, exportCurves, importCurvesFile, saveCurve, useMyCurves } from './userEffectsPrefs';
 
 const W = 236;
 const H = 210;
@@ -75,6 +77,40 @@ export function CurveEditor({ easing, bezier }: { easing: EasingName; bezier?: B
         <circle cx={toX(1)} cy={toY(1)} r={3} className="ce-end" />
       </svg>
       <div className="ce-caption">{curve ? `cubic-bezier(${curve.join(', ')})` : 'Hold: jumps at the next keyframe'}</div>
+      <MyCurves current={curve} />
+    </div>
+  );
+}
+
+/** A small picture of a curve (for the My curves chips). */
+function MiniCurve({ b }: { b: Bezier }) {
+  const x = (v: number) => 2 + v * 20, y = (v: number) => 20 - v * 16;
+  return <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={`M${x(0)} ${y(0)}C${x(b[0])} ${y(b[1])} ${x(b[2])} ${y(b[3])} ${x(1)} ${y(1)}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>;
+}
+
+/** Saved curves: save the one shown, click one to give it to the selected keys; share as a file. */
+function MyCurves({ current }: { current: Bezier | null }) {
+  const list = useMyCurves();
+  const fileRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="my-curves">
+      <div className="my-curves-head">
+        <span>My curves</span>
+        {current && <button type="button" className="btn-chip small" title="Keep this curve, to use it again on other keys (in every project)" onClick={() => saveCurve(current)}>+ Save</button>}
+        <button type="button" className="btn-chip small" title="Add curves from a .velori-curves.json file" onClick={() => fileRef.current?.click()}>Import</button>
+        {list.length > 0 && <button type="button" className="btn-chip small" title="Save your curves to a file, to share or keep" onClick={exportCurves}>Export</button>}
+        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCurvesFile(f); e.target.value = ''; }} />
+      </div>
+      {list.length > 0 && (
+        <div className="my-curves-list">
+          {list.map((c) => (
+            <span key={c.id} className="my-curve">
+              <button type="button" className="btn-chip small" title={`Give the selected keys “${c.name}”: cubic-bezier(${c.bezier.join(', ')})`} onClick={() => setSelectedKeysBezier(c.bezier, true)}><MiniCurve b={c.bezier} />{c.name}</button>
+              <button type="button" className="mini-btn" aria-label={`Delete the curve ${c.name}`} title="Delete this curve" onClick={() => deleteCurve(c.id)}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

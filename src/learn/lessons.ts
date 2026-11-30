@@ -295,7 +295,8 @@ const LESSON_LIST: Lesson[] = [
         done: (s, c) => !!sel(s) && !same(sel(s)!.tracks, byId(c.start, s.selectedId)?.tracks),
       },
       { text: 'Try another tab: **Loops** keep going for the whole animation, **Exits** leave the stage. Effects stack, so apply a second one.', target: '.fx-tabs', done: (s, c) => (sel(s)?.effects?.length ?? 0) > (byId(c.start, s.selectedId)?.effects?.length ?? 0), optional: true },
-      { text: 'To take an effect off, use **×** under **Applied effects** on the right. Press **Next** to finish.' },
+      { text: 'To take an effect off, use **×** under **Applied effects** on the right. Press **Next**.' },
+      { text: 'Made a move you like? Select its layer, open **Mine** and press **Save as effect…**: it becomes an effect of your own for any layer, with **Length**, **Distance**, **Strength** and **Flip**. Press **Next** to finish.', target: '.fx-tabs' },
     ],
   },
   {
@@ -340,6 +341,7 @@ const LESSON_LIST: Lesson[] = [
       { text: (s) => `Switch the timeline from **Bars** to **Curves**${s.tabletMode ? '' : ' (or press G)'}.`, target: '.tl-toolbar .seg[aria-label="Timeline view"]', done: (s) => s.timelineMode === 'curves' },
       { text: 'Drag a keyframe ◆ up or down to change its value, or sideways to change its time (Shift after you start: only one direction).', target: 'svg.graph', done: (s, c) => !!sel(s) && !same(sel(s)!.tracks, byId(c.start, s.selectedId)?.tracks) },
       { text: 'Click a keyframe: round handles appear. Drag one to shape how the value speeds up and slows down. The Easing in Properties becomes **Custom**.', target: 'svg.graph', done: (s, c) => !!sel(s) && Object.values(sel(s)!.tracks).some((ks) => ks?.some((k) => k.easing === 'custom' && !Object.values(byId(c.start, s.selectedId)?.tracks ?? {}).some((o) => o?.some((x) => x.id === k.id && x.easing === 'custom' && same(x.bezier, k.bezier))))) },
+      { text: 'Like a curve? **+ Save** under **My curves** in Properties keeps it (for every project); click it there to give it to other selected keys. Press **Next**.', target: '.my-curves' },
       { text: 'Tick properties on and off on the left. **Fit each** stretches every curve to the full height; untick it to compare real values on one scale. Press **Finish**.', target: '.graph-names' },
     ],
   },

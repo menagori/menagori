@@ -37,6 +37,7 @@ import { copyKeys, pasteKeys } from '../core/clipboard';
 import type { CopiedKey } from '../core/clipboard';
 import type { KeyRef } from '../core/multiKey';
 import { applyPreset, PRESETS } from '../core/presets';
+import type { Preset } from '../core/presets';
 import { emptyProject, sampleProject } from '../core/sample';
 import { FILE_EXTENSION, parseProject, serializeProject } from '../core/projectFile';
 import { findNode, flattenForPanel, insertAfter, removeNode, walk } from '../core/tree';
@@ -406,9 +407,10 @@ export function renameNode(nodeId: string, name: string): void {
  * Applies an effect to every selected layer at the playhead.
  * With several layers, each starts `stagger` seconds after the previous one (in layer-list order).
  */
-export function applyPresetToSelection(presetId: string, stagger = 0, order?: string[]): void {
+export function applyPresetToSelection(presetOrId: string | Preset, stagger = 0, order?: string[]): void {
   const s = getState();
-  const preset = PRESETS.find((x) => x.id === presetId);
+  // A built-in effect by id, or one of yours (Effects → Mine) as a preset.
+  const preset = typeof presetOrId === 'string' ? PRESETS.find((x) => x.id === presetOrId) : presetOrId;
   if (!preset) return;
   if (!s.selectedIds.length) {
     showToast('Select a layer first, then pick an effect.');

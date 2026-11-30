@@ -1,17 +1,19 @@
 import { liveEffects } from './effects';
 import { newId } from './ids';
 import { resolveProps, sortKeys } from './interpolate';
-import type { BaseProps, EasingName, EffectClip, Keyframe, PropName, PropValue, SceneNode } from './types';
+import type { BaseProps, Bezier, EasingName, EffectClip, Keyframe, PropName, PropValue, SceneNode, Vec } from './types';
 
 /**
  * A preset is a recipe for keyframes, starting at the playhead.
  * Once applied, the result is ordinary keyframes grouped as one effect bar.
  */
-export type PresetCategory = 'Entrances' | 'Exits' | 'Emphasis' | 'Loops' | 'Text';
+export type PresetCategory = 'Entrances' | 'Exits' | 'Emphasis' | 'Loops' | 'Text' | 'Mine';
+/** The built-in categories (Mine: your own effects, core/userEffects.ts). */
 export const PRESET_CATEGORIES: PresetCategory[] = ['Entrances', 'Exits', 'Emphasis', 'Loops', 'Text'];
 
-type Step = { t: number; v: PropValue; e?: EasingName };
-type Plan = Partial<Record<PropName, Step[]>>;
+/** A key to make: time, value, easing; a custom curve (`b`) and motion path handles (`pi` / `po`, X only) for saved effects. */
+export type Step = { t: number; v: PropValue; e?: EasingName; b?: Bezier; pi?: Vec; po?: Vec };
+export type Plan = Partial<Record<PropName, Step[]>>;
 
 export interface Preset {
   id: string;
@@ -176,7 +178,10 @@ export function applyPreset(node: SceneNode, preset: Preset, start: number, dura
     const lo = steps[0].t;
     const hi = steps[steps.length - 1].t;
     const kept = (node.tracks[prop] ?? []).filter((kf) => kf.time < lo - 1e-4 || kf.time > hi + 1e-4);
-    const added: Keyframe[] = steps.map((st) => ({ id: newId('k'), time: Math.max(0, st.t), value: st.v, easing: st.e ?? 'easeInOut' }));
+    const added: Keyframe[] = steps.map((st) => ({
+      id: newId('k'), time: Math.max(0, st.t), value: st.v, easing: st.e ?? 'easeInOut',
+      ...(st.b ? { bezier: [...st.b] as Bezier } : {}), ...(st.pi ? { pathIn: { ...st.pi } } : {}), ...(st.po ? { pathOut: { ...st.po } } : {}),
+    }));
     node.tracks[prop] = sortKeys([...kept, ...added]);
     for (const kf of added) clipKeys.push({ prop, keyId: kf.id });
   }

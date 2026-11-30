@@ -9,6 +9,7 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
 | Keyframes and easing | Any property animates by keying it; named easings or a custom curve with overshoot | `core/keyframes.ts`, `core/easing.ts`, `core/interpolate.ts` |
 | Effects (presets) | One-click entrances, exits, emphasis, loops and text effects that stay editable: they write keyframes, grouped as a bar | `core/presets.ts`, `core/effects.ts`, `ui/EffectsPanel.tsx` |
 | Motion paths | Curved position paths with handles on the X keys, auto-orient, speed measured along the curve | `core/motion.ts`, `ui/MotionPathOverlay.tsx` |
+| My effects and curves | A layer's keys saved as an effect of your own (relative to its resting look), applied with Length / Distance / Strength / Flip; easing curves kept and reused | `core/userEffects.ts`, `ui/userEffectsPrefs.ts`, `ui/EffectsPanel.tsx` (Mine), `ui/CurveEditor.tsx` (My curves) |
 | Motion pencil | Draw a path with timing (⇧N): the selected layers follow it at the speed you drew, holds included; one stroke → a fitted motion path with custom easings. Pen pressure → size / opacity, tilt → turn; or record Turn / Size / Fade by dragging up and down | `core/motionSketch.ts`, `ui/MotionSketchOverlay.tsx` |
 | Width / Height | Grow shapes around the pivot without scaling strokes or corners | `core/size.ts` |
 | Stretch | Squash and stretch along a direction, keeping the area; the direction is outside the rotation (a spinning ball squashes against the floor). Stretch and Direction are keyed together | `core/stretch.ts`, `actions.setPropOn` |
@@ -37,6 +38,31 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
   echoed group costs that many times per frame, so it must be cached.
 - Time edits (stretch, cut, repeat) split and move keys exactly, including easing and motion
   path handles; clips move with the timeline.
+
+## My effects and my curves (`core/userEffects.ts`, `ui/userEffectsPrefs.ts`)
+
+- **Saving** (`effectFromNode`; Effects → Mine → *Save as effect…*, one selected layer; with keys
+  of it selected in the timeline only those): each kept property's keys, times from the first
+  one, values relative to the layer's **resting look** (`resolveProps` with no tracks): `offset`
+  (x, y, rotation, skew, blur, stretch, stretch direction, dash offset: value − rest), `factor`
+  (scale, opacity, fill opacity, width, height, stroke width: value / rest; a rest of 0 falls
+  back to offset), `absolute` (draw, reveal, text start, fill and stroke colours). Easing, custom
+  curve and motion path handles are kept. Outlines (morphs) and gradients are not.
+- **Applying** (`userPreset(fx, settings)`): a `Preset` in category *Mine* (not one of
+  `PRESET_CATEGORIES`, so the built-in tabs don't list it), built on the target's values at the
+  playhead like the built-in effects, so it previews in the panel and makes an effect bar
+  (`presetId` `my:<id>`). Length scales the times; Distance scales x / y offsets and the path
+  handles; Strength the other offsets and how far factors are from 1; Flip negates x (or y) and
+  turns. Opacities stay 0…1, sizes ≥ 0. `Step` in `core/presets.ts` carries `b` (custom curve)
+  and `pi` / `po` (path handles) for this.
+- **Stored** in the browser for every project: `velori.myEffects.v1` (the effect file format),
+  `velori.ui.myEffectSettings.v1` (Length, Distance, Strength, Flip: one set for the Mine tab),
+  `velori.myCurves.v1`. Files: `.velori-effect.json` (`effectsToFile` / `effectsFromFile`:
+  checked, unknown properties and broken steps left out; imported effects get new ids) and
+  `.velori-curves.json` (`curvesToFile` / `curvesFromFile` / `readCurves`: a name and four
+  numbers, time handles 0…1).
+- **My curves** (under the curve editor in Properties): *+ Save* keeps the curve shown; a click on
+  one gives it to the selected keys (`setSelectedKeysBezier`, one undo step).
 
 ## Motion pencil (`core/motionSketch.ts`, `ui/MotionSketchOverlay.tsx`)
 

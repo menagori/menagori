@@ -1,6 +1,6 @@
 # Plan: Motion pencil and motion scripts
 
-Status: **Phases 1, 1b, 2 and 3 built** (2026-11-29; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
+Status: **Phases 1, 1b, 2, 3 and 4 built** (2026-11-30; Phase 4: see [animation-features.md](../animation-features.md) → My effects and my curves; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
 Motion pencil). Decided with the owner: the Motion pencil is **its own tool** on **⇧N**, not a
 Pencil mode; recording past the end **extends the animation**; motion scripts get **a separate
 Motion tool** on **⇧Q** with its own menu, not a side of the Polish menu. Decided while building
@@ -30,7 +30,12 @@ keyframes, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync); 
 group is dropped (Blink, Breathe, Wiggle and Typewriter are effects already); Make seamless,
 Ping-pong and Play backwards stay in Timing; Follow-through and Walk cycle wait for a design on
 top of the rig code; Mirror motion copies the top layer to the others and goes round the range
-when later; Fix pops leaves curved motion paths alone. When a phase ships, move what it built into
+when later; Fix pops leaves curved motion paths alone.
+Decided while building Phase 4: effects are relative to the layer's resting look (its values
+with no animation), not to where it starts, so a saved entrance lands any layer in its own
+place; Length / Distance / Strength / Flip are one set of settings for the whole Mine tab (not
+per effect); a rest of 0 keeps a factor property as an offset; outlines and gradients are not
+saved; curves and effects are shared as two separate file kinds. When a phase ships, move what it built into
 [animation-features.md](../animation-features.md) (and [editor-ui.md](../editor-ui.md) for the
 tool and the timeline), and mark the phase done here.
 (Index: [CLAUDE.md](../../CLAUDE.md). Builds on [polish.md](../polish.md): the same contract,
@@ -328,7 +333,7 @@ script on just that range:
 | 1b ✓ | Pressure / tilt to a property, *Record a value* (built) | same |
 | 2 ✓ | (built) Motion tool, time lasso, `MotionScript` contract, `applyMotion`, preview, the Motion menu (shared menu code made generic); scripts Smooth motion, Stagger, Overshoot, On twos | new `docs/motion-scripts.md`; README (tool, key); lesson "Polish the motion"; example 34 (before / after) |
 | 3 ✓ | (built) The rest of §3.5, but Makers, Follow-through, Walk cycle and the Timing commands (see status) | motion-scripts.md |
-| 4 | Save as effect, My curves | animation-features, lessons tip |
+| 4 ✓ | (built) Save as effect, My curves | animation-features, lessons tip |
 | 5 | Motion check | rendering-and-export (next to Optimize) |
 | 6 | Motion recipes, Record, from History | motion-scripts.md |
 | 7 | Custom motion scripts | motion-scripts.md |

@@ -810,6 +810,24 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .lowpoly-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* Pose tool / skeleton (PoseOverlay). */
 .pose-layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.my-curves { margin-top: 8px; font-size: 12px; }
+.my-curves-head { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
+.my-curves-head > span { flex: 1; font-weight: 600; }
+.my-curves-head .btn-chip { padding: 0 6px; }
+.my-curves-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.my-curve { display: inline-flex; align-items: center; }
+.my-curve .btn-chip { display: inline-flex; align-items: center; gap: 4px; }
+.mine-save { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
+.mine-settings { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 0 12px 8px; font-size: 12px; color: var(--text-2); }
+.mine-settings label { display: grid; grid-template-columns: 64px 1fr 14px; align-items: center; gap: 4px; }
+.mine-settings input { width: 100% !important; }
+.mine-settings input { width: 48px; height: 24px; border: 1px solid var(--border); border-radius: 6px; padding: 0 4px; font-size: 12px; background: var(--panel); color: var(--text); }
+.mine-settings select { height: 24px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; background: var(--panel); color: var(--text); min-width: 0; }
+.mine-item { position: relative; display: flex; flex-direction: column; }
+.mine-item .preset-btn { width: 100%; }
+.mine-actions { display: flex; justify-content: flex-end; gap: 1px; margin-top: 1px; opacity: .55; }
+.mine-item:hover .mine-actions, .mine-item:focus-within .mine-actions { opacity: 1; }
+.mine-actions .mini-btn { width: 20px; height: 18px; font-size: 11px; }
 .tl-motion-lasso { position: absolute; top: 1px; bottom: 1px; background: rgba(124, 58, 237, .14); border: 1px solid rgba(124, 58, 237, .55); border-radius: 4px; pointer-events: none; z-index: 0; }
 .motion-smoothing input[type="range"] { width: 48px; }
 .motion-sketch-layer { position: absolute; inset: 0; z-index: 2; cursor: crosshair; touch-action: none; }
