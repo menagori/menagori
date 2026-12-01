@@ -12,7 +12,7 @@ import { activeLasso, onPolishRun, polishScope, polishValues, runPolish, runReci
 import { MAX_POLISH_TOOLS, addPolishTool, polishToolKey, removePolishToolsFor } from '../state/polishTools';
 import { isRecipeId } from '../core/polish/recipes';
 import { polishScript } from '../core/polish';
-import { RECIPE_PREFIX, defaultLayout, fitLayout, fitRecent, moveItem, pushRecent, recipeFromFile, recipeToFile } from '../core/polish/recipes';
+import { RECIPE_PREFIX, defaultLayout, fitLayout, fitRecent, moveItem, pushRecent, recipeFromFile, recipeToFile, setKnownRecipes } from '../core/polish/recipes';
 import type { PolishLayout, PolishRecipe, RecipeStep } from '../core/polish/recipes';
 import { newId } from '../core/ids';
 import { setUi, showToast } from '../state/store';
@@ -47,6 +47,7 @@ const asPolishScript = (s: StoredScript): PolishScript => ({
   custom: { code: s.code, approved: s.approved, ...(s.imported ? { imported: true } : {}) },
 });
 setCustomScripts(scripts.map(asPolishScript));
+setKnownRecipes(recipes);
 const storedLayout = load<PolishLayout>(LAYOUT_KEY);
 let layout: PolishLayout = fit(storedLayout && Array.isArray(storedLayout.groups) && Array.isArray(storedLayout.hidden) ? storedLayout : defaultLayout(DEFAULT_GROUPS));
 
@@ -70,6 +71,7 @@ let snapshot = { layout, recipes, scripts, recent, openGroups };
 const listeners = new Set<() => void>();
 function changed(): void {
   setCustomScripts(scripts.map(asPolishScript));
+  setKnownRecipes(recipes);
   layout = fit(layout);
   recent = { ...recent, ids: fitRecent(recent.ids, [...scriptIds(), ...recipes.map((r) => r.id)]) };
   snapshot = { layout, recipes, scripts, recent, openGroups };
@@ -269,6 +271,17 @@ export async function importScriptFile(file: File): Promise<void> {
   scripts = [...scripts, entry];
   changed();
   setUi({ scriptEditor: entry.id, polishMenu: false });
+}
+
+/**
+ * A custom script that came with a shared motion recipe: added as imported and not trusted (it
+ * runs once the user reads it and presses Trust). Returns its id here.
+ */
+export function importSharedScript(s: { name: string; tip: string; code: string }): string {
+  const entry: StoredScript = { id: `${CUSTOM_PREFIX}${newId('s')}`, name: s.name.slice(0, 60) || 'Imported script', tip: s.tip.slice(0, 200), code: s.code, settings: [], approved: false, imported: true };
+  scripts = [...scripts, entry];
+  changed();
+  return entry.id;
 }
 
 /** A file from Import… in the Polish menu: a script or a recipe. */

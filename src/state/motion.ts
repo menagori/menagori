@@ -2,6 +2,7 @@
 // the whole animation), running one (one undo step), its hover preview and the recent scripts.
 // The scripts are in core/motionScripts (pure). See docs/motion-scripts.md.
 
+import { noteMotionStep } from './motionRecording';
 import { motionScript, motionValues } from '../core/motionScripts/index';
 import { computeMotion, runMotionScript, writeResult } from '../core/motionScripts/run';
 import { pushRecent } from '../core/polish/recipes';
@@ -75,7 +76,8 @@ export function runMotion(id: string, override?: Record<string, number | boolean
     note = r.result.note;
     changed = r.changed.length;
     writeResult(draft, r.result);
-  }, { label: sc.name, only: scope.ids });
+  }, { label: sc.name, only: scope.ids, meta: { kind: 'motion', steps: [{ script: id, values }] } });
+  if (changed) noteMotionStep({ script: id, values }, scope.ids);
   setUi({ motionLast: id, motionPreview: null });
   noteRecent(id);
   showToast(changed ? note ?? sc.name : note ?? 'Nothing changed');

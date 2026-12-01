@@ -3,6 +3,7 @@
 // in each layer's own coordinates. One undo step per run; in the Draw view of an animated project
 // the change follows the Whole animation / This moment choice like any edit.
 
+import { noteMotionStep } from './motionRecording';
 import type { Mat2D } from '../core/drawList';
 import { invert } from '../core/meshGroup';
 import { setPropValue, withShapeAt } from '../core/keyframes';
@@ -30,6 +31,7 @@ import { checkCode, cleanResult } from '../core/polish/validate';
 import type { PolishInput, PolishScript } from '../core/polish';
 import { toInputView } from '../core/generators';
 import type { PolishRecipe, RecipeStep } from '../core/polish/recipes';
+import { isRecipeId, knownRecipe } from '../core/polish/recipes';
 
 /** What the scripts work on: the lasso, the selection, or everything. */
 export type PolishScope = 'lasso' | 'selection' | 'all';
@@ -486,7 +488,11 @@ function commitPolish(id: string, script: PolishScript, result: PolishResult, fo
   if (nothing) { showToast(withLeftOut(result.note ? `${script.name}: ${result.note}` : `${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`, script)); return; }
   if (polishScope() === 'all') versionBefore(`Polish: ${script.name}`);
   // Text layers and grouped lines are made in their source's place (layers inside a group: there).
-  edit((p) => applyToProject(p, result, found, s.time, script.name), { label: `Polish: ${script.name}`, meta: { kind: 'polish', steps: [{ script: id, values: { ...polishValues(id) } }] } });
+  let made: string[] = [];
+  edit((p) => { made = applyToProject(p, result, found, s.time, script.name).made; }, { label: `Polish: ${script.name}`, meta: { kind: 'polish', steps: [{ script: id, values: { ...polishValues(id) } }] } });
+  // Recording a motion recipe: the layers it worked on (the selection, or what it changed, removed or cut).
+  const on = polishScope() === 'selection' ? [...s.selectedIds] : [...new Set([...result.changed.map((c) => c.id), ...result.removed, ...result.added.flatMap((a) => (a.from ? [a.from] : []))])];
+  noteMotionStep({ kind: 'polish', script: id, values: { ...polishValues(id) } }, on, made);
   foldNewGroups(s.project.nodes);
   const live = new Set<string>();
   walk(getState().project.nodes, (n) => live.add(n.id));
@@ -658,6 +664,21 @@ async function runRecipeAsync(recipe: PolishRecipe, lasso: Lasso): Promise<void>
  * Shapes with holes go to the script as it takes them; custom scripts run in their sandbox.
  */
 export async function polishStepOn(p: Project, scriptId: string, values: Record<string, number | boolean | string>, ids: string[], t: number): Promise<{ made: string[]; changed: string[]; note?: string } | { error: string }> {
+  // A polish recipe: its steps in a row, each on what the one before made (or the same layers).
+  if (isRecipeId(scriptId)) {
+    const recipe = knownRecipe(scriptId);
+    if (!recipe) return { error: `There is no polish recipe “${scriptId}” on this device.` };
+    let on = ids, made: string[] = [];
+    const changed = new Set<string>(), notes: string[] = [];
+    for (const st of recipe.steps) {
+      const r = await polishStepOn(p, st.script, st.values, on, t);
+      if ('error' in r) return { error: `${recipe.name}: ${r.error}` };
+      if (r.made.length) { made = r.made; on = r.made; }
+      r.changed.forEach((id) => changed.add(id));
+      if (r.note) notes.push(r.note);
+    }
+    return { made, changed: [...changed], ...(notes.length ? { note: notes.join(' ') } : {}) };
+  }
   const script = polishScript(scriptId);
   if (!script) return { error: `There is no polish script “${scriptId}” in this Velori.` };
   const found = collectTargets(p, t, { only: new Set(ids), text: true, compound: true });

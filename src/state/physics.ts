@@ -1,6 +1,7 @@
 // Physics in the editor: loading the engine (lazily: planck.js stays out of the first download),
 // and the commands the Physics section, the canvas and the guides call.
 
+import { noteMotionStep } from './motionRecording';
 import { edit, getState, insideGroupOf, setUi, showToast } from './store';
 import { newId } from '../core/ids';
 import { inputView, makeEditable } from '../core/generators';
@@ -41,7 +42,9 @@ export async function makePhysical(ids: string[]): Promise<void> {
   await ensurePhysics();
   const t = getState().time;
   let floor = false;
-  edit((p) => { floor = addBodies(p, ids, t, true); });
+  edit((p) => { floor = addBodies(p, ids, t, true); }, { meta: { kind: 'motion', steps: [{ kind: 'physics', op: 'body' }] } });
+  noteMotionStep({ kind: 'physics', op: 'body' }, ids);
+  if (floor) noteMotionStep({ kind: 'physics', op: 'world', values: { floor: true } }, []);
   if (floor) showToast('Added a floor at the bottom (a solid guide): drag it to move it. Guides you make solid are floors and walls.');
 }
 
@@ -184,6 +187,8 @@ export async function addForcePoint(at?: Vec): Promise<void> {
     s.forces.push(defaultForce(node.id, t, g.to));
     save(g, s);
   });
+  // Recorded at the layers' middle (or where it was put, as a share of the box round them: the middle when unknown).
+  noteMotionStep({ kind: 'physics', op: 'force', preset: 'burst', where: 'middle' }, sel.map((x) => x.id), [node.id]);
   setUi({ selectedId: node.id, selectedIds: [node.id], selectedKeys: [] });
   showToast(made
     ? `Force point added, and ${made === 1 ? 'the selected layer is' : `the ${made} selected layers are`} physical now. Press Play: they burst away from it.`
@@ -218,12 +223,14 @@ export function removeForce(id: string): void {
 
 /** A floor at the bottom of the artboard (a solid guide). */
 export function addFloor(): void {
-  edit((p) => addFloorTo(p));
+  edit((p) => addFloorTo(p), { meta: { kind: 'motion', steps: [{ kind: 'physics', op: 'world', values: { floor: true } }] } });
+  noteMotionStep({ kind: 'physics', op: 'world', values: { floor: true } }, []);
 }
 
 /** Walls at both sides of the artboard. */
 export function addWalls(): void {
-  edit((p) => addWallsTo(p));
+  edit((p) => addWallsTo(p), { meta: { kind: 'motion', steps: [{ kind: 'physics', op: 'world', values: { walls: true } }] } });
+  noteMotionStep({ kind: 'physics', op: 'world', values: { walls: true } }, []);
 }
 
 /** Makes a guide solid (a floor or wall for physics) or plain again; or changes its bounciness / friction. */

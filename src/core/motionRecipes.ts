@@ -123,7 +123,12 @@ export const READY_MADE: MotionRecipe[] = [
 /** True when a recipe has physics steps (the engine has to be loaded before its result is made). */
 export const usesPhysics = (r: MotionRecipe): boolean => r.steps.some((st) => st.kind === 'physics');
 
-export const motionRecipe = (id: string): MotionRecipe | undefined => READY_MADE.find((r) => r.id === id);
+/** Your own recipes (ui/motionRecipePrefs.ts keeps them and tells core). */
+let mine: MotionRecipe[] = [];
+export function setMyMotionRecipes(list: MotionRecipe[]): void { mine = list; }
+export const myMotionRecipes = (): MotionRecipe[] => mine;
+
+export const motionRecipe = (id: string): MotionRecipe | undefined => READY_MADE.find((r) => r.id === id) ?? mine.find((r) => r.id === id);
 
 /** The layers' drawings on the artboard at t: each one's box, and the middle of its points (`mx`, `my`: two halves of a corner-to-corner cut share a box, not a middle). */
 function boxes(project: Project, ids: string[], t: number): Map<string, { x0: number; y0: number; x1: number; y1: number; mx: number; my: number }> {

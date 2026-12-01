@@ -1,6 +1,19 @@
 # Plan: motion recipes (motion, polish, physics, select and ask steps)
 
-Status: **Phases 1, 2 and 3 built** (2026-12-01), then two changes asked for after trying it
+Status: **Phases 1–4 built** (2026-12-01). Decided while building Phase 4:
+- Record catches the menu and bar runs, polish runs, *Make physical*, *Add force point* (always
+  recorded at the middle), floor and walls; slider changes to physics settings are not recorded
+  (set them on the step in Settings). Recipes run while recording are not recorded.
+- Select steps are inferred only when recording (from the layers each step worked on); *Make
+  recipe* from History adds none (History doesn't keep which layers a step worked on).
+- The Settings tab is **Motion recipes** (not *Motion scripts*: there is nothing to arrange for
+  the scripts themselves yet). Ask steps are added there, not recorded.
+- Polish recipes as steps are run by `polishStepOn` (core knows them through
+  `setKnownRecipes`).
+- A shared recipe's custom scripts come in untrusted, with new ids; the recipe stops at them until
+  they are trusted.
+
+Phases 1, 2 and 3 built (2026-12-01), then two changes asked for after trying it
 (before Phase 4):
 - **Recipes start at the playhead** with *Selection* (not the play range's start); *Range* keeps
   the start of the stretch dragged. *Whole animation* doesn't run recipes (a note in the menu).

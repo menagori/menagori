@@ -11,6 +11,12 @@ export interface PolishLayout { groups: PolishGroup[]; hidden: string[] }
 
 /** Recipe ids start with this, so they never clash with script ids. */
 export const RECIPE_PREFIX = 'recipe:';
+
+/** The user's polish recipes (ui/polishPrefs.ts tells core), so a motion recipe can use one as a step. */
+let known: PolishRecipe[] = [];
+export function setKnownRecipes(list: PolishRecipe[]): void { known = list; }
+export const knownRecipe = (id: string): PolishRecipe | undefined => known.find((r) => r.id === id);
+export const knownRecipes = (): PolishRecipe[] => known;
 export const isRecipeId = (id: string): boolean => id.startsWith(RECIPE_PREFIX);
 
 /** Where recipes go when nothing else says: the group with this id (made again if it was deleted). */

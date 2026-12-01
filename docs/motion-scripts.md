@@ -87,13 +87,15 @@ or `valueAt`; they must not change the copy they read from (X then Y read the sa
 ## Recipes
 
 Several steps in a row, as one undo step: the Motion menu's **Ready-made** group (built in,
-read-only for now; your own recipes, Record and *Make recipe* come in Phase 4 of
-[plans/motion-recipes.md](plans/motion-recipes.md)). A recipe's steps (`core/motionRecipes.ts`):
+read-only: *Duplicate* makes your own copy) and **My recipes** (yours). Plan:
+[plans/motion-recipes.md](plans/motion-recipes.md). A recipe's steps (`core/motionRecipes.ts`):
 
 - **motion** (`{ script, values }`): a motion script on the current layers over the scope's time.
 - **polish** (`{ kind: 'polish', script, values }`): a polish script on the current layers (and
   what is inside them) at the scope's start (`polishStepOn` in `state/polish.ts`: shapes with holes
-  as the script takes them, custom scripts in their sandbox). Polish recipes as steps: not yet.
+  as the script takes them, custom scripts in their sandbox), or one of your **polish recipes**
+  (`script` = its id; its steps in a row, each on what the one before made; core knows them
+  through `setKnownRecipes` in `core/polish/recipes.ts`, set by `ui/polishPrefs.ts`).
 - **physics** (`{ kind: 'physics', op }`, `core/physics/edit.ts`): `body` makes the current
   layers physical from the start with `values` (body settings; `at` from the start) and an
   optional `stagger` (their starts spread over seconds by height, from the middle out or at random,
@@ -148,6 +150,39 @@ the animation is made longer when a step runs past its end. Then a copy of the p
 the view switches to Animate); the toast says so, and when the animation got longer. The layers
 the last step worked on are selected. Recipes are not previewed on hover (running is as quick, and
 ⌘Z undoes it) and don't go in Recent.
+
+### Your own recipes
+
+- **Stored** (`ui/motionRecipePrefs.ts`): `velori.motionRecipes.v1`, ids `mrecipe:my-…`, told to
+  core with `setMyMotionRecipes` (so `motionRecipe(id)` finds them). Everything read back goes
+  through `cleanMotionRecipe` / `cleanStep` (`core/motionRecipeFiles.ts`, tested): unknown steps
+  dropped, values only numbers, toggles and short words, physics settings only known fields, at
+  most 60 steps. While editing, name and tip are kept as typed (trimming would eat spaces).
+- **Record** (Motion menu header, `state/motionRecording.ts`, `EditorState.motionRecording`): the
+  motion scripts run from the menu or bar, polish scripts (the layers it worked on: the selection,
+  or what it changed, removed or cut), *Make physical* (a body step, and a world step when it
+  added a floor), *Add force point* (a Burst at the middle) and *Add floor* / *Add walls* (world
+  steps) become steps. Between them `recordStep` adds a select step when a step worked on other
+  layers than the recipe would: *made*, *start*, a part of them, or all but a part (tried in
+  `selectFor`, position parts before sizes); anything else is recorded as *made* and the toast
+  says it was a guess. Not recorded: slider changes to physics settings (set them on the step in
+  Settings), recipes run while recording, ask steps (add them in Settings). Stop asks for a name.
+- **History**: `StepMeta` has a `motion` kind (`{ steps: MotionRecipeStep[] }`), set by
+  `runMotion`, the physics commands and recipe runs (`beginGesture` takes the meta too, for
+  recipes that ask). *Make recipe* with a motion row ticked makes a motion recipe (polish rows
+  become polish steps); with polish rows only, a polish recipe as before. No select steps are
+  inferred there.
+- **Settings → Motion recipes** (`ui/MotionRecipeSettings.tsx`): Ready-made (Duplicate) and My
+  recipes (name, tip, Share…, Duplicate, Delete; steps listed in plain words, `ui/recipeNames.ts`,
+  shared with the menu). Each step: ↑ ↓ ✕ and an editor for its kind (script and its settings;
+  *Along your lines* for polish steps; select's source, part and *All but that part*; body start,
+  time, bounciness, friction, one after another; force point kind, where, time, strength; world
+  gravity, length, backwards, floor, walls; ask question, *One or more lines*, and for settings
+  asks the later steps' settings to ask). *Add a step* offers every kind. *Import…*.
+- **Files** (`.velori-motion-recipe.json`, `motionRecipeToFile` / `motionRecipeFromFile`): name,
+  tip, steps, and the code of your own polish scripts it uses. On import those scripts come in
+  untrusted (`importSharedScript` in `ui/polishPrefs.ts`) with new ids the steps are pointed to;
+  the recipe stops at them with "read it and press Trust" until they are trusted.
 
 | Ready-made | Steps |
 |---|---|

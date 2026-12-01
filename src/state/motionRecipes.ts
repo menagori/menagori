@@ -57,6 +57,8 @@ export async function runMotionRecipe(id: string): Promise<void> {
   setUi({ motionMenu: null, motionPreview: null });
   running = true;
   const label = `Recipe: ${recipe.name}`;
+  // In History: its steps, so they can go into a recipe of your own.
+  const meta = { kind: 'motion' as const, steps: structuredClone(recipe.steps) };
   const physics = usesPhysics(recipe);
   // Shown while asking: a gesture (one undo step in the end), and what the project is now.
   let gesture = false, expected = s.project;
@@ -67,7 +69,7 @@ export async function runMotionRecipe(id: string): Promise<void> {
     const ask: AskRunner = async (req, shown) => {
       if (changedMeanwhile()) return null;
       if (shown) {
-        if (!gesture) { beginGesture(label); gesture = true; }
+        if (!gesture) { beginGesture(label, meta); gesture = true; }
         edit(putIn(shown), { history: false });
         expected = getState().project;
       }
@@ -90,7 +92,7 @@ export async function runMotionRecipe(id: string): Promise<void> {
       if (changedMeanwhile()) { giveUp(`${recipe.name}: the drawing changed while it ran. Run it again.`); return; }
     }
     if (gesture) edit(putIn(copy), { history: false });
-    else edit(putIn(copy), { label });
+    else edit(putIn(copy), { label, meta });
     if (r.animated) setPhase('animate');
     setUi({ selectedIds: r.layers, selectedId: r.layers[r.layers.length - 1] ?? null });
     const extra = [r.animated ? 'It is an animation now.' : '', r.longer ? `The animation is ${Math.round(r.longer * 10) / 10} s long now.` : ''].filter(Boolean).join(' ');

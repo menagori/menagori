@@ -21,7 +21,8 @@ import { LINE_STROKE, SHAPE_FILL } from '../core/shapes';
 import type { KeyRef } from '../core/multiKey';
 import type { Assistant, AssistantKind, DrawingSettings, Project, SceneNode, ShapeLook, Vec } from '../core/types';
 import type { MotionFinding } from '../core/motionCheck';
-import type { AskRequest } from '../core/motionRecipes';
+import type { AskRequest, MotionRecipeStep } from '../core/motionRecipes';
+import type { RecorderState } from '../core/motionRecipeFiles';
 import { cleanDrawing } from '../core/projectFile';
 import { copyLayers, shareUnchanged } from '../core/share';
 
@@ -173,7 +174,7 @@ export interface EditorState {
   /** Settings window (what each view shows, pen buttons, polish scripts). */
   settingsOpen: boolean;
   /** The Settings window's tab. */
-  settingsTab: 'views' | 'pen' | 'polish';
+  settingsTab: 'views' | 'pen' | 'polish' | 'motion';
   /**
    * The group you are inside (Enter group): everything else fades, clicks stay inside it and new
    * layers go into it. Not part of undo; read it with insideGroupOf() (an undo may remove it).
@@ -273,6 +274,8 @@ export interface EditorState {
    * far (settings typed in, the point clicked, the line drawn). state/motionRecipes.ts.
    */
   recipeAsk: { recipe: string; req: AskRequest; values: Record<string, number | boolean | string>; point?: Vec; lines?: [Vec, Vec][] } | null;
+  /** Motion recipes: what Record has caught so far (null: not recording). state/motionRecording.ts. */
+  motionRecording: RecorderState | null;
   /** Polish: the steps recorded so far while Record is on (null: not recording). */
   polishRecording: { script: string; values: Record<string, number | boolean | string> }[] | null;
   /** The custom script editor is open: a custom script's id, or 'new'. */
@@ -372,6 +375,7 @@ let state: EditorState = {
   motionPreview: null,
   motionCheck: null,
   recipeAsk: null,
+  motionRecording: null,
   polishMenu: false,
   polishLast: null,
   leftTab: 'layers',
@@ -441,7 +445,10 @@ export function activeAssistantOf(s: EditorState): Assistant | null {
  */
 interface Step { project: Project; label?: string; meta?: StepMeta; at: number }
 /** What a step was, for features that reuse steps (a polish run can become a recipe step). */
-export type StepMeta = { kind: 'polish'; steps: { script: string; values: Record<string, number | boolean | string> }[] };
+export type StepMeta =
+  | { kind: 'polish'; steps: { script: string; values: Record<string, number | boolean | string> }[] }
+  /** Motion scripts, physics commands and motion recipes: steps of a motion recipe. */
+  | { kind: 'motion'; steps: MotionRecipeStep[] };
 let past: Step[] = [];
 let future: Step[] = [];
 const listeners = new Set<() => void>();
@@ -699,10 +706,10 @@ function pushStep(step: Step): void {
 }
 
 /** Saves one undo step at the start of a drag; the drag then edits with history: false. */
-export function beginGesture(label?: string): void {
+export function beginGesture(label?: string, meta?: StepMeta): void {
   finishScopedEdit();
   gestureBefore = state.project;
-  pushStep({ project: state.project, label: label ?? takeNextName(), at: Date.now() });
+  pushStep({ project: state.project, label: label ?? takeNextName(), ...(meta ? { meta } : {}), at: Date.now() });
 }
 
 /**

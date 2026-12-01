@@ -1,6 +1,6 @@
 // Settings window (Velori menu → Settings…): which tools, Properties sections and buttons the Draw
 // and Animate views show, with presets (ui/viewItems.ts), what the pen's buttons do per tool
-// (ui/penButtonPrefs.ts) and the Polish menu's list, recipes and own scripts (ui/polishPrefs.ts,
+// (ui/penButtonPrefs.ts), motion recipes (ui/MotionRecipeSettings.tsx) and the Polish menu's list, recipes and own scripts (ui/polishPrefs.ts,
 // drawn by PolishListSettings in ui/PolishOverlay.tsx; a script opened from there is edited in
 // this window, in place of the list: ui/ScriptEditor.tsx). All are saved on this device.
 
@@ -16,6 +16,7 @@ import { getState, setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { useAllTools } from './Tools';
 import { PolishListSettings } from './PolishOverlay';
+import { MotionRecipeSettings } from './MotionRecipeSettings';
 import { SettingsScriptEditor, canLeaveScriptEditor } from './ScriptEditor';
 import {
   OTHER_ITEMS, PRESETS, SECTION_LABELS, TIME_ONLY_SECTIONS, TIME_ONLY_TOOLS,
@@ -69,9 +70,10 @@ export function SettingsDialog() {
           <button type="button" role="tab" aria-selected={tab === 'views'} className={tab === 'views' ? 'on' : ''} onClick={() => setTab('views')}>What the views show</button>
           <button type="button" role="tab" id="settings-pen-tab" aria-selected={tab === 'pen'} className={tab === 'pen' ? 'on' : ''} onClick={() => setTab('pen')}>Pen buttons</button>
           <button type="button" role="tab" id="settings-polish-tab" aria-selected={tab === 'polish'} className={tab === 'polish' ? 'on' : ''} onClick={() => setTab('polish')}>Polish scripts</button>
+          <button type="button" role="tab" id="settings-motion-tab" aria-selected={tab === 'motion'} className={tab === 'motion' ? 'on' : ''} onClick={() => setTab('motion')}>Motion recipes</button>
         </div>
 
-        {scriptEditor ? <SettingsScriptEditor id={scriptEditor} /> : tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : <>
+        {scriptEditor ? <SettingsScriptEditor id={scriptEditor} /> : tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : tab === 'motion' ? <MotionRecipeSettings /> : <>
         <p className="settings-intro">
           What the two views show. <b>Draw</b> is for drawing (still pictures always use it), <b>Animate</b> for animating.
           Hiding something only hides it: your projects keep it, a hidden tool's key does nothing, and lessons show everything while they run.

@@ -9,6 +9,8 @@ import type { Project } from '../core/types';
 import { clearHistory, historyRows, jumpToStep, useEditor } from '../state/store';
 import type { HistoryRow } from '../state/store';
 import { addRecipe } from './polishPrefs';
+import { addMyRecipe } from './motionRecipePrefs';
+import type { MotionRecipeStep } from '../core/motionRecipes';
 import { showToast } from '../state/store';
 
 /** Names worked out so far, by the version before the change (the after version is checked too). */
@@ -26,15 +28,22 @@ export function HistoryPanel() {
   const rows = historyRows();
   const done = rows.filter((r) => r.done).length;
   const [, rerender] = useState(0);
-  // Polish rows ticked to become a recipe (by their time and name, which stay put while rows come and go).
+  // Polish and motion rows ticked to become a recipe (by their time and name, which stay put while rows come and go).
   const [picked, setPicked] = useState<Set<number>>(new Set());
-  const pickedRows = rows.filter((r) => r.meta?.kind === 'polish' && picked.has(r.at));
+  const pickedRows = rows.filter((r) => !!r.meta && picked.has(r.at));
+  // With motion or physics steps among them: a motion recipe (polish steps in it too); polish only: a polish recipe.
+  const motion = pickedRows.some((r) => r.meta?.kind === 'motion');
   const makeRecipe = () => {
-    const steps = pickedRows.flatMap((r) => r.meta!.steps);
+    const steps: MotionRecipeStep[] = pickedRows.flatMap((r) => (r.meta!.kind === 'motion' ? r.meta!.steps : r.meta!.steps.map((st) => ({ kind: 'polish' as const, script: st.script, values: st.values }))));
     const name = window.prompt(`Name the recipe (${steps.length} step${steps.length === 1 ? '' : 's'}, oldest first):`, 'My recipe');
     if (name === null) return;
-    const r = addRecipe(name, steps);
     setPicked(new Set());
+    if (motion) {
+      const r = addMyRecipe(name, steps);
+      showToast(`Recipe “${r.name}” is in the Motion menu under My recipes. Steps that need other layers than the step before: add a Select step in Settings → Motion recipes.`);
+      return;
+    }
+    const r = addRecipe(name, pickedRows.flatMap((x) => (x.meta!.kind === 'polish' ? x.meta!.steps : [])));
     showToast(`Recipe “${r.name}” is in the Polish menu under My recipes.`);
   };
 
@@ -71,16 +80,16 @@ export function HistoryPanel() {
     <div className="history" aria-label="History">
       <div className="history-bar">
         <span className="history-count">{rows.length ? `${done} of ${rows.length} steps` : 'Nothing done yet'}</span>
-        {pickedRows.length > 0 && <button type="button" className="on" title="Save the ticked polish steps (oldest first) as a recipe in the Polish menu" onClick={makeRecipe}>Make recipe ({pickedRows.length})</button>}
+        {pickedRows.length > 0 && <button type="button" className="on" title={motion ? 'Save the ticked steps (oldest first) as a recipe in the Motion menu' : 'Save the ticked polish steps (oldest first) as a recipe in the Polish menu'} onClick={makeRecipe}>Make recipe ({pickedRows.length})</button>}
         <button type="button" disabled={!rows.length} title="Forget every undo step (the drawing stays as it is)" onClick={clear}>Clear</button>
       </div>
       <ol className="history-list" reversed>
         {rows.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => {
           const current = i === done - 1;
           return (
-            <li key={`${i}:${r.at}`} className={r.meta?.kind === 'polish' ? 'with-pick' : ''}>
-              {r.meta?.kind === 'polish' && (
-                <input type="checkbox" className="history-pick" aria-label={`Use ${knownName(r) ?? 'this step'} in a recipe`} title="Tick polish steps to make a recipe of them"
+            <li key={`${i}:${r.at}`} className={r.meta ? 'with-pick' : ''}>
+              {r.meta && (
+                <input type="checkbox" className="history-pick" aria-label={`Use ${knownName(r) ?? 'this step'} in a recipe`} title="Tick polish, motion and physics steps to make a recipe of them (with motion or physics: a motion recipe)"
                   checked={picked.has(r.at)} onChange={(e) => { const next = new Set(picked); if (e.target.checked) next.add(r.at); else next.delete(r.at); setPicked(next); }} />
               )}
               <button
