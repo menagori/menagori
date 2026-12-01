@@ -6,6 +6,7 @@
 
 import type { SettingSpec } from '../polish/types';
 import type { Keyframe, PropName, SceneNode, Tracks, Vec } from '../types';
+import type { Mat2D } from '../drawList';
 
 export type { SettingSpec };
 
@@ -24,6 +25,8 @@ export interface MotionTarget {
   order: number;
   /** Where its pivot is on the artboard at the range's start. */
   at: Vec;
+  /** Its parent's matrix to the artboard at the range's start (to turn a move on the artboard into its own x and y). */
+  parent: Mat2D;
 }
 
 export interface MotionInput {

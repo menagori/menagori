@@ -18,7 +18,7 @@ const run = (id: string, targets: PolishTarget[], values: Record<string, number 
 const near = (a: Vec, b: Vec, eps = 0.05) => Math.hypot(a.x - b.x, a.y - b.y) <= eps;
 
 test('polish: every script has a name, a tip and settings with defaults in range', () => {
-  assert.equal(POLISH_SCRIPTS.length, 28);
+  assert.equal(POLISH_SCRIPTS.length, 29);
   for (const s of POLISH_SCRIPTS) {
     assert.ok(s.name && s.tip, s.id);
     for (const st of s.settings) if (st.kind === 'number') assert.ok(st.default >= st.min && st.default <= st.max, `${s.id}.${st.key}`);

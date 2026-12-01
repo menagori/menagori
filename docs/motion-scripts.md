@@ -12,13 +12,16 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 
 | File | What |
 |---|---|
-| `core/motionScripts/types.ts` | `MotionScript` (id, name, tip, `settings: SettingSpec[]` (the polish spec), pure `run`), `MotionInput` (range, fps, duration, targets, values), `MotionTarget` (id, name, a copy of the layer `node` with its own tracks split at the edges, `tracks`, `order` in the Layers panel (top first), `at`: its pivot on the artboard at the start), `MotionResult` (`set`: whole new tracks, `duration`, `note`) |
+| `core/motionScripts/types.ts` | `MotionScript` (id, name, tip, `settings: SettingSpec[]` (the polish spec), pure `run`), `MotionInput` (range, fps, duration, targets, values), `MotionTarget` (id, name, a copy of the layer `node` with its own tracks split at the edges, `tracks`, `order` in the Layers panel (top first), `at`: its pivot on the artboard at the start, `parent`: its parent's matrix to the artboard then), `MotionResult` (`set`: whole new tracks, `duration`, `note`) |
 | `core/motionScripts/run.ts` | `motionTargets` (the input: each layer copied, `splitNodeAt` at both edges), `computeMotion` (runs a script; keeps only tracks that really change, compared without key ids), `runMotionScript` (the same on a copy of the project: previews), `writeResult` (sorted tracks, an empty list removes one, a longer duration rounded up to 0.1 s) |
 | `core/motionScripts/scripts.ts` | Smooth motion, Stagger, Overshoot, On twos, and the helpers the others use (`numberTracks`, `sampler`, `frames`, `seeded`, `num` / `str`) |
 | `core/motionScripts/more.ts` | Fix pops (and `popIndices`, shared with the check), Snap to frames, Even speed, Fewer keyframes, Soften flashing, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync |
+| `core/motionScripts/burst.ts` | Burst (and Assemble, its reverse): § The scripts |
+| `core/motionRecipes.ts` | Motion recipes: the step model, `READY_MADE`, `runRecipeOn` (§ Recipes), `pickPart` |
+| `state/motionRecipes.ts` | `runMotionRecipe(id)`: a recipe on a copy, then one `edit` |
 | `core/motionCheck.ts` | The Motion check: `checkMotion(project, { loops })`, `flashFindings` (the Export window), `luminance`, `busiestFlashes` |
 | `core/contentBox.ts` (`layerBoxes`) | Every layer's box on the artboard at a moment (off-artboard and flash-size checks) |
-| `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers; the order in each is the menu's), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
+| `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers (with Burst); the *Ready-made* recipes come after them; the order in each is the menu's), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
 | `state/motion.ts` | `motionScope()` (ids + range from the scope), `runMotion(id)` (one `edit`, labelled with the script's name; a toast with its note), `previewMotion(id)` (ghosts: `motionPreview`), recent scripts (`velori.ui.motionRecent.v1`), `setMotionValue`, `motionScopeText` |
 | `ui/MotionOverlay.tsx` | `MotionMenu` (the menu), `MotionSettings` (a script's inputs), `MotionPreviewGhosts` (in the artboard, under the scene) |
 | `ui/SettingInputs.tsx` | A script's settings as inputs; shared with the Polish menu (`PolishSettings` uses it) |
@@ -78,7 +81,42 @@ or `valueAt`; they must not change the copy they read from (X then Y read the sa
 | Mirror motion | The top layer (first in Layers order) is the source; the others take its moves from the range's start (their own start value + its change), flipped (left ↔ right: X and Rotation; up ↔ down: Y and Rotation) and *Later by* seconds, going round the range (keys either side of the wrap point) | Flip No, Later by 0 |
 | Desync | Per layer (seeded): a time warp `t + dt · sin(π (t − start) / span)` (dt at most Timing either way, and at most 0.3 span / π so keys can't cross) and moves scaled from the start value by 1 ± Amount; edges stay | Timing 0.12 s, Amount 10 %, Variation |
 | Soften flashing | Opacity and fill opacity in range: a Gaussian average (σ 0.12 s, sampled at half frames, reading past the range) on every frame, eased back to the exact values over 0.1 s at both edges. A full on / off swing at 3 flashes a second keeps under 8 % of its size, so nothing counts as a flash any more | — |
+| Burst | The middle of the box round every layer's pivot is the centre. Each layer goes out from it (a layer right on it any way), its direction turned up to ±17° and its reach Distance × 0.7–1.3 × (0.6 + 0.4 × how far out it is), the move turned into its parent's x / y (`MotionTarget.parent`), so it is as far on the artboard inside a scaled or turned group. It turns ±Spin × 0.5–1.5, fades to 0 (*Fade*). Middle layers go first, the outer ones up to Ripple % × 0.6 × Length later; the move eases out (fast first), opacity eases in. It starts at the range's start whatever the range's end, lasts *Length*, and makes the animation that long (`result.duration`). Keys before its start stay; X, Y, Rotation and Opacity keys from the start on are replaced. **Assemble**: the same in reverse, away and hidden at the start, landing (easing out) where the layer is at the start, later for the middle ones; keys after its end stay | Distance 300, Spin 120°, Fade on, Ripple 30, Length 1.2 s, Assemble off, Variation |
 | Stagger | Orders the layers (Layers order, left to right, top to bottom, from the middle out, random with a seed) and moves each one's keys from the range's start on by i × Gap, with a copy of its start key left in place so it waits there; the animation grows to fit (`result.duration`) | Gap 0.1 s, Order, Variation |
+
+## Recipes
+
+Several steps in a row, as one undo step: the Motion menu's **Ready-made** group (built in,
+read-only for now; your own recipes, Record and *Make recipe* come in Phase 4 of
+[plans/motion-recipes.md](plans/motion-recipes.md)). A recipe's steps (`core/motionRecipes.ts`):
+
+- **motion** (`{ script, values }`): a motion script on the current layers over the scope's time.
+- **polish** (`{ kind: 'polish', script, values }`): a polish script on the current layers (and
+  what is inside them) at the scope's start (`polishStepOn` in `state/polish.ts`: shapes with holes
+  as the script takes them, custom scripts in their sandbox). Polish recipes as steps: not yet.
+- **select** (`{ kind: 'select', what: 'made' | 'changed' | 'start', part? }`): which layers the
+  next step gets; `part` (`pickPart`) narrows to the upper / lower / left / right half (by the
+  middle of each layer's drawing, not its pivot: Shatter's pieces share their source's pivot) or
+  the largest / smallest.
+
+Without a select step, a step gets what the step before **made** (`applyToProject` returns
+`{ made, changed }`: new layers and pieces, not the groups holding them), else the layers it
+worked on, minus those it removed. A step that changes nothing stops the recipe with its note
+(Shatter on a line: "Lasso or select at least one filled or closed shape."), and nothing changes.
+
+Running (`runMotionRecipe`): the Motion tool's scope (time lasso or *Selection*; *Whole
+animation* has no still layers to start from), a copy of the project in the generators' input view
+(`toInputView`, like recipes with custom scripts), `runRecipeOn`, then **one `edit`** labelled
+*Recipe: name* that puts the nodes, duration and mode in. A still project becomes animated (and
+the view switches to Animate); the toast says so, and when the animation got longer. The layers
+the last step worked on are selected. Recipes are not previewed on hover (running is as quick, and
+⌘Z undoes it) and don't go in Recent.
+
+| Ready-made | Steps |
+|---|---|
+| Shatter & burst | Shatter (24, Shards) → Burst |
+| Assemble | Shatter (24, Shards) → Burst (Assemble) |
+| Crack & burst | Shatter (30, Cracked) → Burst (Ripple 80, Spin 60°, 1.6 s) |
 
 ## Motion check
 

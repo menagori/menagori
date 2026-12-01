@@ -1,6 +1,21 @@
 # Plan: motion recipes (motion, polish, physics, select and ask steps)
 
-Status: **planned** (2026-12-01), nothing built. This is Phase 6 of
+Status: **Phase 1 built** (2026-12-01); see [motion-scripts.md](../motion-scripts.md) → Recipes,
+→ The scripts (Burst), and [polish.md](../polish.md) (Shatter, packs). Decided while building
+Phase 1:
+- The third ready-made recipe is **Crack & burst** (Shatter, Cracked → Burst in a wave), not *Pop
+  in one by one*: Stagger and Overshoot need motion that is already there, so on a still logo they
+  change nothing. *Pop in* waits for effects as steps.
+- Polish recipes as steps wait (they are stored with the UI's polish settings); polish scripts
+  work, built-in and custom.
+- Motion scripts get their parent's matrix (`MotionTarget.parent`), so Burst moves as far on the
+  artboard inside a scaled or turned group.
+- Shatter's single group is a **pack** (`added[].pack`): copies of their sources (look, effects,
+  keys) in one plain group, so pieces stay exactly where they were. Select parts go by the middle
+  of each piece's drawing, since the pieces share their source's pivot.
+- A step that changes nothing stops the recipe (Burst on nothing, Shatter on a line), not only a
+  step with no layers.
+- Recipes are not previewed on hover and are not in Recent. This is Phase 6 of
 [motion-pencil-and-scripts.md](motion-pencil-and-scripts.md) (motion recipes), widened. It builds
 on polish recipes ([polish.md](../polish.md) → Groups and recipes), motion scripts
 ([motion-scripts.md](../motion-scripts.md)), physics and force points ([physics.md](../physics.md))

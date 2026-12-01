@@ -6,6 +6,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MOTION_GROUPS, motionScript } from '../core/motionScripts/index';
+import { READY_MADE, isMotionRecipeId } from '../core/motionRecipes';
+import type { MotionRecipe } from '../core/motionRecipes';
+import { polishScript } from '../core/polish';
+import { runMotionRecipe } from '../state/motionRecipes';
 import { matchesSearch, openGroupIds } from '../core/polish/recipes';
 import { fixFinding, motionRecent, motionScopeText, motionValuesNow, previewMotion, runMotion, setMotionValue, showFinding } from '../state/motion';
 import { setUi, useEditor } from '../state/store';
@@ -18,6 +22,15 @@ const OPEN_KEY = 'velori.ui.motionOpenGroups.v1';
 let openStored: string[] | null = null;
 try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? 'null'); if (Array.isArray(v)) openStored = v.filter((x): x is string => typeof x === 'string'); } catch { /* none */ }
 function storeOpen(ids: string[]) { openStored = ids; try { localStorage.setItem(OPEN_KEY, JSON.stringify(ids)); } catch { /* storage unavailable */ } }
+
+/** The ready-made recipes' group in the menu. */
+const READY_ID = 'ready';
+const READY_NAME = 'Ready-made';
+
+/** A recipe's steps in plain words: “Shatter → Burst”. */
+function stepNames(r: MotionRecipe): string {
+  return r.steps.map((st) => (st.kind === 'select' ? `Select ${st.part ? `the ${st.part} part of ` : ''}${st.what === 'made' ? 'what was made' : st.what === 'changed' ? 'what changed' : 'the layers you started with'}` : st.kind === 'polish' ? polishScript(st.script)?.name ?? st.script : motionScript(st.script)?.name ?? st.script)).join(' → ');
+}
 
 /** A preview that takes longer than this is not shown while hovering (Run to see). */
 const PREVIEW_MS = 80;
@@ -42,7 +55,8 @@ export function MotionMenu() {
 
   // Hovering a script previews it (again when its settings or the range change), unless that was slow.
   useEffect(() => {
-    if (!shown || !hover || slow.current.has(hover)) { previewMotion(null); return; }
+    // Recipes have no preview (running one is as quick as previewing it; ⌘Z undoes it).
+    if (!shown || !hover || slow.current.has(hover) || isMotionRecipeId(hover)) { previewMotion(null); return; }
     const t = performance.now();
     previewMotion(hover);
     if (performance.now() - t > PREVIEW_MS) { slow.current.add(hover); previewMotion(null); }
@@ -52,12 +66,34 @@ export function MotionMenu() {
   if (!shown) return null;
   const searching = query.trim() !== '';
   const groups = MOTION_GROUPS.map((g) => ({ g, items: g.items.filter((id) => !!motionScript(id) && (!searching || matchesSearch(query, motionScript(id)!.name, g.name))) }));
-  const firstMatch = searching ? groups.find((x) => x.items.length)?.items[0] ?? null : null;
+  const ready = READY_MADE.filter((r) => !searching || matchesSearch(query, r.name, READY_NAME));
+  const firstMatch = searching ? groups.find((x) => x.items.length)?.items[0] ?? ready[0]?.id ?? null : null;
   const recent = searching ? [] : motionRecent().slice(0, 5);
   // Open groups: the ones opened before, else none when Recent shows, else the first.
-  const openSet = openGroupIds(openStored, groups.filter((x) => x.items.length).map((x) => x.g.id), recent.length > 0);
+  const openSet = openGroupIds(openStored, [...groups.filter((x) => x.items.length).map((x) => x.g.id), ...(ready.length ? [READY_ID] : [])], recent.length > 0);
   const toggleGroup = (id: string) => { storeOpen(openSet.has(id) ? [...openSet].filter((x) => x !== id) : [...openSet, id]); redraw((n) => n + 1); };
-  const run = (id: string) => { setUi({ motionMenu: null }); runMotion(id); };
+  const run = (id: string) => { setUi({ motionMenu: null }); if (isMotionRecipeId(id)) void runMotionRecipe(id); else runMotion(id); };
+
+  const recipeRow = (r: MotionRecipe) => {
+    const opened = open === `${READY_ID}:${r.id}`;
+    return (
+      <div key={r.id} className={`polish-row${opened ? ' open' : ''}${hover === r.id ? ' on' : ''}`} onMouseEnter={() => setHover(r.id)} role="menuitem">
+        <div className="polish-row-head">
+          <button type="button" className="polish-name" aria-expanded={opened} title={opened ? 'Hide what it does' : 'Show what it does and its steps'} onClick={() => setOpen(opened ? null : `${READY_ID}:${r.id}`)}>
+            <span className="polish-caret" aria-hidden="true">{opened ? '▾' : '▸'}</span>
+            {r.name}
+          </button>
+          <button type="button" className="btn-chip small on" title="Runs every step in a row, as one undo step" onClick={() => run(r.id)}>Run</button>
+        </div>
+        {opened && (
+          <div className="polish-row-body">
+            <p>{r.tip}</p>
+            <p className="recipe-steps">{stepNames(r)}</p>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const row = (id: string, where: string) => {
     const sc = motionScript(id)!;
@@ -127,6 +163,19 @@ export function MotionMenu() {
           </div>
         );
       })}
+      {ready.length > 0 && (() => {
+        const groupOpen = searching || openSet.has(READY_ID);
+        return (
+          <div className={`polish-group${groupOpen ? '' : ' closed'}`}>
+            <button type="button" className="polish-section polish-group-head" aria-expanded={groupOpen} disabled={searching} title="Several steps in a row (polish and motion), as one undo step" onClick={() => toggleGroup(READY_ID)}>
+              <span className="polish-caret" aria-hidden="true">{groupOpen ? '▾' : '▸'}</span>
+              {READY_NAME}
+              {!groupOpen && <span className="polish-count">{ready.length}</span>}
+            </button>
+            {groupOpen && ready.map(recipeRow)}
+          </div>
+        );
+      })()}
       {note && <p className="polish-empty">{note}</p>}
     </div>,
     document.body,

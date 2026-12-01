@@ -2,19 +2,20 @@
 
 import { onTwos, overshoot, smoothMotion, stagger } from './scripts';
 import { anticipation, arcs, desync, evenSpeed, exaggerate, fewerKeys, fixPops, mirrorMotion, movingHold, snapKeys, softenFlashing } from './more';
+import { burst } from './burst';
 import type { MotionScript } from './types';
 
 export const MOTION_SCRIPTS: MotionScript[] = [
   smoothMotion, fixPops, snapKeys, evenSpeed, fewerKeys, softenFlashing,
   anticipation, overshoot, arcs, exaggerate, movingHold, onTwos,
-  stagger, mirrorMotion, desync,
+  stagger, mirrorMotion, desync, burst,
 ];
 
 /** The menu's groups, in order. */
 export const MOTION_GROUPS: { id: string; name: string; items: string[] }[] = [
   { id: 'tidy', name: 'Tidy up', items: ['smooth', 'fix-pops', 'snap-frames', 'even-speed', 'fewer-keys', 'soften-flashing'] },
   { id: 'alive', name: 'Feel alive', items: ['anticipation', 'overshoot', 'arcs', 'exaggerate', 'moving-hold', 'on-twos'] },
-  { id: 'many', name: 'Many layers', items: ['stagger', 'mirror', 'desync'] },
+  { id: 'many', name: 'Many layers', items: ['stagger', 'mirror', 'desync', 'burst'] },
 ];
 
 export const motionScript = (id: string): MotionScript | undefined => MOTION_SCRIPTS.find((s) => s.id === id);

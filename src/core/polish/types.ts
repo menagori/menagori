@@ -95,8 +95,11 @@ export interface PolishResult {
    * New paths, each looking like the path `from` (with `style` changes). Items with the same
    * `group` name go together into one new group placed with `from`. Without `from` (custom
    * scripts only): a plain new layer with `style`, in front, in the entered group if there is one.
+   * `pack` (with `from`, no `group`): pieces with the same pack go together into one new group
+   * named after what they came from (Shatter), each still a copy of its source (look, effects,
+   * keys), placed where the first of them was.
    */
-  added: { from?: string; shape: ShapeValue; parts?: ShapeValue[]; style?: Partial<TargetStyle>; group?: string; outline?: boolean }[];
+  added: { from?: string; shape: ShapeValue; parts?: ShapeValue[]; style?: Partial<TargetStyle>; group?: string; outline?: boolean; pack?: string }[];
   /**
    * Layers whose stroke became a filled outline (Outline strokes): the editor drops what only a
    * stroke uses (stroke style, width profile, draw-on) and its shape keys. In `changed`: the layer

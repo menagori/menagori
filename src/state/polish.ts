@@ -15,7 +15,8 @@ import type { LeftOut } from '../core/polish/targets';
 import type { Found } from '../core/polish/targets';
 import { polishScript, settingValue } from '../core/polish';
 import type { Lasso, PolishResult } from '../core/polish';
-import type { PathPoint, SceneNode, ShapeValue } from '../core/types';
+import type { PathPoint, Project, SceneNode, ShapeValue, Vec } from '../core/types';
+import { worldMatrix } from '../core/rigSpace';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
 import { centerOf, pathNode } from '../core/shapes';
@@ -190,7 +191,7 @@ function freshLayers(p: { nodes: SceneNode[] }, t: number, name: string) {
   };
   const groups = new Map<string, SceneNode>();
   return {
-    add(a: PolishResult['added'][number]) {
+    add(a: PolishResult['added'][number]): string {
       const { list, toLocal, k } = where();
       const pts = round(mapPoints(toLocal, a.shape.points));
       const closed = a.shape.closed;
@@ -202,7 +203,7 @@ function freshLayers(p: { nodes: SceneNode[] }, t: number, name: string) {
       };
       // Inside an entered group they go straight in; elsewhere into the script's own new group.
       const inEntered = list !== p.nodes;
-      if (!a.group && inEntered) { list.push(pathNode('Shape', pts, closed, look)); return; }
+      if (!a.group && inEntered) { const n = pathNode('Shape', pts, closed, look); list.push(n); return n.id; }
       const key = a.group ?? '\u0000script';
       let g = groups.get(key);
       if (!g) {
@@ -210,7 +211,9 @@ function freshLayers(p: { nodes: SceneNode[] }, t: number, name: string) {
         groups.set(key, g);
         list.push(g);
       }
-      g.children!.push(pathNode(`Shape ${g.children!.length + 1}`, pts, closed, look));
+      const n = pathNode(`Shape ${g.children!.length + 1}`, pts, closed, look);
+      g.children!.push(n);
+      return n.id;
     },
     /** New groups turn and scale round their middle. */
     done() {
@@ -220,7 +223,13 @@ function freshLayers(p: { nodes: SceneNode[] }, t: number, name: string) {
 }
 
 /** Applies a script's result to the project (inside an edit). */
-function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: Found[], t: number, name: string): void {
+/**
+ * Applies a script's result to the project (inside an edit). Returns the layers it made (new
+ * layers and pieces, not the groups holding them) and the ones it changed (outline or look):
+ * motion recipes hand them on to their next step.
+ */
+function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: Found[], t: number, name: string): { made: string[]; changed: string[] } {
+  const made: string[] = [];
   const byId = new Map(found.map((f) => [f.target.id, f]));
   const local = (id: string, shape: ShapeValue): ShapeValue => ({ points: round(mapPoints(invert(byId.get(id)!.world), shape.points)), closed: shape.closed });
   const outlined = new Set(result.outlined ?? []);
@@ -252,8 +261,9 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
   // group that sits where their source is and has its transform, so the lines keep their place.
   const groups = new Map<string, SceneNode>();
   const fresh = freshLayers(p, t, name);
+  const packs = packGroups(p, result, t);
   for (const a of result.added) {
-    if (!a.from) { fresh.add(a); continue; }
+    if (!a.from) { made.push(fresh.add(a)); continue; }
     const src = findNode(p.nodes, a.from);
     const f = byId.get(a.from);
     if (!src || !f) continue;
@@ -272,12 +282,17 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
         delete piece.mask;
         delete piece.children;
         insertAfter(p.nodes, a.from, [piece]);
+        made.push(piece.id);
         continue;
       }
       piece.type = 'path';
       if (a.parts && a.parts.length > 1) setRings(piece, a.parts.map((r) => local(a.from!, r)));
       else piece.geom = pathGeom(src, sh);
-      insertAfter(p.nodes, a.from, [piece]);
+      made.push(piece.id);
+      // Shatter: into the new group for its pack (in the source's place), else right after the source.
+      const pack = a.pack ? packs.place(a.pack, a.from, (a.parts ?? [a.shape]).flatMap((r) => r.points)) : null;
+      if (pack) { piece.name = `Piece ${pack.children!.length + 1}`; pack.children!.push(piece); }
+      else insertAfter(p.nodes, a.from, [piece]);
       continue;
     }
     let g = groups.get(a.group);
@@ -294,13 +309,16 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
       insertAfter(p.nodes, a.from, [g]);
     }
     const st = { ...(f.target.style ?? { fill: 'none', stroke: '#000000', strokeWidth: 1 }), ...(a.style ?? {}) };
-    g.children!.push({
+    const line: SceneNode = {
       id: newId(), name: `Line ${g.children!.length + 1}`, type: 'path',
       base: defaultBase({ fill: st.fill, stroke: st.stroke, strokeWidth: r2(st.strokeWidth / k) }),
       anchor: { x: sh.points[0].x, y: sh.points[0].y }, geom: { points: sh.points, closed: sh.closed }, tracks: {},
-    });
+    };
+    g.children!.push(line);
+    made.push(line.id);
   }
   fresh.done();
+  packs.done();
   // Look changes (in the layer's own scale for widths).
   for (const r of result.restyled ?? []) {
     const n = findNode(p.nodes, r.id);
@@ -315,6 +333,51 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
     if (fill === 'none' && stroke === 'none') removeNode(p.nodes, n.id);
   }
   for (const id of result.removed) removeNode(p.nodes, id);
+  const live = new Set<string>();
+  walk(p.nodes, (n) => live.add(n.id));
+  const changed = [...new Set([...result.changed.map((c) => c.id), ...(result.restyled ?? []).map((r) => r.id)])].filter((id) => live.has(id));
+  return { made: made.filter((id) => live.has(id)), changed };
+}
+
+/**
+ * New groups for `pack` pieces (Shatter): one per pack and parent, a plain group (no transform of
+ * its own) put where the first source was, so each piece, a copy of its source with the source's
+ * own transform, stays exactly where it was. Named after the group the sources were in when
+ * several shapes were cut together, else after the shape. Its pivot is the pieces' middle.
+ */
+function packGroups(p: { nodes: SceneNode[] }, result: PolishResult, t: number) {
+  const parentOf = new Map<string, SceneNode | null>();
+  walk(p.nodes, (n, _d, parent) => parentOf.set(n.id, parent));
+  const sources = new Map<string, Set<string>>();
+  for (const a of result.added) if (a.pack && a.from) sources.set(a.pack, (sources.get(a.pack) ?? new Set()).add(a.from));
+  const made = new Map<string, { g: SceneNode; pts: Vec[]; parent: string | null }>();
+  return {
+    /** The group a piece from `from` goes in (made on first use); `pts`: the piece's points on the artboard. */
+    place(pack: string, from: string, pts: Vec[]): SceneNode | null {
+      const src = findNode(p.nodes, from);
+      if (!src) return null;
+      const parent = parentOf.get(from) ?? null;
+      const key = `${pack}|${parent?.id ?? ''}`;
+      let entry = made.get(key);
+      if (!entry) {
+        const several = (sources.get(pack)?.size ?? 0) > 1;
+        const g: SceneNode = { id: newId(), name: `${several && parent ? parent.name : src.name} pieces`, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [] };
+        insertAfter(p.nodes, from, [g]);
+        entry = { g, pts: [], parent: parent?.id ?? null };
+        made.set(key, entry);
+      }
+      entry.pts.push(...pts);
+      return entry.g;
+    },
+    /** Pivots in the middle of the pieces (in the group's coordinates: its parent's). */
+    done() {
+      for (const { g, pts, parent } of made.values()) {
+        if (!pts.length) continue;
+        const toLocal = invert(parent ? worldMatrix(p.nodes, parent, t) : [1, 0, 0, 1, 0, 0]);
+        g.anchor = centerOf(mapPoints(toLocal, pts.map((q) => ({ x: q.x, y: q.y }))));
+      }
+    },
+  };
 }
 
 // ---------- Custom scripts (run in a sandbox, so asynchronously) ----------
@@ -585,6 +648,33 @@ async function runRecipeAsync(recipe: PolishRecipe, lasso: Lasso): Promise<void>
   const sel = getState().selectedIds.filter((x) => live.has(x));
   if (sel.length !== getState().selectedIds.length) setUi({ selectedIds: sel, selectedId: sel[sel.length - 1] ?? null });
   if (!getState().toast?.action) showToast(withLeftOut(`${recipe.name} done (${recipe.steps.length} step${recipe.steps.length === 1 ? '' : 's'}).`));
+}
+
+// ---------- Polish steps in motion recipes ----------
+
+/**
+ * Runs one polish script on the layers `ids` (and what is inside them) of a project being built
+ * (a motion recipe's copy, not the editor's project) at time t, and says what it made and changed.
+ * Shapes with holes go to the script as it takes them; custom scripts run in their sandbox.
+ */
+export async function polishStepOn(p: Project, scriptId: string, values: Record<string, number | boolean | string>, ids: string[], t: number): Promise<{ made: string[]; changed: string[]; note?: string } | { error: string }> {
+  const script = polishScript(scriptId);
+  if (!script) return { error: `There is no polish script “${scriptId}” in this Velori.` };
+  const found = collectTargets(p, t, { only: new Set(ids), text: true, compound: true });
+  const prep = prepare(script, found);
+  // The box round the layers: where scripts that make shapes work.
+  const pts = prep.found.flatMap((f) => (f.target.parts ?? [f.target.shape]).flatMap((r) => r.points));
+  const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+  const area = pts.length ? { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) } : { x: 0, y: 0, width: p.width, height: p.height };
+  const input: PolishInput = { lasso: EVERYWHERE, targets: prep.found.map((f) => f.target), values, unit: screenUnit(), size: 1, background: p.background, area };
+  let result: PolishResult;
+  if (script.custom) {
+    const r = await runCustom(script, input);
+    if (!r.ok) return { error: `${script.name}: ${r.line ? `line ${r.line}: ` : ''}${r.error}` };
+    result = r.result;
+  } else result = script.run(input);
+  const out = applyToProject(p, prep.fold(result), found, t, script.name);
+  return { ...out, ...(result.note ? { note: result.note } : {}) };
 }
 
 /** Starts recording polish runs as recipe steps, or stops and returns what was recorded. */

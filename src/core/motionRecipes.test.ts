@@ -1,0 +1,153 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { burst } from './motionScripts/burst';
+import { motionTargets, computeMotion } from './motionScripts/run';
+import { motionValues } from './motionScripts/index';
+import { READY_MADE, pickPart, runRecipeOn } from './motionRecipes';
+import type { PolishStepRunner } from './motionRecipes';
+import { shatter } from './polish/shatterScripts';
+import { collectTargets } from './polish/targets';
+import { forScript } from './polish/compound';
+import { pathNode } from './shapes';
+import { emptyProject } from './sample';
+import { valueAt } from './interpolate';
+import { walk, findNode } from './tree';
+import type { PathPoint, Project, SceneNode } from './types';
+import { defaultBase } from './types';
+import { POLISH_SCRIPTS } from './polish';
+import { MOTION_SCRIPTS } from './motionScripts/index';
+
+const sq = (x: number, y: number, s: number): PathPoint[] => [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }];
+const box = (name: string, x: number, y: number, s = 20): SceneNode => {
+  const n = pathNode(name, sq(x, y, s), true, { fill: '#ff0000', stroke: 'none', strokeWidth: 1 });
+  n.anchor = { x: x + s / 2, y: y + s / 2 };
+  return n;
+};
+const project = (nodes: SceneNode[], duration = 1): Project => { const p = emptyProject(); p.nodes = nodes; p.duration = duration; p.mode = 'animated'; return p; };
+const num = (keys: SceneNode['tracks']['x'], t: number, d = 0) => valueAt(keys, t, d) as number;
+
+test('Burst: layers fly out from their middle, turn and fade; the animation gets as long as it needs', () => {
+  const left = box('left', 0, 90), right = box('right', 180, 90);
+  const p = project([left, right], 1);
+  const { result } = computeMotion(p, burst, [left.id, right.id], { start: 0.5, end: 1 }, motionValues(burst, { length: 1.5, ripple: 0 }));
+  assert.equal(result.duration, 2);
+  const keys = (id: string, prop: string) => result.set.find((s) => s.id === id && s.prop === prop)!.keys;
+  assert.ok(num(keys(left.id, 'x'), 2) < -50, 'the left one goes left');
+  assert.ok(num(keys(right.id, 'x'), 2) > 50, 'the right one goes right');
+  assert.equal(num(keys(left.id, 'x'), 0.5), 0, 'still where it was at the start');
+  assert.equal(num(keys(left.id, 'opacity'), 2, 1), 0, 'faded out');
+  assert.ok(Math.abs(num(keys(left.id, 'rotation'), 2)) > 1, 'turned');
+});
+
+test('Burst keeps keys before its start; Assemble lands where the layers are and keeps keys after its end', () => {
+  const a = box('a', 0, 0), b = box('b', 100, 0);
+  a.tracks.y = [{ id: 'k1', time: 0, value: -40, easing: 'linear' }, { id: 'k2', time: 0.5, value: 0, easing: 'linear' }, { id: 'k3', time: 3, value: 30, easing: 'linear' }];
+  const p = project([a, b], 4);
+  const out = computeMotion(p, burst, [a.id, b.id], { start: 0.5, end: 4 }, motionValues(burst, { length: 1 })).result;
+  const ya = out.set.find((s) => s.id === a.id && s.prop === 'y')!.keys;
+  assert.ok(ya.some((k) => k.id === 'k1'), 'the key before the start stays');
+  assert.ok(!ya.some((k) => k.id === 'k3'), 'after the start it bursts instead');
+  const back = computeMotion(p, burst, [a.id, b.id], { start: 0.5, end: 4 }, motionValues(burst, { length: 1, assemble: true })).result;
+  const yb = back.set.find((s) => s.id === a.id && s.prop === 'y')!.keys;
+  const xb = back.set.find((s) => s.id === a.id && s.prop === 'x')!.keys;
+  assert.ok(yb.some((k) => k.id === 'k3'), 'the key after the end stays');
+  assert.equal(num(xb, 1.5), 0, 'landed where it is');
+  assert.notEqual(num(xb, 0.5), 0, 'away at the start');
+  assert.equal(num(back.set.find((s) => s.id === a.id && s.prop === 'opacity')!.keys, 0.5, 1), 0, 'hidden at the start');
+});
+
+test('Burst in a scaled group: the move is in the group’s own units, so it goes as far on the artboard', () => {
+  const inner = box('inner', 0, 0), other = box('other', 100, 0);
+  const group: SceneNode = { id: 'g', name: 'g', type: 'group', base: defaultBase({ scale: 2 }), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children: [inner, other] };
+  const p = project([group], 2);
+  const targets = motionTargets(p, [inner.id, other.id], { start: 0, end: 1 });
+  assert.equal(targets[0].parent[0], 2, 'the parent matrix is there');
+  const flat = project([box('a', 0, 0), box('b', 200, 0)], 2);
+  const vals = motionValues(burst, { length: 1, ripple: 0 });
+  const inG = computeMotion(p, burst, [inner.id, other.id], { start: 0, end: 1 }, vals).result;
+  const plain = computeMotion(flat, burst, flat.nodes.map((n) => n.id), { start: 0, end: 1 }, vals).result;
+  const dx = (r: typeof inG, id: string) => num(r.set.find((s) => s.id === id && s.prop === 'x')!.keys, 1);
+  // Same layout on the artboard (the group doubles 0…100 to 0…200): half the move inside the group.
+  assert.ok(Math.abs(dx(inG, other.id) * 2 - dx(plain, flat.nodes[1].id)) < 1e-6);
+});
+
+test('built-in Shatter: pieces of a shape with a hole, all in one pack, the shape removed, nothing lost', () => {
+  const p = emptyProject();
+  p.nodes = [{ ...box('logo', 0, 0, 100), geom: { d: 'M0 0 H100 V100 H0 Z M30 30 v40 h40 v-40 z' } }];
+  const found = collectTargets(p, 0, { compound: true });
+  const prep = forScript(shatter, found);
+  assert.equal(prep.found[0].target.parts?.length, 2, 'it takes the shape whole');
+  const r = shatter.run({ lasso: { add: [[{ x: -1e4, y: -1e4 }, { x: 1e4, y: -1e4 }, { x: 1e4, y: 1e4 }, { x: -1e4, y: 1e4 }]], sub: [] }, targets: prep.found.map((f) => f.target), values: { count: 12 }, unit: 1 });
+  assert.ok(r.added.length >= 8);
+  assert.ok(r.added.every((a) => a.pack === 'shatter' && a.from === p.nodes[0].id));
+  assert.deepEqual(r.removed, [p.nodes[0].id]);
+  const area = (pts: { x: number; y: number }[]) => { let s = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) s += pts[j].x * pts[i].y - pts[i].x * pts[j].y; return s / 2; };
+  const total = r.added.reduce((s, a) => s + (a.parts ?? [a.shape]).reduce((u, ring, k) => u + (k ? -1 : 1) * Math.abs(area(ring.points)), 0), 0);
+  assert.ok(Math.abs(total - (10000 - 1600)) < 20, `pieces add up (${total.toFixed(1)})`);
+});
+
+test('pickPart: halves by where the drawing is, the largest and the smallest', () => {
+  const top = box('top', 0, 0, 30), bottom = box('bottom', 0, 100, 10), right = box('right', 200, 50, 20);
+  const p = project([top, bottom, right]);
+  const ids = [top.id, bottom.id, right.id];
+  assert.deepEqual(pickPart(p, ids, 'upper', 0), [top.id]);
+  assert.deepEqual(pickPart(p, ids, 'lower', 0).sort(), [bottom.id, right.id].sort());
+  assert.deepEqual(pickPart(p, ids, 'right', 0), [right.id]);
+  assert.deepEqual(pickPart(p, ids, 'largest', 0), [top.id]);
+  assert.deepEqual(pickPart(p, ids, 'smallest', 0), [bottom.id]);
+});
+
+/** A polish step as the editor does it, simplified: built-in scripts, pieces as plain layers next to their source. */
+const polishStub: PolishStepRunner = async (p, script, values, ids, t) => {
+  const sc = POLISH_SCRIPTS.find((s) => s.id === script)!;
+  const found = collectTargets(p, t, { only: new Set(ids), compound: true });
+  const prep = forScript(sc, found);
+  const r = sc.run({ lasso: { add: [[{ x: -1e4, y: -1e4 }, { x: 1e4, y: -1e4 }, { x: 1e4, y: 1e4 }, { x: -1e4, y: 1e4 }]], sub: [] }, targets: prep.found.map((f) => f.target), values, unit: 1 });
+  const made: string[] = [];
+  for (const a of r.added) { const n = pathNode('piece', a.shape.points, true, { fill: '#ff0000', stroke: 'none', strokeWidth: 1 }); p.nodes.push(n); made.push(n.id); }
+  p.nodes = p.nodes.filter((n) => !r.removed.includes(n.id));
+  return { made, changed: r.changed.map((c) => c.id), ...(r.note ? { note: r.note } : {}) };
+};
+
+test('a recipe hands Shatter’s pieces to Burst: one run, every piece animated, a still made into an animation that is long enough', async () => {
+  const logo = box('logo', 50, 50, 100);
+  const p = project([logo], 1);
+  p.mode = 'still';
+  const r = await runRecipeOn(p, READY_MADE[0], { ids: [logo.id], start: 0, end: 1 }, polishStub);
+  assert.ok(r.ok, r.ok ? '' : r.error);
+  if (!r.ok) return;
+  assert.equal(r.animated, true);
+  assert.equal(p.mode, 'animated');
+  assert.equal(r.longer, 1.2, 'Burst is 1.2 s long');
+  assert.ok(r.layers.length >= 15, `${r.layers.length} pieces`);
+  assert.ok(!findNode(p.nodes, logo.id), 'the logo became its pieces');
+  for (const id of r.layers) {
+    const n = findNode(p.nodes, id)!;
+    assert.ok(n.tracks.x?.length && n.tracks.opacity?.length, 'each piece bursts');
+  }
+});
+
+test('a recipe stops with a plain note when a step has nothing to work on, and select steps pick parts', async () => {
+  const line = pathNode('line', [{ x: 0, y: 0 }, { x: 50, y: 0 }], false, { fill: 'none', stroke: '#000000', strokeWidth: 2 });
+  const p = project([line]);
+  const r = await runRecipeOn(p, READY_MADE[0], { ids: [line.id], start: 0, end: 1 }, polishStub);
+  assert.ok(!r.ok && /filled or closed shape/.test(r.error), r.ok ? '' : r.error);
+  // Shatter → keep only the upper pieces → burst them.
+  const logo = box('logo', 0, 0, 100);
+  const q = project([logo], 2);
+  const upper = await runRecipeOn(q, { id: 'x', name: 'x', steps: [{ kind: 'polish', script: 'shatter', values: { count: 8, style: 'tiles' } }, { kind: 'select', what: 'made', part: 'upper' }, { script: 'burst' }] }, { ids: [logo.id], start: 0, end: 2 }, polishStub);
+  assert.ok(upper.ok);
+  if (!upper.ok) return;
+  let still = 0, moving = 0;
+  walk(q.nodes, (n) => { if (n.name === 'piece') { if (n.tracks.x?.length) moving++; else still++; } });
+  assert.equal(moving, upper.layers.length);
+  assert.ok(still > 0 && moving > 0, 'the lower half stays');
+});
+
+test('every ready-made recipe names steps that exist', () => {
+  for (const r of READY_MADE) for (const st of r.steps) {
+    if (st.kind === 'select') continue;
+    const list: { id: string }[] = st.kind === 'polish' ? POLISH_SCRIPTS : MOTION_SCRIPTS;
+    assert.ok(list.some((s) => s.id === st.script), `${r.name}: ${st.script}`);
+  }
+});

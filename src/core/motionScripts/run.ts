@@ -4,7 +4,7 @@
 
 import { sortKeys } from '../interpolate';
 import { splitNodeAt } from '../retime';
-import { worldPivot } from '../rigSpace';
+import { parentMatrix, worldPivot } from '../rigSpace';
 import { lookupNode } from '../tree';
 import type { Project, PropName, SceneNode } from '../types';
 import type { MotionResult, MotionScript, MotionTarget } from './types';
@@ -30,7 +30,7 @@ export function motionTargets(project: Project, ids: string[], range: { start: n
     const node: SceneNode = { ...structuredClone({ ...n, children: undefined }), children: n.children };
     splitNodeAt(node, range.start);
     splitNodeAt(node, range.end);
-    out.push({ id, name: n.name, node, tracks: node.tracks, order: order.get(id) ?? 0, at: worldPivot(project.nodes, n, range.start) });
+    out.push({ id, name: n.name, node, tracks: node.tracks, order: order.get(id) ?? 0, at: worldPivot(project.nodes, n, range.start), parent: parentMatrix(project.nodes, id, range.start) });
   }
   return out.sort((a, b) => a.order - b.order);
 }

@@ -15,6 +15,7 @@ the cutter scripts (Cutout text, Add bridges) and the tidy-ups are also what the
 | `core/polish/compound.ts` | Shapes with several parts or holes (§ below): `ringHoles` / `toParts` (holes by nonzero winding), `forScript` (rings, whole or left out, per script), `foldResult` (a result on rings back onto layers; plot order of rings, one outline layer per layer), `ringsOf`, `ringsResult` (what is left of each ring, as one change of the layer), `keepDirection` / `reverseRing`, `ringsGeom` (rings back to geometry: points for one, path data for several) |
 | `core/polish/validate.ts` | Custom scripts: `checkCode`, `cleanSettings`, `cleanResult`, script files (`scriptToFile`, `scriptFromFile`), `CUSTOM_PREFIX` |
 | `core/polish/sandboxApi.ts` | `sandboxApi()`: the helpers custom scripts get, copied into their sandbox as text (the Patterns use the same ones) |
+| `core/polish/shatterScripts.ts` | Shatter (the *Break apart* group): cells in four styles (`shatterCells`: Shards = Voronoi of seeds scattered in the shapes, evened twice; Cracked = rings × spokes from the middle; Slices; Tiles), each shape clipped to them as pieces with `h.clip` (holes kept: `parts: 'whole'`), outlines simplified; pieces are `added` with `from` and `pack`, the shape removed. Used by the ready-made motion recipes ([motion-scripts.md](motion-scripts.md) → Recipes) |
 | `core/polish/patternScripts.ts` | The Patterns (they make new shapes): Dot fill, Maze, Sunflower, Starburst, Stained glass, Gears. Written with `h` (`sandboxApi()`), each `run` 40 lines or fewer, as a model for custom scripts |
 | `state/scriptSandbox.ts` | The sandbox: hidden iframe (opaque origin, strict CSP) running each custom script in a Web Worker with a time limit |
 | `ui/ScriptEditor.tsx` | The custom script editor |
@@ -339,6 +340,12 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   example is **Shatter** (`examples/scripts/shatter.velori-script.json`: cuts shapes into
   shards, cracked glass, slices or tiles for a burst; a piece keeps a hole wholly inside it);
   its test runs it on a square with a hole in every cut style.
+- **Packs** (`added[].pack`, built-in scripts only: Shatter): pieces with `from` and the same pack
+  go into one new plain group (no transform of its own, `packGroups` in `state/polish.ts`) where
+  the first source was, one per parent, so each piece, a copy of its source keeping its own
+  transform, look, effects and keys, stays exactly where it was. The group is named *X pieces*
+  after the group the sources were in when several shapes were cut together, else after the
+  shape; its pivot is the pieces' middle; the pieces are *Piece 1, 2 …*.
 - **New shapes from nothing**: an `added` entry without `from` (only custom scripts make these)
   becomes a plain path layer (`freshLayers` in `applyToProject`, which takes the script's name):
   in front, in the entered group if there is one (mapped into its coordinates), with `style` or
