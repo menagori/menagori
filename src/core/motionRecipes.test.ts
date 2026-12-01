@@ -147,7 +147,7 @@ test('a recipe stops with a plain note when a step has nothing to work on, and s
 
 test('every ready-made recipe names steps that exist', () => {
   for (const r of READY_MADE) for (const st of r.steps) {
-    if (st.kind === 'select') continue;
+    if (st.kind === 'select' || st.kind === 'ask') continue;
     if (st.kind === 'physics') { if (st.op === 'force') assert.ok(FORCES.some((f) => f.id === st.preset), `${r.name}: ${st.preset}`); continue; }
     const list: { id: string }[] = st.kind === 'polish' ? POLISH_SCRIPTS : MOTION_SCRIPTS;
     assert.ok(list.some((s) => s.id === st.script), `${r.name}: ${st.script}`);
@@ -219,4 +219,87 @@ test('a physics recipe bakes motion: after the edit every piece has keys from th
     assert.ok(Math.abs(num(n.tracks.x, 2)) < 0.5 && Math.abs(num(n.tracks.y, 2)) < 0.5, 'landed where drawn');
     assert.ok(Math.abs(num(n.tracks.x, 0)) + Math.abs(num(n.tracks.y, 0)) > 1, 'away at the start');
   }
+});
+
+// ---------- Ask steps and Slice (Phase 3) ----------
+
+test('Slice: two parts along a given line (holes and all), in one pack; a line that misses leaves it', async () => {
+  const { slice } = await import('./polish/shatterScripts');
+  const { toParts } = await import('./polish/compound');
+  const EVERY = { add: [[{ x: -1e4, y: -1e4 }, { x: 1e4, y: -1e4 }, { x: 1e4, y: 1e4 }, { x: -1e4, y: 1e4 }]], sub: [] };
+  const sqS = (x: number, y: number, s: number, back = false) => ({ points: back ? sq(x, y, s).reverse() : sq(x, y, s), closed: true });
+  const t = { id: 'd', shape: sqS(0, 0, 100), parts: toParts([sqS(0, 0, 100), sqS(30, 30, 40, true)]), filled: true, stroked: false, styleKey: 'a', order: 0 };
+  const area = (pts: { x: number; y: number }[]) => { let s = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) s += pts[j].x * pts[i].y - pts[i].x * pts[j].y; return Math.abs(s / 2); };
+  const total = (r: ReturnType<typeof slice.run>) => r.added.reduce((s, a) => s + (a.parts ?? [a.shape]).reduce((u, ring, k) => u + (k ? -1 : 1) * area(ring.points), 0), 0);
+  // Across the middle, through the hole.
+  const r = slice.run({ lasso: EVERY, targets: [t], values: { ax: -10, ay: 50, bx: 110, by: 50 }, unit: 1 });
+  assert.equal(r.added.length, 2);
+  assert.ok(r.added.every((a) => a.pack === 'slice' && a.from === 'd'));
+  assert.ok(Math.abs(total(r) - 8400) < 1);
+  // Beside the hole: one part keeps it.
+  const beside = slice.run({ lasso: EVERY, targets: [t], values: { ax: 0, ay: 15, bx: 100, by: 15 }, unit: 1 });
+  assert.equal(beside.added.filter((a) => a.parts?.length === 2).length, 1);
+  // Its own settings: level, through the middle.
+  const level = slice.run({ lasso: EVERY, targets: [{ ...t, parts: undefined }], values: { angle: 0, position: 0 }, unit: 1 });
+  assert.equal(level.added.length, 2);
+  assert.ok(level.added.every((a) => Math.abs(area(a.shape.points) - 5000) < 1));
+  // A line that misses: nothing.
+  const miss = slice.run({ lasso: EVERY, targets: [t], values: { ax: 0, ay: 200, bx: 100, by: 200 }, unit: 1 });
+  assert.equal(miss.added.length, 0);
+  assert.match(miss.note ?? '', /misses/);
+});
+
+test('ask steps: settings change later steps, a point places the force point, a line goes to Slice, Cancel stops', async () => {
+  const { physicsOf } = await import('./physics/settings');
+  // Settings: fewer pieces than the recipe's own.
+  const logo = box('logo', 0, 0, 100);
+  const p = project([logo], 1);
+  const asked: string[] = [];
+  const r = await runRecipeOn(p, READY_MADE[0], { ids: [logo.id], start: 0, end: 1 }, polishStub, async (req) => {
+    asked.push(req.ask);
+    assert.equal(req.ask, 'settings');
+    if (req.ask !== 'settings') return null;
+    assert.deepEqual(req.fields.map((f) => [f.label, f.value]), [['Pieces', 24], ['Distance', 320]]);
+    return { values: [{ step: 1, key: 'count', value: 6 }] };
+  });
+  assert.ok(r.ok);
+  if (!r.ok) return;
+  assert.ok(r.layers.length >= 4 && r.layers.length <= 8, `${r.layers.length} pieces for 6`);
+  assert.equal(READY_MADE[0].steps[1].kind === 'polish' && READY_MADE[0].steps[1].values?.count, 24, 'the recipe itself is not changed');
+  // A point: the force point goes there; the editor is shown nothing yet (nothing changed before it).
+  const q = project([box('logo', 0, 0, 100)], 1);
+  let shown: unknown = 'x';
+  const rp = await runRecipeOn(q, READY_MADE.find((x) => x.name === 'Burst from a point')!, { ids: [q.nodes[0].id], start: 0, end: 1 }, polishStub, async (_req, s) => { shown = s; return { point: { x: 10, y: 90 } }; });
+  assert.ok(rp.ok);
+  assert.equal(shown, null);
+  const f = (physicsOf(q)!.settings as unknown as { forces: { id: string }[] }).forces[0];
+  assert.deepEqual(findNode(q.nodes, f.id)!.anchor, { x: 10, y: 90 });
+  // Without anyone to ask, a point can't be had.
+  const none = await runRecipeOn(project([box('logo', 0, 0, 100)], 1), READY_MADE.find((x) => x.name === 'Burst from a point')!, { ids: ['x'], start: 0, end: 1 }, polishStub);
+  assert.ok(!none.ok && /click a point/.test(none.error));
+  // Cancel.
+  const c = await runRecipeOn(project([box('logo', 0, 0, 100)], 1), READY_MADE[0], { ids: ['x'], start: 0, end: 1 }, polishStub, async () => null);
+  assert.ok(!c.ok && c.cancelled);
+});
+
+test('Slice & slide: the lower part stays solid, the upper part slides off along the cut', async () => {
+  await import('./physics/generator');
+  const { fromInputView, toInputView } = await import('./generators');
+  const { physicsOf } = await import('./physics/settings');
+  const block = box('block', 300, 200, 120);
+  const p = project([block], 1);
+  toInputView(p);
+  // A steep cut from the top left to the bottom right.
+  const r = await runRecipeOn(p, READY_MADE.find((x) => x.name === 'Slice & slide')!, { ids: [block.id], start: 0, end: 1 }, polishStub, async () => ({ line: [{ x: 290, y: 190 }, { x: 430, y: 330 }] }));
+  assert.ok(r.ok, r.ok ? '' : r.error);
+  if (!r.ok) return;
+  const s = physicsOf(p)!.settings as unknown as { bodies: { id: string; start: string }[] };
+  assert.equal(s.bodies.length, 2);
+  const solid = s.bodies.find((b) => b.start === 'never')!, moving = s.bodies.find((b) => b.start === 'time')!;
+  assert.ok(solid && moving);
+  fromInputView(p);
+  const lower = findNode(p.nodes, solid.id)!, upper = findNode(p.nodes, moving.id)!;
+  assert.ok(!lower.tracks.x?.length, 'the solid part keeps still');
+  // The upper part is the one above the cut (top right) and it moves down the slope: right and down.
+  assert.ok(num(upper.tracks.x, 1.5) > 5 && num(upper.tracks.y, 1.5) > 5, `slid: ${num(upper.tracks.x, 1.5)}, ${num(upper.tracks.y, 1.5)}`);
 });

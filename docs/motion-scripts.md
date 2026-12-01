@@ -104,9 +104,30 @@ read-only for now; your own recipes, Record and *Make recipe* come in Phase 4 of
   the animation gets that long). Physics already in the project stays as it was. A still project
   becomes animated.
 - **select** (`{ kind: 'select', what: 'made' | 'changed' | 'start', part? }`): which layers the
-  next step gets; `part` (`pickPart`) narrows to the upper / lower / left / right half (by the
-  middle of each layer's drawing, not its pivot: Shatter's pieces share their source's pivot) or
-  the largest / smallest.
+  next step gets. `made`: what the **last step that made layers** made (a physics body step in
+  between doesn't clear it, so *select lower → solid → select upper* works); `changed`: what the
+  step before changed; `start`: the scope's layers. `part` (`pickPart`) narrows to the layers
+  whose drawing's middle (the average of its points: two halves of a corner-to-corner cut share a
+  box, not a middle; and not the pivot, which Shatter's pieces share) is above / below / left /
+  right of the average of all their middles, or the largest / smallest by box.
+- **ask** (`{ kind: 'ask', ask }`): stops and waits for the user. `settings` shows chosen settings
+  of later steps (`fields: [{ step, key, label }]`, `step` = index in the recipe; their specs come
+  from the step's polish or motion script) and writes the answers into a copy of the steps (the
+  recipe itself is never changed). `point` is used by a force step with `where: 'asked'`;
+  `line` by a polish step with `line: 'asked'` (it gets `ax`, `ay`, `bx`, `by`: Slice cuts along
+  it); `layers` makes the clicked layers the current ones. Run without an asker (`runRecipeOn`'s
+  `ask` left out: tests, preview pictures), settings asks keep the recipe's values and the
+  others stop the recipe.
+- **Asking in the editor** (`state/motionRecipes.ts`, `ui/RecipeAsk.tsx`): `EditorState.recipeAsk`
+  holds the question and the answer so far; `RecipeAskPanel` (top right of the canvas: the text,
+  the settings through `SettingInputs`, Continue / Cancel; Enter and Esc caught before the
+  editor's keys) and `RecipeAskLayer` (over the canvas for a point or a line: a click, a drag;
+  the point and the dashed line drawn in screen space from the artboard's CTM). For `layers`
+  the current layers are selected first and the canvas's own clicks change the selection. When
+  steps before an ask changed something, their result is put in **for real as a gesture**
+  (`beginGesture`, then edits with `history: false`), so the user sees the pieces; Continue ends
+  with the final result in the same gesture (one undo step), Cancel (or a project changed
+  meanwhile) undoes it. `answerRecipeAsk(answer | null)`, `draftRecipeAsk(patch)`.
 
 Without a select step, a step gets what the step before **made** (`applyToProject` returns
 `{ made, changed }`: new layers and pieces, not the groups holding them), else the layers it
@@ -123,11 +144,13 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
 
 | Ready-made | Steps |
 |---|---|
-| Shatter & burst | Shatter (24, Shards) → Burst |
+| Shatter & burst | Ask Pieces and Distance → Shatter (24, Shards) → Burst |
 | Assemble | Shatter (24, Shards) → Burst (Assemble) |
 | Crack & burst | Shatter (30, Cracked) → Burst (Ripple 80, Spin 60°, 1.6 s) |
 | Shatter & burst (physics) | Shatter (24) → world: floor, 3 s → bodies (bounciness 0.4) → force point Burst at the middle |
 | Assemble (physics) | Shatter (24) → world: backwards, no gravity, 2 s → bodies → force point Burst at the middle |
+| Burst from a point | Ask a point → Shatter (24, Cracked) → world: floor, 3 s → bodies (bounciness 0.35) → force point Burst at the point |
+| Slice & slide | Ask a line → Slice along it → world: floor, 3 s → select the lower part → solid (`start: 'never'`) → select the upper part → bodies (friction 0.1) |
 | Crumble | Shatter (30, Cracked) → world: floor, 3.5 s → bodies (bounciness 0.2) one after another from the top over 1.5 s |
 
 The world step comes first, so a force point's end (*until*) is the physics' end. With physics

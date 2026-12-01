@@ -108,3 +108,63 @@ export function shatterCells(style: string, reg: Region, n: number, rnd: () => n
   }
   return cells;
 }
+
+// ---------- Slice ----------
+
+/** A line given by a recipe's ask step (`ax`, `ay`, `bx`, `by` on the artboard), or null. */
+function givenLine(values: Record<string, number | boolean | string>): [Vec, Vec] | null {
+  const n = ['ax', 'ay', 'bx', 'by'].map((k) => values[k]);
+  if (!n.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+  const [ax, ay, bx, by] = n as number[];
+  return Math.hypot(bx - ax, by - ay) > 1e-6 ? [{ x: ax, y: ay }, { x: bx, y: by }] : null;
+}
+
+export const slice: PolishScript = {
+  id: 'slice',
+  name: 'Slice',
+  tip: 'Cuts shapes (or a whole group, holes and all) in two along a straight line, each part its own layer, all in one new group: ready to slide apart',
+  parts: 'whole',
+  settings: [
+    { key: 'angle', label: 'Angle', kind: 'number', unit: '°', min: -90, max: 90, default: 30, tip: 'Which way the cut runs: 0 level, 90 upright, in between slanted (a slanted cut lets the top part slide off)' },
+    { key: 'position', label: 'Position', kind: 'number', unit: '', min: -100, max: 100, default: 0, tip: 'Where the cut is: 0 through the middle, towards −100 or 100 nearer one side' },
+    { key: 'gap', label: 'Gap', kind: 'number', unit: 'len', min: 0, max: 20, step: 0.5, default: 0, tip: '0: the parts touch, so it looks whole until it moves. Higher: a gap shows along the cut' },
+  ],
+  run(input) {
+    const res: PolishResult = { changed: [], removed: [], added: [] };
+    const val = (k: string) => settingValue(slice, input.values, k) as number;
+    const shapes = input.targets.filter((t) => t.kind !== 'text' && t.shape.points.length >= 3 && (t.shape.closed || t.filled));
+    if (!shapes.length) { res.note = 'Lasso or select at least one filled or closed shape.'; return res; }
+    const gap = val('gap') * (input.size ?? 1);
+    // The cut: the line a recipe asked for, else through the middle at Angle, moved by Position.
+    let m: Vec, dir: Vec;
+    const line = givenLine(input.values);
+    if (line) { m = line[0]; dir = h.norm(h.sub(line[1], line[0])); }
+    else {
+      const reg = h.region({ ...input, targets: shapes as never });
+      const a = (-val('angle') * Math.PI) / 180;
+      dir = { x: Math.cos(a), y: Math.sin(a) };
+      const n = { x: -dir.y, y: dir.x };
+      // How far the shapes reach either way across the cut: Position moves the cut within that.
+      const reach = Math.max(0, ...reg.polys.flat().map((p) => Math.abs((p.x - reg.middle.x) * n.x + (p.y - reg.middle.y) * n.y)));
+      m = h.add(reg.middle, h.scale(n, (val('position') / 100) * reach));
+    }
+    const n = { x: -dir.y, y: dir.x };
+    let cut = 0;
+    for (const t of shapes) {
+      const box = h.bounds((t.parts ?? [t.shape]).flatMap((r) => r.points)), diag = Math.hypot(box.width, box.height) || 1;
+      const whole = h.pieces(t, Math.max(0.5, diag / 150));
+      const sideA = h.split(whole, h.sub(m, h.scale(n, gap / 2)), n);
+      const sideB = h.split(whole, h.add(m, h.scale(n, gap / 2)), h.scale(n, -1));
+      const keep = (list: Piece[]) => list.filter((p) => h.area(p.outer) > diag * diag * 1e-5);
+      const bits = [...keep(sideA), ...keep(sideB)];
+      // The line misses it (all on one side, no gap to cut): left as it is.
+      if (!keep(sideA).length || !keep(sideB).length) continue;
+      cut++;
+      for (const p of bits) res.added.push({ from: t.id, ...h.pieceShape(p), pack: 'slice' });
+      res.removed.push(t.id);
+    }
+    res.count = res.added.length;
+    res.note = cut ? `Sliced ${cut} shape${cut === 1 ? '' : 's'} into ${res.added.length} parts.` : 'The cut misses the shapes: move it (Position) or draw it across them.';
+    return res;
+  },
+};

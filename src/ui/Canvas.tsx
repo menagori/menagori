@@ -19,6 +19,7 @@ import { ForceOverlay, PhysicsOverlay } from './PhysicsOverlay';
 import { PoseOverlay } from './PoseOverlay';
 import { MotionSketchOverlay } from './MotionSketchOverlay';
 import { MotionCheckPanel, MotionMenu, MotionPreviewGhosts } from './MotionOverlay';
+import { RecipeAskLayer, RecipeAskPanel } from './RecipeAsk';
 import type { Snapper } from './snapping';
 import type { DragLabel, Frame } from './transformHandles';
 import { apply as applyMat, inv as invMat } from '../core/transformGeom';
@@ -2165,6 +2166,8 @@ export function Canvas() {
       <MotionSketchOverlay />
       <MotionMenu />
       <MotionCheckPanel />
+      <RecipeAskLayer />
+      <RecipeAskPanel />
       <svg className="overlay" aria-hidden="true">
         {pivot && !draft && canvasPrefs.showPivot && (() => {
           const r = pivotBig ? 11 : 6;

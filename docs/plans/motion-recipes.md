@@ -1,6 +1,21 @@
 # Plan: motion recipes (motion, polish, physics, select and ask steps)
 
-Status: **Phases 1 and 2 built** (2026-12-01). Decided while building Phase 2:
+Status: **Phases 1, 2 and 3 built** (2026-12-01). Decided while building Phase 3:
+- Ask *settings* covers polish and motion script settings (their specs give the inputs); physics
+  values (bounciness, strength) are not offered there yet.
+- *Shatter & burst* asks Pieces and Distance first; *Burst from a point* (ask a point, physics)
+  is a new ready-made recipe showing the point ask, and *Slice & slide* shows the line ask.
+- `made` now means what the last step that made layers made, so *select lower → solid → select
+  upper* works; parts go by the middle of each layer's drawn points (a corner-to-corner cut gives
+  two triangles with the same box), split at the average of the middles.
+- Slice's line comes as hidden values (`ax`, `ay`, `bx`, `by`), so the script also works on its
+  own in the Polish tool with *Angle* and *Position*.
+- *Slice & slide* picks the parts above and below by their middles, not by the side of the cut:
+  fine for one shape; a group cut into several parts may sort a part to the other side.
+- The ask panel sits at the canvas's top right (not beside the drawing), so it never covers what
+  is being asked about.
+
+Decided while building Phase 2:
 - The editor's physics commands and the recipe steps share `core/physics/edit.ts` (moved out of
   `state/physics.ts`), so a recipe builds the same world the buttons do.
 - A force point step's point is `made` but not handed on: the next step keeps working on the

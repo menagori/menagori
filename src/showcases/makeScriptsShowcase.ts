@@ -202,6 +202,7 @@ const SAMPLES: Sample[] = [
     fill('big circle', ellipsePoints(70, 60, 50, 50), '#64748b'), fill('small circle', ellipsePoints(175, 50, 34, 34), '#e8590c'), fill('circle', ellipsePoints(262, 68, 40, 40), '#1971c2'),
   ] },
   { id: 'shatter', note: '14 pieces, gap 3', values: { count: 14, gap: 3 }, draw: () => [fill('star', starPoints(90, 60, 56, 52, 5, 0.5, 0), '#e8590c'), holed('ring', [ellipsePoints(240, 60, 52, 52), ellipsePoints(240, 60, 22, 22)], '#1971c2')] },
+  { id: 'slice', note: 'Angle 30, gap 6', values: { angle: 30, gap: 6 }, draw: () => [fill('box', rectPoints(20, 15, 120, 90, 12), '#2f9e44'), holed('ring', [ellipsePoints(240, 60, 52, 52), ellipsePoints(240, 60, 22, 22)], '#1971c2')] },
 ];
 
 const COLS = 2, CELL_W = 780, CELL_H = 210, GAP = 24, MARGIN = 40, TOP = 120;

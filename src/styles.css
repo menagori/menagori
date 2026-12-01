@@ -897,6 +897,17 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pouch-handle { pointer-events: all; cursor: ew-resize; }
 .pouch-handle circle { fill: #fff; stroke: #0f6e56; stroke-width: 1.5; }
 .pouch-handle text { fill: #0f6e56; font-size: 11px; pointer-events: none; }
+/* Motion recipes' ask steps (ui/RecipeAsk.tsx). */
+.recipe-ask-panel { position: absolute; top: 12px; right: 12px; z-index: 30; width: 260px; background: var(--panel, #fff); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(28, 25, 23, 0.18); padding: 10px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.recipe-ask-panel p { margin: 0; line-height: 1.4; }
+.recipe-ask-panel .note { color: var(--text-2); font-size: 12px; }
+.recipe-ask-fields { display: flex; flex-direction: column; gap: 6px; }
+.recipe-ask-btns { display: flex; gap: 6px; justify-content: flex-end; }
+.recipe-ask-layer { position: absolute; inset: 0; z-index: 25; cursor: crosshair; touch-action: none; }
+.recipe-ask-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.recipe-ask-point circle { fill: rgba(124, 58, 237, 0.15); stroke: #7c3aed; stroke-width: 2; }
+.recipe-ask-point path, .recipe-ask-line { stroke: #7c3aed; stroke-width: 2; fill: none; stroke-linecap: round; }
+.recipe-ask-line { stroke-dasharray: 6 4; }
 .physics-overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
 .physics-dot { fill: #c2410c; opacity: .55; }
 .physics-start { fill: none; stroke: #c2410c; stroke-width: 1.5; }

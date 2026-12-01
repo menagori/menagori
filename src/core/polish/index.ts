@@ -12,7 +12,7 @@ import { snapAngles } from './angleScripts';
 import { mergePoints } from './mergeScripts';
 import { addBridges, cutoutText } from './cutScripts';
 import { PATTERN_SCRIPTS } from './patternScripts';
-import { shatter } from './shatterScripts';
+import { shatter, slice } from './shatterScripts';
 
 export const POLISH_SCRIPTS: PolishScript[] = [
   closeCorners, meetAtPoint, mergePoints, joinEnds, removeDuplicates, cleanUp,
@@ -24,7 +24,7 @@ export const POLISH_SCRIPTS: PolishScript[] = [
   // Patterns (they make new shapes):
   ...PATTERN_SCRIPTS,
   // Break apart:
-  shatter,
+  shatter, slice,
 ];
 
 /** The Polish menu's built-in groups (a user's layout starts as these: core/polish/recipes.ts). */
@@ -34,7 +34,7 @@ export const DEFAULT_GROUPS: { id: string; name: string; items: string[] }[] = [
   { id: 'plotter', name: 'For plotters', items: [hatchFills, removeHidden, singleStrokeText, plotOrder].map((s) => s.id) },
   { id: 'cutter', name: 'For cutters', items: [cutoutText, addBridges].map((s) => s.id) },
   { id: 'patterns', name: 'Patterns', items: PATTERN_SCRIPTS.map((s) => s.id) },
-  { id: 'break', name: 'Break apart', items: [shatter.id] },
+  { id: 'break', name: 'Break apart', items: [shatter.id, slice.id] },
   { id: 'recipes', name: 'My recipes', items: [] },
 ];
 

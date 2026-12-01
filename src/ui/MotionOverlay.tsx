@@ -33,6 +33,7 @@ function stepNames(r: MotionRecipe): string {
   return r.steps.map((st) => {
     if (st.kind === 'select') return `Select ${st.part ? `the ${st.part} part of ` : ''}${st.what === 'made' ? 'what was made' : st.what === 'changed' ? 'what changed' : 'the layers you started with'}`;
     if (st.kind === 'polish') return polishScript(st.script)?.name ?? st.script;
+    if (st.kind === 'ask') return st.ask === 'settings' ? `You choose: ${st.fields.map((f) => f.label ?? f.key).join(', ')}` : st.ask === 'point' ? 'You click a point' : st.ask === 'line' ? 'You draw a line' : 'You click layers';
     if (st.kind === 'physics') {
       if (st.op === 'body') return st.stagger ? 'Make physical, one after another' : 'Make physical';
       if (st.op === 'force') return `Force point: ${FORCES.find((f) => f.id === st.preset)?.label ?? st.preset}`;
