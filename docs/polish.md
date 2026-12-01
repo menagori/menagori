@@ -254,8 +254,8 @@ rings that run the other way (every renderer fills with the nonzero rule). Plan 
       several rings (an O drawn as two lines) gets gaps ring by ring and stays one layer.
     - Single-stroke text and Cutout text only change text: marked so shapes with holes are not
       reported as left out.
-  - Not set (Join ends, Meet at one point, Merge points, Remove duplicates, **custom scripts**):
-    such shapes are left out, and the toast (and the menu, for the script under the pointer)
+  - Not set (Join ends, Meet at one point, Merge points, Remove duplicates, custom scripts
+    without a `const parts` line): such shapes are left out, and the toast (and the menu, for the script under the pointer)
     says "Left out N shapes with holes or several parts: *script* can't change them yet."
 - **Writing** (`applyToProject` → `setRings` → `ringsGeom`): several rings are one path data
   string (`pointsToD` per ring, so rounded corners become arcs), one ring left is a plain path
@@ -296,11 +296,15 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   among the input's targets, numbers finite and under 1e7, at most 200,000 points in all, a line
   at least 2 points and a closed shape 3, colours from a short pattern; anything else refuses
   the whole result with a message naming the entry. `cleanSettings` does the same for `settings`.
+  `changed` and `added` entries may carry `parts` (a shape with holes or several parts: at most
+  500 rings, each checked like a shape, counted in the 200,000 points); `shape` is then set to
+  the first part, and one part is a plain shape.
 - **Helpers** (`core/polish/sandboxApi.ts`): `sandboxApi()` returns `h`: points (dist, add, sub,
   scale, lerp, len, norm, angle, rotate, polar, round), shapes (circle, rect, polygon, line,
   toShape, flatten, length, bounds, area, centroid, simplify, smooth, shrink, cutOff), where
   (region, regions, inside, edge, clipTo, circles, circleOf), making (grid, scatter, voronoi,
-  random, colour, ink, contrast) and the result (result, draw). The aim: most scripts in 40 lines
+  random, colour, ink, contrast), holes (pieces, split, clip, pieceShape: § Shapes with holes in
+  custom scripts) and the result (result, draw, drawPiece). The aim: most scripts in 40 lines
   or fewer (the Patterns are the proof); `SCRIPT_TEMPLATE` lists them all with a line each, so
   **a new helper also goes in the template's list**. `h.region` gives an empty region for a
   lasso round everything with no `input.area` (over 100,000 units), and `h.grid` none over
@@ -319,6 +323,22 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   A script that changes nothing gets its `note` in the toast (else "nothing to change"), so it
   can say why (e.g. "Lasso at least one shape"). *Selection* can't be picked with nothing
   selected (the scope buttons, `SCOPES` in `Tools.tsx`, disable it).
+- **Shapes with holes or several parts**: a script opts in with a top-level `const parts = 'each'`
+  or `'whole'` (same meaning as `PolishScript.parts`, § Shapes with several parts or holes). The
+  worker's epilogue hands it back with `settings`; `saveCustomScript` stores it on the
+  `StoredScript` (`cleanParts`), so it is read again whenever the script is saved or trusted.
+  Without it those shapes are left out, as before, so an older script never drops a hole by
+  accident. With `'whole'` the targets come with `parts` (`hole` marks included) and the
+  helpers work on **pieces** `{ outer, holes }` (outlines as points; outer and holes run opposite
+  ways): `h.pieces(target, step?)` (as drawn, nonzero; a hole goes to the smallest outside round
+  it), `h.split(pieces, m, n)` (the near side of a line: the crossings of all rings, sorted along
+  the line, pair up as the stretches inside, so a cut through a hole opens it into a notch and
+  holes the line misses stay with their piece), `h.clip(pieces, convex, gap?)` (`split` once per
+  side of a convex outline, each side moved in by gap / 2), `h.pieceShape(piece)` (`{ shape,
+  parts? }` for a result) and `h.drawPiece(out, piece, style?, group?, from?)`. The worked
+  example is **Shatter** (`examples/scripts/shatter.velori-script.json`: cuts shapes into
+  shards, cracked glass, slices or tiles for a burst; a piece keeps a hole wholly inside it);
+  its test runs it on a square with a hole in every cut style.
 - **New shapes from nothing**: an `added` entry without `from` (only custom scripts make these)
   becomes a plain path layer (`freshLayers` in `applyToProject`, which takes the script's name):
   in front, in the entered group if there is one (mapped into its coordinates), with `style` or

@@ -313,14 +313,129 @@ export function sandboxApi() {
     if (t.style.stroke && t.style.stroke !== 'none') return t.style.stroke;
     return t.style.fill && t.style.fill !== 'none' ? contrast(t.style.fill) : '#000000';
   };
+  // ---------- Shapes with holes or several parts (pieces) ----------
+
+  /** A filled area: its outside outline (running one way) and its holes (running the other way). */
+  type Piece = { outer: V[]; holes: V[][] };
+  const signed = (pts: V[]) => { let s = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) s += pts[j].x * pts[i].y - pts[i].x * pts[j].y; return s / 2; };
+  /** The outline running so its area counts as `sign` (+1 outside, -1 hole). */
+  const facing = (pts: V[], sign: number) => (signed(pts) * sign < 0 ? pts.slice().reverse() : pts.slice());
+  /** Drops the repeated last point of a closed outline. */
+  const open = (pts: V[]) => (pts.length > 1 && dist(pts[0], pts[pts.length - 1]) < 1e-9 ? pts.slice(0, -1) : pts);
+  const holeAt = (all: V[][], i: number): boolean => {
+    // Just inside ring i, next to its longest side: a hole when nothing winds round that spot.
+    const poly = all[i], A = signed(poly);
+    if (Math.abs(A) < 1e-12) return false;
+    let best = 0, bl = -1;
+    for (let k = 0; k < poly.length; k++) { const l = dist(poly[k], poly[(k + 1) % poly.length]); if (l > bl) { bl = l; best = k; } }
+    const a = poly[best], b = poly[(best + 1) % poly.length], d = norm(sub(b, a));
+    const nrm = A > 0 ? { x: -d.y, y: d.x } : { x: d.y, y: -d.x };
+    const p = add(lerp(a, b, 0.5), scale(nrm, Math.sqrt(Math.abs(A)) * 1e-3));
+    let w = 0;
+    for (const r of all) w += winding(r, p);
+    return w === 0;
+  };
+  /**
+   * A shape's filled pieces: [{ outer, holes }], as it is drawn (a shape with holes or several
+   * parts has `parts`; a ring running the other way is a hole). Outlines are points `step` apart.
+   */
+  const pieces = (target: { shape: S; parts?: (S & { hole?: boolean })[] }, step = 2): Piece[] => {
+    const rings = (target.parts ?? [target.shape]).filter((r) => r.closed || !target.parts);
+    const polys = rings.map((r) => open(flatten(r, step))).filter((r) => r.length >= 3);
+    const isHole = polys.map((_, i) => (target.parts ? holeAt(polys, i) : false));
+    const out = polys.map((poly, i) => ({ poly, i })).filter((x) => !isHole[x.i]).map((x) => ({ outer: facing(x.poly, 1), holes: [] as V[][], area: Math.abs(signed(x.poly)) }));
+    polys.forEach((poly, i) => {
+      if (!isHole[i]) return;
+      let home: (typeof out)[number] | null = null;
+      for (const o of out) if (inPolygon(o.outer, poly[0]) && (!home || o.area < home.area)) home = o;
+      home?.holes.push(facing(poly, -1));
+    });
+    return out.map(({ outer, holes }) => ({ outer, holes }));
+  };
+  /**
+   * The parts of pieces on the near side of a line through `m` (`n` points to the far side): a
+   * cut through a hole opens it into a notch; holes the line misses stay with their piece.
+   */
+  const split = (list: Piece[], m: V, n: V): Piece[] => {
+    const res: Piece[] = [];
+    for (const pc of list) {
+      const rings = [facing(pc.outer, 1), ...pc.holes.map((hh) => facing(hh, -1))];
+      const d = rings.map((r) => r.map((p) => (p.x - m.x) * n.x + (p.y - m.y) * n.y));
+      if (d.every((r) => r.every((x) => x <= 0))) { res.push({ outer: rings[0], holes: rings.slice(1) }); continue; }
+      if (d[0].every((x) => x > 0)) continue;
+      // Each ring with its crossings put in; crossings in order along the line pair up (inside stretches).
+      type E = { p: V; near: boolean; cross?: boolean; leaving?: boolean; ring: number; at: number };
+      const walk: E[][] = rings.map((r, ri) => {
+        const out: E[] = [];
+        r.forEach((p, i) => {
+          const j = (i + 1) % r.length, di = d[ri][i], dj = d[ri][j];
+          out.push({ p, near: di <= 0, ring: ri, at: out.length });
+          if ((di <= 0) !== (dj <= 0)) out.push({ p: lerp(p, r[j], di / (di - dj)), near: true, cross: true, leaving: di <= 0, ring: ri, at: out.length });
+        });
+        return out;
+      });
+      const along = (p: V) => -p.x * n.y + p.y * n.x;
+      const cr = walk.flat().filter((e) => e.cross).sort((a, b) => along(a.p) - along(b.p));
+      const mate = new Map<E, E>();
+      for (let k = 0; k + 1 < cr.length; k += 2) { mate.set(cr[k], cr[k + 1]); mate.set(cr[k + 1], cr[k]); }
+      const used = new Set<E>(), loops: V[][] = [], keptHoles: V[][] = [];
+      walk.forEach((ring, ri) => {
+        // A hole the line misses: whole on one side.
+        if (ri > 0 && !ring.some((e) => e.cross)) { if (ring[0].near) keptHoles.push(rings[ri]); return; }
+        for (const start of ring) {
+          if (used.has(start) || start.cross || !start.near) continue;
+          const loop: V[] = [];
+          let e = start;
+          while (!used.has(e)) {
+            used.add(e); loop.push(e.p);
+            if (e.cross && e.leaving && mate.has(e)) { e = mate.get(e)!; if (used.has(e)) break; used.add(e); loop.push(e.p); }
+            const r = walk[e.ring];
+            e = r[(e.at + 1) % r.length];
+          }
+          if (loop.length >= 3 && Math.abs(signed(loop)) > 1e-9) loops.push(loop);
+        }
+      });
+      const made = loops.map((outer) => ({ outer, holes: [] as V[][] }));
+      for (const hh of keptHoles) {
+        const home = made.find((x) => inPolygon(x.outer, hh[0]));
+        home?.holes.push(hh);
+      }
+      res.push(...made);
+    }
+    return res;
+  };
+  /** The parts of pieces inside a convex outline (a cell, a tile, a wedge), each side moved in by `gap` / 2. */
+  const clip = (list: Piece[], convex: V[], gap = 0): Piece[] => {
+    const mid = centroid(convex);
+    let cur = list;
+    for (let i = 0; i < convex.length && cur.length; i++) {
+      const a = convex[i], b = convex[(i + 1) % convex.length], e = sub(b, a);
+      if (len(e) < 1e-9) continue;
+      let nr = norm({ x: e.y, y: -e.x });
+      if ((mid.x - a.x) * nr.x + (mid.y - a.y) * nr.y > 0) nr = scale(nr, -1);
+      cur = split(cur, add(a, scale(nr, -gap / 2)), nr);
+    }
+    return cur;
+  };
+  /** A piece as rings for a result: `{ shape, parts }` (the outside first, then its holes; parts only when it has holes). */
+  const pieceShape = (pc: Piece): { shape: S; parts?: S[] } => {
+    const outer = toShape(pc.outer, true);
+    return pc.holes.length ? { shape: outer, parts: [outer, ...pc.holes.map((hh) => toShape(hh, true))] } : { shape: outer };
+  };
+
   /** Adds a new shape to the result: `style` { fill, stroke, strokeWidth }, `group` puts shapes of the same name in one new group, `from` an id to look like (and sit with). */
   const draw = (out: { added: any[] }, shape: S, style?: { fill?: string; stroke?: string; strokeWidth?: number }, group?: string, from?: string) => {
     out.added.push({ shape, ...(style ? { style } : {}), ...(group ? { group } : {}), ...(from ? { from } : {}) });
+  };
+  /** Adds a piece (from h.pieces, h.split, h.clip) as a new shape, its holes kept: like h.draw. */
+  const drawPiece = (out: { added: any[] }, pc: Piece, style?: { fill?: string; stroke?: string; strokeWidth?: number }, group?: string, from?: string) => {
+    out.added.push({ ...pieceShape(pc), ...(style ? { style } : {}), ...(group ? { group } : {}), ...(from ? { from } : {}) });
   };
 
   return {
     dist, add, sub, scale, lerp, len, norm, angle, rotate, round, polar, inside, flatten, length: lengthOf, bounds, simplify, smooth, toShape,
     circle, rect, polygon, line, area: areaOf, centroid, shrink, cutOff, voronoi, grid, region, regions, scatter, edge, clipTo, circleOf, circles, colour, contrast, ink, random, draw, result,
+    pieces, split, clip, pieceShape, drawPiece,
   };
 }
 

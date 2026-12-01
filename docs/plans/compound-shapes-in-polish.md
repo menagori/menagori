@@ -1,7 +1,16 @@
 # Plan: shapes with several parts and holes in polish scripts
 
-Status: **Phases 1 and 2 built** (2026-12-01); see [polish.md](../polish.md) → Shapes with
-several parts or holes. Decided while building Phase 2:
+Status: **Phases 1, 2 and 3 built** (2026-12-01); see [polish.md](../polish.md) → Shapes with
+several parts or holes, and → Custom scripts. Decided while building Phase 3:
+- The helpers are `h.pieces`, `h.split`, `h.clip`, `h.pieceShape` and `h.drawPiece` (not
+  `drawParts`): they all speak "pieces" `{ outer, holes }`, the shape `core/bridges.ts` uses.
+- `cleanResult` sets `shape` to `parts[0]` (one part: a plain shape), as decided in Phase 1.
+- `const parts` is read in the sandbox when a script is saved or trusted, and stored with it;
+  an imported script has none until it is trusted.
+- Shatter lives in the repo as `examples/scripts/shatter.velori-script.json` (its test reads it).
+- No lesson line: there is no lesson step about custom scripts to add one to.
+
+Decided while building Phase 2:
 - Outline strokes and Plot order run per ring (`'each'`), not whole: the fold merges one layer's
   outlines into one outline layer, and keeps the planned order of a layer's rings.
 - `h.region` is nonzero **inside** one shape only; between separate shapes it stays as it was (a
@@ -151,7 +160,8 @@ and it just works. Polish scripts no longer skip a shape because it has a hole o
     Shatter's split to several rings: crossings from all rings, sorted along the line, pair up.
     Holes the line doesn't cross go to the piece that holds them.
   - `h.clip(rings, convex)`: `h.split` once per side of a convex outline.
-  - `h.drawParts(out, pieces, style?, group?, from?)`: adds a compound piece.
+  - `h.drawParts(out, pieces, style?, group?, from?)`: adds a compound piece (built as
+    `h.drawPiece`, with `h.pieceShape` for `changed` entries).
 - Template: a short paragraph on `parts` and the two modes. The dot-fill example already avoids
   holes, through `h.region`.
 - **Shatter v2** is the worked example: `parts = 'whole'`, using `h.clip` per cell.

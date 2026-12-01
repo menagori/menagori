@@ -6,7 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_GROUPS, POLISH_SCRIPTS, getCustomScripts, setCustomScripts } from '../core/polish';
 import type { PolishScript, SettingSpec } from '../core/polish';
-import { CUSTOM_PREFIX, checkCode, cleanSettings, scriptFromFile, scriptToFile } from '../core/polish/validate';
+import { CUSTOM_PREFIX, checkCode, cleanParts, cleanSettings, scriptFromFile, scriptToFile } from '../core/polish/validate';
 import { describeInSandbox, forgetSandbox } from '../state/scriptSandbox';
 import { activeLasso, onPolishRun, polishScope, polishValues, runPolish, runRecipe } from '../state/polish';
 import { MAX_POLISH_TOOLS, addPolishTool, polishToolKey, removePolishToolsFor } from '../state/polishTools';
@@ -37,11 +37,12 @@ const okRecipe = (r: unknown): r is PolishRecipe => !!r && typeof (r as PolishRe
 let recipes: PolishRecipe[] = (load<unknown[]>(RECIPES_KEY) ?? []).filter(okRecipe);
 
 /** A custom script as stored. */
-export interface StoredScript { id: string; name: string; tip: string; code: string; settings: SettingSpec[]; approved: boolean; imported?: boolean }
+/** `parts`: how it takes shapes with holes or several parts (its `const parts`), read when it is saved. */
+export interface StoredScript { id: string; name: string; tip: string; code: string; settings: SettingSpec[]; approved: boolean; imported?: boolean; parts?: 'each' | 'whole' }
 const okScript = (x: unknown): x is StoredScript => { const s = x as StoredScript; return !!s && typeof s.id === 'string' && s.id.startsWith(CUSTOM_PREFIX) && typeof s.name === 'string' && typeof s.code === 'string'; };
-let scripts: StoredScript[] = (load<unknown[]>(SCRIPTS_KEY) ?? []).filter(okScript).map((s) => ({ ...s, tip: s.tip ?? '', settings: cleanSettings(s.settings), approved: s.approved === true }));
+let scripts: StoredScript[] = (load<unknown[]>(SCRIPTS_KEY) ?? []).filter(okScript).map((s) => ({ ...s, tip: s.tip ?? '', settings: cleanSettings(s.settings), approved: s.approved === true, parts: cleanParts(s.parts) }));
 const asPolishScript = (s: StoredScript): PolishScript => ({
-  id: s.id, name: s.name, tip: s.tip, settings: s.settings,
+  id: s.id, name: s.name, tip: s.tip, settings: s.settings, ...(s.parts ? { parts: s.parts } : {}),
   run: () => { throw new Error('Custom scripts run in their sandbox (state/polish.ts runCustom).'); },
   custom: { code: s.code, approved: s.approved, ...(s.imported ? { imported: true } : {}) },
 });
@@ -144,6 +145,9 @@ export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(inpu
 //   input.targets  the layers the lasso touches (or the selection, or the whole drawing):
 //                  [{ id, kind, shape: { points: [{ x, y, in?, out? }], closed }, style: { fill, stroke, strokeWidth }, filled }]
 //                  kind is 'text' for text layers (no points); in / out are curve handles.
+//                  A shape with holes or several parts (a ring, the letter O) also has
+//                  parts: [{ points, closed, hole? }] (shape is its first outside); you only get
+//                  these when the script says how it takes them (const parts, below).
 //   input.values   your settings (below), by key
 //   input.lasso    the lasso: h.inside(input.lasso, p) says if p is in it
 //   input.area     { x, y, width, height } round the lasso (or the selection, or the artboard)
@@ -153,7 +157,13 @@ export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(inpu
 // RESULT: h.result() makes an empty one to fill in:
 //   changed: [{ id, shape }]   new outlines for layers      removed: [id]   layers to delete
 //   added:   [{ shape, style?, group?, from? }]  new shapes (h.draw adds one)   note: 'said after running'
-//   A line needs 2 points or more, a closed shape 3.
+//   A line needs 2 points or more, a closed shape 3. Either can have parts: [shape, …] in
+//   place of shape: one layer with several parts or holes (holes run the other way round).
+//
+// SHAPES WITH HOLES OR SEVERAL PARTS: left out unless you add one of these lines:
+//   const parts = 'each';   run() gets every part as a shape of its own and Velori puts the
+//                           layer back together (for scripts that tidy one outline at a time)
+//   const parts = 'whole';  run() gets them whole, with parts (use h.pieces, h.split, h.clip)
 //
 // HELPERS (h.…)  p, a, b, c are points { x, y }; angles are in degrees (0 right, 90 down)
 //  Points    dist(a, b)  add(a, b)  sub(a, b)  scale(a, k)  lerp(a, b, t)  len(a)  norm(a)
@@ -175,8 +185,13 @@ export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(inpu
 //            random(seed): rnd() gives 0…1, the same each run for the same seed (so Test matches Run)
 //            colour(input, 'fill' | 'stroke'): the first shape's colour, or black
 //            ink(input): a colour that shows on the shapes being filled   contrast(colour): black or white
+//  Holes     pieces(target): [{ outer, holes }] as drawn (outlines as points)
+//            split(pieces, m, n): the pieces on the near side of a line through m (n points away)
+//            clip(pieces, convex, gap?): the pieces inside a convex outline (a cell, a tile)
+//            pieceShape(piece): { shape, parts? } for changed / added
 //  Result    result()   draw(out, shape, style?, group?, from?): adds a new shape; the same group puts
 //            shapes in one new group; from: an id the shape looks like and sits with
+//            drawPiece(out, piece, style?, group?, from?): adds a piece, its holes kept
 //
 // The Patterns in the Polish menu (Dot fill, Maze, Sunflower, Starburst, Stained glass, Gears) are
 // written with these helpers, in 40 lines or fewer each.
@@ -220,7 +235,7 @@ export async function saveCustomScript(draft: { id?: string; name: string; tip: 
   if (!d.ok) return { ok: false, error: d.error, line: d.line };
   if (!d.value.hasRun) return { ok: false, error: 'The script needs a function run(input, h).' };
   const was = scripts.find((s) => s.id === id);
-  const entry: StoredScript = { id, name: draft.name.trim().slice(0, 60) || 'My script', tip: draft.tip.trim().slice(0, 200), code: draft.code, settings: cleanSettings(d.value.settings), approved: true, ...(was?.imported ? { imported: true } : {}) };
+  const entry: StoredScript = { id, name: draft.name.trim().slice(0, 60) || 'My script', tip: draft.tip.trim().slice(0, 200), code: draft.code, settings: cleanSettings(d.value.settings), approved: true, ...(was?.imported ? { imported: true } : {}), ...(cleanParts(d.value.parts) ? { parts: cleanParts(d.value.parts) } : {}) };
   scripts = scripts.some((s) => s.id === id) ? scripts.map((s) => (s.id === id ? entry : s)) : [...scripts, entry];
   changed();
   return { ok: true, id };

@@ -73,6 +73,26 @@ function shape(v: unknown, budget: { left: number }): Out<ShapeValue> {
   return { ok: true, value: { points, closed } };
 }
 
+/** At most this many rings in one entry's `parts` (a shape with holes or several parts). */
+const MAX_RINGS = 500;
+
+/** `parts` of a changed / added entry: rings checked like shapes. Absent: null; bad: an error. */
+function rings(v: unknown, budget: { left: number }): Out<ShapeValue[]> | null {
+  if (v === undefined) return null;
+  if (!Array.isArray(v) || !v.length) return fail('parts must be a list of shapes (the outside first, then its holes)');
+  if (v.length > MAX_RINGS) return fail(`too many parts (at most ${MAX_RINGS})`);
+  const out: ShapeValue[] = [];
+  for (const [k, r] of v.entries()) {
+    const s = shape(r, budget);
+    if (!s.ok) return fail(`parts[${k}]: ${s.error}`);
+    out.push(s.value);
+  }
+  return { ok: true, value: out };
+}
+
+/** How a custom script takes shapes with holes or several parts (`const parts = 'each' | 'whole'`), or undefined. */
+export const cleanParts = (v: unknown): 'each' | 'whole' | undefined => (v === 'each' || v === 'whole' ? v : undefined);
+
 const COLOUR = /^(none|#[0-9a-f]{3,8}|[a-z]{3,20}|(rgb|hsl)a?\([\d\s.,%/-]{1,40}\))$/i;
 function style(v: unknown): Partial<TargetStyle> | null {
   if (!isObj(v)) return null;
@@ -97,6 +117,10 @@ export function cleanResult(raw: unknown, targetIds: Set<string>): Out<PolishRes
   if (!changed || !removed || !added || !restyled) return fail('changed, removed, added and restyled must be lists.');
   for (const [i, c] of changed.entries()) {
     if (!isObj(c) || typeof c.id !== 'string' || !targetIds.has(c.id)) return fail(`changed[${i}]: the id is not one of input.targets.`);
+    // With parts (a shape with holes or several parts), shape is its first part.
+    const ps = rings(c.parts, budget);
+    if (ps && !ps.ok) return fail(`changed[${i}]: ${ps.error}.`);
+    if (ps?.ok) { out.changed.push(ps.value.length > 1 ? { id: c.id, shape: ps.value[0], parts: ps.value } : { id: c.id, shape: ps.value[0] }); continue; }
     const s = shape(c.shape, budget);
     if (!s.ok) return fail(`changed[${i}]: ${s.error}.`);
     out.changed.push({ id: c.id, shape: s.value });
@@ -108,11 +132,14 @@ export function cleanResult(raw: unknown, targetIds: Set<string>): Out<PolishRes
   for (const [i, a] of added.entries()) {
     if (!isObj(a)) return fail(`added[${i}]: must be an object like { shape, style }.`);
     if (a.from !== undefined && (typeof a.from !== 'string' || !targetIds.has(a.from))) return fail(`added[${i}]: “from” must be an id from input.targets (the new shape looks like it), or left out.`);
-    const s = shape(a.shape, budget);
+    const ps = rings(a.parts, budget);
+    if (ps && !ps.ok) return fail(`added[${i}]: ${ps.error}.`);
+    const s = ps?.ok ? { ok: true as const, value: ps.value[0] } : shape(a.shape, budget);
     if (!s.ok) return fail(`added[${i}]: ${s.error}.`);
     const st = style(a.style);
     const group = str(a.group, 40);
-    out.added.push({ ...(typeof a.from === 'string' ? { from: a.from } : {}), shape: s.value, ...(st ? { style: st } : {}), ...(group ? { group } : {}) });
+    const parts = ps?.ok && ps.value.length > 1 ? { parts: ps.value } : {};
+    out.added.push({ ...(typeof a.from === 'string' ? { from: a.from } : {}), shape: s.value, ...parts, ...(st ? { style: st } : {}), ...(group ? { group } : {}) });
   }
   const rs: { id: string; style: Partial<TargetStyle> }[] = [];
   for (const [i, r] of restyled.entries()) {

@@ -308,3 +308,93 @@ test('Gears are not made from a ring with a hole; the plot export draws every ri
   assert.ok(lines.some((l) => Math.abs(l.pts[0].y - hy) < 4), 'rows beside the hole are there');
   assert.ok(!lines.some(through), 'no line runs through the hole');
 });
+
+// ---------- Phase 3: custom scripts ----------
+
+/** The helpers as a custom script gets them: rebuilt from their source text, like the sandbox does. */
+async function sandboxHelpers() {
+  const { sandboxApi } = await import('./polish/sandboxApi');
+  return new Function(`const __name = (f) => f; return (${sandboxApi.toString()})();`)() as ReturnType<typeof sandboxApi>;
+}
+const pieceArea = (h: Awaited<ReturnType<typeof sandboxHelpers>>, list: { outer: { x: number; y: number }[]; holes: { x: number; y: number }[][] }[]) =>
+  list.reduce((s, p) => s + h.area(p.outer) - p.holes.reduce((t, q) => t + h.area(q), 0), 0);
+
+test('h.pieces: a shape as drawn, holes with their outside, islands as pieces of their own', async () => {
+  const h = await sandboxHelpers();
+  const one = h.pieces(donut('d'));
+  assert.equal(one.length, 1);
+  assert.equal(one[0].holes.length, 1);
+  assert.ok(Math.abs(pieceArea(h, one) - (10000 - 1600)) < 1);
+  const island = h.pieces({ shape: sq(0, 0, 100), parts: toParts([sq(0, 0, 100), sq(20, 20, 60, true), sq(40, 40, 20)]) });
+  assert.deepEqual(island.map((p) => p.holes.length).sort(), [0, 1], 'the ring and the island in its hole');
+  assert.equal(h.pieces({ shape: sq(0, 0, 10) }).length, 1, 'a plain shape is one piece');
+});
+
+test('h.split: a cut through a hole opens it, a cut beside it keeps it with its piece', async () => {
+  const h = await sandboxHelpers();
+  const d = h.pieces(donut('d'));
+  const left = h.split(d, { x: 50, y: 0 }, { x: 1, y: 0 });
+  assert.equal(left.length, 1);
+  assert.equal(left[0].holes.length, 0, 'the hole became a notch');
+  assert.ok(Math.abs(pieceArea(h, left) - (5000 - 800)) < 1);
+  const right = h.split(d, { x: 20, y: 0 }, { x: -1, y: 0 });
+  assert.equal(right.length, 1);
+  assert.equal(right[0].holes.length, 1, 'the line misses the hole: it stays');
+  assert.ok(Math.abs(pieceArea(h, right) - (8000 - 1600)) < 1);
+  // A C cut across its gap: two parts.
+  const C = { shape: sq(0, 0, 1), parts: toParts([{ closed: true, points: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 20 }, { x: 20, y: 20 }, { x: 20, y: 80 }, { x: 100, y: 80 }, { x: 100, y: 100 }, { x: 0, y: 100 }] }]) };
+  assert.equal(h.split(h.pieces(C), { x: 50, y: 0 }, { x: -1, y: 0 }).length, 2);
+});
+
+test('h.clip: tiles of a shape with a hole add up to it, and a gap takes some away', async () => {
+  const h = await sandboxHelpers();
+  const d = h.pieces(donut('d'));
+  const tiles = [[0, 0], [50, 0], [0, 50], [50, 50]].map(([x, y]) => [{ x: x - 1e-3 * (x ? 0 : 1) - (x ? 0 : 10), y: y - (y ? 0 : 10) }, { x: x + 50 + (x ? 10 : 0), y: y - (y ? 0 : 10) }, { x: x + 50 + (x ? 10 : 0), y: y + 50 + (y ? 10 : 0) }, { x: x - (x ? 0 : 10), y: y + 50 + (y ? 10 : 0) }]);
+  const all = tiles.flatMap((t) => h.clip(d, t));
+  assert.equal(all.length, 4);
+  assert.ok(Math.abs(pieceArea(h, all) - 8400) < 1);
+  assert.ok(pieceArea(h, tiles.flatMap((t) => h.clip(d, t, 4))) < 8400 - 100);
+});
+
+test('custom script results may carry parts: checked like shapes, shape is the first', async () => {
+  const { cleanResult, cleanParts } = await import('./polish/validate');
+  const ids = new Set(['d']);
+  const rings = [sq(0, 0, 100), sq(30, 30, 40, true)];
+  const ok = cleanResult({ changed: [{ id: 'd', shape: sq(9, 9, 9), parts: rings }], added: [{ from: 'd', parts: rings, style: { fill: '#ff0000' } }] }, ids);
+  assert.ok(ok.ok);
+  if (!ok.ok) return;
+  assert.deepEqual(ok.value.changed[0].shape, rings[0], 'shape follows parts');
+  assert.equal(ok.value.changed[0].parts?.length, 2);
+  assert.equal(ok.value.added[0].parts?.length, 2);
+  const one = cleanResult({ changed: [{ id: 'd', parts: [rings[0]] }] }, ids);
+  assert.ok(one.ok && one.value.changed[0].parts === undefined, 'one part: a plain shape');
+  const bad = cleanResult({ changed: [{ id: 'd', parts: [rings[0], { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }], closed: true }] }] }, ids);
+  assert.ok(!bad.ok && /parts\[1\]/.test(bad.error));
+  const many = cleanResult({ added: [{ parts: Array.from({ length: 501 }, () => sq(0, 0, 1)) }] }, ids);
+  assert.ok(!many.ok && /too many parts/.test(many.error));
+  assert.ok(!cleanResult({ changed: [{ id: 'd', parts: [] }] }, ids).ok);
+  assert.deepEqual([cleanParts('each'), cleanParts('whole'), cleanParts('all'), cleanParts(undefined)], ['each', 'whole', undefined, undefined]);
+});
+
+test('Shatter (the worked example): a shape with a hole breaks into pieces that add up to it; a piece keeps a hole wholly inside it', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { cleanResult } = await import('./polish/validate');
+  const h = await sandboxHelpers();
+  const code = readFileSync(new URL('../../examples/scripts/shatter.velori-script.json', import.meta.url), 'utf8');
+  const script = new Function(JSON.parse(code).code + '\nreturn { run, settings, parts };')();
+  assert.equal(script.parts, 'whole');
+  const values = (v: Record<string, unknown>) => ({ ...Object.fromEntries(script.settings.map((s: { key: string; default: unknown }) => [s.key, s.default])), ...v });
+  // A hole near the top-left corner: four tiles cut at 50, so the hole is wholly in one of them.
+  const t: PolishTarget = { id: 'd', shape: sq(0, 0, 100), parts: toParts([sq(0, 0, 100), sq(10, 10, 20, true)]), filled: true, stroked: false, styleKey: 'a', order: 0, style: { fill: '#ff0000', stroke: 'none', strokeWidth: 0 } };
+  for (const style of ['tiles', 'shards', 'cracked', 'slices']) {
+    const raw = script.run({ lasso: EVERYWHERE, targets: [t], values: values({ style, count: 4 }), unit: 1 }, h);
+    const clean = cleanResult(JSON.parse(JSON.stringify(raw)), new Set(['d']));
+    assert.ok(clean.ok, `${style}: a valid result`);
+    if (!clean.ok) return;
+    const area = clean.value.added.reduce((s, a) => s + (a.parts ?? [a.shape]).reduce((u, r, k) => u + (k ? -1 : 1) * Math.abs(area2(r)), 0), 0);
+    assert.ok(Math.abs(area - 9600) < 30, `${style}: pieces add up (${area.toFixed(1)})`);
+    assert.deepEqual(clean.value.removed, ['d']);
+    if (style === 'tiles') assert.equal(clean.value.added.filter((a) => a.parts?.length === 2).length, 1, 'the tile with the hole keeps it');
+  }
+});
+const area2 = (s: ShapeValue) => { let a = 0; const p = s.points; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j].x * p[i].y - p[i].x * p[j].y; return a / 2; };
