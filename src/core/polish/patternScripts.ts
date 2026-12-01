@@ -29,6 +29,7 @@ const done = (out: PolishResult, what: string): PolishResult => { out.note = out
 
 export const dotFill: PolishScript = {
   id: 'dots',
+  parts: 'whole',
   name: 'Dot fill',
   tip: 'Fills the lasso (or the selection’s box) with dots in the colour of the first shape there',
   makes: true,
@@ -54,6 +55,7 @@ export const dotFill: PolishScript = {
 
 export const maze: PolishScript = {
   id: 'maze',
+  parts: 'whole',
   name: 'Maze',
   tip: 'Fills the shapes (or the lasso) with a maze: one path that reaches every corridor',
   makes: true,
@@ -97,6 +99,7 @@ export const maze: PolishScript = {
 
 export const sunflower: PolishScript = {
   id: 'sunflower',
+  parts: 'whole',
   name: 'Sunflower',
   tip: 'Fills each shape (or the lasso) with dots on a sunflower spiral, small in the middle and bigger outwards',
   makes: true,
@@ -127,6 +130,7 @@ export const sunflower: PolishScript = {
 
 export const starburst: PolishScript = {
   id: 'starburst',
+  parts: 'whole',
   name: 'Starburst',
   tip: 'Fills each shape (or the lasso) with rays from its middle out to its edge',
   makes: true,
@@ -158,6 +162,7 @@ export const starburst: PolishScript = {
 
 export const stainedGlass: PolishScript = {
   id: 'glass',
+  parts: 'whole',
   name: 'Stained glass',
   tip: 'Fills the shapes (or the lasso) with glass pieces (Voronoi cells) with gaps between them',
   makes: true,
@@ -205,6 +210,7 @@ function gearShape(c: Vec, r: number, teeth: number, depth: number, duty: number
 
 export const gears: PolishScript = {
   id: 'gear',
+  parts: 'whole',
   name: 'Gears',
   tip: 'Turns each circle into a gear (or a scalloped badge) of the same size: three circles make three gears',
   settings: [

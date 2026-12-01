@@ -1,7 +1,19 @@
 # Plan: shapes with several parts and holes in polish scripts
 
-Status: **Phase 1 built** (2026-12-01); see [polish.md](../polish.md) → Shapes with several
-parts or holes. Decided while building Phase 1:
+Status: **Phases 1 and 2 built** (2026-12-01); see [polish.md](../polish.md) → Shapes with
+several parts or holes. Decided while building Phase 2:
+- Outline strokes and Plot order run per ring (`'each'`), not whole: the fold merges one layer's
+  outlines into one outline layer, and keeps the planned order of a layer's rings.
+- `h.region` is nonzero **inside** one shape only; between separate shapes it stays as it was (a
+  shape inside another is a hole), which the Patterns rely on.
+- Hatch fills is nonzero for every shape, not only ones with holes: a self-crossing outline (a
+  pentagram) is hatched as it is drawn (filled middle), where even-odd left a gap.
+- Line drawings with several parts (an O of two stroked rings) are cut ring by ring by Remove
+  hidden lines and Add bridges, and what is left stays one layer (`ringsResult`).
+- Single-stroke text, Cutout text and Gears take `'whole'` so they don't report shapes with holes
+  as left out (they change text and circles only; `h.circles` skips shapes with parts).
+
+Decided while building Phase 1:
 - `changed` / `added` keep `shape` (the first ring) next to `parts`, so readers that only know
   `shape` (the preview, chaining) keep working. Phase 3's check therefore sets `shape` to
   `parts[0]` instead of refusing entries that give both.
@@ -117,8 +129,10 @@ and it just works. Polish scripts no longer skip a shape because it has a hole o
   - Bridges / Cut-out: rings go into `inkPieces` as they are.
 - Tests: hatching a letter *O* leaves the hole empty. A line behind a ring shows through the
   hole after Hidden lines. Dot fill on a donut puts no dot in the hole.
-- Example: add a compound shape to `examples/27-polish-scripts.velori.json` (a ring and an
-  *8*), and a parity check if FoxPack must draw it.
+- Example: add a compound shape to `examples/27-polish-scripts.velori.json`. Built: Hatch fills
+  on a ring and Sunflower on a disc with a hole. Not added to FoxPack's parity list
+  (example 27 isn't in it): nothing new is drawn, since compound paths (combine, Erase) were
+  already drawn by every renderer.
 
 ## Phase 3: custom scripts
 

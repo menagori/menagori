@@ -11,7 +11,8 @@ import { serializeProject } from '../core/projectFile';
 import { makeText, pathNode } from '../core/shapes';
 import { emptyGroup } from '../core/groups';
 import { newId } from '../core/ids';
-import { rectPoints, starPoints } from '../core/pathPoints';
+import { parseSubpaths, rectPoints, reversePoints, starPoints } from '../core/pathPoints';
+import { foldResult, forScript, ringsGeom } from '../core/polish/compound';
 import { POLISH_SCRIPTS, polishScript } from '../core/polish';
 import type { PolishTarget } from '../core/polish';
 import { applyResult, collectTargets, ellipsePoints } from '../core/polish/targets';
@@ -27,6 +28,12 @@ const ink = (name: string, points: PathPoint[], closed = false, width = 3): Scen
 };
 const fill = (name: string, points: PathPoint[], color: string, stroke = 'none'): SceneNode =>
   pathNode(name, points, true, { fill: color, stroke, strokeWidth: stroke === 'none' ? 1 : 2 });
+/** A filled shape with holes: the first outline, minus the others (drawn the other way round). */
+const holed = (name: string, outlines: PathPoint[][], color: string): SceneNode => {
+  const n = fill(name, outlines[0], color);
+  n.geom = ringsGeom({}, outlines.map((pts, i) => ({ points: i ? reversePoints(pts) : pts, closed: true })));
+  return n;
+};
 const text = (name: string, at: Vec, content: string, size: number, color = INK, weight = 700, anchor: 'start' | 'middle' | 'end' = 'start'): SceneNode => {
   const t = makeText(at, name);
   Object.assign(t.geom, { text: content, fontSize: size, fontWeight: weight, textAnchor: anchor });
@@ -57,7 +64,9 @@ function shifted(n: SceneNode, dx: number, dy: number): SceneNode {
   const c: SceneNode = JSON.parse(JSON.stringify(n));
   c.id = newId();
   const mv = (v: Vec): Vec => ({ x: v.x + dx, y: v.y + dy });
-  if (c.geom.points) c.geom.points = c.geom.points.map((p) => ({ ...p, ...mv(p), ...(p.in ? { in: mv(p.in) } : {}), ...(p.out ? { out: mv(p.out) } : {}) }));
+  const mvAll = (pts: PathPoint[]) => pts.map((p) => ({ ...p, ...mv(p), ...(p.in ? { in: mv(p.in) } : {}), ...(p.out ? { out: mv(p.out) } : {}) }));
+  if (c.geom.points) c.geom.points = mvAll(c.geom.points);
+  if (c.geom.d && !c.geom.points) c.geom = ringsGeom(c.geom, parseSubpaths(c.geom.d)!.map((r) => ({ points: mvAll(r.points), closed: r.closed })));
   if (c.geom.x !== undefined) c.geom.x += dx;
   if (c.geom.y !== undefined) c.geom.y += dy;
   if (c.geom.cx !== undefined) c.geom.cx += dx;
@@ -76,11 +85,14 @@ const EVERYWHERE = { add: [[P(-1e5, -1e5), P(1e5, -1e5), P(1e5, 1e5), P(-1e5, 1e
 function runScript(id: string, nodes: SceneNode[], values: Record<string, number | boolean | string> = {}): { nodes: SceneNode[]; travel?: Vec[][] } {
   const script = polishScript(id)!;
   const project: Project = { format: 'velori', version: 1, name: 'x', mode: 'still', width: 2000, height: 2000, fps: 30, duration: 1, background: BG, nodes };
-  const targets = collectTargets(project, 0, { text: true }).map((f) => f.target);
+  const targets = collectTargets(project, 0, { text: true, compound: true }).map((f) => f.target);
   // The box round the drawing is the area patterns fill when there is no shape to fill (Dot fill).
   const all = targets.flatMap((t) => t.shape.points);
   const area = all.length ? { x: Math.min(...all.map((p) => p.x)), y: Math.min(...all.map((p) => p.y)), width: Math.max(...all.map((p) => p.x)) - Math.min(...all.map((p) => p.x)), height: Math.max(...all.map((p) => p.y)) - Math.min(...all.map((p) => p.y)) } : undefined;
-  const res = script.run({ lasso: EVERYWHERE, targets, values, unit: 1, background: BG, area });
+  // Shapes with holes go to the script as the editor gives them (rings, whole or left out).
+  const prep = forScript(script, targets.map((target) => ({ target })));
+  const byTarget = new Map(targets.map((t) => [t.id, t]));
+  const res = foldResult(script.run({ lasso: EVERYWHERE, targets: prep.found.map((f) => f.target), values, unit: 1, background: BG, area }), prep.rings, (x) => byTarget.get(x)?.parts);
   const after = applyResult(targets, res, newId);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const sourceOf = new Map<PolishTarget, SceneNode>();
@@ -97,6 +109,7 @@ function runScript(id: string, nodes: SceneNode[], values: Record<string, number
     if (t.kind === 'text' && src) return src;
     const st = t.style ?? { fill: 'none', stroke: INK, strokeWidth: 1 };
     const n = pathNode(src?.name ?? 'piece', t.shape.points, t.shape.closed, { fill: t.shape.closed ? st.fill : 'none', stroke: st.stroke, strokeWidth: st.strokeWidth || 1 });
+    if (t.parts) n.geom = ringsGeom({}, t.parts.map((r) => ({ points: r.points, closed: r.closed })));
     if (src?.strokeStyle && st.stroke !== 'none') n.strokeStyle = { ...src.strokeStyle };
     return n;
   });
@@ -166,7 +179,7 @@ const SAMPLES: Sample[] = [
     const badge = pathNode('ring', ellipsePoints(245, 60, 45, 45), true, { fill: '#fde68a', stroke: '#b45309', strokeWidth: 10 });
     return [wave, badge];
   } },
-  { id: 'hatch', note: 'Spacing 5', values: { spacing: 5 }, draw: () => [fill('sun', ellipsePoints(80, 60, 48, 48), '#f59e0b'), fill('box', rectPoints(170, 18, 130, 85, 0), '#2563eb')] },
+  { id: 'hatch', note: 'Spacing 5', values: { spacing: 5 }, draw: () => [holed('ring', [ellipsePoints(80, 60, 48, 48), ellipsePoints(80, 60, 20, 20)], '#f59e0b'), fill('box', rectPoints(170, 18, 130, 85, 0), '#2563eb')] },
   { id: 'hidden', marks: ['wire'], draw: () => [ink('line', [P(20, 30), P(300, 90)]), ink('line 2', [P(20, 95), P(300, 25)]), ink('line 3', [P(160, 5), P(160, 115)]), fill('card in front', rectPoints(110, 35, 100, 50, 0), '#fde68a', INK)] },
   { id: 'text', draw: () => [text('words', P(20, 85), 'Plot me', 62)] },
   // Short strokes drawn in a scattered order: the pen jumps back and forth until Plot order sorts them.
@@ -182,7 +195,7 @@ const SAMPLES: Sample[] = [
   // Patterns: they make new shapes in the shapes there (Dot fill: in the box round the drawing).
   { id: 'dots', note: 'Spacing 10', values: { gap: 10, size: 2.5 }, draw: () => [ink('frame', rectPoints(20, 10, 280, 100, 0), true)] },
   { id: 'maze', note: 'Corridor 10', values: { cell: 10, width: 1.5 }, draw: () => [ink('box', rectPoints(20, 10, 130, 100, 0), true), ink('circle', ellipsePoints(245, 60, 52, 52), true)] },
-  { id: 'sunflower', note: 'Spacing 5', values: { spread: 5, minSize: 1, maxSize: 2.5 }, draw: () => [fill('disc', ellipsePoints(160, 60, 56, 56), '#f59e0b')] },
+  { id: 'sunflower', note: 'Spacing 5', values: { spread: 5, minSize: 1, maxSize: 2.5 }, draw: () => [holed('disc', [ellipsePoints(160, 60, 56, 56), ellipsePoints(160, 60, 14, 14)], '#f59e0b')] },
   { id: 'starburst', values: { inner: 8 }, draw: () => [fill('sun', ellipsePoints(80, 60, 52, 52), '#fde68a', '#b45309'), fill('card', rectPoints(170, 10, 130, 100, 0), '#1e3a8a')] },
   { id: 'glass', note: '30 pieces', values: { count: 30 }, draw: () => [fill('pane', rectPoints(20, 10, 280, 100, 18), '#0f766e')] },
   { id: 'gear', note: '12 teeth', values: { teeth: 12, depth: 8, bore: 8 }, draw: () => [

@@ -230,7 +230,13 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
     const f = byId.get(c.id);
     if (!n || !f) continue;
     // Several parts or holes: one compound path, or a plain path when one ring is left.
-    if (f.target.parts || (c.parts && c.parts.length > 1)) { setRings(n, (c.parts ?? [c.shape]).map((r) => local(c.id, r))); continue; }
+    if (f.target.parts || (c.parts && c.parts.length > 1)) {
+      const rings = (c.parts ?? [c.shape]).map((r) => local(c.id, r));
+      // Outline strokes: the layer is the outline of every ring's stroke now.
+      if (outlined.has(c.id)) becomeOutline(n, rings[0], f.target.style?.stroke ?? '#000000', f.convert);
+      setRings(n, rings);
+      continue;
+    }
     const sh = local(c.id, c.shape);
     if (outlined.has(c.id)) { becomeOutline(n, sh, f.target.style?.stroke ?? '#000000', f.convert); continue; }
     if (f.convert) {
@@ -260,6 +266,7 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
       if (a.outline) {
         // A stroke's outline over a layer that keeps its fill: a new, plain layer above it.
         becomeOutline(piece, sh, a.style?.fill ?? f.target.style?.stroke ?? '#000000', f.convert);
+        if (a.parts && a.parts.length > 1) setRings(piece, a.parts.map((r) => local(a.from!, r)));
         piece.name = `${src.name} outline`;
         delete piece.effects;
         delete piece.mask;
@@ -443,9 +450,10 @@ export function runPolishChain(steps: { id: string; values: Record<string, numbe
     for (const st of steps) {
       const script = polishScript(st.id);
       if (!script || script.custom) continue;
-      const found = collectTargets({ ...s.project, nodes: p.nodes }, s.time, { text: true });
-      const result = runBuiltIn(script, { lasso: EVERYWHERE, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: getState().project.background });
-      applyToProject(p, result, found, s.time, script.name);
+      const found = collectTargets({ ...s.project, nodes: p.nodes }, s.time, { text: true, compound: true });
+      const prep = prepare(script, found);
+      const result = runBuiltIn(script, { lasso: EVERYWHERE, targets: prep.found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: getState().project.background });
+      applyToProject(p, prep.fold(result), found, s.time, script.name);
     }
   }, { label: steps.length === 1 ? `Polish: ${polishScript(steps[0].id)?.name ?? steps[0].id}` : `Polish: ${steps.length} scripts`, meta: { kind: 'polish', steps: steps.map((st) => ({ script: st.id, values: { ...st.values } })) } });
   foldNewGroups(s.project.nodes);

@@ -127,7 +127,7 @@ export function sandboxApi() {
   // ---------- Making new shapes (patterns, generators) ----------
 
   type Box = { x: number; y: number; width: number; height: number };
-  type T = { id: string; kind?: string; shape: S; filled?: boolean; style?: { fill: string; stroke: string; strokeWidth: number } };
+  type T = { id: string; kind?: string; shape: S; parts?: S[]; filled?: boolean; style?: { fill: string; stroke: string; strokeWidth: number } };
   type In = { lasso: L; targets: T[]; area?: Box };
 
   /** A random number maker that gives the same numbers for the same `seed` (so a preview matches the run): call it for 0 … 1. */
@@ -190,7 +190,29 @@ export function sandboxApi() {
     }
     return out;
   };
-  const evenOdd = (polys: V[][], p: V) => { let n = 0; for (const poly of polys) if (inPolygon(poly, p)) n++; return n % 2 === 1; };
+  /** How many times an outline winds round `p`, with its direction (SVG's nonzero rule: 0 is outside). */
+  const winding = (poly: V[], p: V) => {
+    let w = 0;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[j], b = poly[i], c = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
+      if (a.y <= p.y) { if (b.y > p.y && c > 0) w++; } else if (b.y <= p.y && c < 0) w--;
+    }
+    return w;
+  };
+  /**
+   * Inside the shapes: inside an odd number of them (a shape inside another is a hole), each shape
+   * filled as drawn (the rings of one with holes or several parts by the nonzero rule).
+   */
+  const evenOdd = (shapes: V[][][], p: V) => {
+    let n = 0;
+    for (const rings of shapes) {
+      if (rings.length === 1) { if (inPolygon(rings[0], p)) n++; continue; }
+      let w = 0;
+      for (const r of rings) w += winding(r, p);
+      if (w !== 0) n++;
+    }
+    return n % 2 === 1;
+  };
   /**
    * Where to make things: the closed (or filled) shapes the script was given (inside any of them:
    * a shape inside another is a hole), or, when there are none, the lasso (the selection's box,
@@ -203,12 +225,14 @@ export function sandboxApi() {
   /** One region per shape (h.region for each closed shape alone), or the lasso's when there are none: for a pattern round each shape's middle. */
   const regions = (input: In) => { const shapes = areaShapes(input); return shapes.length ? shapes.map((t) => regionOf(input, [t])) : [regionOf(input, [])]; };
   const regionOf = (input: In, shapes: T[]) => {
-    const polys = shapes.map((t) => flatten(t.shape, 2));
+    // Every ring of a shape with holes or several parts (closed ones: they make the area).
+    const rings = shapes.map((t) => (t.parts ?? [t.shape]).filter((r) => r.closed || !t.parts).map((r) => flatten(r, 2)).filter((r) => r.length >= 3));
+    const polys = rings.flat();
     let box: Box = polys.length ? bounds(polys.flat()) : input.area ?? bounds(input.lasso.add.flat());
     // A lasso round everything with no area given (nothing to size a pattern by): an empty region.
     if (!(box.width < 1e5 && box.height < 1e5)) box = { x: 0, y: 0, width: 0, height: 0 };
     const inBox = (p: V) => p.x >= box.x && p.x <= box.x + box.width && p.y >= box.y && p.y <= box.y + box.height;
-    const isIn = polys.length ? (p: V) => evenOdd(polys, p) : (p: V) => inBox(p) && inside(input.lasso, p);
+    const isIn = polys.length ? (p: V) => evenOdd(rings, p) : (p: V) => inBox(p) && inside(input.lasso, p);
     let sx = 0, sy = 0, n = 0;
     for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) {
       const p = { x: box.x + ((i + 0.5) / 40) * box.width, y: box.y + ((j + 0.5) / 40) * box.height };
@@ -263,7 +287,7 @@ export function sandboxApi() {
     return { c, r };
   };
   /** The circles among the script's shapes: `{ id, target, c, r }` each. */
-  const circles = (input: In) => input.targets.filter((t) => t.kind !== 'text').map((t) => ({ id: t.id, target: t, at: circleOf(t.shape) })).filter((x) => x.at).map((x) => ({ id: x.id, target: x.target, c: x.at!.c, r: x.at!.r }));
+  const circles = (input: In) => input.targets.filter((t) => t.kind !== 'text' && !t.parts).map((t) => ({ id: t.id, target: t, at: circleOf(t.shape) })).filter((x) => x.at).map((x) => ({ id: x.id, target: x.target, c: x.at!.c, r: x.at!.r }));
   /** The colour of the first shape (`which`: 'fill' or 'stroke'; the other one when that is none), else black. */
   const colour = (input: In, which: 'fill' | 'stroke' = 'fill'): string => {
     const t = input.targets.find((x) => x.kind !== 'text' && x.style);

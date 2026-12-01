@@ -10,6 +10,7 @@ import type { Sample } from './geometry';
 import { reversePoints, segmentCubic } from '../pathPoints';
 import { cubicAt } from './geometry';
 import { HERSHEY, HERSHEY_FACES } from '../plot/hersheyData';
+import { ringsOf, ringsResult } from './compound';
 import type { HersheyFace } from '../plot/hersheyData';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -27,6 +28,16 @@ export function outlinePolygon(s: ShapeValue, step: number): Vec[] {
   return out;
 }
 
+/** How many times a polygon winds round `p`, with its direction (0: outside, by the nonzero rule). */
+function winding(poly: Vec[], p: Vec): number {
+  let w = 0;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], b = poly[i], c = (b.x - a.x) * (p.y - a.y) - (p.x - a.x) * (b.y - a.y);
+    if (a.y <= p.y) { if (b.y > p.y && c > 0) w++; } else if (b.y <= p.y && c < 0) w--;
+  }
+  return w;
+}
+
 function inPoly(poly: Vec[], p: Vec): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -36,34 +47,49 @@ function inPoly(poly: Vec[], p: Vec): boolean {
   return inside;
 }
 
-/** Straight lines (spacing apart, at `angleDeg`) filling a polygon, even-odd. */
-export function hatchLines(poly: Vec[], spacing: number, angleDeg: number): [Vec, Vec][] {
-  if (poly.length < 3 || !(spacing > 0)) return [];
+/**
+ * Straight lines (spacing apart, at `angleDeg`) filling a polygon, or the rings of a shape with
+ * holes or several parts, as it is drawn (nonzero: a ring running the other way is a hole).
+ */
+export function hatchLines(poly: Vec[] | Vec[][], spacing: number, angleDeg: number): [Vec, Vec][] {
+  const rings = (Array.isArray(poly[0]) ? poly as Vec[][] : [poly as Vec[]]).filter((r) => r.length >= 3);
+  if (!rings.length || !(spacing > 0)) return [];
   const a = (angleDeg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
-  // Turn the polygon so the lines are level, scan, turn back.
-  const rot = poly.map((p) => ({ x: p.x * c + p.y * s, y: -p.x * s + p.y * c }));
-  const ys = rot.map((p) => p.y);
-  const y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // Turn the polygons so the lines are level, scan, turn back.
+  const rot = rings.map((r) => r.map((p) => ({ x: p.x * c + p.y * s, y: -p.x * s + p.y * c })));
+  let y0 = Infinity, y1 = -Infinity;
+  for (const r of rot) for (const p of r) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   const out: [Vec, Vec][] = [];
   const back = (x: number, y: number): Vec => ({ x: r2(x * c - y * s), y: r2(x * s + y * c) });
   // Lines sit on one grid for every shape (not per shape), so neighbouring hatches line up.
   for (let y = (Math.floor(y0 / spacing) + 0.5) * spacing; y < y1; y += spacing) {
     if (y <= y0) continue;
-    const xs: number[] = [];
-    for (let i = 0, j = rot.length - 1; i < rot.length; j = i++) {
-      const p = rot[i], q = rot[j];
-      if ((p.y > y) !== (q.y > y)) xs.push(p.x + ((y - p.y) * (q.x - p.x)) / (q.y - p.y));
+    // Where each side crosses the line, and which way it goes (+1 down, -1 up).
+    const xs: { x: number; d: number }[] = [];
+    for (const r of rot) {
+      for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+        const p = r[i], q = r[j];
+        if ((p.y > y) !== (q.y > y)) xs.push({ x: p.x + ((y - p.y) * (q.x - p.x)) / (q.y - p.y), d: p.y > q.y ? 1 : -1 });
+      }
     }
-    xs.sort((m, n) => m - n);
-    for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > 1e-6) out.push([back(xs[k], y), back(xs[k + 1], y)]);
+    xs.sort((m, n) => m.x - n.x);
+    // Inside where the winding is not 0.
+    let w = 0, from = 0;
+    for (const x of xs) {
+      const was = w;
+      w += x.d;
+      if (was === 0 && w !== 0) from = x.x;
+      else if (was !== 0 && w === 0 && x.x - from > 1e-6) out.push([back(from, y), back(x.x, y)]);
+    }
   }
   return out;
 }
 
-const touchesLasso = (input: Parameters<PolishScript['run']>[0], t: PolishTarget) => sampleShape(t.shape, Math.max(input.unit * 4, 1)).some((s) => insideLasso(input.lasso, s.p));
+const touchesLasso = (input: Parameters<PolishScript['run']>[0], t: PolishTarget) => ringsOf(t).some((r) => sampleShape(r, Math.max(input.unit * 4, 1)).some((s) => insideLasso(input.lasso, s.p)));
 
 export const hatchFills: PolishScript = {
   id: 'hatch',
+  parts: 'whole',
   name: 'Hatch fills',
   tip: 'Filled shapes become lines a pen can draw: parallel lines (or a cross-hatch) in the fill colour, inside the shape.',
   settings: [
@@ -83,8 +109,10 @@ export const hatchFills: PolishScript = {
     const res: PolishResult = { ...emptyResult(), restyled: [] };
     let n = 0;
     for (const t of pathTargets(input)) {
-      if (!t.filled || !t.shape.closed || !touchesLasso(input, t)) continue;
-      const poly = outlinePolygon(t.shape, Math.max(spacing / 4, input.unit));
+      // Every closed ring (a shape with holes: the lines stay out of them).
+      const rings = ringsOf(t).filter((r) => r.closed);
+      if (!t.filled || !rings.length || !touchesLasso(input, t)) continue;
+      const poly = rings.map((r) => outlinePolygon(r, Math.max(spacing / 4, input.unit)));
       const lines = [...hatchLines(poly, spacing, angle), ...(cross ? hatchLines(poly, spacing, angle + 90) : [])];
       const colour = t.style?.fill ?? '#000000';
       for (const [a, b] of lines) {
@@ -108,6 +136,16 @@ export const hatchFills: PolishScript = {
 
 /** Cuts the flagged stretches out of a target: none left → removed; else the first piece changes it, the rest are added. */
 function cutOut(t: PolishTarget, samples: Sample[], gone: boolean[], minGone: number, res: PolishResult): boolean {
+  const pieces = cutPieces(t.shape, samples, gone, minGone);
+  if (!pieces) return false;
+  if (!pieces.length) { res.removed.push(t.id); return true; }
+  res.changed.push({ id: t.id, shape: pieces[0] });
+  for (const p of pieces.slice(1)) res.added.push({ from: t.id, shape: p });
+  return true;
+}
+
+/** What is left of an outline once the flagged stretches are cut out (open lines), or null when nothing is cut. */
+function cutPieces(shape: ShapeValue, samples: Sample[], gone: boolean[], minGone: number): ShapeValue[] | null {
   const ranges: [Sample, Sample][] = [];
   for (let i = 0; i < samples.length;) {
     if (!gone[i]) { i++; continue; }
@@ -117,34 +155,43 @@ function cutOut(t: PolishTarget, samples: Sample[], gone: boolean[], minGone: nu
     if (b.s - a.s >= minGone) ranges.push([i === 0 ? samples[0] : a, j === samples.length - 1 ? samples[samples.length - 1] : b]);
     i = j + 1;
   }
-  if (!ranges.length) return false;
-  const pts = unroll(t.shape);
+  if (!ranges.length) return null;
+  const pts = unroll(shape);
   const keep: [Sample, Sample][] = [];
   let from = samples[0];
   for (const [a, b] of ranges) { if (a.s - from.s > 1e-6) keep.push([from, a]); from = b; }
   const last = samples[samples.length - 1];
   if (last.s - from.s > 1e-6) keep.push([from, last]);
   let pieces = keep.map(([a, b]) => piece(pts, a, b)).filter((p) => p.length >= 2);
-  if (t.shape.closed && pieces.length > 1 && keep[0][0] === samples[0] && keep[keep.length - 1][1] === last) {
+  if (shape.closed && pieces.length > 1 && keep[0][0] === samples[0] && keep[keep.length - 1][1] === last) {
     const tail = pieces.pop()!;
     pieces[0] = [...tail.slice(0, -1), ...pieces[0]];
   }
-  if (!pieces.length) { res.removed.push(t.id); return true; }
-  res.changed.push({ id: t.id, shape: { points: pieces[0], closed: false } });
-  for (const p of pieces.slice(1)) res.added.push({ from: t.id, shape: { points: p, closed: false } });
-  return true;
+  return pieces.map((p) => ({ points: p, closed: false }));
 }
 
 export const removeHidden: PolishScript = {
   id: 'hidden',
+  parts: 'whole',
   name: 'Remove hidden lines',
   tip: 'Lines covered by a filled shape in front of them are cut away, so overlapping drawings plot as they look.',
   settings: [],
   run(input) {
     const all = pathTargets(input);
+    // What covers: filled shapes, as drawn (one with holes hides nothing through them).
     const covers = all
       .filter((t) => (t.occludes ?? (t.filled && t.shape.closed)) && t.shape.closed)
-      .map((t) => ({ t, poly: outlinePolygon(t.shape, input.unit), box: box(t.shape.points) }));
+      .map((t) => {
+        const rings = ringsOf(t).filter((r) => r.closed).map((r) => outlinePolygon(r, input.unit));
+        return { t, rings, box: box(ringsOf(t).flatMap((r) => r.points)) };
+      });
+    const covered = (c: (typeof covers)[number], p: Vec) => {
+      if (p.x < c.box.x0 || p.x > c.box.x1 || p.y < c.box.y0 || p.y > c.box.y1) return false;
+      if (c.rings.length === 1) return inPoly(c.rings[0], p);
+      let w = 0;
+      for (const r of c.rings) w += winding(r, p);
+      return w !== 0;
+    };
     const res = emptyResult();
     let cut = 0;
     for (const t of all) {
@@ -152,8 +199,16 @@ export const removeHidden: PolishScript = {
       if (t.filled || !t.stroked) continue;
       const front = covers.filter((c) => c.t.order > t.order && c.t.id !== t.id);
       if (!front.length) continue;
-      const samples = sampleShape(unroll(t.shape).length ? { points: unroll(t.shape), closed: false } : t.shape, Math.max(input.unit, 0.25));
-      const gone = samples.map((s) => insideLasso(input.lasso, s.p) && front.some((c) => s.p.x >= c.box.x0 && s.p.x <= c.box.x1 && s.p.y >= c.box.y0 && s.p.y <= c.box.y1 && inPoly(c.poly, s.p)));
+      const cutRing = (ring: ShapeValue) => {
+        const samples = sampleShape(unroll(ring).length ? { points: unroll(ring), closed: false } : ring, Math.max(input.unit, 0.25));
+        return { samples, gone: samples.map((s) => insideLasso(input.lasso, s.p) && front.some((c) => covered(c, s.p))) };
+      };
+      // A line drawing with several parts: each part is cut, and what is left stays one layer.
+      if (t.parts) {
+        if (ringsResult(res, t, t.parts.map((r) => { const { samples, gone } = cutRing(r); return cutPieces(r, samples, gone, 0); }))) cut++;
+        continue;
+      }
+      const { samples, gone } = cutRing(t.shape);
       if (cutOut(t, samples, gone, 0, res)) cut++;
     }
     if (cut) res.note = `Cut hidden parts of ${cut} line${cut > 1 ? 's' : ''}.`;
@@ -212,6 +267,7 @@ export function planOrder(items: { id: string; shape: ShapeValue }[], o: { rever
 
 export const plotOrder: PolishScript = {
   id: 'order',
+  parts: 'each',
   name: 'Plot order',
   tip: 'Sets the order and direction lines are drawn in, so the pen travels as little as possible between them (the dashed lines in the preview are the pen-up moves).',
   settings: [
@@ -305,6 +361,7 @@ export function hersheyLines(text: string, face: HersheyFace, size: number, lett
 
 export const singleStrokeText: PolishScript = {
   id: 'text',
+  parts: 'whole',
   name: 'Single-stroke text',
   tip: 'Text becomes single-line letters a pen draws (or a cutter cuts) in one pass, every stroke once (Hershey fonts), in the text’s colour.',
   settings: [

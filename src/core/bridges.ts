@@ -11,8 +11,12 @@ import type { Vec } from './types';
 /** A filled area: its outside ring and its holes (polygons). */
 export interface Piece { outer: Vec[]; holes: Vec[][] }
 
-/** A closed shape as drawn, back to front: `ink` is its fill colour, or null when it paints the background (cuts away). */
-export interface InkShape { id: string; ring: Vec[]; ink: string | null }
+/**
+ * A closed shape as drawn, back to front: `ink` is its fill colour, or null when it paints the
+ * background (cuts away). `rings`: a shape with holes or several parts (filled by the nonzero
+ * rule: a ring running the other way is a hole); then `ring` is not used.
+ */
+export interface InkShape { id: string; ring: Vec[]; rings?: Vec[][]; ink: string | null }
 
 /** What is seen in one colour: pieces, and the front-most shape painted in it (for its look). */
 export interface InkPieces { ink: string; from: string; pieces: Piece[] }
@@ -44,10 +48,17 @@ export function evenOddPieces(rings: Vec[][]): Piece[] {
  * there; areas whose front shape paints the background are left out (holes).
  */
 export function inkPieces(shapes: InkShape[]): InkPieces[] {
-  const at = new Map(shapes.map((s, i) => [s.id, i]));
+  // Every ring of every shape, with the way it runs (+1 / -1).
+  const rings = shapes.flatMap((s, i) => (s.rings ?? [s.ring]).map((ring, k) => ({ id: `${i}:${k}`, ring, i, way: Math.sign(ringArea(ring)) || 1 })));
+  const byId = new Map(rings.map((r) => [r.id, r]));
   const groups = new Map<string, { regions: Region[]; from: number }>();
-  for (const r of buildRegions(shapes.map((s) => ({ id: s.id, ring: s.ring })), 0.01)) {
-    const top = Math.max(...r.members.map((m) => at.get(m) ?? -1));
+  for (const r of buildRegions(rings.map((x) => ({ id: x.id, ring: x.ring })), 0.01)) {
+    // A shape covers a region when its rings wind round it (a hole of its own winds back to 0).
+    const wind = new Map<number, number>();
+    for (const m of r.members) { const x = byId.get(m); if (x) wind.set(x.i, (wind.get(x.i) ?? 0) + x.way); }
+    const covering = [...wind].filter(([, w]) => w !== 0).map(([i]) => i);
+    if (!covering.length) continue;
+    const top = Math.max(...covering);
     const ink = shapes[top]?.ink;
     if (!ink) continue;
     const g = groups.get(ink) ?? { regions: [], from: top };

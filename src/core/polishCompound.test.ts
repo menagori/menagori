@@ -154,7 +154,8 @@ test('every script that takes rings keeps holes as holes (a round donut and a fi
     donut: [ring(100, 100, 80), ring(100, 100, 30, true)],
     eight: [{ closed: true, points: [{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 120 }, { x: 0, y: 120 }] }, sq(15, 15, 30, true), sq(15, 75, 30, true)],
   };
-  const each = POLISH_SCRIPTS.filter((s) => s.parts === 'each');
+  // Outline strokes turns rings into bands and Plot order may reorder them: tested on their own below.
+  const each = POLISH_SCRIPTS.filter((s) => s.parts === 'each' && s.id !== 'outline' && s.id !== 'order');
   assert.equal(each.length, 11);
   for (const s of each) for (const [name, rings] of Object.entries(shapes)) {
     const t: PolishTarget = { id: 'c', shape: rings[0], parts: toParts(rings), filled: true, stroked: true, styleKey: 'a', order: 0 };
@@ -166,4 +167,144 @@ test('every script that takes rings keeps holes as holes (a round donut and a fi
       assert.deepEqual(ringHoles(got), ringHoles(rings), `${s.id} on ${name}: holes stay holes`);
     }
   }
+});
+
+// ---------- Phase 2: patterns, plotter and cutter scripts ----------
+
+const filledDonut = (id = 'd', order = 1): PolishTarget => ({ ...donut(id), order, style: { fill: '#ff0000', stroke: 'none', strokeWidth: 0 } });
+
+test('Hatch fills: no line crosses the hole of a shape with a hole', () => {
+  const { result } = runFolded('hatch', [filledDonut()], { spacing: 5, angle: 0, outline: false });
+  assert.ok(result.added.length > 10);
+  assert.ok(result.added.every((a) => a.from === 'd'));
+  const inHole = (p: { x: number; y: number }) => p.x > 30.5 && p.x < 69.5 && p.y > 30.5 && p.y < 69.5;
+  for (const a of result.added) {
+    const [p, q] = a.shape.points;
+    for (let k = 0; k <= 10; k++) assert.ok(!inHole({ x: p.x + ((q.x - p.x) * k) / 10, y: p.y + ((q.y - p.y) * k) / 10 }), 'a line runs through the hole');
+  }
+  // Rows through the hole are two lines, the others one.
+  assert.equal(result.added.filter((a) => a.shape.points[0].y === 52.5).length, 2);
+  assert.equal(result.added.filter((a) => a.shape.points[0].y === 12.5).length, 1);
+});
+
+test('hatchLines: nonzero, like the drawing (a ring running the same way is filled, not a hole)', async () => {
+  const { hatchLines } = await import('./polish/plotScripts');
+  const P = (s: ShapeValue) => s.points.map((q) => ({ x: q.x, y: q.y }));
+  assert.equal(hatchLines([P(sq(0, 0, 100)), P(sq(30, 30, 40, true))], 10, 0).filter((l) => l[0].y === 45).length, 2, 'hole');
+  assert.equal(hatchLines([P(sq(0, 0, 100)), P(sq(30, 30, 40))], 10, 0).filter((l) => l[0].y === 45).length, 1, 'same way: filled');
+});
+
+test('Remove hidden lines: a line shows through the hole of a filled shape in front', () => {
+  const line: PolishTarget = { id: 'l', shape: { points: [{ x: -20, y: 50 }, { x: 120, y: 50 }], closed: false }, filled: false, stroked: true, styleKey: 'b', order: 0, style: { fill: 'none', stroke: '#000000', strokeWidth: 1 } };
+  const { result } = runFolded('hidden', [line, { ...filledDonut('d', 1), occludes: true }]);
+  // Left of the shape, in the hole, right of it: three pieces.
+  const pieces = [...result.changed.filter((c) => c.id === 'l').map((c) => c.shape), ...result.added.filter((a) => a.from === 'l').map((a) => a.shape)];
+  assert.equal(pieces.length, 3);
+  const xs = pieces.map((p) => [p.points[0].x, p.points[p.points.length - 1].x].sort((a, b) => a - b));
+  assert.ok(xs.some(([a, b]) => a > 29 && a < 31.5 && b > 68.5 && b < 71), 'the part across the hole stays');
+});
+
+test('Remove hidden lines: a line drawing with several parts is cut ring by ring and stays one layer', () => {
+  const front: PolishTarget = { id: 'f', shape: sq(40, -10, 20), filled: true, stroked: false, styleKey: 'a', order: 2, occludes: true };
+  const rings = [sq(0, 0, 100), sq(30, 30, 40, true)];
+  const lines: PolishTarget = { id: 'o', shape: rings[0], parts: toParts(rings), filled: false, stroked: true, styleKey: 'b', order: 1, style: { fill: 'none', stroke: '#000000', strokeWidth: 1 } };
+  const { result } = runFolded('hidden', [lines, front]);
+  assert.deepEqual(result.added, [], 'no new layers');
+  const c = result.changed.find((x) => x.id === 'o')!;
+  assert.equal(c.parts?.length, 2, 'the outside ring is opened where it is hidden, the inside one is as it was');
+  assert.equal(c.parts![0].closed, false);
+  assert.deepEqual(c.parts![1], { points: rings[1].points, closed: true });
+});
+
+test('Add bridges: a shape with a hole on its own gets bridges', () => {
+  const { result } = runFolded('bridges', [filledDonut()], { width: 4, two: true });
+  assert.deepEqual(result.removed, ['d']);
+  assert.ok(result.added.length >= 1);
+  assert.ok(result.added.every((a) => a.from === 'd'));
+  assert.match(result.note ?? '', /2 bridges/);
+});
+
+test('Add bridges: a line drawing of two rings (an O) gets gaps, and stays one layer', () => {
+  const rings = [sq(0, 0, 100), sq(30, 30, 40, true)];
+  const o: PolishTarget = { id: 'o', shape: rings[0], parts: toParts(rings), filled: false, stroked: true, styleKey: 'b', order: 0, style: { fill: 'none', stroke: '#000000', strokeWidth: 1 } };
+  const { result } = runFolded('bridges', [o], { width: 4, two: true });
+  assert.deepEqual(result.added, []);
+  const c = result.changed.find((x) => x.id === 'o');
+  assert.ok(c?.parts && c.parts.length >= 2, 'opened rings, all in the layer');
+  assert.ok(c.parts.some((r) => !r.closed));
+});
+
+test('inkPieces: a shape with a hole shows what is behind it through the hole', async () => {
+  const { inkPieces } = await import('./bridges');
+  const P = (s: ShapeValue) => s.points.map((q) => ({ x: q.x, y: q.y }));
+  const back = { id: 'back', ring: P(sq(40, 40, 20)), ink: '#0000ff' };
+  const front = { id: 'front', ring: P(sq(0, 0, 100)), rings: [P(sq(0, 0, 100)), P(sq(30, 30, 40, true))], ink: '#ff0000' };
+  const inks = inkPieces([back, front]);
+  const blue = inks.find((g) => g.ink === '#0000ff');
+  assert.ok(blue, 'the shape behind shows through the hole');
+  assert.equal(inks.find((g) => g.ink === '#ff0000')!.pieces[0].holes.length, 1);
+});
+
+test('Outline strokes on a line drawing of two rings: one filled layer of both bands', () => {
+  const rings = [sq(0, 0, 100), sq(30, 30, 40, true)];
+  const o: PolishTarget = { id: 'o', shape: rings[0], parts: toParts(rings), filled: false, stroked: true, styleKey: 'b', order: 0, style: { fill: 'none', stroke: '#000000', strokeWidth: 4 } };
+  const { result } = runFolded('outline', [o]);
+  assert.equal(result.changed.length, 1);
+  assert.equal(result.changed[0].parts?.length, 2);
+  assert.deepEqual(result.outlined, ['o']);
+  // With a fill too: the outlines are one new layer on top, not one per ring.
+  const filled = { ...o, filled: true, style: { fill: '#ff0000', stroke: '#000000', strokeWidth: 4 } };
+  const r2 = runFolded('outline', [filled]).result;
+  assert.equal(r2.added.length, 1);
+  assert.equal(r2.added[0].outline, true);
+  assert.equal(r2.added[0].parts?.length, 2);
+});
+
+test('Plot order: the rings of a layer are put in the order they are drawn', () => {
+  // The second ring is near the start (0, 0), the first far away: the plan starts with the near one.
+  const rings = [sq(500, 500, 10), sq(0, 0, 10)].map((r) => ({ ...r }));
+  const t: PolishTarget = { id: 'o', shape: rings[0], parts: toParts(rings), filled: false, stroked: true, styleKey: 'b', order: 0, style: { fill: 'none', stroke: '#000000', strokeWidth: 1 } };
+  const { result } = runFolded('order', [t]);
+  assert.deepEqual(result.order, ['o']);
+  const c = result.changed.find((x) => x.id === 'o')!;
+  assert.equal(c.parts![0].points[0].x < 100, true, 'the near ring first');
+});
+
+test('patterns stay out of holes: Dot fill and the region of a shape with a hole', async () => {
+  const { sandboxApi } = await import('./polish/sandboxApi');
+  const h = sandboxApi();
+  const t = filledDonut();
+  const reg = h.region({ lasso: EVERYWHERE, targets: [t] });
+  assert.equal(reg.inside({ x: 10, y: 10 }), true);
+  assert.equal(reg.inside({ x: 50, y: 50 }), false, 'the hole');
+  // Two separate shapes, one inside the other: still a hole between them (as before).
+  const two = h.region({ lasso: EVERYWHERE, targets: [{ id: 'a', shape: sq(0, 0, 100), filled: true }, { id: 'b', shape: sq(30, 30, 40), filled: true }] });
+  assert.equal(two.inside({ x: 50, y: 50 }), false);
+  const sun = runFolded('sunflower', [t]).result;
+  assert.ok(sun.added.length > 0);
+  for (const a of sun.added) {
+    const c = h.centroid(h.flatten(a.shape, 1));
+    assert.ok(!(c.x > 31 && c.x < 69 && c.y > 31 && c.y < 69), 'a dot in the hole');
+  }
+});
+
+test('Gears are not made from a ring with a hole; the plot export draws every ring', async () => {
+  assert.equal(runFolded('gear', [filledDonut()]).result.added.length, 0);
+  const { planPlot, DEFAULT_PLOT } = await import('./plot/plot');
+  const p = emptyProject();
+  p.nodes = [{ ...pathNode('ring', 'M0 0 H100 V100 H0 Z M30 30 v40 h40 v-40 z'), base: defaultBase({ fill: 'none', stroke: '#000000', strokeWidth: 1 }) }];
+  const plan = planPlot(p, 0, { ...DEFAULT_PLOT, tidy: { duplicates: false, join: false, cleanUp: false } });
+  assert.equal(plan.pens.reduce((n, pen) => n + pen.lines.length, 0), 2, 'both rings are plotted');
+  // Hatched: lines stay out of the hole.
+  const fill = emptyProject();
+  fill.nodes = [pathNode('ring', 'M0 0 H100 V100 H0 Z M30 30 v40 h40 v-40 z')];
+  // 100 px at actual size is 26.46 mm: rows 1 mm apart, two lines where they cross the hole (10.6 mm of it).
+  const hatched = planPlot(fill, 0, { ...DEFAULT_PLOT, scale: 'actual', hatch: { spacing: 1, angle: 0, cross: false, outline: false }, tidy: { duplicates: false, join: false, cleanUp: false }, order: false });
+  const lines = hatched.pens.flatMap((pen) => pen.lines);
+  assert.ok(lines.length > 30, `${lines.length} lines`);
+  // Where the hole's middle (50, 50) lands on the paper (the artboard is centred on it).
+  const k = 25.4 / 96, hx = (hatched.width - fill.width * k) / 2 + 50 * k, hy = (hatched.height - fill.height * k) / 2 + 50 * k;
+  const through = (l: { pts: { x: number; y: number }[] }) => Math.abs(l.pts[0].y - hy) < 4 && Math.min(l.pts[0].x, l.pts[1].x) < hx && Math.max(l.pts[0].x, l.pts[1].x) > hx;
+  assert.ok(lines.some((l) => Math.abs(l.pts[0].y - hy) < 4), 'rows beside the hole are there');
+  assert.ok(!lines.some(through), 'no line runs through the hole');
 });

@@ -41,7 +41,7 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
 
   // What the drawing has, to skip questions that don't apply.
   const has = useMemo(() => {
-    const found = collectTargets(project, t, { text: true }).map((f) => f.target);
+    const found = collectTargets(project, t, { text: true, compound: true }).map((f) => f.target);
     return { fills: found.filter((x) => x.filled && x.shape.closed).length, text: found.filter((x) => x.kind === 'text').length, layers: found.length };
   }, [project, t]);
   const steps: StepId[] = ['format', 'paper', 'pens', ...(has.fills ? ['fills', 'hidden'] as StepId[] : []), ...(has.text ? ['text'] as StepId[] : []), ...(has.layers ? ['bridges'] as StepId[] : []), 'tidy', 'order', 'check'];

@@ -5,6 +5,7 @@
 
 import type { Project, ShapeValue, Vec } from '../types';
 import { collectTargets, applyResult } from '../polish/targets';
+import { foldResult, forScript } from '../polish/compound';
 import type { PolishTarget, PolishScript } from '../polish/types';
 import { removeDuplicates } from '../polish/duplicates';
 import { joinEnds } from '../polish/endScripts';
@@ -81,13 +82,17 @@ export function planPlot(project: Project, t: number, o: PlotOptions): PlotResul
 
   let ids = 0;
   const newId = () => `plot${++ids}`;
-  let targets: PolishTarget[] = collectTargets(project, t, { text: true }).map((f) => f.target);
+  // Shapes with holes or several parts come whole; each step gets them as its script takes them.
+  let targets: PolishTarget[] = collectTargets(project, t, { text: true, compound: true }).map((f) => f.target);
   const lasso = { add: [[{ x: -1e7, y: -1e7 }, { x: 1e7, y: -1e7 }, { x: 1e7, y: 1e7 }, { x: -1e7, y: 1e7 }]], sub: [] };
   const size = 1 / k; // artboard units per mm
   const unit = 0.1 * size; // "px" tolerances become tenths of a mm
   const steps = { text: 0, bridges: 0, hatch: 0, hidden: 0, duplicates: 0, join: 0, cleanUp: 0 };
   const run = (s: PolishScript, values: Record<string, number | boolean | string>) => {
-    const r = s.run({ lasso, targets, values, unit, size, background: project.background });
+    const prep = forScript(s, targets.map((target) => ({ target })));
+    const byId = new Map(targets.map((x) => [x.id, x]));
+    const raw = s.run({ lasso, targets: prep.found.map((f) => f.target), values, unit, size, background: project.background });
+    const r = foldResult(raw, prep.rings, (id) => byId.get(id)?.parts);
     targets = applyResult(targets, r, newId);
     return r;
   };
@@ -129,9 +134,13 @@ export function planPlot(project: Project, t: number, o: PlotOptions): PlotResul
     if (!x.stroked || x.kind === 'text' || x.shape.points.length < 2) continue;
     const colour = o.pens === 'one' ? '#000000' : (x.style?.stroke ?? '#000000').toLowerCase();
     if (!pens.has(colour)) pens.set(colour, { colour, width: o.penWidth, lines: [] });
-    for (const pl of flatten(parsePathD(pointsToD(x.shape.points, x.shape.closed)), tol)) {
-      if (pl.points.length < 2) continue;
-      pens.get(colour)!.lines.push({ pts: pl.points.map(toMm), closed: pl.closed });
+    // Every ring of a shape with holes or several parts is a line of its own.
+    for (const ring of x.parts ?? [x.shape]) {
+      if (ring.points.length < 2) continue;
+      for (const pl of flatten(parsePathD(pointsToD(ring.points, ring.closed)), tol)) {
+        if (pl.points.length < 2) continue;
+        pens.get(colour)!.lines.push({ pts: pl.points.map(toMm), closed: pl.closed });
+      }
     }
   }
   // Plot order, pen by pen.

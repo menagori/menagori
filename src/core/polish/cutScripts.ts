@@ -13,6 +13,7 @@ import { stencilLetters, stencilMissing } from '../plot/stencil';
 import { bridgePieces, evenOddPieces, inkPieces, lineGaps, overlapGroups, ringBox } from '../bridges';
 import type { InkShape } from '../bridges';
 import { pointInRing } from '../arrangement';
+import { ringsOf, ringsResult } from './compound';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const polygonShape = (ring: Vec[]) => ({ points: ring.map((p) => ({ x: r2(p.x), y: r2(p.y) })), closed: true });
@@ -30,6 +31,7 @@ const sameColour = (a: string, b: string) => {
 
 export const cutoutText: PolishScript = {
   id: 'cutout',
+  parts: 'whole',
   name: 'Cutout text',
   tip: 'Text becomes stencil letters you can cut: filled outlines whose middles (the inside of O, A, B…) stay attached by small bridges.',
   settings: [],
@@ -145,6 +147,7 @@ export function gapPath(shape: ShapeValue, centres: Vec[], width: number): Shape
 
 export const addBridges: PolishScript = {
   id: 'bridges',
+  parts: 'whole',
   name: 'Add bridges',
   tip: 'So nothing falls out when you cut: filled shapes with holes get thin gaps cut across them (like stencil letters), and lines that close off an area (a loop, an O, strokes meeting all round) get a small gap left uncut.',
   settings: [
@@ -161,12 +164,16 @@ export const addBridges: PolishScript = {
     const shapes: (InkShape & { order: number })[] = pathTargets(input)
       .filter((t) => t.shape.closed && t.filled && t.style)
       .sort((a, b) => a.order - b.order)
-      .map((t) => ({ id: t.id, ring: outlinePolygon(t.shape, step), ink: sameColour(t.style!.fill, bg) ? null : t.style!.fill, order: t.order }))
+      .map((t) => {
+        // A shape with holes or several parts: every closed ring (its holes run the other way).
+        const rings = t.parts ? t.parts.filter((r) => r.closed).map((r) => outlinePolygon(r, step)).filter((r) => r.length >= 3) : undefined;
+        return { id: t.id, ring: rings?.[0] ?? outlinePolygon(t.shape, step), ...(rings && rings.length > 1 ? { rings } : {}), ink: sameColour(t.style!.fill, bg) ? null : t.style!.fill, order: t.order };
+      })
       .filter((s) => s.ring.length >= 3);
     let holes = 0, bridges = 0;
-    for (const group of overlapGroups(shapes, (s) => ringBox(s.ring))) {
-      // A shape on its own is one outline: it has no hole.
-      if (group.length < 2 || !group.some((s) => s.ink)) continue;
+    for (const group of overlapGroups(shapes, (s) => ringBox(s.rings ? s.rings.flat() : s.ring))) {
+      // A shape on its own with one outline has no hole.
+      if ((group.length < 2 && !group[0].rings) || !group.some((s) => s.ink)) continue;
       const inks = inkPieces(group);
       const wanted = inks.some((g) => g.pieces.some((p) => p.holes.some((h) => h.some((q) => insideLasso(input.lasso, q)))));
       if (!wanted) continue;
@@ -179,27 +186,38 @@ export const addBridges: PolishScript = {
       res.removed.push(...group.map((s) => s.id));
     }
     // Lines (strokes without a fill): every area they close off gets a gap left uncut.
-    const lines = pathTargets(input).filter((t) => t.stroked && !t.filled).map((t) => ({ t, pts: polyline(t.shape, step) })).filter((l) => l.pts.length >= 2);
-    const gapsOf = new Map<string, Vec[]>();
+    // Each ring of a line drawing with several parts is a line of its own here (`k`: which ring).
+    const lines = pathTargets(input).filter((t) => t.stroked && !t.filled)
+      .flatMap((t) => ringsOf(t).map((shape, k) => ({ t, k, shape, pts: polyline(shape, step) })))
+      .filter((l) => l.pts.length >= 2);
+    const gapsOf = new Map<(typeof lines)[number], Vec[]>();
     for (const group of overlapGroups(lines, (l) => ringBox(l.pts))) {
-      if (group.length === 1 && !group[0].t.shape.closed && group[0].pts.length < 4) continue;
-      const found = lineGaps(group.map((l) => ({ pts: l.pts, closed: l.t.shape.closed })), width, two, (ring) => ring.some((q) => insideLasso(input.lasso, q)));
+      if (group.length === 1 && !group[0].shape.closed && group[0].pts.length < 4) continue;
+      const found = lineGaps(group.map((l) => ({ pts: l.pts, closed: l.shape.closed })), width, two, (ring) => ring.some((q) => insideLasso(input.lasso, q)));
       holes += found.islands;
       for (const g of found.gaps) {
         // Every line through the gap is cut there (a line drawn twice would still hold it otherwise).
         for (const l of group) {
-          if (!l.pts.some((p, i) => i > 0 && segDist(g, l.pts[i - 1], p) < 0.05) && !(l.t.shape.closed && segDist(g, l.pts[l.pts.length - 1], l.pts[0]) < 0.05)) continue;
-          gapsOf.set(l.t.id, [...(gapsOf.get(l.t.id) ?? []), g]);
+          if (!l.pts.some((p, i) => i > 0 && segDist(g, l.pts[i - 1], p) < 0.05) && !(l.shape.closed && segDist(g, l.pts[l.pts.length - 1], l.pts[0]) < 0.05)) continue;
+          gapsOf.set(l, [...(gapsOf.get(l) ?? []), g]);
         }
         bridges++;
       }
     }
-    for (const [id, centres] of gapsOf) {
-      const t = lines.find((l) => l.t.id === id)!.t;
+    const done = new Set<string>();
+    for (const [l, centres] of gapsOf) {
+      const { t } = l;
+      if (t.parts) {
+        // All of its rings at once: what is left stays one layer.
+        if (done.has(t.id)) continue;
+        done.add(t.id);
+        ringsResult(res, t, t.parts.map((r, k) => { const at = [...gapsOf].find(([x]) => x.t === t && x.k === k); return at ? gapPath(r, at[1], width) : null; }));
+        continue;
+      }
       const [first, ...rest] = gapPath(t.shape, centres, width);
-      if (!first) { res.removed.push(id); continue; }
-      res.changed.push({ id, shape: first });
-      for (const s of rest) res.added.push({ from: id, shape: s });
+      if (!first) { res.removed.push(t.id); continue; }
+      res.changed.push({ id: t.id, shape: first });
+      for (const s of rest) res.added.push({ from: t.id, shape: s });
     }
     res.count = bridges;
     res.note = holes

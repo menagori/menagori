@@ -8,6 +8,7 @@ import { outlineStroke } from '../outlineStroke';
 
 export const outlineStrokes: PolishScript = {
   id: 'outline',
+  parts: 'each',
   name: 'Outline strokes',
   tip: 'Strokes wholly inside the lasso become filled shapes that look the same. A shape that also has a fill keeps it, with the outline as a new layer on top.',
   settings: [],

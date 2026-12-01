@@ -130,7 +130,7 @@ export function foldResult(r: PolishResult, rings: Map<string, RingOf>, partsOf:
     if (!e) { e = { set: new Map(), drop: new Set() }; edits.set(id, e); }
     return e;
   };
-  const out: PolishResult = { ...r, changed: [], removed: [], added: r.added.map((a) => (a.from ? { ...a, from: layer(a.from) } : a)) };
+  const out: PolishResult = { ...r, changed: [], removed: [], added: mergeOutlines(r.added, rings) };
   for (const c of r.changed) {
     const ring = rings.get(c.id);
     if (ring) editOf(ring.of).set.set(ring.index, c.shape);
@@ -147,20 +147,67 @@ export function foldResult(r: PolishResult, rings: Map<string, RingOf>, partsOf:
     out.restyled = [...by.values()];
   }
   if (r.outlined) out.outlined = once(r.outlined);
-  if (r.order) out.order = once(r.order);
+  // Plot order: the layers in the order of their first ring; inside a layer, its rings in the
+  // order they were planned (a change of the layer when that differs from the data's order).
+  const rank = new Map<string, number>();
+  if (r.order) {
+    out.order = once(r.order);
+    r.order.forEach((id, k) => { const ring = rings.get(id); if (ring) { rank.set(id, k); editOf(ring.of); } });
+  }
   for (const [id, e] of edits) {
     const was = partsOf(id);
     if (!was) continue;
-    const next: ShapeValue[] = [];
+    const kept: { i: number; shape: ShapeValue }[] = [];
     was.forEach((ring, i) => {
       if (e.drop.has(i)) return;
       const now = e.set.get(i);
-      next.push(now ? keepDirection(ring, now) : { points: ring.points, closed: ring.closed });
+      kept.push({ i, shape: now ? keepDirection(ring, now) : { points: ring.points, closed: ring.closed } });
     });
+    const at = (i: number) => rank.get(`${id}~${i}`) ?? Infinity;
+    const sorted = kept.slice().sort((a, b) => at(a.i) - at(b.i) || a.i - b.i);
+    const moved = sorted.some((k, n) => k !== kept[n]);
+    if (!e.set.size && !e.drop.size && !moved) continue;
+    const next = sorted.map((k) => k.shape);
     if (!next.length) out.removed.push(id);
     else out.changed.push(next.length === 1 ? { id, shape: next[0] } : { id, shape: next[0], parts: next });
   }
   return out;
+}
+
+/**
+ * Added entries from rings belong to their layer; stroke outlines made from the rings of one
+ * layer (Outline strokes) become one compound outline, not a layer per ring.
+ */
+function mergeOutlines(added: PolishResult['added'], rings: Map<string, RingOf>): PolishResult['added'] {
+  const out: PolishResult['added'] = [];
+  const outlineOf = new Map<string, PolishResult['added'][number]>();
+  for (const a of added) {
+    const ring = a.from ? rings.get(a.from) : undefined;
+    if (!ring) { out.push(a); continue; }
+    if (!a.outline) { out.push({ ...a, from: ring.of }); continue; }
+    const was = outlineOf.get(ring.of);
+    if (!was) { const first = { ...a, from: ring.of, parts: a.parts ?? [a.shape] }; outlineOf.set(ring.of, first); out.push(first); continue; }
+    was.parts = [...was.parts!, ...(a.parts ?? [a.shape])];
+  }
+  for (const a of outlineOf.values()) if (a.parts!.length === 1) delete a.parts;
+  return out;
+}
+
+/** A target's rings: its `parts`, or its one outline. */
+export const ringsOf = (t: PolishTarget): ShapeValue[] => t.parts ?? [t.shape];
+
+/**
+ * For 'whole' scripts that cut rings (Remove hidden lines, Add bridges' lines): what is left of
+ * each ring of a target with parts (null: that ring is as it was) written as one change of the
+ * layer: all pieces stay in it. True when anything changed.
+ */
+export function ringsResult(res: PolishResult, t: PolishTarget, cut: (ShapeValue[] | null)[]): boolean {
+  if (cut.every((c) => !c)) return false;
+  const rings = ringsOf(t);
+  const next = cut.flatMap((c, k) => c ?? [{ points: rings[k].points, closed: rings[k].closed }]);
+  if (!next.length) res.removed.push(t.id);
+  else res.changed.push(next.length === 1 ? { id: t.id, shape: next[0] } : { id: t.id, shape: next[0], parts: next });
+  return true;
 }
 
 /**
