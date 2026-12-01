@@ -309,11 +309,14 @@ script on just that range:
 
 ## 6. Customization (Phases 6–8)
 
-- **Recipes** (Phase 6): motion recipes, kept apart from polish recipes but with the same step
-  shape `{ script, values }` (for example, *Stagger → Overshoot → On twos*), run as one undo step,
-  shared as `.velori-motion-recipe.json`. Record and *Make recipe from History* work as they do
-  for polish. Recipes or scripts as tools of their own (like polish's ⇧1 … ⇧5) wait until
-  someone asks.
+- **Recipes** (Phase 6): planned in detail in [motion-recipes.md](motion-recipes.md). Motion
+  recipes stay apart from polish recipes, with the same step shape `{ script, values }` (for
+  example, *Stagger → Overshoot → On twos*), run as one undo step and are shared as
+  `.velori-motion-recipe.json`. Widened (2026-12-01): they may also hold polish, physics, select
+  and ask steps; select steps hand on the layers a step made (*Shatter → Burst*,
+  *Slice → physics*). Record and *Make
+  recipe from History* work as they do for polish. Recipes or scripts as tools of their own
+  (like polish's ⇧1 … ⇧5) wait until someone asks.
 - **Custom motion scripts** (Phase 7): the same sandbox (`state/scriptSandbox.ts`), editor and
   trust flow. The helper object `h` gains `sample`, `setKey`, the easings, `noise` (seeded),
   `spring` and the curve / key fits. Results are checked like polish results: known props,
