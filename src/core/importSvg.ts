@@ -13,6 +13,7 @@ import type { BaseProps, Geometry, Keyframe, NodeType, PropName, PropValue, Scen
 import { defaultBase } from './types';
 import { formatGradient, middleColor } from './gradient';
 import { importedName, styledClasses } from './svgNames';
+import { evenOddAsNonzero } from './fillRule';
 import type { Gradient, GradientStop } from './gradient';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -58,6 +59,8 @@ interface Inherited {
   cap: string | null;
   join: string | null;
   dash: string | null;
+  /** fill-rule: 'evenodd' paths are turned so they look the same with the nonzero rule Velori fills by. */
+  fillRule: string | null;
 }
 
 function pointsToPath(points: string, close: boolean): string {
@@ -152,6 +155,7 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
         cap: styleValue(el, 'stroke-linecap', inherited.cap),
         join: styleValue(el, 'stroke-linejoin', inherited.join),
         dash: styleValue(el, 'stroke-dasharray', inherited.dash),
+        fillRule: styleValue(el, 'fill-rule', inherited.fillRule),
       };
       const opacity = parseFloat(styleValue(el, 'opacity', null) ?? '1');
       const base: BaseProps = defaultBase({
@@ -179,6 +183,8 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
         case 'path':
           type = 'path';
           geom.d = el.getAttribute('d') ?? '';
+          // Holes by even-odd (icon sets, Figma, Illustrator): rings turned so nonzero draws the same.
+          if (inh.fillRule?.trim() === 'evenodd') geom.d = evenOddAsNonzero(geom.d);
           break;
         case 'rect':
           type = 'rect';
@@ -307,6 +313,7 @@ export function importSvg(text: string, artW: number, artH: number, projectDurat
       cap: styleValue(svg, 'stroke-linecap', null),
       join: styleValue(svg, 'stroke-linejoin', null),
       dash: styleValue(svg, 'stroke-dasharray', null),
+      fillRule: styleValue(svg, 'fill-rule', null),
     };
     Array.from(svg.children).forEach((c, i) => {
       const n = convert(c, rootInh, i);

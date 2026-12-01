@@ -22,6 +22,14 @@ write keyframes.
   `background`, `nodes` (the layer tree, top of the list = front), `generators` (§ Generators), plus editor extras: `guides`,
   `references` (reference images; never exported), `assistants` (drawing assistants; never
   exported), `clips` (named stretches of the timeline), `seams` (hide seams between touching shapes).
+- **Shapes with holes or several parts** are paths with path data (`geom.d`, no `geom.points`),
+  made by the shape builder, combine, Erase, Grow / shrink and SVG import. Every renderer fills
+  them by the **nonzero** rule: a hole is a ring running the other way. SVG import turns paths
+  with `fill-rule="evenodd"` (own or inherited) into the same picture under nonzero by turning
+  rings round by how deeply they are nested (`core/fillRule.ts` `evenOddAsNonzero`; the data is
+  left exactly as it was when nothing needs turning). Rings that cross each other can't be
+  matched that way and stay as they are. Polish: [polish.md](polish.md) → Shapes with several
+  parts or holes.
 - **Still or animated** (`Project.mode`, `core/projectMode.ts`). New projects are **stills**
   (`emptyProject()`); the first-run sample is animated. Read the mode with `projectMode(p)` /
   `isStill(p)`: files saved before modes existed have none, and count as animated when

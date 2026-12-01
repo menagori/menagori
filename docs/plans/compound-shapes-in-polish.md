@@ -1,7 +1,8 @@
 # Plan: shapes with several parts and holes in polish scripts
 
 Status: **Phases 1, 2 and 3 built** (2026-12-01); see [polish.md](../polish.md) → Shapes with
-several parts or holes, and → Custom scripts. Decided while building Phase 3:
+several parts or holes, and → Custom scripts. The even-odd import fix (Open questions) is built
+too: `core/fillRule.ts`, see [architecture.md](../architecture.md) → The project model. Decided while building Phase 3:
 - The helpers are `h.pieces`, `h.split`, `h.clip`, `h.pieceShape` and `h.drawPiece` (not
   `drawParts`): they all speak "pieces" `{ outer, holes }`, the shape `core/bridges.ts` uses.
 - `cleanResult` sets `shape` to `parts[0]` (one part: a plain shape), as decided in Phase 1.
@@ -184,7 +185,8 @@ and it just works. Polish scripts no longer skip a shape because it has a hole o
   out in this plan.
 - **Join / Meet / Merge across rings**: should Join ends join two open rings of one compound
   line? Recommendation: not in this plan. Mark them `'each'` later, once someone asks.
-- **Even-odd imports**: fix SVG import to turn `fill-rule="evenodd"` into nonzero-correct winding
+- ~~**Even-odd imports**~~ (built: rings turned by nesting depth on import; rings that cross
+  each other stay as they are, as only geometry could match those): fix SVG import to turn `fill-rule="evenodd"` into nonzero-correct winding
   (reverse holes on import) before or alongside Phase 2, so "hole" means the same thing in the
   file, on screen and in polish. Recommendation: a small separate fix first.
 - **Rings in the Points tool**: once polish writes compound data, should compound layers get
