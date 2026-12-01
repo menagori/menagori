@@ -10,7 +10,7 @@ import { READY_MADE, isMotionRecipeId } from '../core/motionRecipes';
 import type { MotionRecipe } from '../core/motionRecipes';
 import { polishScript } from '../core/polish';
 import { FORCES } from '../core/physics/presets';
-import { runMotionRecipe } from '../state/motionRecipes';
+import { RECIPES_NEED_LAYERS, runMotionRecipe } from '../state/motionRecipes';
 import { matchesSearch, openGroupIds } from '../core/polish/recipes';
 import { fixFinding, motionRecent, motionScopeText, motionValuesNow, previewMotion, runMotion, setMotionValue, showFinding } from '../state/motion';
 import { setUi, useEditor } from '../state/store';
@@ -184,6 +184,7 @@ export function MotionMenu() {
               {READY_NAME}
               {!groupOpen && <span className="polish-count">{ready.length}</span>}
             </button>
+            {groupOpen && (toolOptions.motionScope ?? 'range') === 'all' && <p className="polish-empty">{RECIPES_NEED_LAYERS}</p>}
             {groupOpen && ready.map(recipeRow)}
           </div>
         );

@@ -1,6 +1,15 @@
 # Plan: motion recipes (motion, polish, physics, select and ask steps)
 
-Status: **Phases 1, 2 and 3 built** (2026-12-01). Decided while building Phase 3:
+Status: **Phases 1, 2 and 3 built** (2026-12-01), then two changes asked for after trying it
+(before Phase 4):
+- **Recipes start at the playhead** with *Selection* (not the play range's start); *Range* keeps
+  the start of the stretch dragged. *Whole animation* doesn't run recipes (a note in the menu).
+- **Slice & slide takes one or more cuts**: the line ask has `many`; Slice cuts along every line;
+  select parts gained `lowest` / `highest` and `invert`. The bottom part stays solid, the rest
+  slide off one after another from the top (chosen with the owner over "all at once" and "each
+  cut on its own").
+
+Decided while building Phase 3:
 - Ask *settings* covers polish and motion script settings (their specs give the inputs); physics
   values (bounciness, strength) are not offered there yet.
 - *Shatter & burst* asks Pieces and Distance first; *Burst from a point* (ask a point, physics)

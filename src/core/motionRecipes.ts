@@ -20,18 +20,18 @@ import { polishScript } from './polish/index';
 
 export type StepValues = Record<string, number | boolean | string>;
 /** Part of a set of layers, by where their drawing is (halves of the box round all of them) or by size. */
-export type RecipePart = 'upper' | 'lower' | 'left' | 'right' | 'largest' | 'smallest';
+export type RecipePart = 'upper' | 'lower' | 'left' | 'right' | 'largest' | 'smallest' | 'lowest' | 'highest';
 
 export type MotionRecipeStep =
   | { kind?: 'motion'; script: string; values?: StepValues }
-  /** `line: 'asked'`: the line an ask step got goes in as `ax`, `ay`, `bx`, `by` (Slice cuts along it). */
+  /** `line: 'asked'`: the lines an ask step got go in as `lines` ("ax ay bx by;…"), the first also as `ax`, `ay`, `bx`, `by` (Slice cuts along them). */
   | { kind: 'polish'; script: string; values?: StepValues; line?: 'asked' }
-  /** `made`: what the last step that made layers made; `changed`: what the step before changed; `start`: the layers the recipe started on. */
-  | { kind: 'select'; what: 'made' | 'changed' | 'start'; part?: RecipePart }
+  /** `made`: what the last step that made layers made; `changed`: what the step before changed; `start`: the layers the recipe started on. `invert`: all of them but the part. */
+  | { kind: 'select'; what: 'made' | 'changed' | 'start'; part?: RecipePart; invert?: boolean }
   /** Stops and asks: settings of later steps (`step`: its index in the recipe), before anything runs when it comes first. */
   | { kind: 'ask'; ask: 'settings'; fields: { step: number; key: string; label?: string }[]; text?: string }
-  /** Stops and asks for a point (a force point `where: 'asked'`), a line (a polish step `line: 'asked'`) or layers to click (the next step works on them). */
-  | { kind: 'ask'; ask: 'point' | 'line' | 'layers'; text: string }
+  /** Stops and asks for a point (a force point `where: 'asked'`), a line (a polish step `line: 'asked'`; `many`: one or more) or layers to click (the next step works on them). */
+  | { kind: 'ask'; ask: 'point' | 'line' | 'layers'; text: string; many?: boolean }
   /** The layers become physical (their settings, `at` in seconds from the start; `stagger` spreads their starts). */
   | { kind: 'physics'; op: 'body'; values?: Partial<BodySettings>; stagger?: BodyStagger }
   /** A new force point set to a preset (Burst, Gather…): at the layers' middle, or a share of the box round them ({ x: 0.5, y: 1 }: middle bottom). */
@@ -98,15 +98,15 @@ export const READY_MADE: MotionRecipe[] = [
   },
   {
     id: `${MOTION_RECIPE_PREFIX}slice-slide`, name: 'Slice & slide',
-    tip: 'Drag a cut across the selected shapes: the part below stays, the part above slides off along the cut and falls onto a floor',
+    tip: 'Drag one or more cuts across the selected shapes: the bottom part stays, the parts above slide off along the cuts one after another, from the top, onto a floor',
     steps: [
-      { kind: 'ask', ask: 'line', text: 'Drag where to cut. A slanted cut slides best.' },
+      { kind: 'ask', ask: 'line', many: true, text: 'Drag where to cut; drag again for more cuts. Slanted cuts slide best.' },
       { kind: 'polish', script: 'slice', line: 'asked' },
-      { kind: 'physics', op: 'world', values: { floor: true, length: 3 } },
-      { kind: 'select', what: 'made', part: 'lower' },
+      { kind: 'physics', op: 'world', values: { floor: true, length: 3.5 } },
+      { kind: 'select', what: 'made', part: 'lowest' },
       { kind: 'physics', op: 'body', values: { start: 'never' } },
-      { kind: 'select', what: 'made', part: 'upper' },
-      { kind: 'physics', op: 'body', values: { friction: 0.1, bounciness: 0.2 } },
+      { kind: 'select', what: 'made', part: 'lowest', invert: true },
+      { kind: 'physics', op: 'body', values: { friction: 0.1, bounciness: 0.2 }, stagger: { by: 'top', over: 1 } },
     ],
   },
   {
@@ -143,8 +143,8 @@ function boxes(project: Project, ids: string[], t: number): Map<string, { x0: nu
 
 /**
  * Part of a set of layers: the ones whose drawing's middle (the middle of its points) is above /
- * below / left / right of the average of all their middles, or the largest / smallest one (by its
- * box).
+ * below / left / right of the average of all their middles, the lowest / highest one, or the
+ * largest / smallest one (by its box).
  */
 export function pickPart(project: Project, ids: string[], part: RecipePart, t: number): string[] {
   const b = boxes(project, ids, t);
@@ -155,6 +155,10 @@ export function pickPart(project: Project, ids: string[], part: RecipePart, t: n
   if (part === 'largest' || part === 'smallest') {
     const sorted = list.slice().sort((p, q) => size(q) - size(p));
     return [part === 'largest' ? sorted[0] : sorted[sorted.length - 1]];
+  }
+  if (part === 'lowest' || part === 'highest') {
+    const sorted = list.slice().sort((p, q) => mid(q).y - mid(p).y);
+    return [part === 'lowest' ? sorted[0] : sorted[sorted.length - 1]];
   }
   // Halves at the average of the layers' middles, so two parts of one cut always split.
   const cx = list.reduce((s, id) => s + mid(id).x, 0) / list.length, cy = list.reduce((s, id) => s + mid(id).y, 0) / list.length;
@@ -172,8 +176,8 @@ export interface AskField { step: number; key: string; label: string; spec: Sett
 /** What an ask step asks the user (`layers`: the ones the recipe is working on now). */
 export type AskRequest =
   | { ask: 'settings'; text?: string; fields: AskField[] }
-  | { ask: 'point' | 'line' | 'layers'; text: string; layers: string[] };
-export type AskAnswer = { values: { step: number; key: string; value: number | boolean | string }[] } | { point: Vec } | { line: [Vec, Vec] } | { layers: string[] };
+  | { ask: 'point' | 'line' | 'layers'; text: string; layers: string[]; many?: boolean };
+export type AskAnswer = { values: { step: number; key: string; value: number | boolean | string }[] } | { point: Vec } | { line: [Vec, Vec] } | { lines: [Vec, Vec][] } | { layers: string[] };
 /**
  * Shows an ask step and waits for the answer (null: cancelled). `shown`: the project as the steps
  * before it left it, when they changed anything (the editor shows it while asking).
@@ -204,7 +208,7 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
   const was = project.duration;
   let current = scope.ids.slice(), made: string[] = [], changed: string[] = [];
   let animated = false, touched = false;
-  let point: Vec | null = null, line: [Vec, Vec] | null = null;
+  let point: Vec | null = null, lines: [Vec, Vec][] = [];
   const notes: string[] = [];
   // Answers to settings asks change later steps: on a copy of the steps.
   const steps: MotionRecipeStep[] = structuredClone(recipe.steps);
@@ -232,10 +236,11 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
         continue;
       }
       if (!ask) return { ok: false, error: `${label}: this recipe needs you to ${step.ask === 'point' ? 'click a point' : step.ask === 'line' ? 'draw a line' : 'click layers'}.` };
-      const a = await ask({ ask: step.ask, text: step.text, layers: current }, touched ? project : null);
+      const a = await ask({ ask: step.ask, text: step.text, layers: current, ...(step.many ? { many: true } : {}) }, touched ? project : null);
       if (!a) return { ok: false, error: 'Cancelled.', cancelled: true };
       if ('point' in a) point = a.point;
-      else if ('line' in a) line = a.line;
+      else if ('line' in a) lines = [a.line];
+      else if ('lines' in a) lines = a.lines;
       else if ('layers' in a) {
         const alive = live();
         const picked = a.layers.filter((id) => alive.has(id));
@@ -248,7 +253,10 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
       let pick = step.what === 'made' ? made : step.what === 'changed' ? changed : scope.ids;
       const alive = live();
       pick = pick.filter((id) => alive.has(id));
-      if (step.part) pick = pickPart(project, pick, step.part, scope.start);
+      if (step.part) {
+        const part = pickPart(project, pick, step.part, scope.start);
+        pick = step.invert ? pick.filter((id) => !part.includes(id)) : part;
+      }
       if (!pick.length) return { ok: false, error: `${label} (select): there are no layers to select there.` };
       current = pick;
       continue;
@@ -280,8 +288,9 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
     }
     if (!current.length) return { ok: false, error: `${label}: there are no layers left to work on.` };
     if (step.kind === 'polish') {
-      if (step.line === 'asked' && !line) return { ok: false, error: `${label}: it needs a line, asked for by an ask step before it.` };
-      const values = { ...(step.values ?? {}), ...(step.line === 'asked' && line ? { ax: line[0].x, ay: line[0].y, bx: line[1].x, by: line[1].y } : {}) };
+      if (step.line === 'asked' && !lines.length) return { ok: false, error: `${label}: it needs a line, asked for by an ask step before it.` };
+      const asked: StepValues = step.line === 'asked' ? { ax: lines[0][0].x, ay: lines[0][0].y, bx: lines[0][1].x, by: lines[0][1].y, lines: lines.map(([p, q]) => `${p.x} ${p.y} ${q.x} ${q.y}`).join(';') } : {};
+      const values = { ...(step.values ?? {}), ...asked };
       const r = await polish(project, step.script, values, current, scope.start);
       if ('error' in r) return { ok: false, error: r.error };
       if (!r.made.length && !r.changed.length) return { ok: false, error: r.note ?? `${label}: nothing to change.` };

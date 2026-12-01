@@ -109,13 +109,15 @@ read-only for now; your own recipes, Record and *Make recipe* come in Phase 4 of
   step before changed; `start`: the scope's layers. `part` (`pickPart`) narrows to the layers
   whose drawing's middle (the average of its points: two halves of a corner-to-corner cut share a
   box, not a middle; and not the pivot, which Shatter's pieces share) is above / below / left /
-  right of the average of all their middles, or the largest / smallest by box.
+  right of the average of all their middles, the lowest / highest one, or the largest / smallest
+  by box. `invert`: every layer in the set but that part (*everything but the lowest*).
 - **ask** (`{ kind: 'ask', ask }`): stops and waits for the user. `settings` shows chosen settings
   of later steps (`fields: [{ step, key, label }]`, `step` = index in the recipe; their specs come
   from the step's polish or motion script) and writes the answers into a copy of the steps (the
   recipe itself is never changed). `point` is used by a force step with `where: 'asked'`;
-  `line` by a polish step with `line: 'asked'` (it gets `ax`, `ay`, `bx`, `by`: Slice cuts along
-  it); `layers` makes the clicked layers the current ones. Run without an asker (`runRecipeOn`'s
+  `line` by a polish step with `line: 'asked'` (it gets `lines`, "ax ay bx by;…", and the first
+  also as `ax`, `ay`, `bx`, `by`: Slice cuts along them); with `many: true` each drag adds a cut
+  (*Remove last cut* takes one back); `layers` makes the clicked layers the current ones. Run without an asker (`runRecipeOn`'s
   `ask` left out: tests, preview pictures), settings asks keep the recipe's values and the
   others stop the recipe.
 - **Asking in the editor** (`state/motionRecipes.ts`, `ui/RecipeAsk.tsx`): `EditorState.recipeAsk`
@@ -134,8 +136,13 @@ Without a select step, a step gets what the step before **made** (`applyToProjec
 worked on, minus those it removed. A step that changes nothing stops the recipe with its note
 (Shatter on a line: "Lasso or select at least one filled or closed shape."), and nothing changes.
 
-Running (`runMotionRecipe`, `state/motionRecipes.ts`): the Motion tool's scope (time lasso or *Selection*; *Whole
-animation* has no still layers to start from), a copy of the project in the generators' input view
+Running (`runMotionRecipe`, `state/motionRecipes.ts`): the Motion tool's scope. **Where it
+starts**: with *Range*, at the start of the stretch dragged in the timeline (motion steps work in
+that stretch); with *Selection*, at the **playhead** (the stretch runs from there to the end of
+the play range). *Whole animation* doesn't run recipes (`RECIPES_NEED_LAYERS`, also shown in the
+menu's Ready-made group): it is every layer that already moves, never a still logo, and Shatter
+would cut them all. **How long**: each step says (Burst's *Length*, a world step's `length`);
+the animation is made longer when a step runs past its end. Then a copy of the project in the generators' input view
 (`toInputView`, like recipes with custom scripts), `runRecipeOn`, then **one `edit`** labelled
 *Recipe: name* that puts the nodes, duration and mode in. A still project becomes animated (and
 the view switches to Animate); the toast says so, and when the animation got longer. The layers
@@ -150,7 +157,7 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
 | Shatter & burst (physics) | Shatter (24) → world: floor, 3 s → bodies (bounciness 0.4) → force point Burst at the middle |
 | Assemble (physics) | Shatter (24) → world: backwards, no gravity, 2 s → bodies → force point Burst at the middle |
 | Burst from a point | Ask a point → Shatter (24, Cracked) → world: floor, 3 s → bodies (bounciness 0.35) → force point Burst at the point |
-| Slice & slide | Ask a line → Slice along it → world: floor, 3 s → select the lower part → solid (`start: 'never'`) → select the upper part → bodies (friction 0.1) |
+| Slice & slide | Ask one or more lines → Slice along them → world: floor, 3.5 s → select the lowest part → solid (`start: 'never'`) → select all but the lowest → bodies (friction 0.1), one after another from the top over 1 s |
 | Crumble | Shatter (30, Cracked) → world: floor, 3.5 s → bodies (bounciness 0.2) one after another from the top over 1.5 s |
 
 The world step comes first, so a force point's end (*until*) is the physics' end. With physics

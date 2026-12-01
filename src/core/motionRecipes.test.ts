@@ -303,3 +303,46 @@ test('Slice & slide: the lower part stays solid, the upper part slides off along
   // The upper part is the one above the cut (top right) and it moves down the slope: right and down.
   assert.ok(num(upper.tracks.x, 1.5) > 5 && num(upper.tracks.y, 1.5) > 5, `slid: ${num(upper.tracks.x, 1.5)}, ${num(upper.tracks.y, 1.5)}`);
 });
+
+test('Slice along several lines: every part is cut by each line that crosses it', async () => {
+  const { slice } = await import('./polish/shatterScripts');
+  const EVERY = { add: [[{ x: -1e4, y: -1e4 }, { x: 1e4, y: -1e4 }, { x: 1e4, y: 1e4 }, { x: -1e4, y: 1e4 }]], sub: [] };
+  const t = { id: 'b', shape: { points: sq(0, 0, 100), closed: true }, filled: true, stroked: false, styleKey: 'a', order: 0 };
+  // Two level cuts: three bands. A crossing one through all three: six parts.
+  const two = slice.run({ lasso: EVERY, targets: [t], values: { lines: '-10 30 110 30;-10 70 110 70' }, unit: 1 });
+  assert.equal(two.added.length, 3);
+  const cross = slice.run({ lasso: EVERY, targets: [t], values: { lines: '-10 30 110 30;-10 70 110 70;50 -10 50 110' }, unit: 1 });
+  assert.equal(cross.added.length, 6);
+  // A cut that misses still lets the others cut.
+  const miss = slice.run({ lasso: EVERY, targets: [t], values: { lines: '-10 300 110 300;-10 50 110 50' }, unit: 1 });
+  assert.equal(miss.added.length, 2);
+});
+
+test('select parts: lowest, highest, and everything but a part', async () => {
+  const a = box('a', 0, 0, 20), b = box('b', 0, 100, 20), c = box('c', 0, 200, 20);
+  const p = project([a, b, c]);
+  const ids = [a.id, b.id, c.id];
+  assert.deepEqual(pickPart(p, ids, 'lowest', 0), [c.id]);
+  assert.deepEqual(pickPart(p, ids, 'highest', 0), [a.id]);
+  const r = await runRecipeOn(p, { id: 'x', name: 'x', steps: [{ kind: 'select', what: 'start', part: 'lowest', invert: true }, { script: 'burst' }] }, { ids, start: 0, end: 1 }, polishStub);
+  assert.ok(r.ok);
+  if (r.ok) assert.deepEqual(r.layers.sort(), [a.id, b.id].sort());
+});
+
+test('Slice & slide with two cuts: the bottom part stays, the two above slide one after another from the top', async () => {
+  const { physicsOf } = await import('./physics/settings');
+  const block = box('block', 300, 100, 150);
+  const p = project([block], 1);
+  const r = await runRecipeOn(p, READY_MADE.find((x) => x.name === 'Slice & slide')!, { ids: [block.id], start: 0.5, end: 1 }, polishStub, async (req) => {
+    assert.equal(req.ask === 'line' && req.many, true, 'it asks for one or more cuts');
+    return { lines: [[{ x: 280, y: 130 }, { x: 470, y: 160 }], [{ x: 280, y: 190 }, { x: 470, y: 220 }]] };
+  });
+  assert.ok(r.ok, r.ok ? '' : r.error);
+  if (!r.ok) return;
+  const s = physicsOf(p)!.settings as unknown as { bodies: { id: string; start: string; at: number }[] };
+  assert.equal(s.bodies.length, 3, 'three parts, all in the world');
+  const mid = (id: string) => { const ys = findNode(p.nodes, id)!.geom.points!.map((q) => q.y); return ys.reduce((x, y) => x + y, 0) / ys.length; };
+  const sorted = s.bodies.slice().sort((x, y) => mid(x.id) - mid(y.id));
+  assert.equal(sorted[2].start, 'never', 'the bottom part is solid');
+  assert.deepEqual(sorted.slice(0, 2).map((b) => [b.start, b.at]), [['time', 0.5], ['time', 1.5]], 'the top one first, the next a second later');
+});

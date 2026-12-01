@@ -272,7 +272,7 @@ export interface EditorState {
    * A motion recipe's ask step waiting for the user (null: none): what it asks, and the answer so
    * far (settings typed in, the point clicked, the line drawn). state/motionRecipes.ts.
    */
-  recipeAsk: { recipe: string; req: AskRequest; values: Record<string, number | boolean | string>; point?: Vec; line?: [Vec, Vec] } | null;
+  recipeAsk: { recipe: string; req: AskRequest; values: Record<string, number | boolean | string>; point?: Vec; lines?: [Vec, Vec][] } | null;
   /** Polish: the steps recorded so far while Record is on (null: not recording). */
   polishRecording: { script: string; values: Record<string, number | boolean | string> }[] | null;
   /** The custom script editor is open: a custom script's id, or 'new'. */

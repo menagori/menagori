@@ -15,6 +15,9 @@ import { polishStepOn } from './polish';
 import { ensurePhysics } from './physics';
 
 let running = false;
+
+/** Said when recipes can't run on the scope chosen (Whole animation). */
+export const RECIPES_NEED_LAYERS = 'Recipes work on layers you choose: Selection (from the playhead) or a Range dragged in the timeline.';
 let waiting: ((a: AskAnswer | null) => void) | null = null;
 
 /** Answers the open ask step (null: cancel the recipe). */
@@ -44,8 +47,13 @@ export async function runMotionRecipe(id: string): Promise<void> {
   const recipe = motionRecipe(id);
   if (!recipe || running) return;
   const s = getState();
-  const scope = motionScope(s);
-  if ('none' in scope) { showToast(scope.none); return; }
+  const kind = s.toolOptions.motionScope ?? 'range';
+  // Whole animation is every layer that already moves: never a still logo, and Shatter would cut them all.
+  if (kind === 'all') { showToast(RECIPES_NEED_LAYERS); return; }
+  const found = motionScope(s);
+  if ('none' in found) { showToast(found.none); return; }
+  // A range starts where it was dragged; the selection at the playhead (the animation grows if a step runs past its end).
+  const scope = kind === 'range' ? found : { ids: found.ids, start: s.time, end: Math.max(found.end, s.time) };
   setUi({ motionMenu: null, motionPreview: null });
   running = true;
   const label = `Recipe: ${recipe.name}`;

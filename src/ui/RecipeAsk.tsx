@@ -24,7 +24,7 @@ function answerNow() {
   const { req } = a;
   if (req.ask === 'settings') return { values: req.fields.map((f) => ({ step: f.step, key: f.key, value: a.values[`${f.step}:${f.key}`] ?? f.value })) };
   if (req.ask === 'point') return a.point ? { point: a.point } : null;
-  if (req.ask === 'line') return a.line ? { line: a.line } : null;
+  if (req.ask === 'line') return a.lines?.length ? (req.ask === 'line' && 'many' in req && req.many ? { lines: a.lines } : { line: a.lines[0] }) : null;
   const sel = getState().selectedIds;
   return sel.length ? { layers: [...sel] } : null;
 }
@@ -46,7 +46,7 @@ export function RecipeAskPanel() {
   const ready = !!answerNow();
   const text = req.ask === 'settings' ? req.text ?? 'Set these, then press Continue.' : req.text;
   const hint = req.ask === 'point' ? (recipeAsk.point ? 'Click again to move it.' : 'Click on the canvas.')
-    : req.ask === 'line' ? (recipeAsk.line ? 'Drag again to draw it again.' : 'Drag across the drawing on the canvas.')
+    : req.ask === 'line' ? (!recipeAsk.lines?.length ? 'Drag across the drawing on the canvas.' : 'many' in req && req.many ? `${recipeAsk.lines.length} cut${recipeAsk.lines.length === 1 ? '' : 's'} · drag again for another.` : 'Drag again to draw it again.')
       : req.ask === 'layers' ? `${selectedIds.length} selected · click layers on the canvas (Shift adds).` : '';
   // Each field keyed by its step and key, labelled as the recipe names it.
   const specs: SettingSpec[] = req.ask === 'settings' ? req.fields.map((f) => ({ ...f.spec, key: `${f.step}:${f.key}`, label: f.label })) : [];
@@ -61,6 +61,7 @@ export function RecipeAskPanel() {
       )}
       {hint && <p className="note">{hint}</p>}
       <div className="recipe-ask-btns">
+        {req.ask === 'line' && 'many' in req && req.many && !!recipeAsk.lines?.length && <button type="button" className="btn-chip" title="Takes the last cut back" onClick={() => draftRecipeAsk({ lines: recipeAsk.lines!.slice(0, -1) })}>Remove last cut</button>}
         <button type="button" className="btn-chip" title="Stops the recipe and puts everything back (Esc)" onClick={() => answerRecipeAsk(null)}>Cancel</button>
         <button type="button" className="btn-chip on" disabled={!ready} title="Goes on with the next steps (Enter)" onClick={() => { const a = answerNow(); if (a) answerRecipeAsk(a); }}>Continue</button>
       </div>
@@ -90,25 +91,29 @@ export function RecipeAskLayer() {
     if (recipeAsk.req.ask === 'point') { draftRecipeAsk({ point: a }); return; }
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
-    draftRecipeAsk({ line: [a, a] });
-    const mv = (ev: PointerEvent) => { const b = toArt(ev.clientX, ev.clientY); if (b) draftRecipeAsk({ line: [a, b] }); };
+    // Several cuts: each drag adds one; one cut: a drag draws it again.
+    const req = recipeAsk.req;
+    const kept = req.ask === 'line' && 'many' in req && req.many ? recipeAsk.lines ?? [] : [];
+    const show = (b: Vec) => draftRecipeAsk({ lines: [...kept, [a, b]] });
+    show(a);
+    const mv = (ev: PointerEvent) => { const b = toArt(ev.clientX, ev.clientY); if (b) show(b); };
     const up = (ev: PointerEvent) => {
       el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up);
       const b = toArt(ev.clientX, ev.clientY);
       // A click without a drag draws nothing.
-      if (!b || Math.hypot(b.x - a.x, b.y - a.y) < 2) draftRecipeAsk({ line: undefined });
+      if (!b || Math.hypot(b.x - a.x, b.y - a.y) < 2) draftRecipeAsk({ lines: kept });
     };
     el.addEventListener('pointermove', mv);
     el.addEventListener('pointerup', up);
   };
 
   const pt = recipeAsk.point ? scr(recipeAsk.point) : null;
-  const ln = recipeAsk.line ? recipeAsk.line.map(scr) : null;
+  const lns = (recipeAsk.lines ?? []).map((l) => l.map(scr));
   return (
     <div ref={ref} className="recipe-ask-layer" onPointerDown={down}>
       <svg className="recipe-ask-svg" aria-hidden="true">
         {pt && <g className="recipe-ask-point"><circle cx={pt.x} cy={pt.y} r={9} /><path d={`M${pt.x - 14} ${pt.y}H${pt.x + 14}M${pt.x} ${pt.y - 14}V${pt.y + 14}`} /></g>}
-        {ln && <path className="recipe-ask-line" d={`M${ln[0].x} ${ln[0].y}L${ln[1].x} ${ln[1].y}`} />}
+        {lns.map((ln, i) => <path key={i} className="recipe-ask-line" d={`M${ln[0].x} ${ln[0].y}L${ln[1].x} ${ln[1].y}`} />)}
       </svg>
     </div>
   );
