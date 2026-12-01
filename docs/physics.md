@@ -179,6 +179,15 @@ targets `#ph-material`.
 
 ## Editor (`state/physics.ts`, UI)
 
+- **Shared edits** (`core/physics/edit.ts`, pure): `worldOf` (made when missing, running to the
+  animation's end), `addBodies` (outermost only, optional floor), `addFloorTo` / `addWallsTo`,
+  `canBeBody`, `isInside`, `save`. The editor's commands call them, and so do motion recipes'
+  physics steps (`bodiesStep`: bodies with settings and a `BodyStagger` by top / bottom / middle /
+  random over seconds; `forceStep`: a force point at the top level set to a preset; `worldStep`:
+  only the settings it names, a floor or walls only when none of that kind is solid yet, `length`
+  making the animation and *Ends at* that long). See [motion-scripts.md](motion-scripts.md) →
+  Recipes.
+
 - **Lazy engine**: `preloadPhysics()` (from `main.tsx`) imports `core/physics/generator` when
   the browser is idle; `ensurePhysics()` awaits it before the first *Make physical*. Until it is
   loaded the generator's kind is unknown, so its layers are *frozen* (shown as saved). The

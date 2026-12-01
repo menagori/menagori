@@ -10,6 +10,10 @@ import { motionScript, motionValues } from './motionScripts/index';
 import { computeMotion, writeResult } from './motionScripts/run';
 import { contentPoints, layerMatrices } from './worldPoints';
 import { walk } from './tree';
+import { bodiesStep, forceStep, worldStep } from './physics/edit';
+import type { BodyStagger, WorldPatch } from './physics/edit';
+import type { BodySettings, ForceSettings } from './physics/settings';
+import { seeded } from './motionScripts/scripts';
 import type { Project, Vec } from './types';
 
 export type StepValues = Record<string, number | boolean | string>;
@@ -19,7 +23,13 @@ export type RecipePart = 'upper' | 'lower' | 'left' | 'right' | 'largest' | 'sma
 export type MotionRecipeStep =
   | { kind?: 'motion'; script: string; values?: StepValues }
   | { kind: 'polish'; script: string; values?: StepValues }
-  | { kind: 'select'; what: 'made' | 'changed' | 'start'; part?: RecipePart };
+  | { kind: 'select'; what: 'made' | 'changed' | 'start'; part?: RecipePart }
+  /** The layers become physical (their settings, `at` in seconds from the start; `stagger` spreads their starts). */
+  | { kind: 'physics'; op: 'body'; values?: Partial<BodySettings>; stagger?: BodyStagger }
+  /** A new force point set to a preset (Burst, Gather…): at the layers' middle, or a share of the box round them ({ x: 0.5, y: 1 }: middle bottom). */
+  | { kind: 'physics'; op: 'force'; preset: string; values?: Partial<ForceSettings>; where?: 'middle' | Vec }
+  /** The world: gravity, backwards, a floor, walls, how long physics runs. */
+  | { kind: 'physics'; op: 'world'; values: WorldPatch };
 
 export interface MotionRecipe { id: string; name: string; tip?: string; steps: MotionRecipeStep[] }
 
@@ -43,7 +53,39 @@ export const READY_MADE: MotionRecipe[] = [
     tip: 'Cracks the selected shapes like hit glass, then the pieces burst out from the middle in a wave',
     steps: [{ kind: 'polish', script: 'shatter', values: { count: 30, style: 'cracked' } }, { script: 'burst', values: { distance: 260, ripple: 80, spin: 60, length: 1.6 } }],
   },
+  {
+    id: `${MOTION_RECIPE_PREFIX}shatter-burst-physics`, name: 'Shatter & burst (physics)',
+    tip: 'Cuts the selected shapes into pieces that a burst throws apart; they fall, bounce and pile up on a floor',
+    steps: [
+      { kind: 'polish', script: 'shatter', values: { count: 24, style: 'shards' } },
+      { kind: 'physics', op: 'world', values: { floor: true, length: 3 } },
+      { kind: 'physics', op: 'body', values: { bounciness: 0.4 } },
+      { kind: 'physics', op: 'force', preset: 'burst', where: 'middle' },
+    ],
+  },
+  {
+    id: `${MOTION_RECIPE_PREFIX}assemble-physics`, name: 'Assemble (physics)',
+    tip: 'Pieces tumble in from all round, knock together and land as the drawing (a burst played backwards)',
+    steps: [
+      { kind: 'polish', script: 'shatter', values: { count: 24, style: 'shards' } },
+      { kind: 'physics', op: 'world', values: { backwards: true, gravity: 0, length: 2 } },
+      { kind: 'physics', op: 'body' },
+      { kind: 'physics', op: 'force', preset: 'burst', where: 'middle' },
+    ],
+  },
+  {
+    id: `${MOTION_RECIPE_PREFIX}crumble`, name: 'Crumble',
+    tip: 'Cracks the selected shapes and lets the pieces fall away one after another from the top, onto a floor',
+    steps: [
+      { kind: 'polish', script: 'shatter', values: { count: 30, style: 'cracked' } },
+      { kind: 'physics', op: 'world', values: { floor: true, length: 3.5 } },
+      { kind: 'physics', op: 'body', values: { bounciness: 0.2 }, stagger: { by: 'top', over: 1.5 } },
+    ],
+  },
 ];
+
+/** True when a recipe has physics steps (the engine has to be loaded before its result is made). */
+export const usesPhysics = (r: MotionRecipe): boolean => r.steps.some((st) => st.kind === 'physics');
 
 export const motionRecipe = (id: string): MotionRecipe | undefined => READY_MADE.find((r) => r.id === id);
 
@@ -118,6 +160,28 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
       if (step.part) pick = pickPart(project, pick, step.part, scope.start);
       if (!pick.length) return { ok: false, error: `${label} (select): there are no layers to select there.` };
       current = pick;
+      continue;
+    }
+    if (step.kind === 'physics') {
+      // Physics plays over time: a still picture becomes an animation.
+      if (project.mode !== 'animated') { project.mode = 'animated'; animated = true; }
+      if (step.op === 'world') { worldStep(project, scope.start, step.values); continue; }
+      if (!current.length) return { ok: false, error: `${label} (physics): there are no layers to work on.` };
+      const b = boxes(project, current, scope.start);
+      if (step.op === 'body') {
+        const mids = new Map([...b].map(([id, x]) => [id, { x: (x.x0 + x.x1) / 2, y: (x.y0 + x.y1) / 2 }]));
+        const bodies = bodiesStep(project, current, scope.start, step.values ?? {}, step.stagger, mids, seeded(7));
+        if (!bodies.length) return { ok: false, error: `${label} (physics): none of these layers can be physical (empty groups and hidden layers can't).` };
+        made = []; changed = bodies;
+        continue;
+      }
+      // A force point: made (a select step can pick it), but the next step keeps working on the layers.
+      const all = [...b.values()];
+      if (!all.length) return { ok: false, error: `${label} (force point): these layers draw nothing to aim at.` };
+      const x0 = Math.min(...all.map((x) => x.x0)), y0 = Math.min(...all.map((x) => x.y0)), x1 = Math.max(...all.map((x) => x.x1)), y1 = Math.max(...all.map((x) => x.y1));
+      const share = step.where && step.where !== 'middle' ? step.where : { x: 0.5, y: 0.5 };
+      const id = forceStep(project, { x: x0 + (x1 - x0) * share.x, y: y0 + (y1 - y0) * share.y }, scope.start, step.preset, step.values ?? {});
+      made = [id]; changed = [];
       continue;
     }
     if (!current.length) return { ok: false, error: `${label}: there are no layers left to work on.` };

@@ -9,6 +9,7 @@ import { MOTION_GROUPS, motionScript } from '../core/motionScripts/index';
 import { READY_MADE, isMotionRecipeId } from '../core/motionRecipes';
 import type { MotionRecipe } from '../core/motionRecipes';
 import { polishScript } from '../core/polish';
+import { FORCES } from '../core/physics/presets';
 import { runMotionRecipe } from '../state/motionRecipes';
 import { matchesSearch, openGroupIds } from '../core/polish/recipes';
 import { fixFinding, motionRecent, motionScopeText, motionValuesNow, previewMotion, runMotion, setMotionValue, showFinding } from '../state/motion';
@@ -29,7 +30,17 @@ const READY_NAME = 'Ready-made';
 
 /** A recipe's steps in plain words: “Shatter → Burst”. */
 function stepNames(r: MotionRecipe): string {
-  return r.steps.map((st) => (st.kind === 'select' ? `Select ${st.part ? `the ${st.part} part of ` : ''}${st.what === 'made' ? 'what was made' : st.what === 'changed' ? 'what changed' : 'the layers you started with'}` : st.kind === 'polish' ? polishScript(st.script)?.name ?? st.script : motionScript(st.script)?.name ?? st.script)).join(' → ');
+  return r.steps.map((st) => {
+    if (st.kind === 'select') return `Select ${st.part ? `the ${st.part} part of ` : ''}${st.what === 'made' ? 'what was made' : st.what === 'changed' ? 'what changed' : 'the layers you started with'}`;
+    if (st.kind === 'polish') return polishScript(st.script)?.name ?? st.script;
+    if (st.kind === 'physics') {
+      if (st.op === 'body') return st.stagger ? 'Make physical, one after another' : 'Make physical';
+      if (st.op === 'force') return `Force point: ${FORCES.find((f) => f.id === st.preset)?.label ?? st.preset}`;
+      const w = st.values;
+      return `Physics: ${[w.backwards ? 'backwards' : '', w.gravity === 0 ? 'no gravity' : '', w.floor ? 'floor' : '', w.walls ? 'walls' : '', w.length ? `${w.length} s` : ''].filter(Boolean).join(', ') || 'world'}`;
+    }
+    return motionScript(st.script)?.name ?? st.script;
+  }).join(' → ');
 }
 
 /** A preview that takes longer than this is not shown while hovering (Run to see). */

@@ -1,6 +1,17 @@
 # Plan: motion recipes (motion, polish, physics, select and ask steps)
 
-Status: **Phase 1 built** (2026-12-01); see [motion-scripts.md](../motion-scripts.md) → Recipes,
+Status: **Phases 1 and 2 built** (2026-12-01). Decided while building Phase 2:
+- The editor's physics commands and the recipe steps share `core/physics/edit.ts` (moved out of
+  `state/physics.ts`), so a recipe builds the same world the buttons do.
+- A force point step's point is `made` but not handed on: the next step keeps working on the
+  layers (a body step after a force step would otherwise get the empty group).
+- The world step comes first in the ready-made recipes, so force points end with the physics.
+- No time budget was needed yet: 24 pieces take 0.3–0.45 s in all; a note says *working out the
+  physics…* while it runs.
+- *Shatter & burst (physics)* adds a floor only; the pieces may fly past the sides (walls would
+  pile them on screen instead; `walls: true` in a recipe of your own).
+
+Phase 1 built (2026-12-01); see [motion-scripts.md](../motion-scripts.md) → Recipes,
 → The scripts (Burst), and [polish.md](../polish.md) (Shatter, packs). Decided while building
 Phase 1:
 - The third ready-made recipe is **Crack & burst** (Shatter, Cracked → Burst in a wave), not *Pop

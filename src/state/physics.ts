@@ -5,9 +5,10 @@ import { edit, getState, insideGroupOf, setUi, showToast } from './store';
 import { newId } from '../core/ids';
 import { inputView, makeEditable } from '../core/generators';
 import { findNode, walk } from '../core/tree';
-import { bodyOf, defaultBody, defaultForce, DEFAULT_PHYSICS, forceOf, PHYSICS_KIND, physicsOf, physicsSettings } from '../core/physics/settings';
+import { bodyOf, defaultForce, forceOf, physicsOf } from '../core/physics/settings';
 import type { BodySettings, ForceSettings, PhysicsSettings } from '../core/physics/settings';
 import { addInto, emptyGroup } from '../core/groups';
+import { addBodies, addFloorTo, addWallsTo, isEmptyGroup, save, settingsOf, worldOf } from '../core/physics/edit';
 import { layersBox } from '../core/placement';
 import { parentMatrix } from '../core/rigSpace';
 import type { Generator, Guide, Keyframe, Project, SceneNode, Vec } from '../core/types';
@@ -28,24 +29,6 @@ export function preloadPhysics(): void {
   if (idle) idle(() => void ensurePhysics()); else setTimeout(() => void ensurePhysics(), 1500);
 }
 
-const settingsOf = (g: Generator) => physicsSettings(g);
-const save = (g: Generator, s: PhysicsSettings) => { g.settings = { ...s }; g.from = Math.min(...s.bodies.map((b) => (b.start === 'time' ? b.at : 0)), g.to); };
-
-function worldOf(p: Project): Generator {
-  let g = physicsOf(p);
-  if (!g) {
-    g = { id: newId('ph'), kind: PHYSICS_KIND, label: 'Physics', from: 0, to: p.duration, settings: { ...DEFAULT_PHYSICS, bodies: [], forces: [] } };
-    (p.generators ??= []).push(g);
-  }
-  return g;
-}
-
-/** An empty group: nothing to collide with (a force point is one). */
-const isEmptyGroup = (n: SceneNode) => n.type === 'group' && !n.children?.length;
-
-/** Hidden layers, pouch contents (they shape nothing) and empty groups (force points) can't be physical. */
-const canBeBody = (n: SceneNode) => !n.hidden && !n.pouchContent && !isEmptyGroup(n);
-
 /** The world is gone once nothing is in it. */
 function saveOrDrop(p: Project, g: Generator, s: PhysicsSettings): void {
   if (!s.bodies.length && !s.forces.length) p.generators = p.generators!.filter((x) => x !== g);
@@ -60,35 +43,6 @@ export async function makePhysical(ids: string[]): Promise<void> {
   let floor = false;
   edit((p) => { floor = addBodies(p, ids, t, true); });
   if (floor) showToast('Added a floor at the bottom (a solid guide): drag it to move it. Guides you make solid are floors and walls.');
-}
-
-/** Puts the layers in the world from time t (outermost only). With `floor`, adds one when nothing is solid; returns whether it did. Inside edit(). */
-function addBodies(p: Project, ids: string[], t: number, floor: boolean): boolean {
-  const g = worldOf(p);
-  const s = settingsOf(g);
-  for (const id of ids) {
-    const n = findNode(p.nodes, id);
-    if (!n || !canBeBody(n) || s.bodies.some((b) => b.id === id) || s.forces.some((f) => f.id === id)) continue;
-    // Only the outermost: a layer inside a physical group moves with it.
-    s.bodies = s.bodies.filter((b) => !isInside(p.nodes, b.id, id));
-    if (s.bodies.some((b) => isInside(p.nodes, id, b.id))) continue;
-    s.bodies.push(defaultBody(id, t));
-  }
-  let added = false;
-  if (floor && !(p.guides ?? []).some((gd) => gd.solid)) {
-    p.guides = [...(p.guides ?? []), { id: newId('g'), axis: 'y', pos: p.height - 4, solid: true }];
-    added = true;
-  }
-  save(g, s);
-  return added;
-}
-
-/** a is inside b (b is one of a's groups). */
-function isInside(nodes: SceneNode[], a: string, b: string): boolean {
-  const outer = findNode(nodes, b);
-  let found = false;
-  if (outer?.children) walk(outer.children, (n) => { if (n.id === a) found = true; });
-  return found;
 }
 
 /** Takes layers out of physics: they get their own keys back. */
@@ -264,12 +218,12 @@ export function removeForce(id: string): void {
 
 /** A floor at the bottom of the artboard (a solid guide). */
 export function addFloor(): void {
-  edit((p) => { p.guides = [...(p.guides ?? []), { id: newId('g'), axis: 'y', pos: p.height - 4, solid: true }]; });
+  edit((p) => addFloorTo(p));
 }
 
 /** Walls at both sides of the artboard. */
 export function addWalls(): void {
-  edit((p) => { p.guides = [...(p.guides ?? []), { id: newId('g'), axis: 'x', pos: 4, solid: true }, { id: newId('g'), axis: 'x', pos: p.width - 4, solid: true }]; });
+  edit((p) => addWallsTo(p));
 }
 
 /** Makes a guide solid (a floor or wall for physics) or plain again; or changes its bounciness / friction. */

@@ -16,6 +16,7 @@ import type { PathPoint, Project, SceneNode } from './types';
 import { defaultBase } from './types';
 import { POLISH_SCRIPTS } from './polish';
 import { MOTION_SCRIPTS } from './motionScripts/index';
+import { FORCES } from './physics/presets';
 
 const sq = (x: number, y: number, s: number): PathPoint[] => [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }];
 const box = (name: string, x: number, y: number, s = 20): SceneNode => {
@@ -147,7 +148,75 @@ test('a recipe stops with a plain note when a step has nothing to work on, and s
 test('every ready-made recipe names steps that exist', () => {
   for (const r of READY_MADE) for (const st of r.steps) {
     if (st.kind === 'select') continue;
+    if (st.kind === 'physics') { if (st.op === 'force') assert.ok(FORCES.some((f) => f.id === st.preset), `${r.name}: ${st.preset}`); continue; }
     const list: { id: string }[] = st.kind === 'polish' ? POLISH_SCRIPTS : MOTION_SCRIPTS;
     assert.ok(list.some((s) => s.id === st.script), `${r.name}: ${st.script}`);
+  }
+});
+
+// ---------- Physics steps (Phase 2) ----------
+
+test('physics steps: bodies with their settings, a force point at the middle set to its preset, the world as named', async () => {
+  const { physicsOf } = await import('./physics/settings');
+  const logo = box('logo', 100, 100, 100);
+  const p = project([logo], 1);
+  const r = await runRecipeOn(p, READY_MADE.find((x) => x.name === 'Shatter & burst (physics)')!, { ids: [logo.id], start: 0.5, end: 1 }, polishStub);
+  assert.ok(r.ok, r.ok ? '' : r.error);
+  if (!r.ok) return;
+  const world = physicsOf(p)!;
+  const s = world.settings as unknown as import('./physics/settings').PhysicsSettings;
+  assert.equal(s.bodies.length, r.layers.length, 'every piece is physical');
+  assert.ok(s.bodies.every((b) => b.bounciness === 0.4 && b.at === 0.5), 'with the step’s settings, from the start');
+  assert.equal(s.forces.length, 1);
+  const f = s.forces[0], fp = findNode(p.nodes, f.id)!;
+  assert.equal(f.kind, 'push');
+  assert.equal(f.when, 'once');
+  assert.equal(f.at, 0.5);
+  assert.deepEqual(fp.anchor, { x: 150, y: 150 }, 'at the middle of the pieces');
+  assert.equal(p.duration, 3.5, 'physics runs 3 s from the start');
+  assert.equal(world.to, 3.5);
+  assert.equal((p.guides ?? []).filter((g) => g.solid && g.axis === 'y').length, 1, 'a floor');
+  assert.ok(!r.layers.includes(f.id), 'the force point is not handed on as a layer to work on');
+});
+
+test('physics steps leave physics already in the project alone, and stagger starts by height', async () => {
+  const { physicsOf, defaultBody } = await import('./physics/settings');
+  const ball = box('ball', 0, 0, 10);
+  const logo = box('logo', 100, 0, 100);
+  const p = project([ball, logo], 1);
+  p.generators = [{ id: 'ph', kind: 'physics', label: 'Physics', from: 0, to: 1, settings: { gravity: 500, gravityAngle: 90, backwards: false, bodies: [{ ...defaultBody(ball.id, 0), bounciness: 0.9 }], forces: [] } }];
+  p.guides = [{ id: 'floor', axis: 'y', pos: 300, solid: true }];
+  const r = await runRecipeOn(p, READY_MADE.find((x) => x.name === 'Crumble')!, { ids: [logo.id], start: 0, end: 1 }, polishStub);
+  assert.ok(r.ok, r.ok ? '' : r.error);
+  if (!r.ok) return;
+  const s = physicsOf(p)!.settings as unknown as import('./physics/settings').PhysicsSettings;
+  assert.equal(s.gravity, 500, 'gravity not named: left as it was');
+  assert.equal(s.bodies.find((b) => b.id === ball.id)!.bounciness, 0.9, 'the ball keeps its settings');
+  assert.equal((p.guides ?? []).length, 1, 'there was a floor already');
+  // Starts spread over 1.5 s, the top pieces first.
+  const mids = new Map<string, number>();
+  for (const id of r.layers) { const n = findNode(p.nodes, id)!; const ys = n.geom.points!.map((q) => q.y); mids.set(id, (Math.min(...ys) + Math.max(...ys)) / 2); }
+  const pieces = s.bodies.filter((b) => r.layers.includes(b.id)).sort((a, b) => mids.get(a.id)! - mids.get(b.id)!);
+  assert.equal(pieces[0].at, 0, 'the top piece starts first');
+  assert.ok(Math.abs(pieces[pieces.length - 1].at - 1.5) < 1e-9, 'the bottom one 1.5 s later');
+  for (let i = 1; i < pieces.length; i++) assert.ok(pieces[i].at >= pieces[i - 1].at - 1e-9);
+});
+
+test('a physics recipe bakes motion: after the edit every piece has keys from the engine', async () => {
+  await import('./physics/generator');
+  const { fromInputView, toInputView } = await import('./generators');
+  const logo = box('logo', 300, 100, 80);
+  const p = project([logo], 1);
+  toInputView(p);
+  const r = await runRecipeOn(p, READY_MADE.find((x) => x.name === 'Assemble (physics)')!, { ids: [logo.id], start: 0, end: 1 }, polishStub);
+  assert.ok(r.ok, r.ok ? '' : r.error);
+  if (!r.ok) return;
+  fromInputView(p);
+  for (const id of r.layers) {
+    const n = findNode(p.nodes, id)!;
+    assert.ok(n.tracks.x?.length && n.tracks.y?.length, 'baked x and y');
+    // Backwards: they end where they were drawn.
+    assert.ok(Math.abs(num(n.tracks.x, 2)) < 0.5 && Math.abs(num(n.tracks.y, 2)) < 0.5, 'landed where drawn');
+    assert.ok(Math.abs(num(n.tracks.x, 0)) + Math.abs(num(n.tracks.y, 0)) > 1, 'away at the start');
   }
 });

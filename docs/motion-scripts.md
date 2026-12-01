@@ -94,6 +94,15 @@ read-only for now; your own recipes, Record and *Make recipe* come in Phase 4 of
 - **polish** (`{ kind: 'polish', script, values }`): a polish script on the current layers (and
   what is inside them) at the scope's start (`polishStepOn` in `state/polish.ts`: shapes with holes
   as the script takes them, custom scripts in their sandbox). Polish recipes as steps: not yet.
+- **physics** (`{ kind: 'physics', op }`, `core/physics/edit.ts`): `body` makes the current
+  layers physical from the start with `values` (body settings; `at` from the start) and an
+  optional `stagger` (their starts spread over seconds by height, from the middle out or at random,
+  by the middle of each layer's drawing); `force` adds a force point set to a preset at the middle
+  of the layers' drawing (or a share of the box round it, `where: { x, y }`), which a select
+  step can pick (`made`) but which is not handed on as a layer to work on; `world` sets only what
+  it names (gravity, backwards, floor, walls, `length`: physics runs that long from the start and
+  the animation gets that long). Physics already in the project stays as it was. A still project
+  becomes animated.
 - **select** (`{ kind: 'select', what: 'made' | 'changed' | 'start', part? }`): which layers the
   next step gets; `part` (`pickPart`) narrows to the upper / lower / left / right half (by the
   middle of each layer's drawing, not its pivot: Shatter's pieces share their source's pivot) or
@@ -104,7 +113,7 @@ Without a select step, a step gets what the step before **made** (`applyToProjec
 worked on, minus those it removed. A step that changes nothing stops the recipe with its note
 (Shatter on a line: "Lasso or select at least one filled or closed shape."), and nothing changes.
 
-Running (`runMotionRecipe`): the Motion tool's scope (time lasso or *Selection*; *Whole
+Running (`runMotionRecipe`, `state/motionRecipes.ts`): the Motion tool's scope (time lasso or *Selection*; *Whole
 animation* has no still layers to start from), a copy of the project in the generators' input view
 (`toInputView`, like recipes with custom scripts), `runRecipeOn`, then **one `edit`** labelled
 *Recipe: name* that puts the nodes, duration and mode in. A still project becomes animated (and
@@ -117,6 +126,14 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
 | Shatter & burst | Shatter (24, Shards) → Burst |
 | Assemble | Shatter (24, Shards) → Burst (Assemble) |
 | Crack & burst | Shatter (30, Cracked) → Burst (Ripple 80, Spin 60°, 1.6 s) |
+| Shatter & burst (physics) | Shatter (24) → world: floor, 3 s → bodies (bounciness 0.4) → force point Burst at the middle |
+| Assemble (physics) | Shatter (24) → world: backwards, no gravity, 2 s → bodies → force point Burst at the middle |
+| Crumble | Shatter (30, Cracked) → world: floor, 3.5 s → bodies (bounciness 0.2) one after another from the top over 1.5 s |
+
+The world step comes first, so a force point's end (*until*) is the physics' end. With physics
+steps, the runner loads the engine (`ensurePhysics`) and says *working out the physics…* before the
+one `edit`, which runs the simulation (generators run inside an edit): about 0.3–0.45 s for 24
+pieces. The commit also puts the copy's generators and guides in.
 
 ## Motion check
 
