@@ -90,7 +90,7 @@ test('path data: every part read, one part as parsePathData', async () => {
   assert.deepEqual(parseSubpaths('M5 5 l10 0 l0 10 z m1 1 l2 0')![1].points.map((p) => [p.x, p.y]), [[6, 6], [8, 6]]);
 });
 
-test('polish reads imported path data; parts and holes are left out with a note', async () => {
+test('polish reads imported path data; parts and holes are left out with a note unless asked for', async () => {
   const { emptyProject } = await import('./sample');
   const { defaultBase } = await import('./types');
   const { collectTargets, leftOutNote } = await import('./polish/targets');
@@ -103,7 +103,7 @@ test('polish reads imported path data; parts and holes are left out with a note'
   assert.deepEqual(found.map((f) => f.target.id), ['one']);
   assert.deepEqual(found[0].target.shape.points.map((q) => [q.x, q.y]), [[100, 0], [110, 0], [110, 10]], 'in artboard coordinates, its transform included');
   assert.deepEqual(leftOut, [{ id: 'ring', why: 'parts' }], 'outside the box: not counted');
-  assert.match(leftOutNote(leftOut), /1 imported shape with holes or several parts/);
+  assert.match(leftOutNote(leftOut), /1 shape with holes or several parts: Polish can’t change it yet/);
   assert.equal(leftOutNote([]), '');
 });
 

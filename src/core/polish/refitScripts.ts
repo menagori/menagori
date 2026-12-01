@@ -42,6 +42,7 @@ function refitRuns(input: Parameters<PolishScript['run']>[0], refit: (samples: {
 
 export const smooth: PolishScript = {
   id: 'smooth',
+  parts: 'each',
   name: 'Smooth',
   tip: 'Redraws the part inside the lasso as long, even curves with few points (like the Pencil’s Smooth curves).',
   settings: [
@@ -55,6 +56,7 @@ export const smooth: PolishScript = {
 
 export const linesArcs: PolishScript = {
   id: 'linesarcs',
+  parts: 'each',
   name: 'Lines & arcs',
   tip: 'Redraws the part inside the lasso from straight lines and circular arcs only (like the Pencil’s Lines & arcs).',
   settings: [

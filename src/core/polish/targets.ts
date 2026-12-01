@@ -12,6 +12,7 @@ import { DEFAULT_CAP, DEFAULT_JOIN } from '../strokes';
 import { applyMat, layerMatrices } from '../worldPoints';
 import type { PathPoint, Project, SceneNode, ShapeValue } from '../types';
 import type { PolishResult, PolishTarget, TargetStyle } from './types';
+import { toParts } from './compound';
 
 export interface Found {
   target: PolishTarget;
@@ -56,10 +57,11 @@ function readD(d: string): ShapeValue[] | null {
 }
 
 /**
- * A layer's outline in its own coordinates (paths, rectangles, ellipses), or null. Imported path
- * data with several parts or holes (or animated path data) is `leftOut`: scripts can't change it.
+ * A layer's outline in its own coordinates (paths, rectangles, ellipses), or null. Path data with
+ * several parts or holes comes as `parts` (combine, the shape builder, Erase and imports make
+ * it); animated path data is `leftOut`: scripts can't change it.
  */
-function ownOutline(n: SceneNode, t: number): { shape: ShapeValue; convert: boolean } | { leftOut: ShapeValue[]; why: LeftOut['why'] } | null {
+function ownOutline(n: SceneNode, t: number): { shape: ShapeValue; convert: boolean } | { parts: ShapeValue[] } | { leftOut: ShapeValue[]; why: LeftOut['why'] } | null {
   if (n.type === 'path') {
     if (sizeDetached(n)) return null; // its size is animated: its points can't be edited
     if (!n.geom.points && n.geom.d && !n.tracks.shape?.length) {
@@ -68,7 +70,7 @@ function ownOutline(n: SceneNode, t: number): { shape: ShapeValue; convert: bool
       const parts = readD(n.geom.d);
       if (!parts) return null;
       if (n.tracks.pathData?.length) return { leftOut: parts, why: 'animated' };
-      if (parts.length > 1) return { leftOut: parts, why: 'parts' };
+      if (parts.length > 1) return { parts };
       return parts[0].points.length >= 2 ? { shape: parts[0], convert: false } : null;
     }
     const s = shapeAt(n, t);
@@ -80,16 +82,19 @@ function ownOutline(n: SceneNode, t: number): { shape: ShapeValue; convert: bool
   return null;
 }
 
-/** An imported path scripts can't change: its data has several parts or holes, or it is animated. */
+/**
+ * A path a script can't change: path data with several parts or holes (when the script doesn't
+ * take them, or the caller didn't ask for them: `CollectOptions.compound`), or animated path data.
+ */
 export interface LeftOut { id: string; why: 'parts' | 'animated' }
 
-/** A short note for leaving these out (empty when there are none). */
-export function leftOutNote(list: LeftOut[]): string {
+/** A short note for leaving these out (empty when there are none). `who`: the script's name (else "Polish"). */
+export function leftOutNote(list: LeftOut[], who = 'Polish'): string {
   if (!list.length) return '';
   const parts = list.filter((l) => l.why === 'parts').length, moving = list.length - parts;
-  const n = (k: number) => `${k} imported shape${k === 1 ? '' : 's'}`;
-  const bits = [parts ? `${n(parts)} with holes or several parts` : '', moving ? `${n(moving)} whose outline is animated` : ''].filter(Boolean);
-  return `Left out ${bits.join(' and ')}: Polish can’t change ${list.length === 1 ? 'it' : 'them'} yet.`;
+  const n = (k: number) => `${k} shape${k === 1 ? '' : 's'}`;
+  const bits = [parts ? `${n(parts)} with holes or several parts` : '', moving ? `${moving} imported shape${moving === 1 ? '' : 's'} whose outline is animated` : ''].filter(Boolean);
+  return `Left out ${bits.join(' and ')}: ${who} can’t change ${list.length === 1 ? 'it' : 'them'} yet.`;
 }
 
 export interface CollectOptions {
@@ -101,8 +106,14 @@ export interface CollectOptions {
   box?: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Text layers too (as `kind: 'text'` targets). */
   text?: boolean;
-  /** Filled with the imported paths that were left out (and why). */
+  /** Filled with the paths that were left out (and why). */
   leftOut?: LeftOut[];
+  /**
+   * Shapes with several parts or holes as targets with `parts` (core/polish/compound.ts decides
+   * per script what it gets). Default: left out (`why: 'parts'`), for callers that only take
+   * single outlines (the plot export).
+   */
+  compound?: boolean;
 }
 
 /** True when some of the points (or their handles) are in the box: the layer may be in the lasso. */
@@ -150,8 +161,23 @@ export function collectTargets(project: Project, t: number, o: CollectOptions = 
       }
       const own = ownOutline(n, t);
       if (!own) continue;
-      if ('leftOut' in own) {
-        if (o.leftOut && (!o.box || own.leftOut.some((part) => inBox(mapPoints(m, part.points), o.box!)))) o.leftOut.push({ id: n.id, why: own.why });
+      if ('leftOut' in own || ('parts' in own && !o.compound)) {
+        const rings = 'leftOut' in own ? own.leftOut : own.parts;
+        if (o.leftOut && (!o.box || rings.some((part) => inBox(mapPoints(m, part.points), o.box!)))) o.leftOut.push({ id: n.id, why: 'leftOut' in own ? own.why : 'parts' });
+        continue;
+      }
+      if ('parts' in own) {
+        const rings = own.parts.map((r) => ({ points: mapPoints(m, r.points), closed: r.closed }));
+        if (o.box && !rings.some((r) => inBox(r.points, o.box!))) continue;
+        const parts = toParts(rings);
+        const first = parts.find((r) => !r.hole && r.points.length >= 2) ?? parts[0];
+        found.push({
+          world: m,
+          target: {
+            id: n.id, shape: { points: first.points, closed: first.closed }, parts, filled, stroked, styleKey, order, style, occludes: filled && first.closed,
+            ...(stroked ? { line: { cap: n.strokeStyle?.cap ?? DEFAULT_CAP, join: n.strokeStyle?.join ?? DEFAULT_JOIN, ...(n.strokeStyle?.dash?.some((d) => d > 0) ? { dashed: true } : {}), ...(n.strokeStyle?.align && n.strokeStyle.align !== 'center' ? { align: n.strokeStyle.align } : {}) } } : {}),
+          },
+        });
         continue;
       }
       const pts = mapPoints(m, own.shape.points);
@@ -176,14 +202,17 @@ export function collectTargets(project: Project, t: number, o: CollectOptions = 
  */
 export function applyResult(targets: PolishTarget[], r: PolishResult, newId: () => string): PolishTarget[] {
   const removed = new Set(r.removed);
-  const changed = new Map(r.changed.map((c) => [c.id, c.shape]));
+  const changed = new Map(r.changed.map((c) => [c.id, c]));
   const restyle = new Map((r.restyled ?? []).map((x) => [x.id, x.style]));
   let out = targets.filter((t) => !removed.has(t.id)).map((t) => {
     const s = changed.get(t.id);
     const st = restyle.get(t.id);
     if (!s && !st) return t;
     const style = { ...(t.style ?? { fill: 'none', stroke: '#000000', strokeWidth: 1 }), ...(st ?? {}) };
-    return { ...t, ...(s ? { shape: s } : {}), style, filled: style.fill !== 'none', stroked: style.stroke !== 'none' && style.strokeWidth > 0 };
+    const next: PolishTarget = { ...t, ...(s ? { shape: s.shape } : {}), style, filled: style.fill !== 'none', stroked: style.stroke !== 'none' && style.strokeWidth > 0 };
+    // Several rings stay several (with their hole marks); one ring left is a plain outline.
+    if (s) { if (s.parts && s.parts.length > 1) next.parts = toParts(s.parts); else delete next.parts; }
+    return next;
   });
   const byId = new Map(targets.map((t) => [t.id, t]));
   const front = targets.reduce((m, t) => Math.max(m, t.order), 0) + 1;
@@ -191,7 +220,7 @@ export function applyResult(targets: PolishTarget[], r: PolishResult, newId: () 
     const src = a.from ? byId.get(a.from) : undefined;
     const style = { ...(src?.style ?? { fill: 'none', stroke: '#000000', strokeWidth: 1 }), ...(a.style ?? {}) };
     out.push({
-      id: newId(), shape: a.shape, style,
+      id: newId(), shape: a.shape, ...(a.parts && a.parts.length > 1 ? { parts: toParts(a.parts) } : {}), style,
       filled: style.fill !== 'none' && a.shape.closed, stroked: style.stroke !== 'none' && style.strokeWidth > 0,
       styleKey: `${style.fill}|${style.stroke}|${style.strokeWidth}`,
       order: (src?.order ?? front) + 1e-4 * (i + 1), occludes: false,

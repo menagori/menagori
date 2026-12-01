@@ -49,6 +49,7 @@ export function snapDirection(angle: number, step: number): { to: number; off: n
 
 export const snapAngles: PolishScript = {
   id: 'angles',
+  parts: 'each',
   name: 'Snap to angles',
   tip: 'Straight lines inside the lasso turn to the nearest allowed direction; joined lines stay joined.',
   settings: [

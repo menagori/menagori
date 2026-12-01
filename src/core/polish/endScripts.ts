@@ -81,6 +81,7 @@ function closeAt(s: ShapeValue, at: Vec): ShapeValue {
 
 export const closeCorners: PolishScript = {
   id: 'corners',
+  parts: 'each',
   name: 'Close corners',
   tip: 'Line ends that almost meet are extended or trimmed to where their lines cross, without changing either line’s direction. A lone end is taken onto the nearest line (a T).',
   settings: [

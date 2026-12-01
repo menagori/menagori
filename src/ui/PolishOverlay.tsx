@@ -6,7 +6,7 @@
 import { SettingInputs } from './SettingInputs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Vec } from '../core/types';
+import type { PathPoint, Vec } from '../core/types';
 import { pointsToD } from '../core/pathPoints';
 import { POLISH_SCRIPTS, getCustomScripts, polishScript } from '../core/polish';
 import { addGroup, isRecipeId, matchesSearch, moveGroup, nudgeItem, openGroupIds, removeGroup, renameGroup, setHidden } from '../core/polish/recipes';
@@ -200,10 +200,12 @@ export function PolishOverlay() {
   const chipAt = pt && anchor ? (scope === 'lasso' ? anchor : { left: Math.max(8, (box?.right ?? 0) - 240), top: Math.max(60, (box?.bottom ?? 0) - 64) }) : null;
   const chipNote = pt && shown && !preview ? (slow.current.has(shown) ? 'Too slow to preview' : isCustom ? 'Previewing…' : '') : ranHide ? 'Done' : '';
 
-  // Imported paths the scripts can't change here (holes, several parts, animated outlines).
-  const leftOut = menuAt ? polishLeftOut() : '';
+  // Paths the script under the pointer can't change here (holes or several parts when it doesn't take them, animated outlines).
+  const leftOut = menuAt ? polishLeftOut(shownScript) : '';
   const found = preview?.found;
-  const shapeOf = (id: string) => found?.find((f) => f.target.id === id)?.target.shape;
+  // Every ring of a shape with several parts or holes.
+  const ringsOf = (id: string) => { const tg = found?.find((f) => f.target.id === id)?.target; return tg ? tg.parts ?? [tg.shape] : []; };
+  const ringsD = (rings: { points: PathPoint[]; closed: boolean }[]) => rings.map((r) => pointsToD(r.points, r.closed)).join(' ');
 
   return (
     <div ref={layerRef} className={`polish-layer${scope !== 'lasso' ? ' passive' : ''}${polygonMode && scope === 'lasso' ? ' polygon' : ''}`} onPointerDown={scope === 'lasso' ? onDown : undefined}
@@ -223,10 +225,10 @@ export function PolishOverlay() {
           {preview && (
             <g className="polish-preview">
               {[...preview.result.removed, ...preview.result.changed.map((c) => c.id)].map((id) => {
-                const s = shapeOf(id);
-                return s ? <path key={`o${id}`} className="was" d={pointsToD(s.points, s.closed)} /> : null;
+                const rings = ringsOf(id);
+                return rings.length ? <path key={`o${id}`} className="was" d={ringsD(rings)} /> : null;
               })}
-              {[...preview.result.changed, ...preview.result.added].map((c, i) => <path key={`n${i}`} className="now" d={pointsToD(c.shape.points, c.shape.closed)} />)}
+              {[...preview.result.changed, ...preview.result.added].map((c, i) => <path key={`n${i}`} className="now" d={ringsD(c.parts ?? [c.shape])} />)}
               {preview.result.travel?.map(([a, b], i) => <path key={`t${i}`} className="travel" d={`M${a.x} ${a.y}L${b.x} ${b.y}`} />)}
             </g>
           )}

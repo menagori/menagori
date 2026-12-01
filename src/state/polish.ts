@@ -10,6 +10,7 @@ import { findNode, insertAfter, removeNode, walk } from '../core/tree';
 import { cloneWithNewIds } from '../core/transformGeom';
 import { lassoBox } from '../core/polish/geometry';
 import { collectTargets, leftOutNote, mapPoints } from '../core/polish/targets';
+import { foldResult, forScript, ringsGeom } from '../core/polish/compound';
 import type { LeftOut } from '../core/polish/targets';
 import type { Found } from '../core/polish/targets';
 import { polishScript, settingValue } from '../core/polish';
@@ -61,20 +62,36 @@ export function polishTargets(lasso: Lasso): Found[] {
   const key = `${inside}|${scope}|${only ? [...only].join(',') : ''}`;
   if (cache && cache.project === s.project && cache.time === s.time && cache.lasso === lasso && cache.key === key) return cache.found;
   const leftOut: LeftOut[] = [];
-  const found = collectTargets(s.project, s.time, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true, leftOut });
+  const found = collectTargets(s.project, s.time, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true, leftOut, compound: true });
   cache = { project: s.project, time: s.time, lasso, key, found, leftOut };
   return found;
 }
 
-/** Imported paths the scripts can't change in the lasso / selection / drawing now, as a note (or ''). */
-export function polishLeftOut(): string {
+/**
+ * Paths a script can't change in the lasso / selection / drawing now, as a note (or ''): animated
+ * path data, and (with `script`) shapes with several parts or holes when it doesn't take them.
+ */
+export function polishLeftOut(script?: PolishScript): string {
   const lasso = activeLasso();
   if (!lasso) return '';
-  polishTargets(lasso);
-  return cache ? leftOutNote(cache.leftOut) : '';
+  const found = polishTargets(lasso);
+  if (!cache) return '';
+  const parts: LeftOut[] = script ? forScript(script, found).leftOut.map((id) => ({ id, why: 'parts' })) : [];
+  return leftOutNote([...parts, ...cache.leftOut], script?.name);
 }
 /** `text`, with the left-out note after it. */
-const withLeftOut = (text: string) => { const n = polishLeftOut(); return n ? `${text} ${n}` : text; };
+const withLeftOut = (text: string, script?: PolishScript) => { const n = polishLeftOut(script); return n ? `${text} ${n}` : text; };
+
+/**
+ * What a script gets of `found` (shapes with several parts or holes split into rings, kept whole
+ * or left out: core/polish/compound.ts), and `fold`, which turns its result on rings back into a
+ * result on the layers.
+ */
+function prepare(script: PolishScript, found: Found[]): { found: Found[]; fold: (r: PolishResult) => PolishResult } {
+  const p = forScript(script, found);
+  const byId = new Map(found.map((f) => [f.target.id, f.target]));
+  return { found: p.found, fold: (r) => foldResult(r, p.rings, (id) => byId.get(id)?.parts) };
+}
 
 /** Artboard units per screen pixel now. */
 export function screenUnit(): number {
@@ -104,7 +121,8 @@ export function polishPreview(id: string): { result: PolishResult; found: Found[
   const script = polishScript(id);
   if (!lasso || !script || script.custom) return null;
   // Reading the layers is cached per lasso (done when it is drawn); the budget is for the script.
-  const found = polishTargets(lasso);
+  // The preview shows rings as the script changed them (not folded back into their layers).
+  const { found } = prepare(script, polishTargets(lasso));
   const t0 = performance.now();
   const result = runBuiltIn(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
   return { result, found, ms: performance.now() - t0 };
@@ -115,6 +133,17 @@ export function polishPreview(id: string): { result: PolishResult; found: Found[
  * kept from its SVG (the points were mapped into the coordinates inside it).
  */
 const pathGeom = (n: SceneNode, shape: ShapeValue): SceneNode['geom'] => ({ ...(n.geom.transform ? { transform: n.geom.transform } : {}), points: shape.points, closed: shape.closed });
+
+/**
+ * A path's rings (in its own coordinates): one is a plain path with points; several are one
+ * compound path (path data), each ring keeping its direction so holes stay holes. Still: the
+ * layer had no shape keys (animated path data is left out of polish).
+ */
+function setRings(n: SceneNode, rings: ShapeValue[]): void {
+  n.type = 'path';
+  delete n.base.width; delete n.base.height;
+  n.geom = ringsGeom(n.geom, rings);
+}
 
 /**
  * A layer becomes the filled outline of its stroke (Outline strokes), like the Outline stroke
@@ -200,6 +229,8 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
     const n = findNode(p.nodes, c.id);
     const f = byId.get(c.id);
     if (!n || !f) continue;
+    // Several parts or holes: one compound path, or a plain path when one ring is left.
+    if (f.target.parts || (c.parts && c.parts.length > 1)) { setRings(n, (c.parts ?? [c.shape]).map((r) => local(c.id, r))); continue; }
     const sh = local(c.id, c.shape);
     if (outlined.has(c.id)) { becomeOutline(n, sh, f.target.style?.stroke ?? '#000000', f.convert); continue; }
     if (f.convert) {
@@ -237,7 +268,8 @@ function applyToProject(p: { nodes: SceneNode[] }, result: PolishResult, found: 
         continue;
       }
       piece.type = 'path';
-      piece.geom = pathGeom(src, sh);
+      if (a.parts && a.parts.length > 1) setRings(piece, a.parts.map((r) => local(a.from!, r)));
+      else piece.geom = pathGeom(src, sh);
       insertAfter(p.nodes, a.from, [piece]);
       continue;
     }
@@ -329,7 +361,7 @@ export async function customPreview(id: string): Promise<{ result: PolishResult;
   const lasso = activeLasso();
   const script = polishScript(id);
   if (!lasso || !script?.custom?.approved) return null;
-  const found = polishTargets(lasso);
+  const { found } = prepare(script, polishTargets(lasso));
   const t0 = performance.now();
   const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background }, CUSTOM_LIMIT.preview);
   return r.ok ? { result: r.result, found, ms: performance.now() - t0 } : null;
@@ -341,11 +373,12 @@ async function runPolishCustom(id: string, script: PolishScript): Promise<void> 
   if (!lasso) return;
   if (!script.custom!.approved) { setUi({ scriptEditor: id, polishMenu: false }); return; }
   // An empty lasso is fine: a custom script may add shapes there.
-  const found = polishTargets(lasso);
-  const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: s.project.background });
+  const all = polishTargets(lasso);
+  const prep = prepare(script, all);
+  const r = await runCustom(script, { lasso, targets: prep.found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: s.project.background });
   if (!r.ok) { customError(script, r); return; }
   if (getState().project !== s.project || getState().time !== s.time) { showToast(`${script.name}: the drawing changed while it ran. Run it again.`); return; }
-  commitPolish(id, script, r.result, found, s);
+  commitPolish(id, script, prep.fold(r.result), all, s);
 }
 
 // Told the id of every script or recipe run from the editor (the Polish menu's Recent group);
@@ -362,11 +395,13 @@ export function runPolish(id: string): void {
   if (!lasso || !script) return;
   if (polishScope() === 'selection' && !s.selectedIds.length) { showToast('Select the layers to polish first (or choose Whole drawing).'); return; }
   if (script.custom) { void runPolishCustom(id, script); return; }
-  const found = polishTargets(lasso);
+  const all = polishTargets(lasso);
+  const prep = prepare(script, all);
   // Patterns make new shapes, so an empty spot is fine for them.
-  if (!found.length && !script.makes) { showToast(withLeftOut('Nothing to polish here: no visible, unlocked shapes or text.')); return; }
-  const result = runBuiltIn(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
-  commitPolish(id, script, result, found, s);
+  // Nothing it can change: say what was left out, if anything was (else that there is nothing here).
+  if (!prep.found.length && !script.makes) { showToast(polishLeftOut(script) || 'Nothing to polish here: no visible, unlocked shapes or text.'); return; }
+  const result = runBuiltIn(script, { lasso, targets: prep.found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background });
+  commitPolish(id, script, prep.fold(result), all, s);
 }
 
 /** Writes a script's result into the project as one undo step (after a run). */
@@ -378,7 +413,7 @@ function commitPolish(id: string, script: PolishScript, result: PolishResult, fo
   if (rec) setUi({ polishRecording: [...rec, { script: id, values: { ...polishValues(id) } }] });
   const nothing = !result.changed.length && !result.removed.length && !result.added.length && !result.restyled?.length;
   // A script that changes nothing may say why (its note).
-  if (nothing) { showToast(withLeftOut(result.note ? `${script.name}: ${result.note}` : `${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`)); return; }
+  if (nothing) { showToast(withLeftOut(result.note ? `${script.name}: ${result.note}` : `${script.name}: nothing to change${polishScope() === 'lasso' ? ' inside the lasso' : ''}.`, script)); return; }
   if (polishScope() === 'all') versionBefore(`Polish: ${script.name}`);
   // Text layers and grouped lines are made in their source's place (layers inside a group: there).
   edit((p) => applyToProject(p, result, found, s.time, script.name), { label: `Polish: ${script.name}`, meta: { kind: 'polish', steps: [{ script: id, values: { ...polishValues(id) } }] } });
@@ -388,7 +423,7 @@ function commitPolish(id: string, script: PolishScript, result: PolishResult, fo
   const sel = getState().selectedIds.filter((x) => live.has(x));
   if (sel.length !== getState().selectedIds.length) setUi({ selectedIds: sel, selectedId: sel[sel.length - 1] ?? null });
   // In Draw, the whole-animation toast (with its "other way" button) has the last word.
-  if (!getState().toast?.action) showToast(withLeftOut(result.note ? `${script.name}: ${result.note}` : `${script.name} done.`));
+  if (!getState().toast?.action) showToast(withLeftOut(result.note ? `${script.name}: ${result.note}` : `${script.name} done.`, script));
 }
 
 /** New groups (hatching, letters) start folded in Layers: they can hold hundreds of lines. */
@@ -435,9 +470,10 @@ function runStepsOn(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso
     const script = polishScript(st.script);
     if (!script || script.custom) continue;
     // Read again each step: the step before may have changed, removed or added layers.
-    const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
-    const result = runBuiltIn(script, { lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
-    applyToProject(p, result, found, t, script.name);
+    const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true, compound: true });
+    const prep = prepare(script, found);
+    const result = runBuiltIn(script, { lasso, targets: prep.found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
+    applyToProject(p, prep.fold(result), found, t, script.name);
   }
 }
 
@@ -450,10 +486,11 @@ async function runStepsOnAsync(p: { nodes: SceneNode[] }, steps: RecipeStep[], l
   for (const st of steps) {
     const script = polishScript(st.script);
     if (!script) continue;
-    const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
-    const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
+    const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true, compound: true });
+    const prep = prepare(script, found);
+    const r = await runCustom(script, { lasso, targets: prep.found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
     if (!r.ok) return { ...r, script };
-    applyToProject(p, r.result, found, t, script.name);
+    applyToProject(p, prep.fold(r.result), found, t, script.name);
   }
   return null;
 }
@@ -474,15 +511,16 @@ export function recipePreview(recipe: PolishRecipe): { result: PolishResult; fou
   const copy = { nodes: structuredClone(s.project.nodes) };
   runStepsOn(copy, recipe.steps, lasso, s.time);
   const scope = polishScope();
-  const after = collectTargets({ ...s.project, nodes: copy.nodes }, s.time, { inside: insideGroupOf(s), only: scope === 'selection' ? new Set(s.selectedIds) : null, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true });
+  const after = collectTargets({ ...s.project, nodes: copy.nodes }, s.time, { inside: insideGroupOf(s), only: scope === 'selection' ? new Set(s.selectedIds) : null, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true, compound: true });
   const before = new Map(found.map((f) => [f.target.id, f.target]));
   const now = new Map(after.map((f) => [f.target.id, f.target]));
   const result: PolishResult = { changed: [], removed: [], added: [] };
   for (const [id] of before) if (!now.has(id)) result.removed.push(id);
   for (const [id, tg] of now) {
     const was = before.get(id);
-    if (!was) result.added.push({ from: id, shape: tg.shape });
-    else if (JSON.stringify(was.shape) !== JSON.stringify(tg.shape)) result.changed.push({ id, shape: tg.shape });
+    const rings = tg.parts?.map((r) => ({ points: r.points, closed: r.closed }));
+    if (!was) result.added.push({ from: id, shape: tg.shape, ...(rings ? { parts: rings } : {}) });
+    else if (JSON.stringify(was.parts ?? was.shape) !== JSON.stringify(tg.parts ?? tg.shape)) result.changed.push({ id, shape: tg.shape, ...(rings ? { parts: rings } : {}) });
   }
   return { result, found, ms: performance.now() - t0 };
 }

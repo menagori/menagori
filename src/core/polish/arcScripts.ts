@@ -107,6 +107,7 @@ export function radiusToArcs(shape: ShapeValue, inside: (p: Vec) => boolean): Sh
 
 export const radiusToArcsScript: PolishScript = {
   id: 'radius2arc',
+  parts: 'each',
   name: 'Radius to arcs',
   tip: 'Rounded corners inside the lasso become real curves (two points and an arc). It looks the same; the curve can then be bent and edited like any other.',
   settings: [],
@@ -236,6 +237,7 @@ export function arcsToRadius(shape: ShapeValue, inside: (p: Vec) => boolean): Sh
 
 export const arcsToRadiusScript: PolishScript = {
   id: 'arc2radius',
+  parts: 'each',
   name: 'Arcs to radius',
   tip: 'Round curves inside the lasso that join straight lines smoothly become one corner point with a radius. It looks the same; the corner can then be moved and its radius changed in one place.',
   settings: [],

@@ -31,10 +31,20 @@ export interface TextInfo {
   world: [number, number, number, number, number, number];
 }
 
+/** One ring of a shape with several parts or holes. `hole`: it cuts a hole (nonzero winding: inside it nothing is drawn). */
+export type PolishPart = ShapeValue & { hole?: boolean };
+
 /** A path the lasso touches, in artboard coordinates. */
 export interface PolishTarget {
   id: string;
+  /** The outline. For a shape with several parts or holes: its first ring that is not a hole (all of them are in `parts`). */
   shape: ShapeValue;
+  /**
+   * A shape with several parts or holes (path data, `geom.d`): every ring in the order of the
+   * data. Only scripts with `parts: 'whole'` see these; `parts: 'each'` scripts get one target
+   * per ring. See docs/plans/compound-shapes-in-polish.md.
+   */
+  parts?: PolishPart[];
   /** 'text': a text layer (shape is empty; see `text`). Default: a path (rectangles and ellipses come as their outline). */
   kind?: 'path' | 'text';
   text?: TextInfo;
@@ -74,8 +84,11 @@ export interface PolishInput {
 }
 
 export interface PolishResult {
-  /** New outlines of existing paths (artboard coordinates). */
-  changed: { id: string; shape: ShapeValue }[];
+  /**
+   * New outlines of existing paths (artboard coordinates). `parts`: several rings (parts and
+   * holes, as one compound path); then `shape` is the first of them.
+   */
+  changed: { id: string; shape: ShapeValue; parts?: ShapeValue[] }[];
   /** Paths to delete. */
   removed: string[];
   /**
@@ -83,7 +96,7 @@ export interface PolishResult {
    * `group` name go together into one new group placed with `from`. Without `from` (custom
    * scripts only): a plain new layer with `style`, in front, in the entered group if there is one.
    */
-  added: { from?: string; shape: ShapeValue; style?: Partial<TargetStyle>; group?: string; outline?: boolean }[];
+  added: { from?: string; shape: ShapeValue; parts?: ShapeValue[]; style?: Partial<TargetStyle>; group?: string; outline?: boolean }[];
   /**
    * Layers whose stroke became a filled outline (Outline strokes): the editor drops what only a
    * stroke uses (stroke style, width profile, draw-on) and its shape keys. In `changed`: the layer
@@ -111,6 +124,12 @@ export interface PolishScript {
   settings: SettingSpec[];
   /** Makes new shapes (Patterns): it runs on an empty spot too, where there is nothing to polish. */
   makes?: boolean;
+  /**
+   * Shapes with several parts or holes: 'each' runs the script on every ring as a target of its
+   * own and folds the result back into the layer (core/polish/compound.ts); 'whole' gives it the
+   * target with `parts`. Not set: such shapes are left out.
+   */
+  parts?: 'each' | 'whole';
   run(input: PolishInput): PolishResult;
   /**
    * A custom script (the user's own JavaScript): `run` is not called; the code runs in a sandbox

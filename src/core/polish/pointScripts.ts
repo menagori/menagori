@@ -38,6 +38,7 @@ function bulge(c: Vec[]): number {
 
 export const roundCorners: PolishScript = {
   id: 'round',
+  parts: 'each',
   name: 'Round corners',
   tip: 'Sharp corners inside the lasso get a rounded corner of the radius you set.',
   settings: [
@@ -67,6 +68,7 @@ export const roundCorners: PolishScript = {
 
 export const sharpenCorners: PolishScript = {
   id: 'sharpen',
+  parts: 'each',
   name: 'Sharpen corners',
   tip: 'Points inside the lasso become sharp corners: no rounding, no curve handles.',
   settings: [],
@@ -87,6 +89,7 @@ export const sharpenCorners: PolishScript = {
 
 export const removeBeziers: PolishScript = {
   id: 'nobezier',
+  parts: 'each',
   name: 'Remove Béziers',
   tip: 'Curved stretches inside the lasso become straight lines between their points.',
   settings: [
@@ -114,6 +117,7 @@ export const removeBeziers: PolishScript = {
 
 export const straighten: PolishScript = {
   id: 'straighten',
+  parts: 'each',
   name: 'Straighten',
   tip: 'Nearly straight stretches inside the lasso become one straight line; nearly level or upright lines become exactly so.',
   settings: [
@@ -165,6 +169,7 @@ export const straighten: PolishScript = {
 
 export const cleanUp: PolishScript = {
   id: 'cleanup',
+  parts: 'each',
   name: 'Clean up',
   tip: 'Removes tiny stray strokes inside the lasso and points that sit on top of each other.',
   settings: [
