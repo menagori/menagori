@@ -85,12 +85,13 @@ export function MotionMenu() {
     if (performance.now() - t > PREVIEW_MS) { slow.current.add(hover); previewMotion(null); }
   }, [shown, hover, toolOptions.motionValues, toolOptions.motionScope, motionLasso]);
   useEffect(() => () => previewMotion(null), []);
+  // A hook: before the early return below, so every render calls the same hooks.
+  const mineAll = useMyMotionRecipes();
 
   if (!shown) return null;
   const searching = query.trim() !== '';
   const groups = MOTION_GROUPS.map((g) => ({ g, items: g.items.filter((id) => !!motionScript(id) && (!searching || matchesSearch(query, motionScript(id)!.name, g.name))) }));
   const ready = READY_MADE.filter((r) => !searching || matchesSearch(query, r.name, READY_NAME));
-  const mineAll = useMyMotionRecipes();
   const mine = mineAll.filter((r) => !searching || matchesSearch(query, r.name, MINE_NAME));
   const firstMatch = searching ? groups.find((x) => x.items.length)?.items[0] ?? ready[0]?.id ?? mine[0]?.id ?? null : null;
   const recent = searching ? [] : motionRecent().slice(0, 5);
