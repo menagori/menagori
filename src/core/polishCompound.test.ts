@@ -398,3 +398,27 @@ test('Shatter (the worked example): a shape with a hole breaks into pieces that 
   }
 });
 const area2 = (s: ShapeValue) => { let a = 0; const p = s.points; for (let i = 0, j = p.length - 1; i < p.length; j = i++) a += p[j].x * p[i].y - p[i].x * p[j].y; return a / 2; };
+
+test('h.pieces: a filled shape\'s open parts count as closed (icons leave out the Z); unfilled, they are lines', async () => {
+  const h = await sandboxHelpers();
+  const open = (s: ShapeValue): ShapeValue => ({ ...s, closed: false });
+  const parts = toParts([open(sq(0, 0, 10)), open(sq(20, 0, 10)), sq(40, 0, 10)]);
+  const filled = h.pieces({ shape: parts[0], parts, filled: true });
+  assert.equal(filled.length, 3);
+  assert.ok(Math.abs(pieceArea(h, filled) - 300) < 1);
+  assert.equal(h.pieces({ shape: parts[0], parts, filled: false }).length, 1, 'only the closed part is an area');
+});
+
+test('Slice cuts every part of an icon whose parts are not closed (volume-off)', () => {
+  // Material Design Icons' volume-off: four parts, only the last ends with Z.
+  const d = 'M12,4L9.91,6.09L12,8.18M4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73M19,12C19,12.94 18.8,13.82 18.46,14.64L19.97,16.15C20.62,14.91 21,13.5 21,12C21,7.72 18,4.14 14,3.23V5.29C16.89,6.15 19,8.83 19,12M16.5,12C16.5,10.23 15.5,8.71 14,7.97V10.18L16.45,12.63C16.5,12.43 16.5,12.21 16.5,12Z';
+  const rings = parseSubpaths(d)!;
+  assert.deepEqual(rings.map((r) => r.closed), [false, false, false, true]);
+  const t: PolishTarget = { id: 'icon', shape: rings[0], parts: toParts(rings), filled: true, stroked: false, styleKey: 'a', order: 0 };
+  const { result } = runFolded('slice', [t], { angle: 0, position: 0, gap: 0 });
+  assert.deepEqual(result.removed, ['icon']);
+  // Every part is there, cut or whole: the pieces span the icon from x 3 to 21.
+  const xs = result.added.flatMap((a) => (a.parts ?? [a.shape]).flatMap((r) => r.points.map((p) => p.x)));
+  assert.ok(Math.min(...xs) < 3.1 && Math.max(...xs) > 20.9, `${Math.min(...xs)} … ${Math.max(...xs)}`);
+  assert.ok(result.added.length >= 4, `${result.added.length} pieces`);
+});

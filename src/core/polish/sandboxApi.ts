@@ -338,9 +338,11 @@ export function sandboxApi() {
   /**
    * A shape's filled pieces: [{ outer, holes }], as it is drawn (a shape with holes or several
    * parts has `parts`; a ring running the other way is a hole). Outlines are points `step` apart.
+   * A filled shape's open parts count as closed, as SVG fills them (icons often leave out the Z);
+   * in an unfilled shape they are lines and left out.
    */
-  const pieces = (target: { shape: S; parts?: (S & { hole?: boolean })[] }, step = 2): Piece[] => {
-    const rings = (target.parts ?? [target.shape]).filter((r) => r.closed || !target.parts);
+  const pieces = (target: { shape: S; parts?: (S & { hole?: boolean })[]; filled?: boolean }, step = 2): Piece[] => {
+    const rings = (target.parts ?? [target.shape]).filter((r) => r.closed || !target.parts || target.filled);
     const polys = rings.map((r) => open(flatten(r, step))).filter((r) => r.length >= 3);
     const isHole = polys.map((_, i) => (target.parts ? holeAt(polys, i) : false));
     const out = polys.map((poly, i) => ({ poly, i })).filter((x) => !isHole[x.i]).map((x) => ({ outer: facing(x.poly, 1), holes: [] as V[][], area: Math.abs(signed(x.poly)) }));

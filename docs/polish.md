@@ -333,7 +333,8 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   accident. With `'whole'` the targets come with `parts` (`hole` marks included) and the
   helpers work on **pieces** `{ outer, holes }` (outlines as points; outer and holes run opposite
   ways): `h.pieces(target, step?)` (as drawn, nonzero; a hole goes to the smallest outside round
-  it), `h.split(pieces, m, n)` (the near side of a line: the crossings of all rings, sorted along
+  it; a filled target's open parts count as closed, as SVG fills them: icons often leave out the
+  `Z`, and Slice / Shatter once kept only the closed parts of those), `h.split(pieces, m, n)` (the near side of a line: the crossings of all rings, sorted along
   the line, pair up as the stretches inside, so a cut through a hole opens it into a notch and
   holes the line misses stay with their piece), `h.clip(pieces, convex, gap?)` (`split` once per
   side of a convex outline, each side moved in by gap / 2), `h.pieceShape(piece)` (`{ shape,
