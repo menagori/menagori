@@ -14,6 +14,9 @@ import { showToast } from '../state/store';
 import { SettingInputs } from './SettingInputs';
 import { stepName, stepNames } from './recipeNames';
 import { deleteMyRecipe, duplicateRecipe, exportMyRecipe, importMyRecipeFile, updateMyRecipe, useMyMotionRecipes } from './motionRecipePrefs';
+import { RecipePicture, readyMadePictureUrl } from './RecipePicture';
+import { makeRecipePreview } from '../state/motionRecipes';
+import { PREVIEW_MAX, cleanPreviewSvg } from '../core/recipePreview';
 
 const PARTS: RecipePart[] = ['upper', 'lower', 'left', 'right', 'lowest', 'highest', 'largest', 'smallest'];
 
@@ -35,7 +38,14 @@ export function MotionRecipeSettings() {
   const mine = useMyMotionRecipes();
   const [open, setOpen] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const copy = (r: MotionRecipe) => { const c = duplicateRecipe(r); setOpen(c.id); showToast(`“${c.name}” is under My recipes: change it there.`); };
+  const copy = (r: MotionRecipe) => {
+    const c = duplicateRecipe(r);
+    setOpen(c.id);
+    showToast(`“${c.name}” is under My recipes: change it there.`);
+    // A ready-made recipe's picture is a file: it comes along too.
+    const url = readyMadePictureUrl(r.id);
+    if (url) void fetch(url).then((res) => (res.ok ? res.text() : null)).then((svg) => { if (svg) updateMyRecipe(c.id, { preview: svg }); }).catch(() => { /* no picture: fine */ });
+  };
   return (
     <div className="settings-table motion-recipe-settings">
       <p className="settings-intro">
@@ -50,8 +60,8 @@ export function MotionRecipeSettings() {
       <div className="settings-group">Ready-made</div>
       {READY_MADE.map((r) => (
         <div key={r.id} className="recipe-set-row">
-          <div className="recipe-set-head"><b>{r.name}</b><span className="spacer" /><button type="button" className="btn-chip small" title="A copy under My recipes, to change" onClick={() => copy(r)}>Duplicate</button></div>
-          <p className="recipe-set-steps">{stepNames(r)}</p>
+          <div className="recipe-set-head"><b>{r.name}</b><span className="spacer" /><button type="button" className="btn-chip small" title="A copy under My recipes, to change (its picture comes along)" onClick={() => copy(r)}>Duplicate</button></div>
+          <div className="recipe-set-body"><RecipePicture recipe={r} small /><p className="recipe-set-steps">{stepNames(r)}</p></div>
         </div>
       ))}
       <div className="settings-group">My recipes</div>
@@ -77,12 +87,37 @@ export function MotionRecipeSettings() {
 /** One recipe of your own: its name, tip and steps. */
 function RecipeEditor({ r }: { r: MotionRecipe }) {
   const [step, setStep] = useState<number | null>(null);
+  const [making, setMaking] = useState(false);
+  const svgFile = useRef<HTMLInputElement>(null);
+  const makePicture = async () => {
+    setMaking(true);
+    try {
+      const got = await makeRecipePreview(r);
+      if ('error' in got) showToast(`${r.name}: ${got.error}`, 'error');
+      else { updateMyRecipe(r.id, { preview: got.svg }); showToast(`${r.name}: picture made (${Math.round(got.svg.length / 1024)} KB).`); }
+    } finally { setMaking(false); }
+  };
+  const loadPicture = async (f: File) => {
+    const text = await f.text().catch(() => '');
+    const svg = cleanPreviewSvg(text);
+    if (!svg) { showToast(`${f.name}: not a picture Velori can use (an SVG under ${Math.round(PREVIEW_MAX / 1000)} KB with no scripts or outside files).`, 'error'); return; }
+    updateMyRecipe(r.id, { preview: svg });
+  };
   const setSteps = (steps: MotionRecipeStep[]) => updateMyRecipe(r.id, { steps });
   const move = (i: number, d: number) => { const s = r.steps.slice(); const [x] = s.splice(i, 1); s.splice(i + d, 0, x); setSteps(s); setStep(null); };
   return (
     <div className="recipe-editor">
       <label className="opt">Name <input type="text" value={r.name} maxLength={60} onChange={(e) => updateMyRecipe(r.id, { name: e.target.value })} /></label>
       <label className="opt">What it does <input type="text" value={r.tip ?? ''} maxLength={200} placeholder="One sentence for the menu" onChange={(e) => updateMyRecipe(r.id, { tip: e.target.value })} /></label>
+      <div className="recipe-picture-row">
+        <RecipePicture recipe={r} />
+        <div className="recipe-picture-btns">
+          <button type="button" className="btn-chip small" disabled={making} title="Runs the recipe on a copy of the selected layers (or a sample logo when nothing is selected) and keeps a small looping picture of it; your drawing doesn't change" onClick={() => void makePicture()}>{making ? 'Making…' : r.preview ? 'Make it again' : 'Make preview picture'}</button>
+          <button type="button" className="btn-chip small" title="Use an animated SVG file as its picture" onClick={() => svgFile.current?.click()}>SVG…</button>
+          {r.preview && <button type="button" className="btn-chip small" onClick={() => updateMyRecipe(r.id, { preview: undefined })}>Remove picture</button>}
+          <input ref={svgFile} type="file" accept=".svg,image/svg+xml" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void loadPicture(f); }} />
+        </div>
+      </div>
       <ol className="recipe-step-list">
         {r.steps.map((st, i) => (
           <li key={i} className={step === i ? 'open' : ''}>

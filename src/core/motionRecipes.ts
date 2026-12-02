@@ -39,7 +39,8 @@ export type MotionRecipeStep =
   /** The world: gravity, backwards, a floor, walls, how long physics runs. */
   | { kind: 'physics'; op: 'world'; values: WorldPatch };
 
-export interface MotionRecipe { id: string; name: string; tip?: string; steps: MotionRecipeStep[] }
+/** `preview`: your own recipe's picture, a small looping animated SVG (core/recipePreview.ts; ready-made ones are files). */
+export interface MotionRecipe { id: string; name: string; tip?: string; steps: MotionRecipeStep[]; preview?: string }
 
 export const MOTION_RECIPE_PREFIX = 'mrecipe:';
 export const isMotionRecipeId = (id: string): boolean => id.startsWith(MOTION_RECIPE_PREFIX);

@@ -9,6 +9,7 @@ import type { MotionRecipe, MotionRecipeStep } from '../core/motionRecipes';
 import { MY_RECIPE_PREFIX, cleanMotionRecipe, motionRecipeFromFile, motionRecipeToFile } from '../core/motionRecipeFiles';
 import type { SharedScript } from '../core/motionRecipeFiles';
 import { CUSTOM_PREFIX } from '../core/polish/validate';
+import { cleanPreviewSvg } from '../core/recipePreview';
 import { newId } from '../core/ids';
 import { showToast } from '../state/store';
 import { downloadBlob } from './exporter';
@@ -53,7 +54,9 @@ export function updateMyRecipe(id: string, patch: Partial<Omit<MotionRecipe, 'id
     const steps = patch.steps ? cleanMotionRecipe({ ...r, steps: patch.steps }, uid)?.steps ?? r.steps : r.steps;
     const name = patch.name !== undefined ? patch.name.slice(0, 60) : r.name;
     const tip = patch.tip !== undefined ? patch.tip.slice(0, 200) : r.tip;
-    return { id, name, ...(tip ? { tip } : {}), steps };
+    // The picture: a new one is checked; `preview: undefined` in the patch removes it.
+    const preview = 'preview' in patch ? (patch.preview ? cleanPreviewSvg(patch.preview) ?? undefined : undefined) : r.preview;
+    return { id, name, ...(tip ? { tip } : {}), steps, ...(preview ? { preview } : {}) };
   });
   changed();
 }
@@ -65,7 +68,9 @@ export function deleteMyRecipe(id: string): void {
 
 /** A copy of a recipe (ready-made or yours) to change. */
 export function duplicateRecipe(r: MotionRecipe): MotionRecipe {
-  return addMyRecipe(`${r.name} (my copy)`, r.steps, r.tip);
+  const c = addMyRecipe(`${r.name} (my copy)`, r.steps, r.tip);
+  if (r.preview) updateMyRecipe(c.id, { preview: r.preview });
+  return c;
 }
 
 export const isReadyMade = (id: string): boolean => READY_MADE.some((r) => r.id === id);

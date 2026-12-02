@@ -1,6 +1,16 @@
 # Plan: motion recipes (motion, polish, physics, select and ask steps)
 
-Status: **Phases 1–4 built** (2026-12-01). Decided while building Phase 4:
+Status: **Phases 1–5 built** (Phase 5 on 2026-12-02); Phase 6 (named asks in polish scripts)
+planned 2026-12-02, asked for by the owner. Decided while building Phase 5:
+- Ready-made pictures are files in `public/recipe-previews/` (loaded as images when shown, not in
+  the bundle), made by `npm run showcases:recipes`; a test checks every ready-made recipe has one.
+- The sample is a ring with a hole and a rounded square on an everyday-size artboard (896 × 560):
+  on a small one, physics bursts threw everything out of view.
+- Pictures are made at 15 fps and held 0.6 s at the end before they loop; physics pictures stay
+  the biggest (110–170 KB: the bake writes a key a step, not a frame).
+- Pictures show when a menu row is opened (not on hover), so the menu doesn't load eight files.
+- *Make preview picture* uses the selection when there is one (moved onto an artboard just round
+  it), else the sample. A physics recipe on a small selection may throw pieces out of view. Decided while building Phase 4:
 - Record catches the menu and bar runs, polish runs, *Make physical*, *Add force point* (always
   recorded at the middle), floor and walls; slider changes to physics settings are not recorded
   (set them on the step in Settings). Recipes run while recording are not recorded.
@@ -162,7 +172,7 @@ Recommended, to confirm:
    type Stagger = { by: 'top' | 'bottom' | 'middle' | 'random'; over: number }  // seconds
    ```
 
-   `kind` defaults to `'motion'`, so the step shape Phase 6 planned (`{ script, values }`) still
+   `kind` defaults to `'motion'`, so the step shape the motion plan's Phase 6 planned (`{ script, values }`) still
    reads. Times (`at`, `endsAt`) are seconds from the recipe's start.
 2. **Where it runs:** the Motion menu, on the Motion tool's scope (time lasso or *Selection*).
    The recipe starts at the scope's start time. Without layers the toast says "Select the layers
@@ -280,11 +290,69 @@ to change.
 - **History**: `StepMeta` gets `motion` and `physics` kinds. *Make recipe* with motion or physics
   steps ticked makes a motion recipe, with any ticked polish steps in it; with polish steps only,
   a polish recipe, as now.
-- **Settings → Motion scripts** (the tab Phase 6 needed anyway): the list, groups and recipes,
+- **Settings → Motion scripts** (the tab the motion plan's Phase 6 needed anyway): the list, groups and recipes,
   like the Polish scripts tab. Each recipe's steps can be moved, removed and changed, and *Add
   step* offers all five kinds.
 - **Files**: `.velori-motion-recipe.json`. Polish steps that use your own scripts carry their
   code, which comes in untrusted until *Trust*, like imported scripts.
+
+## Named asks in polish scripts (Phase 6)
+
+**Why:** prompts are useful inside a polish script too, not only between recipe steps, and a
+script may need several of a kind for different roles: a *from* and a *to* point, *cuts* and a
+*guide* line, the pieces to *keep* and the ones to *throw*. So each ask has a **key**, and the
+script gets its answers by key.
+
+**Declaring them** (like `settings` and `parts`): a custom script writes a top-level `const asks`;
+a built-in sets `PolishScript.asks`.
+
+```js
+const asks = [
+  { key: 'from',  ask: 'point', label: 'Start', text: 'Click where the wave starts' },
+  { key: 'to',    ask: 'point', label: 'End',   text: 'Click where it ends' },
+  { key: 'cuts',  ask: 'line',  many: true, text: 'Drag where to cut; drag again for more' },
+  { key: 'keep',  ask: 'layers', text: 'Click the pieces that stay', optional: true },
+];
+
+function run(input, h) {
+  const { from, to, cuts, keep } = input.asked;
+  // from, to: { x, y }   cuts: [[a, b], …]   keep: ['id', …] (or undefined: skipped)
+}
+```
+
+- **Kinds**: `point` (`{ x, y }`; with `many`, a list), `line` (`[a, b]`; with `many`, a list),
+  `layers` (ids). `label` names the marker on the canvas; `text` is the question.
+- **`optional`**: the panel gets *Skip* and the key is left out of `input.asked`, so a script
+  can fall back on its settings. Slice: `{ key: 'cuts', ask: 'line', many: true, optional: true }`,
+  falling back on *Angle* and *Position*.
+- **Checked like settings** (`cleanAsks` in `validate.ts`): at most 8 asks, keys of letters and
+  digits (unique, at most 30), known kinds, text at most 300 characters. The worker's
+  `describe` hands them back and they are stored with the script, as `parts` is. **Answers are
+  checked too**: finite numbers in range; a `layers` answer only holds ids of the script's
+  targets (clicks on other layers are ignored, and the panel says so).
+
+**In the Polish tool**: pressing Run (or a polish tool, or Enter) on a script that asks opens the
+ask panel: one question at a time, in order ("1 of 3"), each answer staying on the canvas with
+its label while the next is asked. Then it runs, as one undo step; Cancel runs nothing. The lasso
+or selection still decides which shapes it works on. Hover preview: a script with asks that
+aren't optional shows *Asks first* instead of ghosts (it can't be previewed without answers).
+
+**In motion recipes**: a polish step whose script asks **asks by itself** at that point (the same
+panel, the steps before shown as now). Ask steps get an optional `key` too, so one answer can
+serve several steps: a polish step's `asked: { cuts: 'myCuts' }` takes the recipe's answer
+`myCuts` for the script's `cuts` (then it doesn't ask), and a force step's
+`where: { asked: 'origin' }` uses the recipe's point `origin`. The old forms keep working:
+`line: 'asked'` means "the recipe's lines for the script's first line ask", `where: 'asked'` "the
+recipe's last point".
+
+**In polish recipes**: a recipe step whose script asks asks when the recipe runs (Record keeps the
+answers out: they are asked again each time).
+
+**Steps**: `asks` on `PolishScript`, `cleanAsks`, the sandbox's describe, `StoredScript`; the ask
+panel and canvas layer taking a list of asks (labels, *Skip*, "1 of 3"); `runPolish` and polish
+tools asking first; `polishStepOn` asking through the recipe's asker; recipe answers by key;
+Slice declaring its `cuts`; the script template's paragraph and `input.asked`; tests
+(`cleanAsks`, answers checked, Slice with and without cuts, a recipe mapping a key); docs.
 
 ## Phases
 
@@ -309,6 +377,8 @@ to change.
    `physics` step kinds), Settings → Motion scripts with the step editor, share and import.
 5. **Preview pictures:** the generator for the ready-made recipes, *Make preview picture* and
    *SVG…* for your own, the `<img>` display and the checks.
+6. **Named asks in polish scripts** (§ above): scripts declare keyed asks (points, lines, layers;
+   one or many; optional), asked in the Polish tool and in recipes, answers in `input.asked`.
 
 Each phase updates [motion-scripts.md](../motion-scripts.md), [physics.md](../physics.md) (physics
 steps), [polish.md](../polish.md) (Shatter and Slice), the README, and the lessons: a step in

@@ -6,7 +6,9 @@
 // everything back. See docs/motion-scripts.md → Recipes.
 
 import { motionRecipe, runRecipeOn, usesPhysics } from '../core/motionRecipes';
-import type { AskAnswer, AskRunner } from '../core/motionRecipes';
+import type { AskAnswer, AskRunner, MotionRecipe } from '../core/motionRecipes';
+import { recipePreviewSvg, sampleProject, selectionProject } from '../core/recipePreview';
+import { layerBoxes } from '../core/contentBox';
 import { toInputView } from '../core/generators';
 import type { Project } from '../core/types';
 import { beginGesture, edit, getState, setPhase, setUi, showToast, undo } from './store';
@@ -101,4 +103,22 @@ export async function runMotionRecipe(id: string): Promise<void> {
     running = false;
     if (waiting) answerRecipeAsk(null);
   }
+}
+
+/**
+ * A preview picture for a recipe: run in memory on a copy of the selected layers (moved onto an
+ * artboard just round them), or on the sample logo when nothing is selected, with fixed answers to
+ * its ask steps. Nothing in the project changes.
+ */
+export async function makeRecipePreview(recipe: MotionRecipe): Promise<{ svg: string } | { error: string }> {
+  if (usesPhysics(recipe)) await ensurePhysics();
+  const s = getState();
+  let project = sampleProject();
+  if (s.selectedIds.length) {
+    const boxes = layerBoxes(s.project, s.time);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const id of s.selectedIds) { const b = boxes.get(id); if (b) { x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); } }
+    if (x0 <= x1) project = selectionProject(s.project, s.selectedIds, { x0, y0, x1, y1 });
+  }
+  return recipePreviewSvg(recipe, project, polishStepOn);
 }

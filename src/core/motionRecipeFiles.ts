@@ -7,6 +7,7 @@ import { MOTION_RECIPE_PREFIX, pickPart } from './motionRecipes';
 import type { MotionRecipe, MotionRecipeStep, RecipePart, StepValues } from './motionRecipes';
 import type { BodySettings, ForceSettings } from './physics/settings';
 import type { Project, Vec } from './types';
+import { cleanPreviewSvg } from './recipePreview';
 
 /** Ids of your own recipes start with this (ready-made ones don't). */
 export const MY_RECIPE_PREFIX = `${MOTION_RECIPE_PREFIX}my-`;
@@ -96,7 +97,8 @@ export function cleanMotionRecipe(raw: unknown, newId?: () => string): MotionRec
   const steps = raw.steps.slice(0, MAX_STEPS).map(cleanStep).filter((s): s is MotionRecipeStep => !!s);
   const id = typeof raw.id === 'string' && isMyRecipe(raw.id) ? raw.id.slice(0, 80) : newId ? `${MY_RECIPE_PREFIX}${newId()}` : null;
   if (!id) return null;
-  return { id, name: str(raw.name, 60).trim() || 'My recipe', ...(str(raw.tip, 200) ? { tip: str(raw.tip, 200) } : {}), steps };
+  const preview = cleanPreviewSvg(raw.preview);
+  return { id, name: str(raw.name, 60).trim() || 'My recipe', ...(str(raw.tip, 200) ? { tip: str(raw.tip, 200) } : {}), steps, ...(preview ? { preview } : {}) };
 }
 
 // ---------- Share files ----------
@@ -106,7 +108,7 @@ export interface SharedScript { id: string; name: string; tip: string; code: str
 const FILE_TAG = 'velori-motion-recipe';
 
 export function motionRecipeToFile(r: MotionRecipe, scripts: SharedScript[] = []): string {
-  return JSON.stringify({ [FILE_TAG]: 1, name: r.name, ...(r.tip ? { tip: r.tip } : {}), steps: r.steps, ...(scripts.length ? { scripts } : {}) }, null, 2);
+  return JSON.stringify({ [FILE_TAG]: 1, name: r.name, ...(r.tip ? { tip: r.tip } : {}), steps: r.steps, ...(r.preview ? { preview: r.preview } : {}), ...(scripts.length ? { scripts } : {}) }, null, 2);
 }
 
 /** Reads a share file: the recipe (with a new id) and the scripts it brings, or null. */

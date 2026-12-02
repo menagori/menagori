@@ -184,6 +184,35 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
   untrusted (`importSharedScript` in `ui/polishPrefs.ts`) with new ids the steps are pointed to;
   the recipe stops at them with "read it and press Trust" until they are trusted.
 
+### Preview pictures
+
+A recipe can have a small **looping animated SVG** of what it does (`core/recipePreview.ts`),
+shown in the menu when its row is opened and in Settings. No live preview: running is as quick,
+and ⌘Z undoes it.
+
+- **Made** by `recipePreviewSvg(recipe, project, polish)`: on a copy (the generators' input view),
+  starting at 0.3 s so the drawing is seen whole first, at 15 fps, with **fixed answers** to ask
+  steps (`sampleAsker`: the recipe's own settings, a point left of the middle, slanted cuts, the
+  layers as they are), then the generators run (physics needs its engine registered), the end
+  held 0.6 s, `animatedSvg(…, { loop: true })`. The **sample** (`sampleProject`): a ring with a
+  hole and a rounded square on a 896 × 560 artboard (physics strengths are in px/s: on a tiny
+  artboard a burst throws everything out of view).
+- **Ready-made recipes** ship theirs as files, `public/recipe-previews/<id after mrecipe:>.svg`,
+  made by `src/showcases/makeRecipePreviews.ts` (`npm run showcases:recipes`, with the simple
+  `previewPolish` runner: built-in scripts, pieces as plain layers). A test fails when one is
+  missing, so **run it after changing or adding a ready-made recipe**. They are loaded as images
+  only when shown (not in the bundle): 15–170 KB each, physics ones the biggest (a key a step).
+- **Your own** (`MotionRecipe.preview`, stored with the recipe and in share files):
+  *Make preview picture* (`makeRecipePreview` in `state/motionRecipes.ts`: the selected layers,
+  moved by `selectionProject` onto an artboard 40 px round them, else the sample; the real
+  `polishStepOn`, so custom scripts work; nothing in the project changes), *SVG…* (a file) or
+  *Remove picture*. *Duplicate* of a ready-made recipe fetches its file into the copy.
+- **Untrusted**: `cleanPreviewSvg` (at most `PREVIEW_MAX` = 200,000 characters, `<svg>…</svg>`,
+  no `<script>`, `foreignObject`, `iframe`, `object`, `embed`, `on…=` handlers, `javascript:`,
+  `@import`, or `href` / `src` / `url()` to `http(s):`, `data:` or `//`) on load, import, *SVG…*
+  and making; and `ui/RecipePicture.tsx` only ever shows a picture as an `<img>` (a blob URL for
+  your own), where an SVG can't run scripts or load anything.
+
 | Ready-made | Steps |
 |---|---|
 | Shatter & burst | Ask Pieces and Distance → Shatter (24, Shards) → Burst |

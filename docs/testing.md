@@ -25,6 +25,9 @@ same", rather than internals.
   synthetic strokes with hand-drawn timing run through `core/motionSketch.ts`. `34` (motion
   scripts) by `src/showcases/makeMotionScriptsShowcase.ts` (`npm run showcases:motion-scripts`),
   which runs the scripts themselves.
+- The ready-made motion recipes' preview pictures (`public/recipe-previews/`) are made by
+  `src/showcases/makeRecipePreviews.ts` (`npm run showcases:recipes`); `recipePreview.test.ts`
+  fails when a ready-made recipe has no picture file, so run it after changing or adding one.
 - Every example must open as what it is: `projectMode.test.ts` checks that the ones that move
   open as animated and the others as stills, and that *Make still* of each draws its frame;
   `polish.test.ts` runs every polish script on `22`.

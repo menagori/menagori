@@ -909,6 +909,13 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .recipe-ask-point path, .recipe-ask-line { stroke: #7c3aed; stroke-width: 2; fill: none; stroke-linecap: round; }
 .recipe-ask-line { stroke-dasharray: 6 4; }
 /* Settings → Motion recipes (ui/MotionRecipeSettings.tsx). */
+.recipe-preview { display: block; width: 100%; max-width: 300px; height: auto; margin: 2px 0 6px; border: 1px solid var(--border, #e7e5e4); border-radius: 6px; background: #fff; }
+.recipe-preview.small { max-width: 150px; margin: 0; flex: none; }
+.recipe-set-body { display: flex; gap: 10px; align-items: flex-start; margin-top: 4px; }
+.recipe-set-body .recipe-set-steps { margin: 0; }
+.recipe-picture-row { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.recipe-picture-row .recipe-preview { max-width: 220px; }
+.recipe-picture-btns { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .recipe-set-row { padding: 6px 0; border-bottom: 1px solid var(--border, #e7e5e4); }
 .recipe-set-head { display: flex; align-items: center; gap: 6px; }
 .recipe-set-steps { margin: 2px 0 0 20px; font-size: 12px; color: var(--text-2); }

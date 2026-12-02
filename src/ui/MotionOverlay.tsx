@@ -9,6 +9,7 @@ import { MOTION_GROUPS, motionScript } from '../core/motionScripts/index';
 import { READY_MADE, isMotionRecipeId } from '../core/motionRecipes';
 import type { MotionRecipe } from '../core/motionRecipes';
 import { stepNames } from './recipeNames';
+import { RecipePicture } from './RecipePicture';
 import { RECIPES_NEED_LAYERS, runMotionRecipe } from '../state/motionRecipes';
 import { toggleMotionRecording } from '../state/motionRecording';
 import { addMyRecipe, useMyMotionRecipes } from './motionRecipePrefs';
@@ -113,6 +114,7 @@ export function MotionMenu() {
         </div>
         {opened && (
           <div className="polish-row-body">
+            <RecipePicture recipe={r} />
             {r.tip && <p>{r.tip}</p>}
             <p className="recipe-steps">{stepNames(r)}</p>
             <button type="button" className="btn-chip small" title="Settings → Motion recipes: change its steps, make a copy, share it" onClick={() => setUi({ motionMenu: null, settingsOpen: true, settingsTab: 'motion' })}>Edit in Settings…</button>
