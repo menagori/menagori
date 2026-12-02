@@ -91,11 +91,15 @@ read-only: *Duplicate* makes your own copy) and **My recipes** (yours). Plan:
 [plans/motion-recipes.md](plans/motion-recipes.md). A recipe's steps (`core/motionRecipes.ts`):
 
 - **motion** (`{ script, values }`): a motion script on the current layers over the scope's time.
-- **polish** (`{ kind: 'polish', script, values }`): a polish script on the current layers (and
+- **polish** (`{ kind: 'polish', script, values, asked? }`): a polish script on the current layers (and
   what is inside them) at the scope's start (`polishStepOn` in `state/polish.ts`: shapes with holes
   as the script takes them, custom scripts in their sandbox), or one of your **polish recipes**
   (`script` = its id; its steps in a row, each on what the one before made; core knows them
-  through `setKnownRecipes` in `core/polish/recipes.ts`, set by `ui/polishPrefs.ts`).
+  through `setKnownRecipes` in `core/polish/recipes.ts`, set by `ui/polishPrefs.ts`). A script
+  with **asks** ([polish.md](polish.md) → Asks) asks them at this step ("1 of 2", the steps before
+  shown, earlier answers drawn), except those the step hands in (`asked`, or `line: 'asked'` for
+  its first line ask); run without an asker, its optional asks are skipped and the others stop
+  the recipe.
 - **physics** (`{ kind: 'physics', op }`, `core/physics/edit.ts`): `body` makes the current
   layers physical from the start with `values` (body settings; `at` from the start) and an
   optional `stagger` (their starts spread over seconds by height, from the middle out or at random,
@@ -113,7 +117,9 @@ read-only: *Duplicate* makes your own copy) and **My recipes** (yours). Plan:
   box, not a middle; and not the pivot, which Shatter's pieces share) is above / below / left /
   right of the average of all their middles, the lowest / highest one, or the largest / smallest
   by box. `invert`: every layer in the set but that part (*everything but the lowest*).
-- **ask** (`{ kind: 'ask', ask }`): stops and waits for the user. `settings` shows chosen settings
+- **ask** (`{ kind: 'ask', ask, key? }`): stops and waits for the user. With a `key` the answer
+  is kept by name: a polish step's `asked: { scriptKey: key }` hands it to its script's ask, a
+  force point's `where: { asked: key }` stands there (the first of several points). `settings` shows chosen settings
   of later steps (`fields: [{ step, key, label }]`, `step` = index in the recipe; their specs come
   from the step's polish or motion script) and writes the answers into a copy of the steps (the
   recipe itself is never changed). `point` is used by a force step with `where: 'asked'`;
@@ -177,8 +183,9 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
   shared with the menu). Each step: ↑ ↓ ✕ and an editor for its kind (script and its settings;
   *Along your lines* for polish steps; select's source, part and *All but that part*; body start,
   time, bounciness, friction, one after another; force point kind, where, time, strength; world
-  gravity, length, backwards, floor, walls; ask question, *One or more lines*, and for settings
-  asks the later steps' settings to ask). *Add a step* offers every kind. *Import…*.
+  gravity, length, backwards, floor, walls; ask question, *One or more lines* / *points*, *Keep the answer as* (its key), and
+  for settings asks the later steps' settings to ask; a polish step whose script asks: each ask
+  *Ask at this step* or *Use “key”*; a force point *At “key”*). *Add a step* offers every kind. *Import…*.
 - **Files** (`.velori-motion-recipe.json`, `motionRecipeToFile` / `motionRecipeFromFile`): name,
   tip, steps, and the code of your own polish scripts it uses. On import those scripts come in
   untrusted (`importSharedScript` in `ui/polishPrefs.ts`) with new ids the steps are pointed to;

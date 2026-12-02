@@ -17,6 +17,8 @@ import { seeded } from './motionScripts/scripts';
 import type { Project, Vec } from './types';
 import type { SettingSpec } from './polish/types';
 import { polishScript } from './polish/index';
+import type { AskedValue } from './polish/types';
+import { answerValue, askRequestOf, markOf } from './polish/asks';
 
 export type StepValues = Record<string, number | boolean | string>;
 /** Part of a set of layers, by where their drawing is (halves of the box round all of them) or by size. */
@@ -24,18 +26,23 @@ export type RecipePart = 'upper' | 'lower' | 'left' | 'right' | 'largest' | 'sma
 
 export type MotionRecipeStep =
   | { kind?: 'motion'; script: string; values?: StepValues }
-  /** `line: 'asked'`: the lines an ask step got go in as `lines` ("ax ay bx by;…"), the first also as `ax`, `ay`, `bx`, `by` (Slice cuts along them). */
-  | { kind: 'polish'; script: string; values?: StepValues; line?: 'asked' }
+  /**
+   * `line: 'asked'`: the lines an ask step got go to the script's first line ask, and in as `lines`
+   * ("ax ay bx by;…", the first also as `ax`, `ay`, `bx`, `by`) for scripts that read values.
+   * `asked`: the script's asks by key → the recipe answer (an ask step's `key`) to use instead of
+   * asking. The script's other asks are asked at this step.
+   */
+  | { kind: 'polish'; script: string; values?: StepValues; line?: 'asked'; asked?: Record<string, string> }
   /** `made`: what the last step that made layers made; `changed`: what the step before changed; `start`: the layers the recipe started on. `invert`: all of them but the part. */
   | { kind: 'select'; what: 'made' | 'changed' | 'start'; part?: RecipePart; invert?: boolean }
   /** Stops and asks: settings of later steps (`step`: its index in the recipe), before anything runs when it comes first. */
   | { kind: 'ask'; ask: 'settings'; fields: { step: number; key: string; label?: string }[]; text?: string }
   /** Stops and asks for a point (a force point `where: 'asked'`), a line (a polish step `line: 'asked'`; `many`: one or more) or layers to click (the next step works on them). */
-  | { kind: 'ask'; ask: 'point' | 'line' | 'layers'; text: string; many?: boolean }
+  | { kind: 'ask'; ask: 'point' | 'line' | 'layers'; text: string; many?: boolean; key?: string }
   /** The layers become physical (their settings, `at` in seconds from the start; `stagger` spreads their starts). */
   | { kind: 'physics'; op: 'body'; values?: Partial<BodySettings>; stagger?: BodyStagger }
   /** A new force point set to a preset (Burst, Gather…): at the layers' middle, or a share of the box round them ({ x: 0.5, y: 1 }: middle bottom). */
-  | { kind: 'physics'; op: 'force'; preset: string; values?: Partial<ForceSettings>; where?: 'middle' | 'asked' | Vec }
+  | { kind: 'physics'; op: 'force'; preset: string; values?: Partial<ForceSettings>; where?: 'middle' | 'asked' | { asked: string } | Vec }
   /** The world: gravity, backwards, a floor, walls, how long physics runs. */
   | { kind: 'physics'; op: 'world'; values: WorldPatch };
 
@@ -180,10 +187,17 @@ export interface RecipeScope { ids: string[]; start: number; end: number }
 /** A setting an ask step shows: which step and key, its label, its spec and the value it has now. */
 export interface AskField { step: number; key: string; label: string; spec: SettingSpec; value: number | boolean | string }
 /** What an ask step asks the user (`layers`: the ones the recipe is working on now). */
+/** An earlier answer drawn on the canvas while the next one is asked. */
+export interface AskMark { label: string; points?: Vec[]; lines?: [Vec, Vec][]; layers?: string[] }
+/**
+ * What an ask step (or a polish script's ask, core/polish/asks.ts) asks the user. `layers`: the
+ * ones being worked on (a layers ask starts with them chosen); `label` and `progress` ("2 of 3")
+ * for a script's asks; `optional`: it can be skipped; `marks`: earlier answers to show.
+ */
 export type AskRequest =
   | { ask: 'settings'; text?: string; fields: AskField[] }
-  | { ask: 'point' | 'line' | 'layers'; text: string; layers: string[]; many?: boolean };
-export type AskAnswer = { values: { step: number; key: string; value: number | boolean | string }[] } | { point: Vec } | { line: [Vec, Vec] } | { lines: [Vec, Vec][] } | { layers: string[] };
+  | { ask: 'point' | 'line' | 'layers'; text: string; layers: string[]; many?: boolean; optional?: boolean; label?: string; progress?: [number, number]; marks?: AskMark[] };
+export type AskAnswer = { values: { step: number; key: string; value: number | boolean | string }[] } | { point: Vec } | { points: Vec[] } | { line: [Vec, Vec] } | { lines: [Vec, Vec][] } | { layers: string[] } | { skip: true };
 /**
  * Shows an ask step and waits for the answer (null: cancelled). `shown`: the project as the steps
  * before it left it, when they changed anything (the editor shows it while asking).
@@ -196,8 +210,8 @@ function stepSettings(step: MotionRecipeStep | undefined): SettingSpec[] {
   return (step.kind === 'polish' ? polishScript(step.script)?.settings : motionScript(step.script)?.settings) ?? [];
 }
 
-/** A polish step: runs a polish script on layers of the project (mutating it) at time t. */
-export type PolishStepRunner = (p: Project, script: string, values: StepValues, ids: string[], t: number) => Promise<{ made: string[]; changed: string[]; note?: string } | { error: string }>;
+/** A polish step: runs a polish script on layers of the project (mutating it) at time t, with the answers to its asks. */
+export type PolishStepRunner = (p: Project, script: string, values: StepValues, ids: string[], t: number, asked?: Record<string, AskedValue>) => Promise<{ made: string[]; changed: string[]; note?: string } | { error: string }>;
 
 export type RecipeRun =
   | { ok: true; layers: string[]; notes: string[]; animated: boolean; longer: number | null }
@@ -215,6 +229,8 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
   let current = scope.ids.slice(), made: string[] = [], changed: string[] = [];
   let animated = false, touched = false;
   let point: Vec | null = null, lines: [Vec, Vec][] = [];
+  // Ask steps' answers by key (point, points, lines or layers), for polish steps' `asked` and force points.
+  const answers: Record<string, AskedValue> = {};
   const notes: string[] = [];
   // Answers to settings asks change later steps: on a copy of the steps.
   const steps: MotionRecipeStep[] = structuredClone(recipe.steps);
@@ -244,7 +260,12 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
       if (!ask) return { ok: false, error: `${label}: this recipe needs you to ${step.ask === 'point' ? 'click a point' : step.ask === 'line' ? 'draw a line' : 'click layers'}.` };
       const a = await ask({ ask: step.ask, text: step.text, layers: current, ...(step.many ? { many: true } : {}) }, touched ? project : null);
       if (!a) return { ok: false, error: 'Cancelled.', cancelled: true };
+      if (step.key) {
+        const v = answerValue({ key: step.key, ask: step.ask, text: step.text, ...(step.many ? { many: true } : {}) }, a);
+        if (v !== undefined) answers[step.key] = v;
+      }
       if ('point' in a) point = a.point;
+      else if ('points' in a) point = a.points[0] ?? point;
       else if ('line' in a) lines = [a.line];
       else if ('lines' in a) lines = a.lines;
       else if ('layers' in a) {
@@ -285,9 +306,13 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
       const all = [...b.values()];
       if (!all.length) return { ok: false, error: `${label} (force point): these layers draw nothing to aim at.` };
       const x0 = Math.min(...all.map((x) => x.x0)), y0 = Math.min(...all.map((x) => x.y0)), x1 = Math.max(...all.map((x) => x.x1)), y1 = Math.max(...all.map((x) => x.y1));
-      if (step.where === 'asked' && !point) return { ok: false, error: `${label} (force point): it needs a point, asked for by an ask step before it.` };
-      const share = step.where && step.where !== 'middle' && step.where !== 'asked' ? step.where : { x: 0.5, y: 0.5 };
-      const at = step.where === 'asked' && point ? point : { x: x0 + (x1 - x0) * share.x, y: y0 + (y1 - y0) * share.y };
+      // At an asked point: the last one (`'asked'`), or a named one (`{ asked: key }`; the first of several).
+      const named = step.where && typeof step.where === 'object' && 'asked' in step.where ? answers[step.where.asked] : undefined;
+      const namedPt = Array.isArray(named) ? (named[0] as Vec | undefined) : (named as Vec | undefined);
+      const asked = step.where === 'asked' ? point : step.where && typeof step.where === 'object' && 'asked' in step.where ? (namedPt && typeof namedPt === 'object' && 'x' in namedPt ? namedPt : null) : undefined;
+      if (asked === null) return { ok: false, error: `${label} (force point): it needs a point, asked for by an ask step before it.` };
+      const share = step.where && typeof step.where === 'object' && 'x' in step.where ? step.where : { x: 0.5, y: 0.5 };
+      const at = asked ?? { x: x0 + (x1 - x0) * share.x, y: y0 + (y1 - y0) * share.y };
       const id = forceStep(project, at, scope.start, step.preset, step.values ?? {});
       made = [id]; changed = [];
       continue;
@@ -297,7 +322,26 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
       if (step.line === 'asked' && !lines.length) return { ok: false, error: `${label}: it needs a line, asked for by an ask step before it.` };
       const asked: StepValues = step.line === 'asked' ? { ax: lines[0][0].x, ay: lines[0][0].y, bx: lines[0][1].x, by: lines[0][1].y, lines: lines.map(([p, q]) => `${p.x} ${p.y} ${q.x} ${q.y}`).join(';') } : {};
       const values = { ...(step.values ?? {}), ...asked };
-      const r = await polish(project, step.script, values, current, scope.start);
+      // The script's own asks: an answer the recipe has (by key, or the lines it asked for), else asked now.
+      const specs = polishScript(step.script)?.asks ?? [];
+      const given: Record<string, AskedValue> = {};
+      const marks: AskMark[] = [];
+      let linesUsed = false;
+      for (const [k, spec] of specs.entries()) {
+        const from = step.asked?.[spec.key];
+        let v: AskedValue | undefined = from !== undefined ? answers[from] : undefined;
+        if (v === undefined && step.line === 'asked' && spec.ask === 'line' && !linesUsed && lines.length) { v = spec.many ? lines : lines[0]; linesUsed = true; }
+        if (v === undefined) {
+          if (!ask) { if (spec.optional) continue; return { ok: false, error: `${label}: ${polishScript(step.script)?.name ?? step.script} needs you to answer “${spec.label ?? spec.key}”.` }; }
+          const a = await ask(askRequestOf(spec, current, k + 1, specs.length, marks.slice()), touched ? project : null);
+          if (!a) return { ok: false, error: 'Cancelled.', cancelled: true };
+          v = answerValue(spec, a);
+        }
+        if (v === undefined) { if (spec.optional) continue; return { ok: false, error: `${label}: no answer to “${spec.label ?? spec.key}”.` }; }
+        given[spec.key] = v;
+        marks.push(markOf(spec, v));
+      }
+      const r = await polish(project, step.script, values, current, scope.start, given);
       if ('error' in r) return { ok: false, error: r.error };
       if (!r.made.length && !r.changed.length) return { ok: false, error: r.note ?? `${label}: nothing to change.` };
       touched = true;

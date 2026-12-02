@@ -273,6 +273,41 @@ rings that run the other way (every renderer fills with the nonzero rule). Plan 
 - Known: Outline strokes counts rings in its note ("2 strokes turned into shapes" for one ring
   layer).
 
+## Asks
+
+A script can ask the user for points, lines or layers before it runs, each under a **key**, so it
+can ask several of a kind for different roles (a *from* and a *to* point, *cuts* and a *guide*).
+Declared as `PolishScript.asks` (built-in) or `const asks = [...]` (custom), as
+`AskSpec { key, ask: 'point' | 'line' | 'layers', many?, optional?, label?, text }`; the answers
+arrive in `input.asked` by key (`{ x, y }` or a list; `[a, b]` or a list; layer ids). Plan:
+[plans/motion-recipes.md](plans/motion-recipes.md) → Named asks.
+
+- **Checked** (`core/polish/asks.ts`, tested): `cleanAsks` (at most 8, keys of a letter then letters,
+  digits or `_` up to 30, unique; known kinds; `many` not for layers; text up to 300) for custom
+  scripts' declarations (read by the worker's `describe`, stored on `StoredScript.asks`);
+  `cleanAsked` for every answer (the right kind, finite, at most 100 of a many, layers only among
+  the script's targets; in the editor a chosen group stands for the targets inside it,
+  `checkAsked` in `state/polish.ts`).
+- **Asked** one after another in the ask panel (`askScript`, `state/asking.ts` `askUser`,
+  `ui/RecipeAsk.tsx`): "2 of 3", the ask's label, *Skip* for an optional one (its key is then
+  missing), *Remove last* for many. On the canvas a click puts a point (each click adds one when
+  several are asked), a drag draws a line (each drag adds one), a click on a layer picks the
+  innermost layer under the pointer (`elementsFromPoint`, whatever tool is on) and again drops it;
+  earlier answers stay drawn with their labels (`AskRequest.marks`), picked layers outlined.
+- **Running** (`runPolish` → `runPolishAsking`): the menu closes, the questions are asked, then the
+  script runs as usual (one undo step; custom ones in the sandbox); Cancel runs nothing, a
+  drawing changed meanwhile runs nothing. Polish tools and Enter go the same way.
+- **Preview**: a script with an ask that can't be skipped isn't previewed (`asksFirst`); its row
+  says *Asks first*. Only optional asks (Slice): previewed without them.
+- **Polish recipes** with a script that asks run the async way (`hasCustom`) and ask at that step,
+  before the steps after it run (the steps before are not shown yet). Cancel stops quietly.
+- **Motion recipes**: a polish step asks its script's asks itself (with the steps before it shown),
+  unless the step hands in answers: `asked: { scriptKey: 'recipeKey' }` takes an ask step's
+  answer by its `key`, and `line: 'asked'` gives the recipe's lines to the script's first line
+  ask. See [motion-scripts.md](motion-scripts.md) → Recipes.
+- **Slice** asks `cuts` (lines, many, optional): dragged cuts first, else lines a recipe passed as
+  values, else one cut at *Angle* and *Position*.
+
 ## Custom scripts
 
 The user's own scripts, in JavaScript, with the same contract as built-in ones: `settings` (a

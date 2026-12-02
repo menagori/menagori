@@ -273,7 +273,7 @@ export interface EditorState {
    * A motion recipe's ask step waiting for the user (null: none): what it asks, and the answer so
    * far (settings typed in, the point clicked, the line drawn). state/motionRecipes.ts.
    */
-  recipeAsk: { recipe: string; req: AskRequest; values: Record<string, number | boolean | string>; point?: Vec; lines?: [Vec, Vec][] } | null;
+  recipeAsk: { recipe: string; req: AskRequest; values: Record<string, number | boolean | string>; point?: Vec; points?: Vec[]; lines?: [Vec, Vec][]; layers?: string[] } | null;
   /** Motion recipes: what Record has caught so far (null: not recording). state/motionRecording.ts. */
   motionRecording: RecorderState | null;
   /** Polish: the steps recorded so far while Record is on (null: not recording). */

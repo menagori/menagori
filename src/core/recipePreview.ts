@@ -68,7 +68,7 @@ export function sampleAsker(p: Project): AskRunner {
   const cut = (k: number): [Vec, Vec] => [{ x: b.x0 - 10, y: cy - h * 0.35 + k }, { x: b.x1 + 10, y: cy - h * 0.05 + k }];
   return async (req) => {
     if (req.ask === 'settings') return { values: [] };
-    if (req.ask === 'point') return { point: { x: cx - w * 0.3, y: cy + h * 0.1 } };
+    if (req.ask === 'point') return req.many ? { points: [{ x: cx - w * 0.3, y: cy + h * 0.1 }, { x: cx + w * 0.3, y: cy - h * 0.1 }] } : { point: { x: cx - w * 0.3, y: cy + h * 0.1 } };
     if (req.ask === 'line') return req.many ? { lines: [cut(0), cut(h * 0.35)] } : { line: cut(h * 0.15) };
     return { layers: req.layers };
   };

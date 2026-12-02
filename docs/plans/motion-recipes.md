@@ -1,7 +1,17 @@
 # Plan: motion recipes (motion, polish, physics, select and ask steps)
 
-Status: **Phases 1–5 built** (Phase 5 on 2026-12-02); Phase 6 (named asks in polish scripts)
-planned 2026-12-02, asked for by the owner. Decided while building Phase 5:
+Status: **Phases 1–6 built** (Phases 5 and 6 on 2026-12-02). Decided while building Phase 6:
+- The ask machinery moved to `state/asking.ts` (`askUser`), shared by recipes and the Polish tool.
+- The layers ask picks by clicking on the canvas (`elementsFromPoint`, the innermost layer), not
+  through the selection, so it works under any tool (the Polish tool's lasso would take clicks).
+  A recipe's layers ask starts with the layers being worked on chosen; a script's with none.
+- Ask keys: a letter, then letters, digits or `_`, up to 30 (`_` allowed for `point_a`).
+- A recipe run without an asker (tests, preview pictures) skips a script's optional asks and stops
+  at the others.
+- Each question gets its own copy of the earlier answers (`marks`), so a question never changes
+  after it is shown (a test caught them sharing one growing list).
+
+Decided while building Phase 5:
 - Ready-made pictures are files in `public/recipe-previews/` (loaded as images when shown, not in
   the bundle), made by `npm run showcases:recipes`; a test checks every ready-made recipe has one.
 - The sample is a ring with a hole and a rounded square on an everyday-size artboard (896 × 560):

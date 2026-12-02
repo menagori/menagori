@@ -6,7 +6,7 @@
 // everything back. See docs/motion-scripts.md → Recipes.
 
 import { motionRecipe, runRecipeOn, usesPhysics } from '../core/motionRecipes';
-import type { AskAnswer, AskRunner, MotionRecipe } from '../core/motionRecipes';
+import type { AskRunner, MotionRecipe } from '../core/motionRecipes';
 import { recipePreviewSvg, sampleProject, selectionProject } from '../core/recipePreview';
 import { layerBoxes } from '../core/contentBox';
 import { toInputView } from '../core/generators';
@@ -15,26 +15,14 @@ import { beginGesture, edit, getState, setPhase, setUi, showToast, undo } from '
 import { motionScope } from './motion';
 import { polishStepOn } from './polish';
 import { ensurePhysics } from './physics';
+import { answerRecipeAsk, askUser, asking } from './asking';
 
 let running = false;
 
 /** Said when recipes can't run on the scope chosen (Whole animation). */
 export const RECIPES_NEED_LAYERS = 'Recipes work on layers you choose: Selection (from the playhead) or a Range dragged in the timeline.';
-let waiting: ((a: AskAnswer | null) => void) | null = null;
-
-/** Answers the open ask step (null: cancel the recipe). */
-export function answerRecipeAsk(answer: AskAnswer | null): void {
-  const w = waiting;
-  waiting = null;
-  setUi({ recipeAsk: null });
-  w?.(answer);
-}
-
-/** The answer so far, while the user works on it (settings typed in, the point, the line). */
-export function draftRecipeAsk(patch: Partial<NonNullable<ReturnType<typeof getState>['recipeAsk']>>): void {
-  const a = getState().recipeAsk;
-  if (a) setUi({ recipeAsk: { ...a, ...patch } });
-}
+// The questions themselves: state/asking.ts (also used by polish scripts' asks).
+export { answerRecipeAsk, draftRecipeAsk } from './asking';
 
 /** Puts a recipe's copy into the editor's project (inside an edit). */
 const putIn = (copy: Project) => (p: Project) => {
@@ -75,9 +63,7 @@ export async function runMotionRecipe(id: string): Promise<void> {
         edit(putIn(shown), { history: false });
         expected = getState().project;
       }
-      if (req.ask === 'layers') setUi({ selectedIds: req.layers, selectedId: req.layers[req.layers.length - 1] ?? null });
-      setUi({ recipeAsk: { recipe: recipe.name, req, values: {} } });
-      const a = await new Promise<AskAnswer | null>((ok) => { waiting = ok; });
+      const a = await askUser(recipe.name, req);
       if (a && changedMeanwhile()) { showToast(`${recipe.name}: the drawing changed while it waited. Run it again.`); return null; }
       return a;
     };
@@ -101,7 +87,7 @@ export async function runMotionRecipe(id: string): Promise<void> {
     showToast(`${recipe.name} done${r.notes.length ? `: ${r.notes.join(' ')}` : '.'}${extra ? ` ${extra}` : ''}${physics ? ' Press Play to see it; the pieces are physical, so Physics in Properties changes how they move.' : ''}`);
   } finally {
     running = false;
-    if (waiting) answerRecipeAsk(null);
+    if (asking()) answerRecipeAsk(null);
   }
 }
 

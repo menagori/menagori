@@ -20,12 +20,12 @@ const __m = (function () {
 `;
 const PRELUDE_LINES = PRELUDE.split('\n').length - 1;
 const EPILOGUE = `
-;return { run: typeof run === 'function' ? run : null, settings: typeof settings !== 'undefined' ? settings : [], parts: typeof parts === 'string' ? parts : undefined };
+;return { run: typeof run === 'function' ? run : null, settings: typeof settings !== 'undefined' ? settings : [], parts: typeof parts === 'string' ? parts : undefined, asks: typeof asks !== 'undefined' ? asks : undefined };
 })();
 const __line = (e) => { const m = /blob:[^\\s)]*:(\\d+):\\d+/.exec(String(e && e.stack || '')); return m ? Number(m[1]) - ${PRELUDE_LINES} : undefined; };
 self.onmessage = (e) => {
   const d = e.data;
-  if (d.type === 'describe') { self.postMessage({ id: d.id, ok: true, value: { settings: JSON.parse(JSON.stringify(__m.settings || [])), hasRun: !!__m.run, parts: __m.parts } }); return; }
+  if (d.type === 'describe') { self.postMessage({ id: d.id, ok: true, value: { settings: JSON.parse(JSON.stringify(__m.settings || [])), hasRun: !!__m.run, parts: __m.parts, asks: __m.asks === undefined ? undefined : JSON.parse(JSON.stringify(__m.asks)) } }); return; }
   try {
     if (!__m.run) throw new Error('The script has no run(input, h) function.');
     const out = __m.run(d.input, __h);
@@ -126,8 +126,8 @@ export async function runInSandbox<T = unknown>(key: string, code: string, input
 }
 
 /** The script's `settings` and whether it has a run function. */
-export async function describeInSandbox(key: string, code: string, limit = 1500): Promise<SandboxReply<{ settings: unknown; hasRun: boolean; parts?: unknown }>> {
-  return inCode(await call<{ settings: unknown; hasRun: boolean; parts?: unknown }>({ type: 'describe', key, src: workerSource(code) }, limit), code);
+export async function describeInSandbox(key: string, code: string, limit = 1500): Promise<SandboxReply<{ settings: unknown; hasRun: boolean; parts?: unknown; asks?: unknown }>> {
+  return inCode(await call<{ settings: unknown; hasRun: boolean; parts?: unknown; asks?: unknown }>({ type: 'describe', key, src: workerSource(code) }, limit), code);
 }
 
 /** Stops a script's worker (deleted or edited). */

@@ -19,6 +19,8 @@ const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.slic
 /** Position parts first: the recorder tries them in this order (equal pieces are all "largest"). */
 const PARTS: RecipePart[] = ['upper', 'lower', 'left', 'right', 'lowest', 'highest', 'largest', 'smallest'];
 const MAX_STEPS = 60;
+/** Answer keys (ask steps' `key`, polish steps' `asked`): like a script's ask keys. */
+const KEY = /^[A-Za-z][A-Za-z0-9_]{0,29}$/;
 
 /** Setting values: numbers, toggles and short words only. */
 function cleanValues(v: unknown): StepValues | undefined {
@@ -54,7 +56,11 @@ export function cleanStep(raw: unknown): MotionRecipeStep | null {
   const script = str(raw.script, 80);
   const kind = raw.kind ?? 'motion';
   if (kind === 'motion') return script ? { script, ...(values ? { values } : {}) } : null;
-  if (kind === 'polish') return script ? { kind: 'polish', script, ...(values ? { values } : {}), ...(raw.line === 'asked' ? { line: 'asked' as const } : {}) } : null;
+  if (kind === 'polish') {
+    // `asked`: the script's ask keys → the recipe's answer keys.
+    const asked = isObj(raw.asked) ? Object.fromEntries(Object.entries(raw.asked).filter(([k, v]) => KEY.test(k) && typeof v === 'string' && KEY.test(v)).slice(0, 8)) as Record<string, string> : {};
+    return script ? { kind: 'polish', script, ...(values ? { values } : {}), ...(raw.line === 'asked' ? { line: 'asked' as const } : {}), ...(Object.keys(asked).length ? { asked } : {}) } : null;
+  }
   if (kind === 'select') {
     if (raw.what !== 'made' && raw.what !== 'changed' && raw.what !== 'start') return null;
     const part = PARTS.includes(raw.part as RecipePart) ? (raw.part as RecipePart) : undefined;
@@ -68,7 +74,7 @@ export function cleanStep(raw: unknown): MotionRecipeStep | null {
         .map((f) => ({ step: Math.round(f.step as number), key: str(f.key, 40), ...(typeof f.label === 'string' && f.label.trim() ? { label: str(f.label, 40) } : {}) }));
       return { kind: 'ask', ask: 'settings', fields, ...(text ? { text } : {}) };
     }
-    if (raw.ask === 'point' || raw.ask === 'line' || raw.ask === 'layers') return { kind: 'ask', ask: raw.ask, text: text || 'Your turn: then press Continue.', ...(raw.ask === 'line' && raw.many === true ? { many: true } : {}) };
+    if (raw.ask === 'point' || raw.ask === 'line' || raw.ask === 'layers') return { kind: 'ask', ask: raw.ask, text: text || 'Your turn: then press Continue.', ...(raw.ask !== 'layers' && raw.many === true ? { many: true } : {}), ...(typeof raw.key === 'string' && KEY.test(raw.key) ? { key: raw.key } : {}) };
     return null;
   }
   if (kind === 'physics') {
@@ -79,7 +85,7 @@ export function cleanStep(raw: unknown): MotionRecipeStep | null {
     }
     if (raw.op === 'force') {
       const preset = str(raw.preset, 40) || 'burst';
-      const where = raw.where === 'asked' || raw.where === 'middle' ? raw.where : vec(raw.where) ?? 'middle';
+      const where = raw.where === 'asked' || raw.where === 'middle' ? raw.where : isObj(raw.where) && typeof raw.where.asked === 'string' && KEY.test(raw.where.asked) ? { asked: raw.where.asked } : vec(raw.where) ?? 'middle';
       const v = pick<ForceSettings>(raw.values, FORCE_KEYS);
       return { kind: 'physics', op: 'force', preset, where, ...(v ? { values: v } : {}) };
     }

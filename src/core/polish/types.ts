@@ -66,6 +66,16 @@ export interface PolishTarget {
   line?: { cap: NonNullable<StrokeStyle['cap']>; join: NonNullable<StrokeStyle['join']>; profile?: WidthPoint[]; dashed?: boolean; align?: StrokeStyle['align'] };
 }
 
+/**
+ * Something a script asks before it runs (`PolishScript.asks`, a custom script's `const asks`):
+ * a point, a line or layers, one or many, under its `key` in `PolishInput.asked`. `optional`: the
+ * user may skip it (then the key is missing). See core/polish/asks.ts.
+ */
+export interface AskSpec { key: string; ask: 'point' | 'line' | 'layers'; many?: boolean; optional?: boolean; label?: string; text: string }
+
+/** An answer: a point ({ x, y }), points, a line ([a, b]), lines, or layer ids. */
+export type AskedValue = Vec | Vec[] | [Vec, Vec] | [Vec, Vec][] | string[];
+
 export interface PolishInput {
   lasso: Lasso;
   targets: PolishTarget[];
@@ -81,6 +91,8 @@ export interface PolishInput {
   area?: { x: number; y: number; width: number; height: number };
   /** The artboard's background colour: shapes filled with it read as holes (Add bridges). Default white. */
   background?: string;
+  /** The answers to the script's `asks`, by key (a skipped optional ask is missing). */
+  asked?: Record<string, AskedValue>;
 }
 
 export interface PolishResult {
@@ -133,6 +145,8 @@ export interface PolishScript {
    * target with `parts`. Not set: such shapes are left out.
    */
   parts?: 'each' | 'whole';
+  /** What it asks the user before it runs (points, lines, layers), answered in `input.asked`. */
+  asks?: AskSpec[];
   run(input: PolishInput): PolishResult;
   /**
    * A custom script (the user's own JavaScript): `run` is not called; the code runs in a sandbox

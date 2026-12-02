@@ -4,6 +4,10 @@
 // the change follows the Whole animation / This moment choice like any edit.
 
 import { noteMotionStep } from './motionRecording';
+import { askUser } from './asking';
+import { answerValue, askRequestOf, cleanAsked, markOf } from '../core/polish/asks';
+import type { AskMark } from '../core/motionRecipes';
+import type { AskedValue } from '../core/polish/types';
 import type { Mat2D } from '../core/drawList';
 import { invert } from '../core/meshGroup';
 import { setPropValue, withShapeAt } from '../core/keyframes';
@@ -122,7 +126,7 @@ export function setPolishValue(id: string, key: string, v: number | boolean | st
 export function polishPreview(id: string): { result: PolishResult; found: Found[]; ms: number } | null {
   const lasso = activeLasso();
   const script = polishScript(id);
-  if (!lasso || !script || script.custom) return null;
+  if (!lasso || !script || script.custom || asksFirst(script)) return null;
   // Reading the layers is cached per lasso (done when it is drawn); the budget is for the script.
   // The preview shows rings as the script changed them (not folded back into their layers).
   const { found } = prepare(script, polishTargets(lasso));
@@ -432,7 +436,7 @@ function customError(script: PolishScript, r: { error: string; line?: number }):
 export async function customPreview(id: string): Promise<{ result: PolishResult; found: Found[]; ms: number } | null> {
   const lasso = activeLasso();
   const script = polishScript(id);
-  if (!lasso || !script?.custom?.approved) return null;
+  if (!lasso || !script?.custom?.approved || asksFirst(script)) return null;
   const { found } = prepare(script, polishTargets(lasso));
   const t0 = performance.now();
   const r = await runCustom(script, { lasso, targets: found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: getState().project.background }, CUSTOM_LIMIT.preview);
@@ -453,6 +457,69 @@ async function runPolishCustom(id: string, script: PolishScript): Promise<void> 
   commitPolish(id, script, prep.fold(r.result), all, s);
 }
 
+// ---------- Asks (core/polish/asks.ts) ----------
+
+/** True when a script asks something that can't be skipped (it can't be previewed before it is answered). */
+export const asksFirst = (script: PolishScript | undefined): boolean => !!script?.asks?.some((a) => !a.optional);
+
+/**
+ * Answers checked before a script gets them (`cleanAsked`): a layers answer keeps only the
+ * script's targets, and a chosen group stands for the targets inside it.
+ */
+function checkAsked(script: PolishScript, asked: Record<string, AskedValue>, found: Found[], project: Pick<Project, 'nodes'>): Record<string, AskedValue> {
+  const targets = new Set(found.map((f) => f.target.id));
+  const open: Record<string, unknown> = { ...asked };
+  for (const spec of script.asks ?? []) {
+    const v = asked[spec.key];
+    if (spec.ask !== 'layers' || !Array.isArray(v)) continue;
+    open[spec.key] = (v as string[]).flatMap((id) => {
+      if (targets.has(id)) return [id];
+      const inside: string[] = [];
+      const n = findNode(project.nodes, id);
+      if (n?.children) walk(n.children, (c) => { if (targets.has(c.id)) inside.push(c.id); });
+      return inside;
+    });
+  }
+  return cleanAsked(script.asks ?? [], open, targets);
+}
+
+/** A script's asks, one after another in the ask panel (null: cancelled). */
+async function askScript(script: PolishScript, found: Found[], project: Pick<Project, 'nodes'>): Promise<Record<string, AskedValue> | null> {
+  const specs = script.asks ?? [];
+  const asked: Record<string, AskedValue> = {};
+  const marks: AskMark[] = [];
+  for (const [k, spec] of specs.entries()) {
+    const a = await askUser(script.name, askRequestOf(spec, [], k + 1, specs.length, marks.slice()));
+    if (!a) return null;
+    const v = answerValue(spec, a);
+    if (v === undefined) { if (spec.optional) continue; return null; }
+    asked[spec.key] = v;
+    marks.push(markOf(spec, v));
+  }
+  return checkAsked(script, asked, found, project);
+}
+
+/** A script that asks: the questions first (the menu closes), then the run, as one undo step. Cancel runs nothing. */
+async function runPolishAsking(id: string, script: PolishScript): Promise<void> {
+  const s = getState();
+  const lasso = activeLasso();
+  if (!lasso) return;
+  if (script.custom && !script.custom.approved) { setUi({ scriptEditor: id, polishMenu: false }); return; }
+  const all = polishTargets(lasso);
+  const prep = prepare(script, all);
+  if (!prep.found.length && !script.makes) { showToast(polishLeftOut(script) || 'Nothing to polish here: no visible, unlocked shapes or text.'); return; }
+  setUi({ polishMenu: false });
+  const asked = await askScript(script, all, s.project);
+  if (!asked) return;
+  const changedMeanwhile = () => getState().project !== s.project || getState().time !== s.time;
+  if (changedMeanwhile()) { showToast(`${script.name}: the drawing changed while it asked. Run it again.`); return; }
+  const input: PolishInput = { lasso, targets: prep.found.map((f) => f.target), values: polishValues(id), unit: screenUnit(), size: 1, background: s.project.background, asked };
+  const r = await runCustom(script, input);
+  if (!r.ok) { customError(script, r); return; }
+  if (changedMeanwhile()) { showToast(`${script.name}: the drawing changed while it ran. Run it again.`); return; }
+  commitPolish(id, script, prep.fold(r.result), all, s);
+}
+
 // Told the id of every script or recipe run from the editor (the Polish menu's Recent group);
 // not the plot export's tidy-ups.
 const runListeners = new Set<(id: string) => void>();
@@ -466,6 +533,7 @@ export function runPolish(id: string): void {
   const script = polishScript(id);
   if (!lasso || !script) return;
   if (polishScope() === 'selection' && !s.selectedIds.length) { showToast('Select the layers to polish first (or choose Whole drawing).'); return; }
+  if (script.asks?.length) { void runPolishAsking(id, script); return; }
   if (script.custom) { void runPolishCustom(id, script); return; }
   const all = polishTargets(lasso);
   const prep = prepare(script, all);
@@ -555,7 +623,7 @@ function runStepsOn(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso
 }
 
 /** Like runStepsOn, for recipes with custom scripts (they run in a sandbox). Stops at the first error. */
-async function runStepsOnAsync(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso, t: number): Promise<{ error: string; line?: number; script: PolishScript } | null> {
+async function runStepsOnAsync(p: { nodes: SceneNode[] }, steps: RecipeStep[], lasso: Lasso, t: number): Promise<{ error: string; line?: number; script: PolishScript; cancelled?: boolean } | null> {
   const s = getState();
   const inside = insideGroupOf(s);
   const scope = polishScope();
@@ -565,14 +633,22 @@ async function runStepsOnAsync(p: { nodes: SceneNode[] }, steps: RecipeStep[], l
     if (!script) continue;
     const found = collectTargets({ ...s.project, nodes: p.nodes }, t, { inside, only, box: scope === 'lasso' ? lassoBox(lasso) : null, text: true, compound: true });
     const prep = prepare(script, found);
-    const r = await runCustom(script, { lasso, targets: prep.found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background });
+    // A script that asks asks now (the recipe's steps before it are not shown yet).
+    let asked: Record<string, AskedValue> | undefined;
+    if (script.asks?.length) {
+      const got = await askScript(script, found, p);
+      if (!got) return { error: 'Cancelled.', script, cancelled: true };
+      asked = got;
+    }
+    const r = await runCustom(script, { lasso, targets: prep.found.map((f) => f.target), values: st.values, unit: screenUnit(), size: 1, background: s.project.background, ...(asked ? { asked } : {}) });
     if (!r.ok) return { ...r, script };
     applyToProject(p, prep.fold(r.result), found, t, script.name);
   }
   return null;
 }
 
-const hasCustom = (recipe: PolishRecipe) => recipe.steps.some((st) => !!polishScript(st.script)?.custom);
+/** Recipes that run asynchronously: custom scripts (in their sandbox) or scripts that ask first. */
+const hasCustom = (recipe: PolishRecipe) => recipe.steps.some((st) => { const sc = polishScript(st.script); return !!sc?.custom || !!sc?.asks?.length; });
 
 /**
  * What a recipe would do, for the menu's preview: its steps run on a copy, and what changed is
@@ -640,7 +716,7 @@ async function runRecipeAsync(recipe: PolishRecipe, lasso: Lasso): Promise<void>
   const raw = JSON.stringify(copy.nodes);
   setUi({ polishMenu: false });
   const err = await runStepsOnAsync(copy, recipe.steps, lasso, s.time);
-  if (err) { customError(err.script, err); return; }
+  if (err) { if (!err.cancelled) customError(err.script, err); return; }
   ran(recipe.id);
   const rec = getState().polishRecording;
   if (rec) setUi({ polishRecording: [...rec, ...structuredClone(recipe.steps)] });
@@ -663,7 +739,7 @@ async function runRecipeAsync(recipe: PolishRecipe, lasso: Lasso): Promise<void>
  * (a motion recipe's copy, not the editor's project) at time t, and says what it made and changed.
  * Shapes with holes go to the script as it takes them; custom scripts run in their sandbox.
  */
-export async function polishStepOn(p: Project, scriptId: string, values: Record<string, number | boolean | string>, ids: string[], t: number): Promise<{ made: string[]; changed: string[]; note?: string } | { error: string }> {
+export async function polishStepOn(p: Project, scriptId: string, values: Record<string, number | boolean | string>, ids: string[], t: number, asked?: Record<string, AskedValue>): Promise<{ made: string[]; changed: string[]; note?: string } | { error: string }> {
   // A polish recipe: its steps in a row, each on what the one before made (or the same layers).
   if (isRecipeId(scriptId)) {
     const recipe = knownRecipe(scriptId);
@@ -687,7 +763,7 @@ export async function polishStepOn(p: Project, scriptId: string, values: Record<
   const pts = prep.found.flatMap((f) => (f.target.parts ?? [f.target.shape]).flatMap((r) => r.points));
   const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
   const area = pts.length ? { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) } : { x: 0, y: 0, width: p.width, height: p.height };
-  const input: PolishInput = { lasso: EVERYWHERE, targets: prep.found.map((f) => f.target), values, unit: screenUnit(), size: 1, background: p.background, area };
+  const input: PolishInput = { lasso: EVERYWHERE, targets: prep.found.map((f) => f.target), values, unit: screenUnit(), size: 1, background: p.background, area, ...(asked && script.asks?.length ? { asked: checkAsked(script, asked, found, p) } : {}) };
   let result: PolishResult;
   if (script.custom) {
     const r = await runCustom(script, input);

@@ -128,8 +128,10 @@ function givenLines(values: Record<string, number | boolean | string>): [Vec, Ve
 export const slice: PolishScript = {
   id: 'slice',
   name: 'Slice',
-  tip: 'Cuts shapes (or a whole group, holes and all) in two along a straight line, each part its own layer, all in one new group: ready to slide apart',
+  tip: 'Cuts shapes (or a whole group, holes and all) along lines you drag (or one at the Angle and Position set), each part its own layer, all in one new group: ready to slide apart',
   parts: 'whole',
+  // Your cuts first; skip to cut once at Angle and Position.
+  asks: [{ key: 'cuts', ask: 'line', many: true, optional: true, label: 'Cuts', text: 'Drag where to cut; drag again for more cuts. Skip to cut once at the Angle and Position set.' }],
   settings: [
     { key: 'angle', label: 'Angle', kind: 'number', unit: '°', min: -90, max: 90, default: 30, tip: 'Which way the cut runs: 0 level, 90 upright, in between slanted (a slanted cut lets the top part slide off)' },
     { key: 'position', label: 'Position', kind: 'number', unit: '', min: -100, max: 100, default: 0, tip: 'Where the cut is: 0 through the middle, towards −100 or 100 nearer one side' },
@@ -141,8 +143,11 @@ export const slice: PolishScript = {
     const shapes = input.targets.filter((t) => t.kind !== 'text' && t.shape.points.length >= 3 && (t.shape.closed || t.filled));
     if (!shapes.length) { res.note = 'Lasso or select at least one filled or closed shape.'; return res; }
     const gap = val('gap') * (input.size ?? 1);
-    // The cuts: the lines a recipe asked for, else one through the middle at Angle, moved by Position.
-    const cuts: { m: Vec; n: Vec }[] = givenLines(input.values).map(([a, b]) => { const d = h.norm(h.sub(b, a)); return { m: a, n: { x: -d.y, y: d.x } }; });
+    // The cuts: the lines you dragged (its ask), else lines a recipe gave as values, else one through
+    // the middle at Angle, moved by Position.
+    const dragged = Array.isArray(input.asked?.cuts) ? (input.asked!.cuts as [Vec, Vec][]) : [];
+    const lines = dragged.length ? dragged : givenLines(input.values);
+    const cuts: { m: Vec; n: Vec }[] = lines.filter(([a, b]) => h.dist(a, b) > 1e-6).map(([a, b]) => { const d = h.norm(h.sub(b, a)); return { m: a, n: { x: -d.y, y: d.x } }; });
     if (!cuts.length) {
       const reg = h.region({ ...input, targets: shapes as never });
       const a = (-val('angle') * Math.PI) / 180;

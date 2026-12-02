@@ -14,7 +14,7 @@ import type { PolishRecipe } from '../core/polish/recipes';
 import { newId } from '../core/ids';
 import type { Lasso, PolishScript } from '../core/polish';
 import { getState, setUi, showToast, useEditor } from '../state/store';
-import { activeLasso, customPreview, onPolishRun, polishLeftOut, polishPreview, polishScope, polishSetting as polishSettingNow, polishTargets, polishValues, recipePreview, runPolish, runRecipe, setPolishValue, toggleRecording } from '../state/polish';
+import { activeLasso, customPreview, onPolishRun, polishLeftOut, polishPreview, polishScope, polishSetting as polishSettingNow, polishTargets, polishValues, recipePreview, runPolish, runRecipe, setPolishValue, toggleRecording, asksFirst } from '../state/polish';
 import { MAX_POLISH_TOOLS, POLISH_TOOL_ICONS, currentPolishTool, getPolishTools, movePolishTool, polishToolById, removePolishTool, updatePolishTool, usePolishTools } from '../state/polishTools';
 import type { PolishTool, PolishToolIcon } from '../state/polishTools';
 import { settingValue } from '../core/polish';
@@ -448,6 +448,7 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow, editing =
           ) : (
             <>
               {shown === id && slow.has(id) && <span className="polish-slow">Run to see</span>}
+              {shown === id && !recipe && asksFirst(polishScript(id)) && <span className="polish-slow" title="It asks you something (a point, a line, layers) when you run it, so it can't be previewed before">Asks first</span>}
               <button type="button" className="btn-chip small on" onClick={() => (recipe ? runRecipe(recipe) : runPolish(id))}>Run</button>
             </>
           )}

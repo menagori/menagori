@@ -908,6 +908,14 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .recipe-ask-point circle { fill: rgba(124, 58, 237, 0.15); stroke: #7c3aed; stroke-width: 2; }
 .recipe-ask-point path, .recipe-ask-line { stroke: #7c3aed; stroke-width: 2; fill: none; stroke-linecap: round; }
 .recipe-ask-line { stroke-dasharray: 6 4; }
+.recipe-ask-line path { stroke: #7c3aed; stroke-width: 2; fill: none; stroke-linecap: round; stroke-dasharray: 6 4; }
+.recipe-ask-layer.picking { cursor: pointer; }
+.recipe-ask-box { fill: none; stroke: #7c3aed; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.recipe-ask-box.on { fill: rgba(124, 58, 237, 0.08); stroke-dasharray: none; }
+.recipe-ask-earlier { opacity: 0.55; }
+.recipe-ask-svg text { fill: #7c3aed; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.recipe-ask-progress { font-weight: 400; color: var(--text-2); }
+.recipe-ask-label { align-self: flex-start; padding: 1px 6px; border-radius: 4px; background: rgba(124, 58, 237, 0.12); color: #7c3aed; font-size: 11.5px; font-weight: 600; }
 /* Settings → Motion recipes (ui/MotionRecipeSettings.tsx). */
 .recipe-preview { display: block; width: 100%; max-width: 300px; height: auto; margin: 2px 0 6px; border: 1px solid var(--border, #e7e5e4); border-radius: 6px; background: #fff; }
 .recipe-preview.small { max-width: 150px; margin: 0; flex: none; }
