@@ -13,10 +13,13 @@ import type { PathPoint } from './types';
 export type CombineOp = 'join' | 'cut' | 'overlap' | 'exclude' | 'split';
 
 /** One result layer: the regions it is made of, and the shape whose look it takes. */
-export interface CombinePiece {
-  regions: Region[];
+export interface CombinePiece<R extends Member = Region> {
+  regions: R[];
   from: string;
 }
+
+/** Anything that knows which shapes it is inside of (a polygon region or a shape-builder face). */
+export interface Member { members: string[] }
 
 /**
  * Which regions each result is made of. `order` lists the shape ids bottom first.
@@ -27,12 +30,12 @@ export interface CombinePiece {
  * - split: every region its own layer, with the look of the topmost shape over it
  * Empty when nothing would be left.
  */
-export function combinePieces(regions: Region[], order: string[], op: CombineOp): CombinePiece[] {
+export function combinePieces<R extends Member>(regions: R[], order: string[], op: CombineOp): CombinePiece<R>[] {
   if (order.length < 2 || !regions.length) return [];
   const top = order[order.length - 1], back = order[0];
   const z = (id: string) => order.indexOf(id);
-  const topOf = (r: Region) => r.members.reduce((a, b) => (z(b) > z(a) ? b : a));
-  const one = (keep: Region[], from: string): CombinePiece[] => (keep.length ? [{ regions: keep, from }] : []);
+  const topOf = (r: R) => r.members.reduce((a, b) => (z(b) > z(a) ? b : a));
+  const one = (keep: R[], from: string): CombinePiece<R>[] => (keep.length ? [{ regions: keep, from }] : []);
   switch (op) {
     case 'join': return one(regions, top);
     case 'cut': return one(regions.filter((r) => r.members.length === 1 && r.members[0] === back), back);
@@ -43,8 +46,8 @@ export function combinePieces(regions: Region[], order: string[], op: CombineOp)
 }
 
 /** Region indexes a combine keeps (for the hover preview). */
-export function keptRegions(regions: Region[], order: string[], op: CombineOp): Set<number> {
-  const kept = new Set<Region>(combinePieces(regions, order, op).flatMap((p) => p.regions));
+export function keptRegions<R extends Member>(regions: R[], order: string[], op: CombineOp): Set<number> {
+  const kept = new Set<R>(combinePieces(regions, order, op).flatMap((p) => p.regions));
   return new Set(regions.map((r, i) => (kept.has(r) ? i : -1)).filter((i) => i >= 0));
 }
 

@@ -13,9 +13,16 @@ import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
 import { activeAssistantOf, insideGroupOf, pencilOnGrid, phaseOf } from '../state/store';
 import { isStill } from '../core/projectMode';
 import { lookupNode, walk } from '../core/tree';
+import { parseSubpaths } from '../core/pathPoints';
 import { nodeReduction } from '../core/keyReduce';
 import { inputView } from '../core/generators';
 import { physicsSettings } from '../core/physics/settings';
+
+/** The selected layer is path data of several parts (an imported icon, a shape with a hole). */
+function severalParts(s: EditorState): boolean {
+  const n = s.selectedId ? lookupNode(s.project.nodes, s.selectedId) : null;
+  return !!n && n.type === 'path' && !n.geom.points && !!n.geom.d && (parseSubpaths(n.geom.d)?.length ?? 0) > 1;
+}
 
 export interface StepCtx {
   /** Editor state when this step started. */
@@ -591,6 +598,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Click a single region to split it off as its own shape; Alt-drag removes regions. Press **Next** when done.', target: 'svg.artboard' },
       { text: 'For the usual cases there are one-click buttons in the bar: **Join**, **Cut away**, **Keep overlap**, **Remove overlap** and **Split into pieces**. With two overlapping shapes selected, hover one to see what stays, click to do it. Press **Next**.', target: '.opt-combine' },
       { text: 'One more: **Grow / shrink…** in **Properties → Shape** (or the right-click menu) makes an outline bigger or smaller all round, as a new layer behind it if you like (a sticker outline). Open it, or press **Next**.', target: '#grow-shrink', optional: true, done: (s) => !!s.growOpen },
+      { text: 'A result with a hole, or an imported icon, is one shape made of several pieces. To edit the points of each piece, right-click it → **Separate parts**: every piece becomes its own layer, holes stay with their piece. Press **Next**.', target: 'svg.artboard', optional: true },
     ],
   },
   {
@@ -896,6 +904,7 @@ export const TIPS: Tip[] = [
   { id: 'area', lesson: 'area', text: 'The Drawing area limits the Pencil, Pen, Shapes and Erase to a lasso you draw. A two-minute tour?', when: (s, p) => s.tool === 'area' && p.tool !== 'area' },
   { id: 'extend', lesson: 'extend', text: 'Extend grows a line to the next crossing; Shorten cuts it back (Alt switches). A one-minute tour?', when: (s, p) => s.tool === 'extend' && p.tool !== 'extend' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
+  { id: 'separate', lesson: 'builder', text: 'This shape is made of several pieces: it resizes and turns as one. Right-click → Separate parts makes each piece its own layer, with points you can edit.', when: (s, p) => s.selectedId !== p.selectedId && severalParts(s) },
   { id: 'two', lesson: 'morph', text: 'Two shapes selected: you can morph one into the other.', when: (s, p) => s.selectedIds.length === 2 && p.selectedIds.length !== 2 },
   { id: 'key', lesson: 'tweens', text: 'You keyed a property. Want the full keyframe walkthrough?', when: (s, p) => totalKeys(s) > totalKeys(p) && s.selectedEffect == null && !anyNewEffect(s, p) },
   { id: 'effect', lesson: 'effects', text: 'Effects can be stretched, moved and stacked.', when: (s, p) => anyNewEffect(s, p) },

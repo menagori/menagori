@@ -25,6 +25,7 @@
     "showcases:motion-scripts": "tsx src/showcases/makeMotionScriptsShowcase.ts examples"
   },
   "dependencies": {
+    "path-bool": "1.0.4",
     "planck": "1.5.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

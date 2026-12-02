@@ -58,7 +58,6 @@ import { applyBuilder, computeBuilder } from './builder';
 import { addDrawn, duplicateInPlace, eraseSweep, nextAssistant, previousAssistant, setDrawArea, setMirror, setToolOptions, styleFromLayer } from '../state/actions';
 import type { BuilderState } from './builder';
 import { keptRegions } from '../core/combine';
-import { ringsToD } from '../core/arrangement';
 import { sizeDetached } from '../core/size';
 import { isPolishTool } from '../state/polishTools';
 import { arcRun, bendCurve, bendRun, bendSnaps, reshapeArcs, sagitta, segmentArc, sweepThrough } from '../core/arcEdit';
@@ -498,7 +497,7 @@ export function Canvas() {
     if (node && sizeDetached(node)) { showToast('Its Width / Height is animated (or zero), so its points can’t be edited. Remove those keyframes or give it a size first.'); return; }
     if (!node || node.geom.points || node.type === 'group') return;
     if (ensureEditablePoints(structuredClone(node))) editNode(selectedId, (n) => ensureEditablePoints(n));
-    else showToast('This layer can’t be edited as points yet (text, and paths made of several parts).');
+    else showToast('This layer can’t be edited as points: text can’t, and a path of several parts needs right-click → Separate parts first.');
   }, [tool, selectedId]);
 
   // Shape builder: cut the selected shapes into regions whenever they change.
@@ -2091,7 +2090,7 @@ export function Canvas() {
               <path
                 key={i}
                 data-region={i}
-                d={ringsToD(r.rings)}
+                d={r.d}
                 className={`region${picked?.ids.includes(i) ? (picked.remove ? ' removing' : ' picked') : ''}${combineKept ? (combineKept.has(i) ? ' keep' : ' drop') : ''}`}
                 strokeWidth={1 / scale}
               />

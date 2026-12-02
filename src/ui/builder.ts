@@ -1,24 +1,29 @@
-// Shape builder: reads the selected shapes from the canvas, cuts them into regions,
-// and turns the regions you drag across into one new shape (or removes them with Alt).
+// Shape builder: reads the selected shapes from the canvas, cuts them into regions
+// (core/shapeBuilder.ts, on real curves), and turns the regions you drag across into one new
+// shape (or removes them with Alt).
 
 import { addInto } from '../core/groups';
-import type { InputShape, Region } from '../core/arrangement';
-import { buildRegions, mergeRegions } from '../core/arrangement';
-import { combinePieces, tidyRing } from '../core/combine';
+import { arrange } from '../core/shapeBuilder';
+import type { Arrangement, BoolShape, Face } from '../core/shapeBuilder';
+import { combinePieces } from '../core/combine';
 import type { CombineOp } from '../core/combine';
 import { animatedProps, resolveProps } from '../core/interpolate';
 import { mapGradient } from '../core/gradient';
-import { pointsToD } from '../core/pathPoints';
+import { parseSubpaths } from '../core/pathPoints';
 import { pathNode } from '../core/shapes';
+import { transformD } from '../core/transformGeom';
 import { findNode, removeNode, walk, lookupNode } from '../core/tree';
-import type { SceneNode, Vec } from '../core/types';
+import type { SceneNode } from '../core/types';
 import { defaultBase } from '../core/types';
 import { newId } from '../core/ids';
 import { edit, getState, insideGroupOf, setUi, showToast } from '../state/store';
 import { artboardEl, nodeEl } from './measure';
 
 export interface BuilderState {
-  regions: Region[];
+  /** The regions, each with the shapes it is inside of. */
+  regions: Face[];
+  /** Joins regions back into outlines. */
+  arrangement?: Arrangement;
   /** Each shape's own coordinates → artboard (results are drawn on the artboard; gradients are mapped by it). */
   mats?: Map<string, DOMMatrix>;
   /** Selected shape ids that take part, in paint order (bottom first). */
@@ -29,23 +34,40 @@ export interface BuilderState {
 
 function shapeElement(id: string): SVGGeometryElement | null {
   const g = nodeEl(id);
-  return (g?.querySelector(':scope > path, :scope > rect, :scope > ellipse, :scope > g > path, :scope > g > rect, :scope > g > ellipse') as SVGGeometryElement | null) ?? null;
+  return (g?.querySelector(':scope > path, :scope > rect, :scope > ellipse, :scope > circle, :scope > g > path, :scope > g > rect, :scope > g > ellipse, :scope > g > circle') as SVGGeometryElement | null) ?? null;
 }
 
-/** The outline of a layer as a polygon in artboard coordinates (curves sampled finely). */
-function flatten(node: SceneNode, el: SVGGeometryElement, root: SVGSVGElement, mats?: Map<string, DOMMatrix>): Vec[] | null {
+/** The outline an element draws, as path data in its own coordinates (null when it draws none). */
+function elementD(el: SVGGeometryElement): string | null {
+  const n = (name: string) => parseFloat(el.getAttribute(name) ?? '0') || 0;
+  switch (el.localName) {
+    case 'path': return el.getAttribute('d');
+    case 'rect': {
+      const x = n('x'), y = n('y'), w = n('width'), h = n('height');
+      if (!(w > 0 && h > 0)) return null;
+      let rx = el.hasAttribute('rx') ? n('rx') : n('ry'), ry = el.hasAttribute('ry') ? n('ry') : rx;
+      rx = Math.min(rx, w / 2); ry = Math.min(ry, h / 2);
+      if (!(rx > 0 && ry > 0)) return `M${x} ${y} H${x + w} V${y + h} H${x} Z`;
+      return `M${x + rx} ${y} H${x + w - rx} A${rx} ${ry} 0 0 1 ${x + w} ${y + ry} V${y + h - ry} A${rx} ${ry} 0 0 1 ${x + w - rx} ${y + h} H${x + rx} A${rx} ${ry} 0 0 1 ${x} ${y + h - ry} V${y + ry} A${rx} ${ry} 0 0 1 ${x + rx} ${y} Z`;
+    }
+    case 'ellipse':
+    case 'circle': {
+      const cx = n('cx'), cy = n('cy');
+      const rx = el.localName === 'circle' ? n('r') : n('rx'), ry = el.localName === 'circle' ? n('r') : n('ry');
+      if (!(rx > 0 && ry > 0)) return null;
+      return `M${cx + rx} ${cy} A${rx} ${ry} 0 1 1 ${cx - rx} ${cy} A${rx} ${ry} 0 1 1 ${cx + rx} ${cy} Z`;
+    }
+  }
+  return null;
+}
+
+/** The filled outline of a layer as path data in artboard coordinates (every part, holes too). */
+function outlineD(node: SceneNode, el: SVGGeometryElement, root: SVGSVGElement, mats?: Map<string, DOMMatrix>): string | null {
   const m = root.getScreenCTM()?.inverse().multiply(el.getScreenCTM()!);
   if (!m) return null;
   mats?.set(node.id, m);
-  const map = (x: number, y: number) => { const q = new DOMPoint(x, y).matrixTransform(m); return { x: q.x, y: q.y }; };
-  const pts = node.geom.points;
-  if (pts && !node.tracks.shape?.length && pts.every((p) => !p.in && !p.out && !p.radius)) return pts.map((p) => map(p.x, p.y));
-  const total = el.getTotalLength();
-  if (!(total > 0)) return null;
-  const n = Math.min(1500, Math.max(32, Math.ceil(total / 1.5)));
-  const ring: Vec[] = [];
-  for (let i = 0; i < n; i++) { const p = el.getPointAtLength((total * i) / n); ring.push(map(p.x, p.y)); }
-  return ring;
+  const d = elementD(el);
+  return d ? transformD(d, [m.a, m.b, m.c, m.d, m.e, m.f], true) : null;
 }
 
 /** Regions of the current selection (needs at least two closed shapes). */
@@ -55,7 +77,7 @@ export function computeBuilder(): BuilderState {
   if (!root) return { regions: [], shapeIds: [], message: 'Canvas not ready.' };
   const order: string[] = [];
   root.querySelectorAll('[data-node-id]').forEach((el) => order.push(el.getAttribute('data-node-id')!));
-  const shapes: InputShape[] = [];
+  const shapes: BoolShape[] = [];
   const ids: string[] = [];
   const mats = new Map<string, DOMMatrix>();
   for (const id of s.selectedIds.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
@@ -63,31 +85,38 @@ export function computeBuilder(): BuilderState {
     if (!node || node.hidden || node.type === 'group' || node.type === 'text') continue;
     if (node.geom.points && !node.geom.closed) continue;
     const el = shapeElement(id);
-    const ring = el ? flatten(node, el, root, mats) : null;
-    if (ring && ring.length >= 3) { shapes.push({ id, ring }); ids.push(id); }
+    const d = el ? outlineD(node, el, root, mats) : null;
+    if (d) { shapes.push({ id, d }); ids.push(id); }
   }
   if (shapes.length < 2) return { regions: [], shapeIds: ids, message: 'Select two or more overlapping closed shapes (Shift-click), then use the shape builder.' };
-  const regions = buildRegions(shapes);
-  return { regions, shapeIds: ids, mats, message: regions.length ? undefined : 'These shapes do not overlap.' };
+  let arrangement: Arrangement;
+  try { arrangement = arrange(shapes); } catch (err) {
+    console.warn('Shape builder could not cut these shapes', err);
+    return { regions: [], shapeIds: ids, message: 'The shape builder could not work these shapes out. Try fewer shapes at a time.' };
+  }
+  const regions = arrangement.faces;
+  return { regions, arrangement, shapeIds: ids, mats, message: regions.length ? undefined : 'These shapes do not overlap.' };
 }
 
 const STYLE_KEYS = ['fill', 'stroke', 'strokeWidth', 'opacity', 'fillOpacity'] as const;
 
-
-function nodeFromRings(rings: Vec[][], name: string, from: SceneNode, mat?: DOMMatrix): SceneNode {
+/** A new layer from path data on the artboard, with the look of `from`. One part becomes an editable shape. */
+function nodeFromD(d: string, name: string, from: SceneNode, mat?: DOMMatrix): SceneNode | null {
+  const parts = parseSubpaths(d);
+  if (!parts?.length) return null;
   const style: Partial<SceneNode['base']> = {};
   for (const k of STYLE_KEYS) (style as Record<string, unknown>)[k] = from.base[k];
   // A gradient fill comes along, moved from the shape's own coordinates onto the artboard (as it looks now).
   const g = resolveProps(from, getState().time).fillGradient;
   if (g && mat) style.fillGradient = mapGradient(g, (p) => { const q = new DOMPoint(p.x, p.y).matrixTransform(mat); return { x: q.x, y: q.y }; });
-  if (rings.length === 1) return pathNode(name, tidyRing(rings[0]), true, style);
-  // Several rings (pieces or holes): keep them as one compound outline.
-  const all = rings.flat();
+  if (parts.length === 1) return pathNode(name, parts[0].points, true, style);
+  // Several parts (pieces or holes): keep them as one outline of several parts.
+  const all = parts.flatMap((p) => p.points);
   const xs = all.map((p) => p.x), ys = all.map((p) => p.y);
   return {
     id: newId(), name, type: 'path', base: defaultBase(style),
     anchor: { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 },
-    geom: { d: rings.map((r) => pointsToD(tidyRing(r), true)).join(' ') }, tracks: {},
+    geom: { d }, tracks: {},
   };
 }
 
@@ -98,28 +127,25 @@ function nodeFromRings(rings: Vec[][], name: string, from: SceneNode, mat?: DOMM
  */
 export function applyBuilder(state: BuilderState, picked: number[], remove: boolean): void {
   const pickedSet = new Set(picked);
-  if (!pickedSet.size) return;
+  const A = state.arrangement;
+  if (!pickedSet.size || !A) return;
   const s = getState();
   const z = (id: string) => state.shapeIds.indexOf(id);
-  const topOf = (r: Region) => r.members.reduce((a, b) => (z(b) > z(a) ? b : a));
-  const chosen = state.regions.filter((_, i) => pickedSet.has(i));
-  const rest = state.regions.filter((_, i) => !pickedSet.has(i));
-  const biggest = chosen.reduce((a, b) => (Math.abs(b.area) > Math.abs(a.area) ? b : a));
-  const mergedTop = topOf(biggest);
+  const topOf = (r: Face) => r.members.reduce((a, b) => (z(b) > z(a) ? b : a));
+  const all = state.regions.map((_, i) => i);
+  const chosen = all.filter((i) => pickedSet.has(i));
+  const rest = all.filter((i) => !pickedSet.has(i));
+  const biggest = chosen.reduce((a, b) => (state.regions[b].area > state.regions[a].area ? b : a));
+  const mergedTop = topOf(state.regions[biggest]);
   let shapeNo = 0;
   walk(s.project.nodes, () => { shapeNo++; });
   replaceShapes(state.shapeIds, (originals) => {
     const created: SceneNode[] = [];
+    const add = (n: SceneNode | null) => { if (n) created.push(n); };
     for (const o of originals) {
-      const mine = rest.filter((r) => topOf(r) === o.id);
-      if (mine.length) {
-        const rings = mergeRegions(mine);
-        if (rings.length) created.push(nodeFromRings(rings, o.name, o, state.mats?.get(o.id)));
-      }
-      if (!remove && o.id === mergedTop) {
-        const rings = mergeRegions(chosen);
-        if (rings.length) created.push(nodeFromRings(rings, `Shape ${++shapeNo}`, o, state.mats?.get(o.id)));
-      }
+      const mine = rest.filter((i) => topOf(state.regions[i]) === o.id);
+      if (mine.length) { const d = A.merge(mine); if (d) add(nodeFromD(d, o.name, o, state.mats?.get(o.id))); }
+      if (!remove && o.id === mergedTop) { const d = A.merge(chosen); if (d) add(nodeFromD(d, `Shape ${++shapeNo}`, o, state.mats?.get(o.id))); }
     }
     return created;
   });
@@ -171,8 +197,9 @@ export function combineSelection(op: CombineOp): void {
     const made: { n: SceneNode; z: number }[] = [];
     for (const piece of pieces) {
       const from = byId.get(piece.from) ?? originals[originals.length - 1];
-      const rings = mergeRegions(piece.regions);
-      if (rings.length) made.push({ n: nodeFromRings(rings, op === 'cut' ? from.name : `Shape ${++shapeNo}`, from, b.mats?.get(from.id)), z: originals.indexOf(from) });
+      const d = b.arrangement!.merge(piece.regions.map((r) => b.regions.indexOf(r)));
+      const n = d ? nodeFromD(d, op === 'cut' ? from.name : `Shape ${++shapeNo}`, from, b.mats?.get(from.id)) : null;
+      if (n) made.push({ n, z: originals.indexOf(from) });
     }
     // Pieces keep the paint order of the shapes they look like (sort is stable).
     return made.sort((a, b) => a.z - b.z).map((x) => x.n);

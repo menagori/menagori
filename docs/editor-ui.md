@@ -168,7 +168,7 @@ limit) stays visible as `.opt-editing` text.
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
 | R | Shapes (rect, ellipse, polygon, star, line, arrow, Velori logo) | `core/shapes.ts` |
 | T | Text | `Canvas.tsx`, Text section |
-| M | Shape builder: drag across regions, or the one-click combine buttons in its bar (see below) | `ui/builder.ts`, `core/arrangement.ts`, `core/combine.ts` |
+| M | Shape builder: drag across regions, or the one-click combine buttons in its bar (see below) | `ui/builder.ts`, `core/shapeBuilder.ts` (path-bool), `core/combine.ts` |
 | L | Low-poly. **L again** switches Connect ⇄ Move (`toolOptions.lpMode`, handled in the overlay's capture key listener before the tool keys) | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
 | ⇧1 … ⇧5 | Polish tools: a script or recipe as a tool of its own (`ptool1`…`ptool5`, after Polish; `useAllTools()`), see [polish.md](polish.md) → Polish tools | `state/polishTools.ts`, `PolishOverlay.tsx` |
 | Q | Polish: lasso + clean-up scripts, see [polish.md](polish.md) | `PolishOverlay.tsx`, `state/polish.ts`, `core/polish/` |
@@ -228,6 +228,19 @@ limit) stays visible as `.opt-editing` text.
   (one undo step, results where the lowest original was or inside the entered group, still
   shapes made at the playhead, toast when animations are lost). Results with holes or several
   parts are one compound path (`geom.d`), like the drag builder's.
+- **Shape builder geometry** (`core/shapeBuilder.ts`) runs on the
+  [path-bool](https://github.com/r-flash/PathBool.js) library, on real curves: `computeBuilder()`
+  reads each selected shape's outline as the canvas draws it (`<path d>`, or a `<rect>` /
+  `<ellipse>` / `<circle>` written as path data), every part and hole, moved onto the artboard
+  with its screen matrix (`transformD`, all parts closed), and `arrange(shapes)` cuts them into
+  faces (`Face`: path data, `members`, `area`; slivers under 0.5 units² left out). `merge(indexes)`
+  joins faces into one outline (holes run against their outsides, so the nonzero rule shows them).
+  Results keep the curves: a rectangle joined with a circle keeps a round side, exactly. A result
+  of one part becomes a points path; several parts stay path data. Which inputs cover a face
+  comes from the library's internal face flags: the version is **pinned exactly** (`1.0.4`), and
+  `shapeBuilder.test.ts` fails if an upgrade changes them. If the library throws, the bar says it
+  could not work the shapes out. Erase, the drawing area, bridges and Grow / shrink still use the
+  polygon arrangement in `core/arrangement.ts` (they cut with lines and offsets).
 - **Grow / shrink** (`ui/GrowPanel.tsx`, opened by `openGrow()` from the `#grow-shrink` chip in
   Properties → Shape or the right-click menu; `EditorState.growOpen` is where it shows). Every
   change calls `growPreview(opts)` (`state/actions.ts`): the first call is `beginGesture()`, each

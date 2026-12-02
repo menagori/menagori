@@ -63,7 +63,8 @@ import { mirrorDrawing } from '../core/mirror';
 import { buildRepeat, pathPolyline, repeatPlacements } from '../core/repeat';
 import type { RepeatOptions } from '../core/repeat';
 import { clipToArea, hasArea } from '../core/drawArea';
-import { pointsToD } from '../core/pathPoints';
+import { parseSubpaths, pointsToD } from '../core/pathPoints';
+import { splitPieces } from '../core/shapeBuilder';
 import type { LayerStyle, StylePart } from '../core/style';
 import { fitPlan } from '../core/contentBox';
 import { activeAssistantOf, beginGesture, edit, nameNextStep, getState, insideGroupOf, setPhase, undo, hydrateReferences, replaceProject, saveCurrentToLibrary, setCanvasPrefs, setTime, setUi, showToast } from './store';
@@ -1962,6 +1963,42 @@ export function outlineStrokeSelection(): void {
   if (!made.length) { showToast('Nothing to outline: the selected layers have no visible stroke.'); return; }
   setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedPoints: [], selectedKeys: [] });
   showToast(made.length > 1 ? `${made.length} strokes turned into shapes.` : 'Stroke turned into a shape.');
+}
+
+/**
+ * Separate parts: each selected shape made of several pieces (an imported icon, a shape-builder
+ * result) becomes one layer per piece, at its place in the layer list. Holes stay with the piece
+ * they are in; a piece of one part becomes a shape whose points can be edited. Everything else
+ * (look, animation, pivot) is copied to every piece, so nothing changes on screen.
+ */
+export function separatePartsSelection(): void {
+  const st = getState();
+  const made: string[] = [];
+  let animated = false;
+  edit((p) => {
+    for (const id of st.selectedIds) {
+      const n = findNode(p.nodes, id);
+      if (!n || n.type !== 'path' || n.geom.points || !n.geom.d) continue;
+      if (n.tracks.pathData?.length || n.tracks.shape?.length || n.geom.dFrames) { animated = true; continue; }
+      const pieces = splitPieces(n.geom.d);
+      const list = siblingList(p.nodes, n.id);
+      if (pieces.length < 2 || !list) continue;
+      const layers = pieces.map((d, i): SceneNode => {
+        const c = structuredClone(n);
+        c.id = i === 0 ? n.id : newId();
+        c.name = `${n.name} ${i + 1}`;
+        delete c.named;
+        const parts = parseSubpaths(d);
+        const one = parts?.length === 1 ? parts[0] : null;
+        c.geom = { ...(one ? { points: one.points, closed: one.closed } : { d }), ...(n.geom.transform ? { transform: n.geom.transform } : {}) };
+        return c;
+      });
+      list.splice(list.findIndex((x) => x.id === n.id), 1, ...layers);
+      made.push(...layers.map((l) => l.id));
+    }
+  }, { label: 'Separated parts' });
+  if (!made.length) { showToast(animated ? 'Shapes with an animated outline can’t be separated.' : 'Nothing to separate: select a shape made of several pieces.'); return; }
+  setUi({ selectedIds: made, selectedId: made[made.length - 1], selectedPoints: [], selectedKeys: [] });
 }
 
 /**

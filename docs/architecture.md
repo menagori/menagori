@@ -29,7 +29,13 @@ write keyframes.
   rings round by how deeply they are nested (`core/fillRule.ts` `evenOddAsNonzero`; the data is
   left exactly as it was when nothing needs turning). Rings that cross each other can't be
   matched that way and stay as they are. Polish: [polish.md](polish.md) → Shapes with several
-  parts or holes.
+  parts or holes. They can't be edited point by point, but they resize, turn, flip and mirror:
+  `transformGeometry` moves every point and handle of every part (`transformD` in
+  `core/transformGeom.ts`; animated *Outline* keys too), so they stay path data. **Separate
+  parts** (right-click menu, `separatePartsSelection` in `state/actions.ts`) makes one layer per
+  piece (`splitPieces` in `core/shapeBuilder.ts`: each outside with the holes inside it); a piece
+  of one part becomes points. Width / Height (Properties) stay off for them. Plan and what is
+  left: [plans/compound-paths.md](plans/compound-paths.md).
 - **Still or animated** (`Project.mode`, `core/projectMode.ts`). New projects are **stills**
   (`emptyProject()`); the first-run sample is animated. Read the mode with `projectMode(p)` /
   `isStill(p)`: files saved before modes existed have none, and count as animated when

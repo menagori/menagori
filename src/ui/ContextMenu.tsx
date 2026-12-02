@@ -4,7 +4,7 @@ import { makeRig } from '../state/pose';
 import { addForcePoint, bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
 import { useEffect, useRef } from 'react';
 import { walk, lookupNode } from '../core/tree';
-import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, pasteInPlace, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch, copyStyle, pasteStyle, hasCopiedStyle, invertSelection, selectAllLayers, selectSame } from '../state/actions';
+import { maskWithFront, releaseMask, setMask, siblingsOf, outlineStrokeSelection, separatePartsSelection, simplifySelection, arrangeSelection, copySelection, cutSelection, deleteSelectedNode, duplicateSelection, groupSelection, pasteLast, pasteInPlace, toggleHideSelection, toggleLockSelection, ungroupSelection, makePouch, copyStyle, pasteStyle, hasCopiedStyle, invertSelection, selectAllLayers, selectSame } from '../state/actions';
 import { setUi, useEditor } from '../state/store';
 import { flipSelection, joinSelectedPaths, turnSelection } from './measure';
 import { Icon, ICONS } from './Icon';
@@ -94,6 +94,7 @@ export function ContextMenu() {
     'sep',
     { label: 'Join paths', keys: '⌘J', run: joinSelectedPaths, off: nodes.length !== 2 },
     { label: 'Outline stroke', run: outlineStrokeSelection, off: none },
+    { label: 'Separate parts', run: separatePartsSelection, off: !nodes.some((n) => n?.type === 'path' && !n.geom.points && !!n.geom.d) },
     { label: 'Simplify to lines & arcs', run: simplifySelection, off: none },
     { label: 'Grow / shrink…', run: () => openGrow({ x: contextMenu.x, y: contextMenu.y }), off: none },
     'sep',

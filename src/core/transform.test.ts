@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, clipboardLayers, cloneWithNewIds, conjugate, followAnchor, inv, layersFromClipboardText, layersToClipboardText, mul, scaleAbout, transformGeometry } from './transformGeom';
+import { apply, clipboardLayers, cloneWithNewIds, conjugate, flipNode, followAnchor, inv, layersFromClipboardText, layersToClipboardText, mul, scaleAbout, transformGeometry } from './transformGeom';
 import type { Mat } from './transformGeom';
 import { makeShape, pathNode } from './shapes';
-import { rectPoints } from './pathPoints';
+import { parseSubpaths, rectPoints } from './pathPoints';
 import { toggleKeyAt, setPropValue } from './keyframes';
 import type { SceneNode } from './types';
 
@@ -139,4 +139,34 @@ test('clipboard text carries each layer\'s parent matrix (and reads text without
   const bad = JSON.stringify({ 'velori-layers': 1, nodes: [n], parents: [[1, 2, 3]] });
   assert.equal(clipboardLayers(bad)?.parents, undefined);
   assert.equal(clipboardLayers(bad)?.nodes.length, 1);
+});
+
+// A path of several parts (an icon with open parts, like volume-off from Material Design Icons).
+const VOLUME_OFF = 'M12,4L9.91,6.09L12,8.18M4.27,3L3,4.27L7.73,9H3V15H7L12,20V13.27L16.25,17.53C15.58,18.04 14.83,18.46 14,18.7V20.77C15.38,20.45 16.63,19.82 17.68,18.96L19.73,21L21,19.73L12,10.73M19,12C19,12.94 18.8,13.82 18.46,14.64L19.97,16.15C20.62,14.91 21,13.5 21,12C21,7.72 18,4.14 14,3.23V5.29C16.89,6.15 19,8.83 19,12M16.5,12C16.5,10.23 15.5,8.71 14,7.97V10.18L16.45,12.63C16.5,12.43 16.5,12.21 16.5,12Z';
+
+test('resizing a path of several parts moves every part and keeps it path data', () => {
+  const n = pathNode('icon', [], true, {});
+  delete n.geom.points; delete n.geom.closed;
+  n.geom.d = VOLUME_OFF;
+  assert.ok(transformGeometry(n, scaleAbout(10, 5, 0, 0)));
+  assert.equal(n.geom.points, undefined);
+  const parts = parseSubpaths(n.geom.d!)!;
+  assert.equal(parts.length, 4);
+  assert.deepEqual([parts[0].points[0].x, parts[0].points[0].y], [120, 20]);
+  // Curve handles move too, and open parts stay open.
+  assert.ok(parts.some((p) => p.points.some((q) => q.in && q.out)));
+  assert.deepEqual(parts.map((p) => p.closed), [false, false, false, true]);
+});
+
+test('flipping a path of several parts, and its animated outline keys', () => {
+  const n = pathNode('ring', [], true, {});
+  delete n.geom.points; delete n.geom.closed;
+  n.geom.d = 'M0 0 L10 0 L10 10 L0 10 Z M2 2 L2 8 L8 8 L8 2 Z';
+  n.anchor = { x: 5, y: 5 };
+  n.tracks.pathData = [{ id: 'k1', time: 0, value: n.geom.d, easing: 'linear' }, { id: 'k2', time: 1, value: 'M0 0 L20 0 L20 10 L0 10 Z M2 2 L2 8 L8 8 L8 2 Z', easing: 'linear' }];
+  flipNode(n, 'h', 5);
+  const first = parseSubpaths(n.geom.d!)!;
+  assert.deepEqual(first[0].points.map((p) => p.x), [10, 0, 0, 10]);
+  const key = parseSubpaths(String(n.tracks.pathData![1].value))!;
+  assert.deepEqual(key[0].points.map((p) => p.x), [10, -10, -10, 10]);
 });

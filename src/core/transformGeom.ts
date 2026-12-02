@@ -5,6 +5,7 @@ import { mapGradient } from './gradient';
 import { newId } from './ids';
 import { layerLinear } from './stretch';
 import { ensureEditablePoints } from './shapes';
+import { parseSubpaths, pointsToD } from './pathPoints';
 import type { EffectClip, Keyframe, PathPoint, SceneNode, ShapeValue, Vec } from './types';
 import type { Mat2D } from './drawList';
 
@@ -55,6 +56,17 @@ function mapPoint(m: Mat, p: PathPoint): PathPoint {
 const mapShape = (m: Mat, s: ShapeValue): ShapeValue => ({ ...s, points: s.points.map((p) => mapPoint(m, p)) });
 
 /**
+ * Path data (any number of parts, holes too) moved by matrix `m`: every point and handle of every
+ * part, so curves stay exact. Arcs come back as curves. `close`: write every part closed (for
+ * filled outlines whose parts close by themselves). Null when the data can't be read.
+ */
+export function transformD(d: string, m: Mat, close = false): string | null {
+  const parts = parseSubpaths(d);
+  if (!parts) return null;
+  return parts.map((p) => pointsToD(p.points.map((q) => mapPoint(m, q)), close || p.closed)).join(' ');
+}
+
+/**
  * Changes the layer's outline by matrix `m`, given in the layer's geometry coordinates
  * (the coordinates its points are written in). Stroke width and corner radii stay the same.
  * Shapes that cannot be written exactly (rotated ellipses, rects) become editable paths.
@@ -95,6 +107,20 @@ function transformOutline(node: SceneNode, m: Mat): boolean {
     g.x = r3(Math.min(a.x, b.x)); g.y = r3(Math.min(a.y, b.y));
     g.width = r3(Math.abs(b.x - a.x)); g.height = r3(Math.abs(b.y - a.y));
     scaleSizeKeys(node, m);
+    return true;
+  }
+  if (!g.points && node.type === 'path' && g.d && !node.tracks.shape?.length && !ensureEditablePoints(node)) {
+    // Several parts or holes: stays path data, every part moved by m (animated outlines too).
+    const d = transformD(g.d, m);
+    if (d == null) return false;
+    const keys = node.tracks.pathData?.map((k) => ({ ...k, value: transformD(String(k.value), m) }));
+    if (keys?.some((k) => k.value == null)) return false;
+    g.d = d;
+    if (keys) node.tracks.pathData = keys as Keyframe[];
+    if (node.base.pathData != null) {
+      const bd = transformD(node.base.pathData, m);
+      if (bd != null) node.base.pathData = bd;
+    }
     return true;
   }
   if (!g.points && !ensureEditablePoints(node)) return false;
