@@ -116,6 +116,37 @@ export function offsetOutline(shape: ShapeValue, d: number, corners: 'round' | '
 }
 
 /**
+ * Grow / shrink an outline of several parts (a path with pieces or holes), as offsetOutline does
+ * for one. `filled`: the parts are filled areas, so open parts count as closed (SVG fills them
+ * that way; pencil drawings are often open) and parts winding against the biggest one are holes,
+ * which shrink as the shape grows. Not filled: every part is a line or outline of its own and the
+ * results are joined.
+ */
+export function offsetParts(parts: ShapeValue[], d: number, corners: 'round' | 'sharp', filled: boolean): Vec[][][] {
+  const shapes = parts.filter((p) => p.points.length >= 2).map((p) => (filled ? { ...p, closed: true } : p));
+  if (!d || !shapes.length) return [];
+  if (shapes.length === 1) return offsetOutline(shapes[0], d, corners);
+  const areas = shapes.map((s) => (s.closed ? ringArea(samplePath(s, 1).pts) : 0));
+  const big = areas.reduce((a, b, i) => (Math.abs(b) > Math.abs(areas[a]) ? i : a), 0);
+  const outSign = Math.sign(areas[big]);
+  const isHole = (i: number) => filled && areas[i] !== 0 && Math.sign(areas[i]) !== outSign;
+  // Each part on its own (holes the other way), then outsides joined minus holes.
+  const input: { id: string; ring: Vec[] }[] = [];
+  const outs: string[] = [], holes: string[] = [];
+  shapes.forEach((s, i) => {
+    offsetOutline(s, isHole(i) ? -d : d, corners).forEach((piece, k) => {
+      const id = `${i}.${k}`;
+      (isHole(i) ? holes : outs).push(id);
+      piece.forEach((ring, r) => input.push({ id: r ? `${id}h` : id, ring }));
+    });
+  });
+  if (!outs.length) return [];
+  const inside = (r: Region, id: string) => r.members.includes(id) && !r.members.includes(`${id}h`);
+  const kept = buildRegions(input, 0.05).filter((r) => outs.some((id) => inside(r, id)) && !holes.some((id) => inside(r, id)));
+  return ringsToPieces(mergeRegions(kept));
+}
+
+/**
  * A merged outline (a fine polygon) rebuilt as lines and arcs: straight sides stay straight,
  * round parts become real arcs, corners stay sharp. Falls back to the plain polygon.
  */

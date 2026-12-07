@@ -57,7 +57,7 @@ import { shapeAt } from '../core/keyframes';
 import { resolveProps } from '../core/interpolate';
 import { invertIds, sameLookIds, selectableIds } from '../core/selection';
 import { applyStyle, DEFAULT_STYLE_PARTS, styleOf } from '../core/style';
-import { offsetOutline, tidyRing } from '../core/combine';
+import { offsetParts, tidyRing } from '../core/combine';
 import { eraseAlong } from '../core/erase';
 import { mirrorDrawing } from '../core/mirror';
 import { buildRepeat, pathPolyline, repeatPlacements } from '../core/repeat';
@@ -1838,6 +1838,13 @@ function piecesToNodes(n: SceneNode, pieces: Vec[][][], name: string, keepId: bo
   });
 }
 
+/** The outline(s) grow / shrink works on: one editable outline, or every part of a path of several parts or with holes. */
+function growParts(n: SceneNode, t: number): ShapeValue[] | null {
+  if (ensureEditablePoints(n)) { const s = shapeAt(n, t); return s ? [s] : null; }
+  if (n.type !== 'path' || !n.geom.d || n.tracks.pathData?.length) return null;
+  return parseSubpaths(n.geom.d);
+}
+
 /**
  * Grow / shrink panel: shows the result of these options on the selected layers (live, in every
  * view). The first call starts one undo step; growFinish keeps or drops it.
@@ -1864,11 +1871,13 @@ export function growPreview(opts: GrowOptions): { changed: number; vanished: num
       if (n.type === 'group') { [...(n.children ?? [])].forEach(run); return; }
       if (n.type === 'text') return;
       const copy = structuredClone(n);
-      if (!ensureEditablePoints(copy)) return;
-      const shape = shapeAt(copy, t);
-      if (!shape) return;
-      const scale = Math.abs(resolveProps(n, t).scale) || 1;
-      const pieces = offsetOutline(shape, opts.distance / scale, opts.corners);
+      const parts = growParts(copy, t);
+      if (!parts) return;
+      const look = resolveProps(n, t);
+      const scale = Math.abs(look.scale) || 1;
+      // A filled outline grows as an area, even when it is open (pencil drawings often are).
+      const filled = look.fill !== 'none' && (look.fillOpacity ?? 1) > 0;
+      const pieces = offsetParts(parts, opts.distance / scale, opts.corners, filled);
       const list = siblingList(p.nodes, n.id);
       if (!list) return;
       changed++;

@@ -20,6 +20,8 @@ gave odd or very slow results.
      [editor-ui](../editor-ui.md) → Combine and Grow / shrink.
    - **Separate parts** (done): right-click menu; one layer per piece, holes stay with their
      piece, a piece of one part becomes points (`splitPieces`). The way to point-edit an icon.
+   - **Grow / shrink** (done, on polygons): every part grows, holes shrink, results are joined
+     (`offsetParts` in `core/combine.ts`).
    - Still on the polygon arrangement (`core/arrangement.ts`): Erase, the drawing area, bridges,
      Grow / shrink. Candidates for path-bool next: Erase (difference by the eraser's outline)
      and the drawing area (intersection); bridges and Grow / shrink need lines and offsets,
@@ -35,7 +37,9 @@ gave odd or very slow results.
 - path-bool **pinned exactly** (`1.0.4`): which inputs cover a face is read from its internal
   face flags (not public API); `shapeBuilder.test.ts` checks them. It adds about 41 kB
   (14 kB gzipped) to the Velori bundle.
-- Every input part is closed for the builder (a filled part closes by itself).
+- Every input part is closed for the builder (a filled part closes by itself). Open outlines
+  take part only when filled (`takesPart` in `ui/builder.ts`): Pencil drawings with a fill have
+  no Z, and leaving them out made the builder and Join refuse them.
 - Results: holes run against their outsides (`evenOddAsNonzero`), because every renderer fills
   by the nonzero rule.
 - Width / Height in Properties stay off for path data (animated size goes through

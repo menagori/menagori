@@ -219,8 +219,11 @@ limit) stays visible as `.opt-editing` text.
 ## Combine and Grow / shrink
 
 - **Combine buttons** (`CombineButtons` in `Tools.tsx`, Shape builder bar): Join, Cut away, Keep
-  overlap, Remove overlap, Split into pieces (`CombineOp`). Enabled with two or more closed,
-  visible shapes selected. Hover / focus sets `EditorState.combinePreview`; `Canvas.tsx` then
+  overlap, Remove overlap, Split into pieces (`CombineOp`). Enabled with two or more shapes
+  that take part (`builderLayers()` in `ui/builder.ts`: the selected shapes and the shapes inside
+  selected groups, at any depth; `takesPart()`: visible, not text, and closed or filled. A filled
+  open outline counts, closed as SVG fills it; the Pencil leaves filled drawings open). A
+  selected group that a combine leaves empty is removed with its shapes. Hover / focus sets `EditorState.combinePreview`; `Canvas.tsx` then
   marks the builder's regions `.keep` / `.drop` from `keptRegions()`. A click runs
   `combineSelection(op)` (`ui/builder.ts`): `computeBuilder()` (the same regions as the drag
   builder), `core/combine.combinePieces(regions, order, op)` (pure, tested: which regions make
@@ -232,7 +235,8 @@ limit) stays visible as `.opt-editing` text.
   [path-bool](https://github.com/r-flash/PathBool.js) library, on real curves: `computeBuilder()`
   reads each selected shape's outline as the canvas draws it (`<path d>`, or a `<rect>` /
   `<ellipse>` / `<circle>` written as path data), every part and hole, moved onto the artboard
-  with its screen matrix (`transformD`, all parts closed), and `arrange(shapes)` cuts them into
+  with its screen matrix (`transformD`, all parts closed, so filled open outlines go in as they
+  look), and `arrange(shapes)` cuts them into
   faces (`Face`: path data, `members`, `area`; slivers under 0.5 units² left out). `merge(indexes)`
   joins faces into one outline (holes run against their outsides, so the nonzero rule shows them).
   Results keep the curves: a rectangle joined with a circle keeps a round side, exactly. A result
@@ -246,8 +250,13 @@ limit) stays visible as `.opt-editing` text.
   change calls `growPreview(opts)` (`state/actions.ts`): the first call is `beginGesture()`, each
   one rebuilds from the project as it was when the panel opened, so the preview is the real
   result in every renderer. `growFinish(true)` keeps it (Apply, Enter, a click outside);
-  `growFinish(false)` undoes it (Cancel, Esc, ⌘Z). Geometry: `core/combine.offsetOutline(shape, d,
-  corners)` uses the stroke edges of `strokeSides()` (`core/outlineStroke.ts`, width 2|d|), picks
+  `growFinish(false)` undoes it (Cancel, Esc, ⌘Z). Geometry: `core/combine.offsetParts(parts, d,
+  corners, filled)` takes every part of the outline (`growParts`: the editable outline, or each
+  part of path data with several parts). `filled` (the fill shows at the playhead): open parts
+  count as closed (a filled Pencil drawing has no Z; before this it grew as a band, like a line)
+  and parts winding against the biggest one are holes, offset by −d; the grown outsides are
+  joined and the holes cut out (`buildRegions` with each piece's own holes as `<id>h`). One part
+  goes straight to `offsetOutline(shape, d, corners)`, which uses the stroke edges of `strokeSides()` (`core/outlineStroke.ts`, width 2|d|), picks
   the grown or shrunk edge by area, cleans folds with `buildRegions` + `mergeRegions`, and for a
   shrink drops bits closer than |d| to the original outline (thin parts vanish; a neck splits a
   shape in two). `ringsToPieces` sorts the rings into pieces with their holes; `tidyRing`

@@ -28,6 +28,8 @@ export interface BuilderState {
   mats?: Map<string, DOMMatrix>;
   /** Selected shape ids that take part, in paint order (bottom first). */
   shapeIds: string[];
+  /** Selected groups whose shapes take part (removed when a combine leaves them empty). */
+  groupIds?: string[];
   /** Why there are no regions, if so. */
   message?: string;
 }
@@ -70,7 +72,43 @@ function outlineD(node: SceneNode, el: SVGGeometryElement, root: SVGSVGElement, 
   return d ? transformD(d, [m.a, m.b, m.c, m.d, m.e, m.f], true) : null;
 }
 
-/** Regions of the current selection (needs at least two closed shapes). */
+const isFilled = (node: SceneNode, t: number) => {
+  const look = resolveProps(node, t);
+  return look.fill !== 'none' && (look.fillOpacity ?? 1) > 0;
+};
+
+/**
+ * Whether a layer takes part in the shape builder and combine: closed shapes, and open outlines
+ * that are filled (they count as closed, as SVG fills them; pencil drawings often are open).
+ * A line without a fill doesn't.
+ */
+export function takesPart(node: SceneNode, t: number): boolean {
+  if (node.hidden || node.type === 'group' || node.type === 'text') return false;
+  return !node.geom.points || !!node.geom.closed || isFilled(node, t);
+}
+
+/**
+ * The layers the shape builder and combine work on: the selected shapes, and the shapes inside
+ * selected groups (at any depth). Each once.
+ */
+export function builderLayers(nodes: SceneNode[], selectedIds: string[], t: number): { shapes: SceneNode[]; groups: string[] } {
+  const shapes = new Map<string, SceneNode>();
+  const groups: string[] = [];
+  const add = (n: SceneNode) => {
+    if (n.hidden) return;
+    if (n.type === 'group') { (n.children ?? []).forEach(add); return; }
+    if (takesPart(n, t)) shapes.set(n.id, n);
+  };
+  for (const id of selectedIds) {
+    const n = lookupNode(nodes, id);
+    if (!n) continue;
+    if (n.type === 'group' && !n.hidden) groups.push(n.id);
+    add(n);
+  }
+  return { shapes: [...shapes.values()], groups };
+}
+
+/** Regions of the current selection (needs at least two closed or filled shapes). */
 export function computeBuilder(): BuilderState {
   const s = getState();
   const root = artboardEl();
@@ -80,22 +118,21 @@ export function computeBuilder(): BuilderState {
   const shapes: BoolShape[] = [];
   const ids: string[] = [];
   const mats = new Map<string, DOMMatrix>();
-  for (const id of s.selectedIds.slice().sort((a, b) => order.indexOf(a) - order.indexOf(b))) {
-    const node = lookupNode(s.project.nodes, id);
-    if (!node || node.hidden || node.type === 'group' || node.type === 'text') continue;
-    if (node.geom.points && !node.geom.closed) continue;
+  const layers = builderLayers(s.project.nodes, s.selectedIds, s.time);
+  for (const node of layers.shapes.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))) {
+    const id = node.id;
     const el = shapeElement(id);
     const d = el ? outlineD(node, el, root, mats) : null;
     if (d) { shapes.push({ id, d }); ids.push(id); }
   }
-  if (shapes.length < 2) return { regions: [], shapeIds: ids, message: 'Select two or more overlapping closed shapes (Shift-click), then use the shape builder.' };
+  if (shapes.length < 2) return { regions: [], shapeIds: ids, message: 'Select two or more overlapping shapes (Shift-click), then use the shape builder. Lines without a fill don\'t take part.' };
   let arrangement: Arrangement;
   try { arrangement = arrange(shapes); } catch (err) {
     console.warn('Shape builder could not cut these shapes', err);
     return { regions: [], shapeIds: ids, message: 'The shape builder could not work these shapes out. Try fewer shapes at a time.' };
   }
   const regions = arrangement.faces;
-  return { regions, arrangement, shapeIds: ids, mats, message: regions.length ? undefined : 'These shapes do not overlap.' };
+  return { regions, arrangement, shapeIds: ids, groupIds: layers.groups, mats, message: regions.length ? undefined : 'These shapes do not overlap.' };
 }
 
 const STYLE_KEYS = ['fill', 'stroke', 'strokeWidth', 'opacity', 'fillOpacity'] as const;
@@ -139,7 +176,7 @@ export function applyBuilder(state: BuilderState, picked: number[], remove: bool
   const mergedTop = topOf(state.regions[biggest]);
   let shapeNo = 0;
   walk(s.project.nodes, () => { shapeNo++; });
-  replaceShapes(state.shapeIds, (originals) => {
+  replaceShapes(state.shapeIds, state.groupIds ?? [], (originals) => {
     const created: SceneNode[] = [];
     const add = (n: SceneNode | null) => { if (n) created.push(n); };
     for (const o of originals) {
@@ -156,7 +193,7 @@ export function applyBuilder(state: BuilderState, picked: number[], remove: bool
  * lowest original's place among the top-level layers (inside an entered group: on top in it),
  * then selects them. Results are still shapes, so animations on the originals are lost (toast).
  */
-function replaceShapes(ids: string[], make: (originals: SceneNode[]) => SceneNode[]): void {
+function replaceShapes(ids: string[], groups: string[], make: (originals: SceneNode[]) => SceneNode[]): void {
   const s = getState();
   let animatedLost = false;
   const newIds: string[] = [];
@@ -167,6 +204,8 @@ function replaceShapes(ids: string[], make: (originals: SceneNode[]) => SceneNod
     const insertAt = Math.min(...originals.map((o) => topIndex(o.id)).filter((i) => i >= 0));
     const created = make(originals);
     for (const o of originals) removeNode(p.nodes, o.id);
+    // A selected group whose shapes all went into the result goes too (innermost first).
+    for (const g of [...groups].reverse()) { const n = findNode(p.nodes, g); if (n && !n.children?.length) removeNode(p.nodes, g); }
     const inside = insideGroupOf();
     if (inside) addInto(p, inside, created, s.time);
     else p.nodes.splice(Math.min(insertAt, p.nodes.length), 0, ...created);
@@ -192,7 +231,7 @@ export function combineSelection(op: CombineOp): void {
   if (!pieces.length) { showToast(op === 'overlap' ? 'These shapes have no place where they all overlap.' : 'Nothing would be left.'); return; }
   let shapeNo = 0;
   walk(getState().project.nodes, () => { shapeNo++; });
-  replaceShapes(b.shapeIds, (originals) => {
+  replaceShapes(b.shapeIds, b.groupIds ?? [], (originals) => {
     const byId = new Map(originals.map((o) => [o.id, o]));
     const made: { n: SceneNode; z: number }[] = [];
     for (const piece of pieces) {
