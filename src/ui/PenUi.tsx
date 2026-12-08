@@ -8,7 +8,7 @@
 
 import { IS_MAC } from './platformKeys';
 import { isStill } from '../core/projectMode';
-import { toolShown, useStill } from './viewItems';
+import { toolUsable, useStill } from './viewItems';
 import { useEffect, useState } from 'react';
 import { copySelection, deleteSelectedKeys, deleteSelectedNode, duplicateSelection, editShape, nextAssistant, pasteLast, previousAssistant, selectNode, setPenBarOpen, setTool, setToolOptions, toggleLowPolyMode, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from '../state/actions';
 import { lookupNode } from '../core/tree';
@@ -200,7 +200,7 @@ export function QuickMenu() {
   if (!quickMenu || !tabletMode) return null;
 
   const still = isStill(getState().project);
-  const tools = allTools.filter((t) => !t.modeOf && toolShown(t.id));
+  const tools = allTools.filter((t) => !t.modeOf && toolUsable(t.id));
   const byId = new Map<string, MenuItem>();
   for (const t of tools) {
     byId.set(t.id, {

@@ -142,17 +142,69 @@ limit) stays visible as `.opt-editing` text.
   (`tool:<id>`), Properties section (`sec:<Sec id>`, names in `SECTION_LABELS`; a new `Sec` needs
   an entry there) and other item (`OTHER_ITEMS`: `effectsPanel`, `foxpack`). Stills use the Draw
   column. Select can't be hidden.
-- **Presets** (`PRESETS`): *Everything* (default), *Simple drawing* (Draw: basic tools and
+- **Presets** (`PRESETS`): *Everything* (default), *Simple animation* (`starter`: Draw as
+  *Simple drawing*; Animate leaves out Width, Low-poly, Pose, Assistant, Drawing area and the Smear,
+  Physics, Force point, Joint, Bend, Heights and Pouch sections; picked by *Animations* on first
+  run), *Simple drawing* (Draw: basic tools and
   sections only), *Animator* (Draw: no animation sections, no Pose, no effects). *Use in FoxPack*
   is off in Draw in every preset (turn it on to send a still or the Draw view to FoxPack). Any
   change makes the preset *Custom*.
-- **The rule** (`itemShown(key, s)` / `useShown(key)` / `toolShown(id)`): a still never shows
-  time-only items (`TIME_ONLY_TOOLS`, `TIME_ONLY_SECTIONS`, `effectsPanel`); otherwise the view's
-  hidden list applies, except **while a lesson runs, when everything is shown** (so no step
-  points at something hidden). Used by `Sec` (`PanelSection.tsx`), the toolbar, the tablet quick
-  menu, the Effects panel, *Use in FoxPack* and the tool shortcuts in `App.tsx` (a hidden tool's
-  key does nothing). If the current tool becomes hidden (Settings, a view switch, a still), the
-  editor goes back to Select.
+- **The rule** (`itemShown(key, s)` / `useShown(key)`): a still never shows time-only items
+  (`TIME_ONLY_TOOLS`, `TIME_ONLY_SECTIONS`, `effectsPanel`); otherwise the view's hidden list
+  applies, except **while a lesson runs, when everything is shown** (so no step points at
+  something hidden). Used by `Sec` (`PanelSection.tsx`), the Effects panel and *Use in FoxPack*.
+- **Tools follow their own rule**: a hidden tool is not gone, it waits under **More tools**.
+  `toolUsable(id)` (false only for a time-only tool on a still) decides whether its key, the
+  tablet quick menu and ⌘K offer it; `toolKept(id)` (usable and not in the view's hidden list;
+  lessons don't change it) whether it has a button of its own. If the current tool can't be used
+  any more (a still, a view switch), the editor goes back to Select.
+
+## First run, your tools, More…, search (for people new to tools like this)
+
+- **First run** (`WelcomeCard` in `learn/LearnLayer.tsx`): on a first visit (`learnStore`:
+  not `welcomed`, no lesson done, not `asked`) a card asks *What would you like to make?*:
+  **Drawings** → preset *Simple drawing*, **Animations** → *Simple animation* (and Add animation
+  on a still), **Everything** → *Everything*. The second step, *Your tools*, is the tool
+  showcase with Keep / Hide already set by that preset (Back, Done; Esc = Done). *Skip* / Esc on
+  the first step keeps the preset. `finishWelcome` stores `asked` in `velori.learn.v1` and offers
+  the basics lesson, as the old first-visit offer did.
+- **Tools you keep** (`core/toolbarItems.ts`, tested): every person uses different tools, so
+  there are no fixed groups. The tools kept in this view (`toolKept`) get a button each, in
+  `TOOLBAR_ORDER` (your polish tools after Polish); every other usable tool goes into one
+  **More tools** button at the end (`.tool-group`, ▾, a grid icon, or the tool in use when it is
+  one of them), whose list (`.tool-group-list.with-tips`) shows name, `tip` (`ToolDef.tip`, also
+  used by ⌘K and the showcase) and key. No More button when everything is kept. Every toolbar
+  button carries `data-tools` (its tool id, or all of More's ids): lessons target
+  `.toolbar button[data-tools~="<id>"]`, so a step about a hidden tool rings More tools, and the
+  lesson card adds "It is under **More tools**…" by itself (`CoachCard`). A new tool needs a place
+  in `TOOLBAR_ORDER` (else it goes after the others), a `tip` and a demo in `ToolDemo.tsx`.
+- **Tool showcase** (`ui/ToolShowcase.tsx`, demos in `ui/ToolDemo.tsx`): a card per built-in tool
+  with a 3 s looping SVG demo (SMIL, no script; paused on a result frame with *reduce motion*),
+  name, key, `tip`, and **Keep / Hide** for Draw and for Animate (`setItemShown(view, toolKey(id))`;
+  time-only tools say *animations only* under Draw; Select is always kept). Shown in Settings →
+  What the views show (in place of the old tool ticks, between the presets and the section ticks)
+  and as the first-run *Your tools* step. Demo mask and clip ids are fixed: one showcase at a time.
+  Demos use `maskUnits="userSpaceOnUse"` (a flat line's box has no height).
+- **Optional Properties sections** (`PanelSection.tsx`): `Sec` with `optional` shows only while
+  `inUse` (the layer has a shadow or blur, a mask or is one, a smear, a physics body, a pouch:
+  `optionalInUse` in `PropertiesPanel.tsx`), after it was added from **+ More…** for this
+  selection (`addSection(id)`: also unfolds it and scrolls to it), while a lesson runs, or with
+  *Always show every section* (`showAll` in `velori.ui.panel.v1`). `MoreSections` at the foot of
+  the panel lists the optional sections that apply (`ids`), are not in use and that the view
+  shows (`itemShown`). Optional now: Shadow and blur, Mask, Smear, Physics, Pouch
+  (`OPTIONAL_SECTIONS`). Joint, Force point, Bend, Motion path and Morph were already shown only
+  when they apply.
+- **Search (⌘K)** (`ui/CommandPalette.tsx`, matching in `core/commandSearch.ts`, tested):
+  ⌘K (also while typing in a field); no button in the top bar, listed under Project →
+  Shortcuts. `buildCommands(state)` lists,
+  when it opens: every usable tool (with `tip`, *under More tools* when not kept, everyday words in
+  `TOOL_WORDS`), edit actions, the optional sections (`addSection`), every effect preset
+  (`applyPresetToSelection`), animation and view switches, project actions and project sections
+  (deselects, then `addSection` on the project panel), Settings pages and view presets, and every
+  lesson. A command that can't run now has `why` (greyed, the reason as its second line). Every
+  typed word must be in the name or `keywords`; names and word starts rank first. With nothing
+  typed it shows `STARTERS`. Esc, a click outside or ⌘K closes it; the App's key handler ignores
+  keys while it is open. A new user-facing action should get a command here.
 
 ## Tools (`ToolId` in `state/store.ts`, buttons in `ui/Tools.tsx`)
 

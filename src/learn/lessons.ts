@@ -8,7 +8,7 @@ import type { PenSlot } from '../core/penButtons';
 import { getPenButtons } from '../ui/penButtonPrefs';
 import { FOXPACK } from '../features';
 import { resolveProps } from '../core/interpolate';
-import type { EditorState } from '../state/store';
+import type { EditorState, ToolId } from '../state/store';
 import type { AssistantKind, SceneNode, ShapeValue } from '../core/types';
 import { activeAssistantOf, insideGroupOf, pencilOnGrid, phaseOf } from '../state/store';
 import { isStill } from '../core/projectMode';
@@ -85,7 +85,8 @@ const keyCount = (n: SceneNode | undefined) => (n ? Object.values(n.tracks).redu
 const drawable = (n: SceneNode) => n.type !== 'group' && n.type !== 'text';
 /** Short "keyboard or pen" wording. */
 const kp = (s: EditorState, keys: string, pen: string) => (s.tabletMode ? pen : keys);
-const tool = (label: string) => `.toolbar button[aria-label^="${label} ("]`;
+/** The tool's button in the top bar: its own, or More tools (the lesson card then says so: LearnLayer). */
+const tool = (id: ToolId) => `.toolbar button[data-tools~="${id}"]`;
 /** Which pen button opens the quick menu with the tool in use (Settings → Pen buttons), in words, or null. */
 function quickButton(s: EditorState): string | null {
   const names = { lowerClick: '**lower** side button', upperClick: '**upper** side button', eraser: 'eraser end' } as const;
@@ -148,16 +149,17 @@ const LESSON_LIST: Lesson[] = [
     minutes: 2,
     next: 'transform',
     steps: [
-      { text: (s) => `Pick the **Shapes** tool in the top bar${quick(s)}.`, target: tool('Shapes'), done: (s) => s.tool === 'shape' },
+      { text: (s) => `Pick the **Shapes** tool in the top bar${quick(s)}.`, target: tool('shape'), done: (s) => s.tool === 'shape' },
       { text: 'Drag on the white artboard to draw a shape.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
       {
         text: (s) => `Switch to **Select** (${kp(s, 'V', 'top bar or quick menu')}) and drag your shape somewhere else.`,
-        target: tool('Select'),
+        target: tool('select'),
         done: (s, c) => s.tool === 'select' && !!sel(s) && !same(sel(s)!.base, byId(c.start, s.selectedId)?.base ?? sel(s)!.base) ,
       },
       { text: 'Give it a new colour: **Fill** under Appearance on the right.', target: '#f-fill', done: (s, c) => !!sel(s) && byId(c.start, s.selectedId)?.base.fill !== sel(s)!.base.fill },
       { text: 'New projects are **still pictures**: draw, colour and export them as SVG or PNG. To make things move, press **Add animation** at the top: a timeline appears below the canvas.', target: '[data-add-animation]', done: (s) => !isStill(s.project) },
       { text: (s) => `Press **Play** at the bottom left${s.tabletMode ? '' : ' (or Space)'}. Your new shape doesn’t move yet: that is the next lesson.`, target: '.play-btn', done: (s) => s.playing },
+      { text: 'One last thing: can’t find something? Press **⌘K** and type what you want to do (it is also under Project → **Shortcuts**), such as “fade in”, “export” or “artboard”. **More tools** (▾, at the end of the tools) has the ones without a button, each with a line on what it does; **Settings** chooses which tools get a button. Press **Finish**.' },
     ],
   },
   {
@@ -167,7 +169,7 @@ const LESSON_LIST: Lesson[] = [
     minutes: 2,
     next: 'tweens',
     steps: [
-      { text: (s) => `Use **Select** (${kp(s, 'V', 'top bar or quick menu')}) and click a shape.`, target: tool('Select'), done: (s) => s.tool === 'select' && !!sel(s) && sel(s)!.type !== 'group' },
+      { text: (s) => `Use **Select** (${kp(s, 'V', 'top bar or quick menu')}) and click a shape.`, target: tool('select'), done: (s) => s.tool === 'select' && !!sel(s) && sel(s)!.type !== 'group' },
       {
         text: 'Drag a **square handle** on the frame to resize. The outline itself changes; stroke and rounded corners keep their size.',
         target: '.sel-handle.live[data-handle="1,1"]',
@@ -230,7 +232,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'The message after the change offers the other way (**Only this key instead**). To change your choice for good, click **Draw** again. Press **Next**.', target: '.phase-switch [data-phase="draw"]' },
       { text: 'Back to **Animate** to key moments again.', target: '.phase-switch [data-phase="animate"]', done: (s) => phaseOf(s) === 'animate' },
       { text: 'Done animating and only need a picture? **Make still…** in the Velori menu keeps what is at the playhead and removes the animation (⌘Z brings it back). Press **Next**.', target: '.app-menu-btn' },
-      { text: 'Want fewer buttons while drawing? **Settings…** in the Velori menu picks which tools and sections each view shows (presets: Everything, Simple drawing, Animator). Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
+      { text: 'Want fewer buttons while drawing? **Settings…** in the Velori menu shows every tool at work: **Keep** gives it a button, **Hide** puts it under **More tools** (its key still works), for each view. It also picks which sections each view shows (presets: Everything, Simple drawing, Simple animation, Animator). Rarely used sections (Shadow, Mask, Smear, Physics, Pouch) show once a layer uses them, and wait under **More…** at the foot of Properties until then. Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
     ],
   },
   {
@@ -261,7 +263,7 @@ const LESSON_LIST: Lesson[] = [
     animated: true,
     steps: [
       selectLayer,
-      { text: (s) => `Pick the **Motion pencil**${quick(s)} (**⇧N**).`, target: tool('Motion pencil'), done: (s) => s.tool === 'motion' },
+      { text: (s) => `Pick the **Motion pencil**${quick(s)} (**⇧N**).`, target: tool('motion'), done: (s) => s.tool === 'motion' },
       { text: 'Draw on the artboard where the layer should go: start slowly, speed up, and hold still for a moment on the way. The layer follows your pen while the playhead runs.', target: 'svg.artboard', done: (s, c) => !!sel(s) && pathTimes(sel(s)!) >= 2 && !same(sel(s)!.tracks.x, byId(c.start, s.selectedId)?.tracks.x) },
       { text: 'Press **Play**: it moves exactly as you drew it, and waits where you held still.', target: '.play-btn', done: (s) => s.playing },
       { text: 'Pick **½×** above the canvas and draw again from the same moment: you draw in slow motion, and it plays twice as fast. Drawing over the same time replaces only that stretch.', target: '.tool-options', done: (s, c) => s.toolOptions.motionSpeed === 0.5 && !same(sel(s)?.tracks.x, byId(c.start, s.selectedId)?.tracks.x), optional: true },
@@ -278,7 +280,7 @@ const LESSON_LIST: Lesson[] = [
     animated: true,
     steps: [
       { text: 'You need something that moves: select a layer and give it a move (the **Motion pencil**, ⇧N, or two position keys). Press **Next** when one moves.', target: 'svg.artboard', done: (s) => allNodes(s).some((n) => (n.tracks.x?.length ?? 0) >= 2 || (n.tracks.y?.length ?? 0) >= 2) },
-      { text: (s) => `Pick the **Motion** tool${quick(s)} (**⇧Q**).`, target: tool('Motion'), done: (s) => s.tool === 'motiontool' },
+      { text: (s) => `Pick the **Motion** tool${quick(s)} (**⇧Q**).`, target: tool('motiontool'), done: (s) => s.tool === 'motiontool' },
       { text: 'In the timeline, drag across the layer\'s row over the stretch where it moves. A purple band marks it, and a menu of scripts opens beside it.', target: '.timeline', done: (s) => !!s.motionLasso?.ids.length },
       { text: 'Hover **Overshoot**: green ghosts show where the layer would go. Press its **Run**: the layer now goes a little past its stop and springs back.', target: '.motion-menu', done: (s) => s.motionLast === 'overshoot' },
       { text: 'Press **Play** to see it. **⌘Z** undoes it in one step.', target: '.play-btn', done: (s) => s.playing, optional: true },
@@ -359,13 +361,13 @@ const LESSON_LIST: Lesson[] = [
     minutes: 3,
     next: 'pencil',
     steps: [
-      { text: (s) => `Pick the **Pen** tool${quick(s)}.`, target: tool('Pen'), done: (s) => s.tool === 'pen' },
+      { text: (s) => `Pick the **Pen** tool${quick(s)}.`, target: tool('pen'), done: (s) => s.tool === 'pen' },
       {
         text: (s) => `Click on the artboard to place at least **three points**. Each click is a corner with a radius; drag while clicking for Bézier handles. Finish by clicking the first point, or ${kp(s, 'press **Enter**', 'tap **Finish** in the pen bar')}.`,
         target: 'svg.artboard',
         done: (s, c) => addedSince(s, c.start).some((n) => (n.geom.points?.length ?? 0) >= 3),
       },
-      { text: (s) => `Switch to **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one point of your path.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && s.selectedPoints.length >= 1 },
+      { text: (s) => `Switch to **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one point of your path.`, target: tool('direct'), done: (s) => s.tool === 'direct' && s.selectedPoints.length >= 1 },
       { text: 'Change its **Point radius** in the bar above the canvas: the corner rounds off.', target: '.tool-options', done: (s, c) => !!sel(s) && !same(sel(s)!.geom.points, byId(c.start, s.selectedId)?.geom.points) },
       { text: 'Drag a point to reshape the path. Double-click a point to switch it between corner and smooth.', target: 'svg.artboard', done: (s, c) => !!sel(s) && !same(sel(s)!.geom.points, byId(c.start, s.selectedId)?.geom.points) },
       { text: 'Double-click on a line between two points to **add a point** there. Select a point and press **Backspace** to remove it.', target: 'svg.artboard', done: (s, c) => (sel(s)?.geom.points?.length ?? 0) > (byId(c.start, s.selectedId)?.geom.points?.length ?? 0) },
@@ -380,7 +382,7 @@ const LESSON_LIST: Lesson[] = [
     minutes: 2,
     next: 'assistants',
     steps: [
-      { text: (s) => `Pick the **Pencil**${quick(s)}.`, target: tool('Pencil'), done: (s) => s.tool === 'pencil' },
+      { text: (s) => `Pick the **Pencil**${quick(s)}.`, target: tool('pencil'), done: (s) => s.tool === 'pencil' },
       { text: 'Draw a stroke on the artboard. Velori turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
       { text: 'Switch the output to **Points with radius** (the middle icon of the three above the canvas; hover them to see their names) and draw again: fewer points, rounded corners.', target: '.tool-options', done: (s, c) => s.toolOptions.pencilMode === 'radius' && addedSince(s, c.start).length > 0 },
       { text: 'Pick **Lines & arcs** (the third icon) and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
@@ -402,7 +404,7 @@ const LESSON_LIST: Lesson[] = [
     minutes: 3,
     next: 'extend',
     steps: [
-      { text: (s) => `Pick the **Assistant** tool${quick(s)} (key **K**).`, target: tool('Assistant'), done: (s) => s.tool === 'assistant' },
+      { text: (s) => `Pick the **Assistant** tool${quick(s)} (key **K**).`, target: tool('assistant'), done: (s) => s.tool === 'assistant' },
       { text: 'Drag on the canvas from one point to another: that makes an **infinite ruler** through both points.', target: 'svg.artboard', done: (s, c) => countAssist(s, 'line') > countAssist(c.start, 'line') },
       { text: 'Pick **Circle** above the canvas, then drag from a centre outwards.', target: '.tool-options', done: (s, c) => countAssist(s, 'circle') > countAssist(c.start, 'circle') },
       {
@@ -427,7 +429,7 @@ const LESSON_LIST: Lesson[] = [
     minutes: 1,
     next: 'area',
     steps: [
-      { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Point select**${quick(s)} and **Extend / Shorten** in its bar (or press **A** again).`, target: tool('Point select'), done: (s) => s.tool === 'extend' },
+      { text: (s) => `Draw a few lines that cross or nearly meet (Pen or Pencil). Then pick **Point select**${quick(s)} and **Extend / Shorten** in its bar (or press **A** again).`, target: tool('direct'), done: (s) => s.tool === 'extend' },
       { text: 'Point at the end of a line: a dashed line shows how far it would grow (to the next line or shape, a ruler, or the artboard edge). Click to extend it.', target: 'svg.artboard', done: (s, c) => s.tool === 'extend' && pointsChanged(s, c.start) },
       {
         text: (s) => `Pick **Shorten** above the canvas (or hold **Alt**${s.tabletMode ? ', or press the upper pen button' : ''}) and click the end of a line that crosses something: the red part goes, back to the nearest crossing.`,
@@ -444,7 +446,7 @@ const LESSON_LIST: Lesson[] = [
     minutes: 2,
     next: 'polish',
     steps: [
-      { text: (s) => `Pick the **Drawing area** tool${quick(s)} (key **D**).`, target: tool('Drawing area'), done: (s) => s.tool === 'area' },
+      { text: (s) => `Pick the **Drawing area** tool${quick(s)} (key **D**).`, target: tool('area'), done: (s) => s.tool === 'area' },
       { text: 'Drag round a part of the artboard. Marching ants show the area; **Polygon** above the canvas clicks corners instead.', target: 'svg.artboard', done: (s) => !!s.project.drawArea },
       { text: (s) => `Now draw with the **Pencil**${s.tabletMode ? '' : ' (N)'} right across the edge of the area: only the part inside is kept, and the preview shows it while you draw.`, target: 'svg.artboard', done: (s, c) => s.tool === 'pencil' && addedSince(s, c.start).length > 0 },
       { text: 'Shapes and **Erase** obey it too. In the Drawing area tool, **Shift**-drag adds another piece, **Alt**-drag cuts one out, **Outside** protects the area instead, and **On** / the area chip in the Pencil bar turns it off. It is never exported. Press **Next**.', target: 'svg.artboard' },
@@ -457,14 +459,14 @@ const LESSON_LIST: Lesson[] = [
     minutes: 3,
     next: 'plotting',
     steps: [
-      { text: 'Draw a few lines with the **Pencil** to tidy: let two lines stop just short of a corner, and draw one line twice over itself. Press **Next** when you have some.', target: tool('Pencil') },
-      { text: (s) => `Pick the **Polish** tool (key **Q**${quick(s)}).`, target: tool('Polish'), done: (s) => s.tool === 'polish' },
+      { text: 'Draw a few lines with the **Pencil** to tidy: let two lines stop just short of a corner, and draw one line twice over itself. Press **Next** when you have some.', target: tool('pencil') },
+      { text: (s) => `Pick the **Polish** tool (key **Q**${quick(s)}).`, target: tool('polish'), done: (s) => s.tool === 'polish' },
       { text: 'Drag a lasso around the lines to tidy. Only what is inside changes.', target: 'svg.artboard', done: (s) => !!s.polishLasso },
       { text: 'A menu of scripts opens by the lasso (click a group’s name to open it, or type in **Find a script…**). Hover one to see what it would do (red goes, green comes), click its name for its settings, then press **Run** on **Close corners** or **Remove duplicates**.', target: '.polish-menu', done: (s, c) => !!s.polishLast && (s.polishLast !== c.start.polishLast || !same(s.project.nodes, c.start.project.nodes)) },
       { text: 'The lasso stays, so you can run more: **Run again** in the bar repeats the last script, **Scripts…** opens the menu. Shift-drag adds to the lasso, Alt-drag takes away, Esc lets go; **Polygon** in the bar draws the lasso by clicking corners. Pick a script under **Script** in the bar to run it on every lasso straight away. Press **Next**.', target: '.tool-options' },
       { text: 'No lasso needed: **Selection** or **Whole drawing** at the left of the bar runs scripts on those (hover one in the menu to preview it). **Merge points** moves points close together to one spot; **Snap to angles** turns lines to set directions (every 90° for level and upright, 30° for 0°, 30°, 60°…). The menu’s **For plotters** scripts get a drawing ready for a pen plotter, **For cutters** for a laser or vinyl cutter. Press **Next**.', target: '.tool-options .seg' },
       { text: 'Doing the same clean-up often? Open the menu, press **● Record**, run the scripts you use, then **■ Stop** and give it a name: it is a **recipe** under *My recipes*, one click from then on. What you ran last is always under **Recent** at the top. **Settings…** at the foot of the menu (also *Velori → Settings… → Polish scripts*) moves, hides and renames scripts and groups. Press **Next**.', target: '.tool-options' },
-      { text: 'Use one script or recipe a lot? Click its name in the menu and press **Make a tool**: it gets a button of its own after Polish (**⇧1**). With it, drag a lasso, check the preview, and press **Enter** to run it. Press **Finish**.', target: '.toolbar' },
+      { text: 'Use one script or recipe a lot? Click its name in the menu and press **Make a tool**: it gets a button of its own in the top bar, after Polish (**⇧1**). With it, drag a lasso, check the preview, and press **Enter** to run it. Press **Finish**.', target: '.toolbar' },
     ],
   },
   {
@@ -517,9 +519,9 @@ const LESSON_LIST: Lesson[] = [
     minutes: 2,
     next: 'width',
     steps: [
-      { text: (s) => `Pick the **Text** tool${s.tabletMode ? '' : ' (T)'} and click on the canvas.`, target: tool('Text'), done: (s, c) => allNodes(s).filter((n) => n.type === 'text').length > allNodes(c.start).filter((n) => n.type === 'text').length },
+      { text: (s) => `Pick the **Text** tool${s.tabletMode ? '' : ' (T)'} and click on the canvas.`, target: tool('text'), done: (s, c) => allNodes(s).filter((n) => n.type === 'text').length > allNodes(c.start).filter((n) => n.type === 'text').length },
       { text: 'Type your words right there; **Enter** finishes. (Double-click a text later to change it.)', target: 'svg.artboard', done: (s) => !s.textEdit && allNodes(s).some((n) => n.type === 'text' && !!n.geom.text && n.geom.text !== 'Text') },
-      { text: (s) => `Now draw a curve for it to follow, with the **Pencil**${s.tabletMode ? '' : ' (N)'} or the **Pen**${s.tabletMode ? '' : ' (P)'}.`, target: tool('Pencil'), done: (s, c) => allNodes(s).filter((n) => n.type === 'path').length > allNodes(c.start).filter((n) => n.type === 'path').length },
+      { text: (s) => `Now draw a curve for it to follow, with the **Pencil**${s.tabletMode ? '' : ' (N)'} or the **Pen**${s.tabletMode ? '' : ' (P)'}.`, target: tool('pencil'), done: (s, c) => allNodes(s).filter((n) => n.type === 'path').length > allNodes(c.start).filter((n) => n.type === 'path').length },
       { text: 'Select the text, and in **Properties → Text** set **Along** to the curve. The letters follow it.', target: '#text-path', done: (s) => allNodes(s).some((n) => n.type === 'text' && !!n.geom.onPath) },
       { text: '**Start %** slides the text along the curve (key it with ◇ to animate it), and **Other side** flips it over. Reshape the curve and the text follows. Press **Next**.', target: '#text-path' },
       { text: 'Want to reshape the letters themselves (for a logo)? **Outline text** turns them into shapes, in the same font; they can no longer be typed, and undo brings the text back. Try it, or press **Next**.', target: '#outline-text', optional: true, done: (s, c) => allNodes(c.start).some((n) => n.type === 'text' && byId(s, n.id)?.type === 'path') },
@@ -532,8 +534,8 @@ const LESSON_LIST: Lesson[] = [
     minutes: 2,
     next: 'morph',
     steps: [
-      { text: 'Draw a line or curve (Pen, Pencil or the Line shape) and give it a thick stroke (Stroke width 10 or more).', target: tool('Pen'), done: (s) => !!sel(s) && drawable(sel(s)!) && sel(s)!.base.stroke !== 'none' && sel(s)!.base.strokeWidth >= 6 },
-      { text: (s) => `Pick the **Width** tool${s.tabletMode ? '' : ' (W)'}.`, target: tool('Width'), done: (s) => s.tool === 'width' },
+      { text: 'Draw a line or curve (Pen, Pencil or the Line shape) and give it a thick stroke (Stroke width 10 or more).', target: tool('pen'), done: (s) => !!sel(s) && drawable(sel(s)!) && sel(s)!.base.stroke !== 'none' && sel(s)!.base.strokeWidth >= 6 },
+      { text: (s) => `Pick the **Width** tool${s.tabletMode ? '' : ' (W)'}.`, target: tool('width'), done: (s) => s.tool === 'width' },
       { text: 'Hover over the line, then drag away from it in the middle: the line swells there and tapers back towards the ends.', target: 'svg.artboard', done: (s) => (sel(s)?.widthProfile?.length ?? 0) >= 3 },
       { text: 'Drag a ◆ along the line to move that width point. Double-click a ◆ to remove it.', target: '.width-point', done: (s, c) => !!sel(s) && !same(sel(s)!.widthProfile, byId(c.start, s.selectedId)?.widthProfile), optional: true },
       { text: 'Try the ready-made profiles in the bar above the canvas: tapered ends, a bulge, a pinch. **Uniform** makes it even again.', target: '.tool-options .seg[aria-label="Width profile"]', done: (s, c) => !!sel(s) && !same(sel(s)!.widthProfile, byId(c.start, s.selectedId)?.widthProfile), optional: true },
@@ -549,7 +551,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'masks',
     animated: true,
     steps: [
-      { text: 'You need two shapes, for example a rectangle and a star (Shapes tool, then pick Star above the canvas).', target: tool('Shapes'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
+      { text: 'You need two shapes, for example a rectangle and a star (Shapes tool, then pick Star above the canvas).', target: tool('shape'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
       { text: (s) => `Select the shape that should change, then ${kp(s, 'Shift-click', 'Shift-click (or Shift-tap in Layers)')} the target shape.`, target: '.layer-list', done: (s) => s.selectedIds.length === 2 },
       { text: 'Under **Morph** on the right, set how long it takes and press **Morph**. It starts at the playhead.', target: '#morph-dur', done: (s, c) => allNodes(s).some((n) => (n.tracks.shape?.length ?? 0) >= 2 && (byId(c.start, n.id)?.tracks.shape?.length ?? 0) < 2) },
       { text: 'Press **Play**.', target: '.play-btn', done: (s) => s.playing },
@@ -570,7 +572,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'builder',
     animated: true,
     steps: [
-      { text: 'Make two shapes: something to show (say a big rectangle) and, in front of it, the mask shape (say a circle).', target: tool('Shapes'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
+      { text: 'Make two shapes: something to show (say a big rectangle) and, in front of it, the mask shape (say a circle).', target: tool('shape'), done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
       { text: (s) => `Select both: click one, then ${kp(s, 'Shift-click', 'Shift-click')} the other (on the canvas or in Layers).`, target: '.layer-list', done: (s) => s.selectedIds.length === 2 },
       { text: 'Press **Use the front layer as a mask** in Properties. The other layer now shows only inside it.', target: '.panel.right', done: (s) => allNodes(s).some((n) => !!n.mask) },
       {
@@ -593,7 +595,7 @@ const LESSON_LIST: Lesson[] = [
     steps: [
       { text: 'Draw two shapes that **overlap**.', target: 'svg.artboard', done: (s) => allNodes(s).filter((n) => drawable(n) && !n.hidden).length >= 2 },
       { text: (s) => `Select both: click one, ${kp(s, 'Shift-click', 'Shift-click')} the other.`, target: '.layer-list', done: (s) => s.selectedIds.length >= 2 },
-      { text: (s) => `Pick the **Shape builder**${s.tabletMode ? ' (top bar or quick menu)' : ' (M)'}.`, target: tool('Shape builder'), done: (s) => s.tool === 'builder' },
+      { text: (s) => `Pick the **Shape builder**${s.tabletMode ? ' (or the quick menu)' : ' (M)'}.`, target: tool('builder'), done: (s) => s.tool === 'builder' },
       { text: 'Drag across two regions to join them into one shape.', target: 'svg.artboard', done: (s, c) => !same(s.project.nodes, c.start.project.nodes) },
       { text: 'Click a single region to split it off as its own shape; Alt-drag removes regions. Press **Next** when done.', target: 'svg.artboard' },
       { text: 'For the usual cases there are one-click buttons in the bar: **Join**, **Cut away**, **Keep overlap**, **Remove overlap** and **Split into pieces**. With two overlapping shapes selected, hover one to see what stays, click to do it. Press **Next**.', target: '.opt-combine' },
@@ -761,7 +763,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'lowpoly',
     steps: [
       { text: 'You need shapes that share a corner: open **examples/13-low-poly-joints**, or draw two triangles with the **Pen** so a corner of the second lands on a corner of the first (points snap). Then press **Next**.', target: 'svg.artboard' },
-      { text: (s) => `Pick **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one of the shapes.`, target: tool('Point select'), done: (s) => s.tool === 'direct' && sel(s)?.type === 'path' },
+      { text: (s) => `Pick **Point select** (${kp(s, 'A', 'top bar or quick menu')}) and click one of the shapes.`, target: tool('direct'), done: (s) => s.tool === 'direct' && sel(s)?.type === 'path' },
       { text: 'Points with a dashed **ring** are shared with another shape. Drag one: every shape that meets there follows, so they stay joined.', target: '.joint-ring', done: (s, c) => changedLayers(s, c.start) >= 2 },
       { text: 'To pull one shape away, turn off **Move joined points together** (the chain-link chip in the bar above the canvas) and drag the point.', target: '#join-points', done: (s) => s.toolOptions.joinPoints === false, optional: true },
       { text: 'Turn **Move joined points together** back on.', target: '#join-points', done: (s) => s.toolOptions.joinPoints !== false },
@@ -778,7 +780,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'pouch',
     steps: [
       { text: 'Tracing a picture is easiest: with nothing selected, open **Reference images** in Properties and **Add image…** (any photo or drawing). Or skip this and work without one. Press **Next**.', target: '.panel.right', optional: true },
-      { text: (s) => `Pick the **Low-poly** tool (${kp(s, 'L', 'top bar')}).`, target: tool('Low-poly'), done: (s) => s.tool === 'lowpoly' },
+      { text: (s) => `Pick the **Low-poly** tool (${kp(s, 'L', 'top bar')}).`, target: tool('lowpoly'), done: (s) => s.tool === 'lowpoly' },
       nothingSelected,
       { text: 'Click round a shape to outline it: points snap onto edges in the picture (hold ⌘/Ctrl to place one freely). Click the **first point** again (or press Enter) to close it. It becomes one shape in the picture’s colour.', target: 'svg.artboard', done: (s, c) => meshes(s) > meshes(c.start) },
       { text: 'Add detail: click **inside the shape** or **on an edge**: the dashed preview shows the new triangles. Hold and drag inside to place the point exactly. Add a few. (Or press **Fill with triangles** in the bar to cut the whole shape at once.)', target: 'svg.artboard', done: (s, c) => meshFaces(s) >= meshFaces(c.start) + 4 },
@@ -815,7 +817,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'rigging',
     animated: true,
     steps: [
-      { text: 'Draw a ball near the top of the artboard with the **Shapes** tool (Ellipse), then select it with **Select**.', target: tool('Shapes'), done: (s) => !!sel(s) && sel(s)!.type !== 'group' },
+      { text: 'Draw a ball near the top of the artboard with the **Shapes** tool (Ellipse), then select it with **Select**.', target: tool('shape'), done: (s) => !!sel(s) && sel(s)!.type !== 'group' },
       { text: 'In Properties, open **Physics** and press **Make physical**. A floor appears at the bottom (a solid guide) and the ball falls from the playhead. Press **Play** to watch.', target: '[data-sec="physics"]', done: (s) => bodies(s).length > 0 },
       { text: 'Throw it: on the canvas, drag the tip of the little **arrow** at the ball. Longer is harder; the dotted line shows where it will go.', target: '.physics-throw', done: (s, c) => bodies(s).some((b) => b.force !== bodies(c.start).find((x) => x.id === b.id)?.force) },
       { text: 'Pick a **Material** (try *Rubber ball* or *Jelly*), or set **Bounciness** to 80 yourself: it bounces higher. **Friction** is grip: it makes things roll.', target: '#ph-material', done: (s, c) => bodies(s).some((b) => { const o = bodies(c.start).find((x) => x.id === b.id); return !!o && (['bounciness', 'friction', 'weight', 'airDrag', 'squash', 'speedStretch'] as const).some((k) => b[k] !== o[k]); }) },
@@ -850,7 +852,7 @@ const LESSON_LIST: Lesson[] = [
     animated: true,
     steps: [
       { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), use your own from the rigging lesson, or draw a figure from separate parts (body, head, arms, legs, each overlapping the one it hangs from), select them all and right-click → **Make rig**. Press **Next** when it is there.', target: 'svg.artboard' },
-      { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}). Every rig shows its skeleton: a bone from each joint to the next, round handles at the hands and feet.`, target: tool('Pose'), done: (s) => s.tool === 'pose' },
+      { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}). Every rig shows its skeleton: a bone from each joint to the next, round handles at the hands and feet.`, target: tool('pose'), done: (s) => s.tool === 'pose' },
       { text: 'Drag a **hand** (the filled round handle at the end of an arm): the arm turns at the shoulder and the elbow to follow it. That is IK.', target: '.pose-tip', done: (s, c) => rotated(s, c.start) },
       { text: 'Click the **elbow** (the joint between the upper arm and the forearm), then in Properties → **Joint** press **Bends one way**. A wedge shows how far it may turn.', target: '[data-sec="joint"]', done: (s) => allNodes(s).some((n) => n.joint?.min !== undefined || n.joint?.max !== undefined) },
       { text: 'Drag the hand again: the elbow never bends backwards now. Drag the wedge\'s round ends to change the limits. Press **Next**.', target: '.pose-wedge' },

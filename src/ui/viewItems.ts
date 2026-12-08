@@ -2,7 +2,10 @@
 //   1. A still never shows what needs a timeline (TIME_ONLY_*), whatever the Settings say.
 //   2. Settings (per device, with presets) hide items per view: Draw (also used by stills) and
 //      Animate. Hidden only means not shown: projects, lessons and other features keep working.
-// While a lesson runs everything is shown, so no lesson step points at something hidden.
+// Tools are different: a hidden tool keeps working (its key, ⌘K) and waits under More tools in
+// the top bar (toolKept / toolUsable); the tool showcase (ui/ToolShowcase.tsx) sets them.
+// While a lesson runs every section and item is shown, so no lesson step points at something
+// hidden (tools need not be: a step rings the More tools button).
 // See docs/editor-ui.md → View settings.
 
 import { FOXPACK } from '../features';
@@ -37,7 +40,7 @@ export const OTHER_ITEMS: { key: string; label: string; needsTime: boolean; tip:
 ];
 
 export type ViewName = 'draw' | 'animate';
-export type PresetId = 'everything' | 'simple' | 'animator' | 'custom';
+export type PresetId = 'everything' | 'simple' | 'starter' | 'animator' | 'custom';
 export interface ViewPrefs { preset: PresetId; hidden: Record<ViewName, string[]> }
 
 /** Extend / Shorten is a mode of Point select: it is shown (and its key works) when Point select is. */
@@ -47,6 +50,9 @@ export const secKey = (id: string) => `sec:${id}`;
 const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'width', 'shape', 'text', 'builder', 'style', 'assistant', 'lowpoly', 'pose', 'polish', 'area', 'motion', 'motiontool'];
 const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'shape', 'text', 'builder', 'style', 'polish', 'area']);
 const SIMPLE_SECTIONS = new Set(['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'colors', 'p-artboard', 'p-style', 'p-shortcuts']);
+/** Simple animation: what Animate leaves out (specialist tools and sections). */
+const STARTER_HIDDEN_TOOLS: ToolId[] = ['width', 'lowpoly', 'pose', 'assistant', 'area'];
+const STARTER_HIDDEN_SECTIONS = ['smear', 'physics', 'force', 'joint', 'bend', 'heights', 'pouch'];
 
 /** The presets: what each view hides. Use in FoxPack is off in Draw in all of them. */
 export const PRESETS: Record<Exclude<PresetId, 'custom'>, { label: string; tip: string; hidden: Record<ViewName, string[]> }> = {
@@ -57,7 +63,7 @@ export const PRESETS: Record<Exclude<PresetId, 'custom'>, { label: string; tip: 
   },
   simple: {
     label: 'Simple drawing',
-    tip: 'Draw shows the basic drawing tools and sections only; Animate shows everything',
+    tip: 'Draw gives buttons to the basic drawing tools only (the rest wait under More tools) and shows the basic sections; Animate shows everything',
     hidden: {
       draw: [
         ...ALL_TOOLS.filter((t) => !SIMPLE_TOOLS.has(t)).map(toolKey),
@@ -67,9 +73,21 @@ export const PRESETS: Record<Exclude<PresetId, 'custom'>, { label: string; tip: 
       animate: [],
     },
   },
+  starter: {
+    label: 'Simple animation',
+    tip: 'Draw gives buttons to the basic drawing tools; Animate adds effects, keyframes and the Motion tools, with rigs, physics, pouches and other specialist tools out of the way',
+    hidden: {
+      draw: [
+        ...ALL_TOOLS.filter((t) => !SIMPLE_TOOLS.has(t)).map(toolKey),
+        ...Object.keys(SECTION_LABELS).filter((s) => !SIMPLE_SECTIONS.has(s)).map(secKey),
+        'effectsPanel', 'foxpack',
+      ],
+      animate: [...STARTER_HIDDEN_TOOLS.map(toolKey), ...STARTER_HIDDEN_SECTIONS.map(secKey)],
+    },
+  },
   animator: {
     label: 'Animator',
-    tip: 'Draw keeps every drawing tool but no animation sections; Animate shows everything',
+    tip: 'Draw keeps every drawing tool but no animation sections (the animation tools wait under More tools); Animate shows everything',
     hidden: { draw: [...[...TIME_ONLY_SECTIONS].map(secKey), toolKey('pose'), toolKey('motion'), toolKey('motiontool'), 'effectsPanel', 'foxpack'], animate: [] },
   },
 };
@@ -83,7 +101,7 @@ try {
   const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
   if (raw && typeof raw === 'object' && raw.hidden) {
     prefs = {
-      preset: ['everything', 'simple', 'animator', 'custom'].includes(raw.preset) ? raw.preset : 'custom',
+      preset: ['everything', 'simple', 'starter', 'animator', 'custom'].includes(raw.preset) ? raw.preset : 'custom',
       hidden: { draw: Array.isArray(raw.hidden.draw) ? raw.hidden.draw : [], animate: Array.isArray(raw.hidden.animate) ? raw.hidden.animate : [] },
     };
   }
@@ -120,7 +138,13 @@ export function itemShown(key: string, s = getState(), p = prefs, lesson = !!get
   if (lesson) return true;
   return !p.hidden[still ? 'draw' : phaseOf(s)].includes(key);
 }
-export const toolShown = (id: ToolId, s = getState()) => itemShown(toolKey(id), s);
+/** A tool can be used now (its key, the toolbar, ⌘K): only time-only tools on a still can't. */
+export const toolUsable = (id: ToolId, s = getState()) => !(isStill(s.project) && TIME_ONLY_TOOLS.has(id === 'extend' ? 'direct' : id));
+/** A tool has a button of its own in this view (else it is under More tools). Lessons don't change it. */
+export function toolKept(id: ToolId, s = getState(), p = prefs): boolean {
+  if (!toolUsable(id, s)) return false;
+  return !p.hidden[isStill(s.project) ? 'draw' : phaseOf(s)].includes(toolKey(id));
+}
 
 /** React: whether an item is shown now (re-renders when the view, project, settings or a lesson change). */
 export function useShown(key: string): boolean {

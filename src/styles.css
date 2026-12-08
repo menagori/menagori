@@ -226,6 +226,10 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .tool-group-item:hover, .tool-group-item.on { background: var(--muted-fill); }
 .tool-group-item .tool-group-name { flex: 1; }
 .tool-group-item kbd { font-size: 11px; color: var(--text-3); font-family: inherit; }
+.tool-group-head { padding: 4px 8px 2px; font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.tool-group-list.with-tips { min-width: 270px; }
+.tool-group-list.with-tips .tool-group-item { height: auto; min-height: 40px; padding: 5px 8px; }
+.tool-group-item .tool-group-name small { display: block; font-size: 11.5px; color: var(--text-3); line-height: 1.3; }
 .tool-options { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; background: #fff; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 2px 8px rgba(28, 25, 23, 0.06); white-space: nowrap; font-size: 12px; color: var(--text-2); z-index: 3; max-width: calc(100% - 32px); overflow-x: auto; }
 .opt-title { font-weight: 600; color: var(--text); }
 .opt-divider { width: 1px; height: 20px; background: var(--border); }
@@ -814,6 +818,17 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .sec-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .sec-row .btn-chip { margin-right: 0; }
 .sec-reset { padding: 10px 16px 16px; font-size: 12px; }
+.sec-more { position: relative; padding: 10px 16px 4px; font-size: 12px; }
+.sec-more > .btn-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; text-align: left; }
+.sec-more > .btn-chip .muted { color: var(--text-3); margin-left: 4px; }
+.sec-more > .link-btn { background: none; border: 0; padding: 0; color: var(--text-3); cursor: pointer; text-decoration: underline; font: inherit; }
+.ctx-menu.sec-more-list { position: absolute; left: 12px; right: 12px; bottom: calc(100% - 4px); }
+.ctx-menu.sec-more-list button { flex-direction: column; align-items: flex-start; gap: 0; }
+.ctx-menu.sec-more-list button span { font-size: 11.5px; color: var(--text-3); }
+.ctx-menu.sec-more-list hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
+.ctx-menu.sec-more-list .check { padding: 5px 10px; font-size: 12px; }
+.sec.just-added { animation: sec-added 0.9s ease-out; }
+@keyframes sec-added { from { background: var(--accent-tint); } to { background: transparent; } }
 .sec-reset .link-btn { background: none; border: 0; padding: 0; color: var(--text-3); cursor: pointer; text-decoration: underline; font: inherit; }
 .opt-align { display: flex; align-items: center; gap: 2px; }
 
@@ -1223,3 +1238,51 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .wp-label { font: 600 10px Inter, system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: #fff; stroke-width: 3; pointer-events: none; }
 .wp-row { flex-wrap: wrap; gap: 6px; }
 .tool-options .seg button:disabled { opacity: 0.4; cursor: default; }
+
+/* ⌘K search (ui/CommandPalette.tsx) */
+.palette-backdrop { align-items: flex-start; padding-top: 12vh; z-index: 120; }
+.palette { width: min(560px, calc(100vw - 32px)); max-height: 70vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 24px 60px rgba(28, 25, 23, 0.25); overflow: hidden; }
+.palette-input { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--text-3); }
+.palette-input input { flex: 1; border: 0; outline: none; background: none; font: inherit; font-size: 15px; color: var(--text); min-width: 0; }
+.palette kbd { font: inherit; font-size: 11px; color: var(--text-3); background: var(--muted-fill); border-radius: 4px; padding: 1px 5px; }
+.palette-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; }
+.palette-group { padding: 8px 10px 3px; font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; }
+.palette-item { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.palette-item.on { background: var(--accent-tint); }
+.palette-item.off { cursor: default; color: var(--text-3); }
+.palette-name { flex: 1; min-width: 0; }
+.palette-name small { display: block; font-size: 11.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-empty { padding: 14px 10px; color: var(--text-3); font-size: 13px; }
+.palette-empty .link-btn { background: none; border: 0; padding: 0; color: var(--accent-text); text-decoration: underline; cursor: pointer; font: inherit; }
+.palette-foot { display: flex; gap: 4px; align-items: center; padding: 7px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-3); }
+
+/* First-run question (learn/LearnLayer.tsx → WelcomeCard) */
+.modal.welcome { width: min(640px, calc(100vw - 32px)); padding: 22px 24px 16px; }
+.modal.welcome h2 { margin: 0 0 6px; font-size: 20px; }
+.welcome-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+@media (max-width: 560px) { .welcome-choices { grid-template-columns: 1fr; } }
+.welcome-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.welcome-choice svg { color: var(--accent-text); }
+.welcome-choice b { font-size: 15px; }
+.welcome-choice span { font-size: 12.5px; color: var(--text-2); line-height: 1.4; }
+.welcome-choice:hover, .welcome-choice:focus-visible { border-color: var(--accent); background: var(--accent-tint); outline: none; }
+.welcome-foot { display: flex; justify-content: flex-end; margin-top: 12px; font-size: 12.5px; }
+.welcome-foot .link-btn { background: none; border: 0; padding: 0; color: var(--text-3); text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* Tool showcase (ui/ToolShowcase.tsx, ui/ToolDemo.tsx): Settings and the first-run welcome */
+.settings-sub { margin: 14px 0 4px; font-size: 13px; font-weight: 600; }
+.tool-showcase { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.tool-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.tool-demo { display: block; width: 100%; aspect-ratio: 160 / 96; border-radius: 8px; border: 1px solid var(--border-soft); background: #fff; }
+.tool-card-head { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+.tool-card-head kbd { margin-left: auto; font: inherit; font-size: 11px; color: var(--text-3); background: var(--muted-fill); border-radius: 4px; padding: 1px 5px; }
+.tool-card p { margin: 0; font-size: 11.5px; line-height: 1.35; color: var(--text-2); min-height: 2.7em; }
+.tool-card-keep { display: flex; flex-direction: column; gap: 4px; }
+.tool-card-view { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-3); }
+.tool-card-view > span:first-child { width: 48px; }
+.tool-card-view .seg { flex: 1; display: flex; }
+.tool-card-view .seg button { flex: 1; font-size: 11.5px; padding: 2px 6px; }
+.tool-card-na { font-style: italic; }
+.modal.welcome-tools { width: min(940px, calc(100vw - 32px)); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
+.welcome-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; margin-top: 12px; padding-right: 4px; }
+.welcome-foot { align-items: center; gap: 8px; }

@@ -15,12 +15,13 @@ import { QUICK_ACTION_ITEMS } from './PenUi';
 import { getState, setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { useAllTools } from './Tools';
+import { ToolShowcase } from './ToolShowcase';
 import { PolishListSettings } from './PolishOverlay';
 import { MotionRecipeSettings } from './MotionRecipeSettings';
 import { SettingsScriptEditor, canLeaveScriptEditor } from './ScriptEditor';
 import {
-  OTHER_ITEMS, PRESETS, SECTION_LABELS, TIME_ONLY_SECTIONS, TIME_ONLY_TOOLS,
-  applyPreset, secKey, setItemShown, toolKey, useViewPrefs,
+  OTHER_ITEMS, PRESETS, SECTION_LABELS, TIME_ONLY_SECTIONS,
+  applyPreset, secKey, setItemShown, useViewPrefs,
 } from './viewItems';
 import type { ViewName } from './viewItems';
 
@@ -32,7 +33,6 @@ const close = () => { if (getState().scriptEditor && !canLeaveScriptEditor()) re
 export function SettingsDialog() {
   const { settingsOpen, settingsTab: tab, scriptEditor } = useEditor();
   const prefs = useViewPrefs();
-  const allTools = useAllTools();
   const setTab = (t: typeof tab) => {
     if (t === tab) { if (t === 'polish' && scriptEditor && canLeaveScriptEditor()) setUi({ scriptEditor: null }); return; }
     if (scriptEditor && !canLeaveScriptEditor()) return;
@@ -50,7 +50,6 @@ export function SettingsDialog() {
   if (!settingsOpen) return null;
 
   const groups: { title: string; rows: Row[] }[] = [
-    { title: 'Tools', rows: allTools.filter((t) => !t.modeOf).map((t) => ({ key: toolKey(t.id), label: `${t.label} (${t.key})`, needsTime: TIME_ONLY_TOOLS.has(t.id), locked: t.id === 'select' })) },
     { title: 'Properties sections', rows: Object.entries(SECTION_LABELS).map(([id, label]) => ({ key: secKey(id), label, needsTime: TIME_ONLY_SECTIONS.has(id) })) },
     { title: 'Other', rows: OTHER_ITEMS.map((o) => ({ key: o.key, label: o.label, needsTime: o.needsTime, tip: o.tip })) },
   ];
@@ -73,10 +72,10 @@ export function SettingsDialog() {
           <button type="button" role="tab" id="settings-motion-tab" aria-selected={tab === 'motion'} className={tab === 'motion' ? 'on' : ''} onClick={() => setTab('motion')}>Motion recipes</button>
         </div>
 
-        {scriptEditor ? <SettingsScriptEditor id={scriptEditor} /> : tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : tab === 'motion' ? <MotionRecipeSettings /> : <>
+        {scriptEditor ? <SettingsScriptEditor id={scriptEditor} /> : tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : tab === 'motion' ? <MotionRecipeSettings /> : <div className="settings-scroll">
         <p className="settings-intro">
           What the two views show. <b>Draw</b> is for drawing (still pictures always use it), <b>Animate</b> for animating.
-          Hiding something only hides it: your projects keep it, a hidden tool's key does nothing, and lessons show everything while they run.
+          Hiding something only hides it: your projects keep it, and lessons show every section while they run.
         </p>
 
         <div className="settings-presets" role="group" aria-label="Presets">
@@ -89,6 +88,13 @@ export function SettingsDialog() {
           </div>
         </div>
 
+        <h3 className="settings-sub">Tools</h3>
+        <p className="settings-intro">
+          <b>Keep</b> gives a tool a button of its own in the top bar. Hidden tools wait under <b>More tools</b> (▾) at the end of the tools, and their keys still work.
+        </p>
+        <ToolShowcase />
+
+        <h3 className="settings-sub">Sections and buttons</h3>
         <div className="settings-table" role="table" aria-label="What each view shows">
           <div className="settings-row head" role="row">
             <span role="columnheader" />
@@ -120,7 +126,7 @@ export function SettingsDialog() {
             </div>
           ))}
         </div>
-        </>}
+        </div>}
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ import { inputView } from '../core/generators';
 import { EASINGS } from '../core/easing';
 import { ownProps, resolveProps } from '../core/interpolate';
 import { findNode, walk, lookupNode } from '../core/tree';
-import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeLook, ShapeValue, BlendMode, LayerShadow } from '../core/types';
+import type { AnimClip, EasingName, MotionLines, PropName, SceneNode, ShapeLook, ShapeValue, BlendMode, LayerShadow, Project } from '../core/types';
 import { PROP_LABELS } from '../core/types';
 import { hasSize, sizeAnimated } from '../core/size';
 import { canMaskDraw } from '../core/widthStroke';
@@ -29,7 +29,7 @@ import { WidthProfileEditor } from './WidthProfileEditor';
 import { FOXPACK } from '../features';
 import { pathCandidates } from '../core/textPath';
 import { Icon, ICONS } from './Icon';
-import { PanelLayoutReset, Sec } from './PanelSection';
+import { MoreSections, PanelLayoutReset, Sec } from './PanelSection';
 import { CurveEditor } from './CurveEditor';
 import { ReferencesSection } from './ReferencesSection';
 import { clipRange, liveEffects } from '../core/effects';
@@ -81,13 +81,26 @@ const BLUR: FieldDef = { prop: 'blur', short: 'Blur', kind: 'num', min: 0, max: 
 const BLEND_CHOICES: [BlendMode | '', string][] = [['', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['darken', 'Darken'], ['lighten', 'Lighten'], ['color-dodge', 'Colour dodge'], ['color-burn', 'Colour burn'], ['difference', 'Difference']];
 
 /** Shadow and blur: the layer's blur (animatable) and a drop shadow (fixed). */
+/** Which optional sections (PanelSection.OPTIONAL_SECTIONS) a layer uses: those always show. */
+function optionalInUse(node: SceneNode, project: Project, time: number): Record<string, boolean> {
+  let maskOf = false;
+  walk(project.nodes, (n) => { if (n.mask?.id === node.id) maskOf = true; });
+  return {
+    shadow: !!node.shadow || ((ownProps(node, time).blur ?? 0) as number) > 0.01,
+    mask: !!node.mask || maskOf,
+    smear: !!node.smear,
+    physics: !!bodyOf(physicsOf(project), node.id),
+    pouch: !!node.pouch,
+  };
+}
+
 function ShadowSection({ node, time }: { node: SceneNode; time: number }) {
   const blur = (ownProps(node, time).blur ?? 0) as number;
   const sh = node.shadow;
   const set = (patch: Partial<LayerShadow>) => editNode(node.id, (n) => { if (n.shadow) n.shadow = { ...n.shadow, ...patch }; });
   const summary = [blur > 0.01 ? `blur ${Math.round(blur * 10) / 10}` : '', sh ? 'shadow' : ''].filter(Boolean).join(' · ') || 'off';
   return (
-    <Sec id="shadow" title="Shadow and blur" summary={summary}>
+    <Sec id="shadow" title="Shadow and blur" summary={summary} optional inUse={!!sh || blur > 0.01}>
       <div className="stack">
         <NumberField node={node} def={BLUR} value={blur} time={time} wide />
         <label className="check" title="A soft shadow under the whole layer; its offset doesn't turn with the layer, so the light stays on one side">
@@ -351,6 +364,7 @@ export function PropertiesPanel() {
         <ReferencesSection />
         <Sec id="p-shortcuts" title="Shortcuts">
           <ul className="shortcuts">
+            <li><kbd>⌘K</kbd> search: any tool, action, effect, setting or lesson by name</li>
             <li><kbd>Space</kbd> play / pause</li>
             <li><kbd>←</kbd> <kbd>→</kbd> step one frame</li>
             <li><kbd>⌘Z</kbd> undo, <kbd>⇧⌘Z</kbd> redo</li>
@@ -460,6 +474,7 @@ export function PropertiesPanel() {
       <PouchMemberRow node={node} />
       <EffectsList node={node} />
       {isGroup && <ColorsSection ids={[node.id]} />}
+      <MoreSections ids={['shadow', 'mask', 'smear', ...(forceOf(physicsOf(project), node.id) ? [] : ['physics']), ...(isGroup && !forceOf(physicsOf(project), node.id) ? ['pouch'] : [])]} inUse={optionalInUse(node, project, time)} />
       <PanelLayoutReset />
     </aside>
   );
@@ -1125,7 +1140,7 @@ function MaskSection({ node }: { node: SceneNode }) {
   if (selectedIds.length === 2) {
     const other = siblings.find((n) => n.id !== node.id && selectedIds.includes(n.id));
     return (
-      <Sec id="mask" title="Mask" defaultOpen>
+      <Sec id="mask" title="Mask" defaultOpen optional>
         {other ? (
           <>
             <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={maskWithFront}>Use the front layer as a mask</button>
@@ -1137,7 +1152,7 @@ function MaskSection({ node }: { node: SceneNode }) {
   }
   if (selectedIds.length > 1) {
     return (
-      <Sec id="mask" title="Mask">
+      <Sec id="mask" title="Mask" optional>
         <p className="note">Select two layers of the same group to mask one with the other, or one layer to pick its mask.</p>
       </Sec>
     );
@@ -1156,7 +1171,7 @@ function MaskSection({ node }: { node: SceneNode }) {
   const current = node.mask?.id ?? '';
   const maskName = node.mask ? options.find((n) => n.id === node.mask!.id)?.name : undefined;
   return (
-    <Sec id="mask" title="Mask" summary={node.mask ? `${node.mask.invert ? 'outside' : 'inside'} ${maskName ?? '?'}` : 'none'} defaultOpen={!!node.mask}>
+    <Sec id="mask" title="Mask" summary={node.mask ? `${node.mask.invert ? 'outside' : 'inside'} ${maskName ?? '?'}` : 'none'} defaultOpen={!!node.mask} optional inUse={!!node.mask}>
       {!options.length && !node.mask ? (
         <p className="note">A mask is another layer of the same group. Add or move a shape into this layer's group (it can be drawn in front of this one), then pick it here.</p>
       ) : (
@@ -1272,6 +1287,7 @@ function MultiPhysics({ nodes, primary }: { nodes: SceneNode[]; primary: SceneNo
  * the tablet slider) changes each by the same amount. Keyframe buttons key them all.
  */
 function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) {
+  const { project } = useEditor();
   const primary = nodes[0];
   const supports = (n: SceneNode, prop: PropName) => appearanceFor(n.type).some((d) => d.prop === prop);
   const field = (def: FieldDef, forAll: boolean) => {
@@ -1313,6 +1329,7 @@ function MultiProperties({ nodes, time }: { nodes: SceneNode[]; time: number }) 
       <MultiPhysics nodes={nodes} primary={primary} />
       {FOXPACK && <HeightsSection nodes={nodes} />}
       <ColorsSection ids={nodes.map((n) => n.id)} />
+      <MoreSections ids={['mask', 'physics']} inUse={{ mask: !!primary.mask, physics: nodes.some((n) => !!bodyOf(physicsOf(project), n.id)) }} />
       <PanelLayoutReset />
     </aside>
   );
@@ -1458,7 +1475,7 @@ function SmearSection({ node }: { node: SceneNode }) {
   const sep = Math.round((sm.separation ?? 1) * 100);
   const dragging = useRef(false);
   return (
-    <Sec id="smear" title="Smear" summary={[sm.echoes ? `${sm.echoes} echoes` : '', sm.length ? `trail ${sm.length}` : '', sm.lines?.count ? `${sm.lines.count} lines` : ''].filter(Boolean).join(' · ') || 'off'}
+    <Sec id="smear" title="Smear" optional inUse={!!node.smear} summary={[sm.echoes ? `${sm.echoes} echoes` : '', sm.length ? `trail ${sm.length}` : '', sm.lines?.count ? `${sm.lines.count} lines` : ''].filter(Boolean).join(' · ') || 'off'}
       info="Echoes are fading copies behind the layer. A trail draws the shape out backwards along its real motion (moves, turns, morphs, and the groups around it); faster parts get a longer trail, and it only shows while the layer moves. Motion lines are thick lines behind the moving edge, along the way it came: straight for a move, arcs for a turn.">
       <div className="grid-2">
         <PlainNumber id="smear-echoes" label="Echoes" value={sm.echoes ?? 0} min={0} max={8} onChange={(v) => set({ echoes: Math.round(v) })} title="Fading copies that trail behind the layer (0 = none)" />
@@ -1630,7 +1647,7 @@ function PouchSection({ node }: { node: SceneNode }) {
   const set = (patch: Parameters<typeof setPouch>[1]) => setPouch(node.id, patch);
   if (!o) {
     return (
-      <Sec id="pouch" title="Pouch" summary="off" info="A pouch wraps one organic skin round the shapes inside the group: it bridges near shapes, stretches as they move and pinches off the ones that go out of reach.">
+      <Sec id="pouch" title="Pouch" summary="off" optional info="A pouch wraps one organic skin round the shapes inside the group: it bridges near shapes, stretches as they move and pinches off the ones that go out of reach.">
         <button type="button" className="btn small" style={{ marginLeft: 0 }} onClick={() => { setUi({ selectedId: node.id, selectedIds: [node.id] }); makePouch(); }}>Make this group a pouch</button>
       </Sec>
     );
@@ -1740,7 +1757,7 @@ function PhysicsSection({ node }: { node: SceneNode }) {
   if (!b) {
     const empty = node.type === 'group' && !node.children?.length;
     return (
-      <Sec id="physics" title="Physics" summary="off" info={info}>
+      <Sec id="physics" title="Physics" summary="off" info={info} optional>
         <div className="ph-actions" style={{ marginTop: 0 }}>
           {!empty && <button type="button" className="btn small" onClick={() => { const sel = getState().selectedIds; void makePhysical(sel.includes(node.id) ? sel : [node.id]); }}
             title="It starts at the playhead: from there physics moves it">Make physical</button>}

@@ -35,6 +35,8 @@ export const ICONS = {
   toolLowPoly: 'M4 18L9 5l11 4-4 11Z M9 5l7 15 M4 18l16-9',
   toolBuilder: 'M9 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10M15 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10',
   grid: 'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16M15 4v16',
+  moreTools: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6',
+  search: 'M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5L20 20',
   close: 'M6 6l12 12M18 6L6 18',
   toolAssistant: 'M12 3v3M12 6L6 21M12 6l6 15M7.5 17a9 9 0 0 0 9 0',
   rotateView: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',

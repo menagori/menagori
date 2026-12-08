@@ -3,12 +3,18 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useEditor } from '../state/store';
-import type { EditorState } from '../state/store';
+import type { EditorState, ToolId } from '../state/store';
 import { LESSONS, lessonById } from './lessons';
 import {
-  closeFinished, dismissOffer, exitLesson, nextStep, prevStep, resetProgress, setMenuOpen, setTipsOff, startLearnEngine, startLesson, useLearn,
+  closeFinished, dismissOffer, exitLesson, finishWelcome, nextStep, prevStep, resetProgress, setMenuOpen, setTipsOff, startLearnEngine, startLesson, useLearn,
 } from './learnStore';
 import { Icon, ICONS } from '../ui/Icon';
+import { applyPreset, toolKept, toolUsable } from '../ui/viewItems';
+import { ToolShowcase } from '../ui/ToolShowcase';
+import type { PresetId } from '../ui/viewItems';
+import { addAnimation } from '../state/actions';
+import { getState } from '../state/store';
+import { isStill } from '../core/projectMode';
 
 /** Renders **bold** in lesson text. */
 function rich(text: string): ReactNode {
@@ -76,8 +82,10 @@ function CoachCard() {
   const a = learn.active!;
   const lesson = lessonById(a.lessonId)!;
   const step = lesson.steps[a.step];
-  const text = resolve(step.text, editor);
   const target = step.target ? resolve(step.target, editor) : undefined;
+  // A step about a tool that has no button of its own here: say where it is.
+  const toolId = target?.match(/data-tools~="([\w-]+)"/)?.[1] as ToolId | undefined;
+  const text = resolve(step.text, editor) + (toolId && toolUsable(toolId, editor) && !toolKept(toolId, editor) ? ' It is under **More tools** (▾) at the end of the tools.' : '');
   return (
     <>
       {!small && !a.celebrating && <Spotlight selector={target} />}
@@ -201,13 +209,83 @@ function LearnMenu() {
   );
 }
 
+/** The first-run choices: what they want to make picks the view preset (Settings → What the views show). */
+const WELCOME_CHOICES: { preset: Exclude<PresetId, 'custom'>; title: string; text: string; icon: string; animate?: boolean }[] = [
+  { preset: 'simple', title: 'Drawings', text: 'Pictures, icons and logos. The basic drawing tools; you can add animation later.', icon: ICONS.toolPencil },
+  { preset: 'starter', title: 'Animations', text: 'Drawings that move: one-click effects, keyframes and motion paths. Specialist tools stay out of the way.', icon: ICONS.play, animate: true },
+  { preset: 'everything', title: 'Everything', text: 'Every tool and setting at once, for when you know your way around tools like this.', icon: ICONS.grid },
+];
+
+/**
+ * First visit, two steps: what would you like to make? (picks a preset), then the tool showcase
+ * with Keep / Hide filled in from that preset. Then it offers the basics lesson.
+ */
+function WelcomeCard() {
+  const [step, setStep] = useState<'what' | 'tools'>('what');
+  const [picked, setPicked] = useState<string | null>(null);
+  const choose = (c: (typeof WELCOME_CHOICES)[number]) => {
+    applyPreset(c.preset);
+    // Animations start with a timeline, so the effects and keyframes are there straight away.
+    if (c.animate && isStill(getState().project)) addAnimation();
+    setPicked(c.title);
+    setStep('tools');
+  };
+  const done = () => finishWelcome('Want a two-minute start? Draw a shape, move it and play, step by step.');
+  const skip = () => finishWelcome('New to Velori? Learn the basics by doing them.');
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); if (stepRef.current === 'tools') done(); else skip(); } };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, []);
+  if (step === 'tools') {
+    return (
+      <div className="modal-backdrop learn-backdrop">
+        <div className="modal welcome welcome-tools" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+          <h2 id="welcome-title">Your tools</h2>
+          <p className="note">
+            {picked ? <>Picked for <b>{picked}</b>. </> : null}
+            <b>Keep</b> the tools you'll use: each gets a button in the top bar. The ones you <b>hide</b> wait under <b>More tools</b> (▾), and their keys still work.
+            Choose for each view: <b>Draw</b> (drawing) and <b>Animate</b> (making it move). Change it any time in <b>Settings</b>.
+          </p>
+          <div className="welcome-scroll"><ToolShowcase /></div>
+          <div className="welcome-foot">
+            <button type="button" className="btn ghost small" onClick={() => setStep('what')}>Back</button>
+            <span className="spacer" />
+            <button type="button" className="btn primary" autoFocus onClick={done}>Done</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="modal-backdrop learn-backdrop">
+      <div className="modal welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+        <h2 id="welcome-title">Welcome to Velori</h2>
+        <p className="note">What would you like to make? This picks the tools you start with; next you can keep or hide each one. Nothing is locked away: <b>⌘K</b> finds any tool by name.</p>
+        <div className="welcome-choices">
+          {WELCOME_CHOICES.map((c, i) => (
+            <button key={c.preset} type="button" className="welcome-choice" data-preset={c.preset} autoFocus={i === 0} onClick={() => choose(c)}>
+              <Icon d={c.icon} size={26} />
+              <b>{c.title}</b>
+              <span>{c.text}</span>
+            </button>
+          ))}
+        </div>
+        <div className="welcome-foot"><span className="spacer" /><button type="button" className="link-btn" onClick={skip}>Skip for now</button></div>
+      </div>
+    </div>
+  );
+}
+
 /** Everything lesson-related. Mount once in the app. */
 export function LearnLayer() {
   const learn = useLearn();
   useLayoutEffect(() => startLearnEngine(), []);
   return (
     <>
-      {learn.active ? <CoachCard /> : learn.finished ? <FinishedCard lessonId={learn.finished} /> : learn.offer ? <OfferCard /> : null}
+      {learn.active ? <CoachCard /> : learn.finished ? <FinishedCard lessonId={learn.finished} /> : learn.welcome ? <WelcomeCard /> : learn.offer ? <OfferCard /> : null}
       {learn.menuOpen && <LearnMenu />}
     </>
   );

@@ -1,12 +1,12 @@
 import { isStill } from './core/projectMode';
 import { layersFromClipboardText } from './core/transformGeom';
-import { toolKey, toolShown, useShown, useStill } from './ui/viewItems';
+import { toolUsable, useStill } from './ui/viewItems';
 import type { ToolId } from './state/store';
 import { currentPolishTool, getPolishTools } from './state/polishTools';
 import { runPolishItem } from './ui/polishPrefs';
 
-/** A tool shortcut: only for tools this view shows (hidden ones do nothing). */
-const pickTool = (id: ToolId) => { if (toolShown(id)) setTool(id); };
+/** A tool shortcut: any tool that can be used now (a tool without a button is under More tools; time-only tools need an animation). */
+const pickTool = (id: ToolId) => { if (toolUsable(id)) setTool(id); };
 import { flipSelection, joinSelectedPaths, nudgeSelection, nudgePoints } from './ui/measure';
 import { ContextMenu } from './ui/ContextMenu';
 import { GrowPanel } from './ui/GrowPanel';
@@ -30,6 +30,7 @@ import { ProjectsDialog } from './ui/ProjectsDialog';
 import { VersionsDialog } from './ui/VersionsDialog';
 import { ScriptEditor } from './ui/ScriptEditor';
 import { saveNamedVersion } from './state/versions';
+import { CommandPalette, isPaletteOpen, setPaletteOpen } from './ui/CommandPalette';
 
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
@@ -39,10 +40,11 @@ function isTyping(target: EventTarget | null): boolean {
 }
 
 export function App() {
-  const { playing, toast, tool } = useEditor();
+  const editor = useEditor();
+  const { playing, toast, tool } = editor;
   const still = useStill();
-  // A tool that this view does not show (Settings, a still, a view switch): back to Select.
-  const toolOk = useShown(toolKey(tool));
+  // A tool that can't be used here (a time-only tool on a still, a view switch): back to Select.
+  const toolOk = toolUsable(tool, editor);
   useEffect(() => { if (!toolOk) setTool('select'); }, [toolOk]);
   useTabletButtons();
   useEffect(() => { installDragGuard(); }, []);
@@ -81,6 +83,9 @@ export function App() {
     let pasteInPlaceAt = -Infinity;
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
+      // ⌘K: search tools, actions, effects, settings and lessons (also while typing in a field).
+      if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setPaletteOpen(!isPaletteOpen()); return; }
+      if (isPaletteOpen()) return;
       // ⌥⌘Z: the History tab (opens it, or goes back to Layers). e.code: ⌥ changes e.key on a Mac.
       if (mod && e.altKey && e.code === 'KeyZ' && !isTyping(e.target)) { e.preventDefault(); setUi({ leftTab: getState().leftTab === 'history' ? 'layers' : 'history' }); return; }
       if (mod && e.key.toLowerCase() === 'z') {
@@ -279,6 +284,7 @@ export function App() {
       <GrowPanel />
       <RepeatPanel />
       <LearnLayer />
+      <CommandPalette />
       {toast && (
         <div className={`toast ${toast.kind}`} role="status">
           {toast.text}

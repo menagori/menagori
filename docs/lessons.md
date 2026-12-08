@@ -14,7 +14,9 @@ file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
   returns true; `ctx.start` / `ctx.lessonStart` hold the state when the step or lesson began),
   and `optional` (shows Skip). Steps without `done` show a Next button.
 - `src/learn/learnStore.ts`: progress, the running lesson, offers; watches the editor store.
-- `src/learn/LearnLayer.tsx`: the lesson card, highlights, tip toasts.
+- `src/learn/LearnLayer.tsx`: the lesson card, highlights, tip toasts, and the first-run
+  question (`WelcomeCard`: what would you like to make? picks a view preset, then *Your tools*,
+  the tool showcase, then it offers basics).
 
 Current lessons, in order: basics, transform, tweens, views, motion, effects, timeline, graph, pen,
 pencil, assistants, extend, area, polish, plotting, strokes, gradients, text, width, morph, masks, builder, align, groups, layout, export, tablet,
@@ -46,6 +48,13 @@ animated and in Animate. A new lesson that animates must set it.
 - `done` should check the result in the state (a node has a pouch, a value changed), not that a
   button was clicked; compare with `ctx.start` for "changed since this step began".
 - Highlight the control with a stable selector (ids such as `#pouch-tension`, `[data-sec="pouch"]`).
+- Tools: `tool('<id>')` targets `.toolbar button[data-tools~="<id>"]`, the tool's own button or
+  **More tools** when the user hid it (see editor-ui → Tools you keep). The lesson card then adds
+  " It is under **More tools** (▾) at the end of the tools." by itself: don't write it in steps.
+- Lessons do not change which tools have buttons (a hidden tool stays under More tools).
+- Lessons show every Properties section (optional ones too) and item, so a step can point at
+  them; the text should still say where they are outside lessons when that is not obvious.
+- Lesson text supports **bold** only (no italics).
 
 ## Checking
 

@@ -138,7 +138,7 @@ function ScopeQuestion() {
 }
 
 /** Make still asks first: it removes every key, effect and clip (undo brings them back). */
-function confirmMakeStill() {
+export function confirmMakeStill() {
   const ok = confirm('Make this a still picture?\n\nThe picture at the playhead stays. Keyframes, effects, clips, physics and motion paths are removed. Undo (⌘Z) brings them back.');
   if (ok) makeStill();
 }

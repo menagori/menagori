@@ -8,14 +8,14 @@ import type { PolishTool } from '../state/polishTools';
 import { isRecipeId } from '../core/polish/recipes';
 import { runPolish } from '../state/polish';
 import { isStill } from '../core/projectMode';
-import { itemShown, toolKey, useViewPrefs } from './viewItems';
+import { toolKept, toolUsable, useViewPrefs } from './viewItems';
 import { motionOptions, motionTargets } from './MotionSketchOverlay';
 import { MotionSettings } from './MotionOverlay';
 import { MOTION_SCRIPTS, motionScript } from '../core/motionScripts/index';
 import { motionScopeText, openMotionCheck, runMotion } from '../state/motion';
-import { useLearn } from '../learn/learnStore';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toolbarLayout } from '../core/toolbarLayout';
+import { toolbarItems } from '../core/toolbarItems';
 import { createPortal } from 'react-dom';
 import { chainNow, flipBend, makeRig } from '../state/pose';
 import { hasRig } from './PoseOverlay';
@@ -62,28 +62,29 @@ function profileIcon(points: WidthPoint[]): string {
 
 /** A tool as the toolbar, the quick menu and Settings list it. */
 /** `svg`: an SVG file's icon (a polish tool's), drawn instead of `icon`. */
-export interface ToolDef { id: ToolId; label: string; key: string; icon: string; modeOf?: ToolId; letter?: string; svg?: string }
+/** `tip`: what the tool does, in a few plain words (tool families' lists, the ⌘K search). */
+export interface ToolDef { id: ToolId; label: string; key: string; icon: string; modeOf?: ToolId; letter?: string; svg?: string; tip?: string }
 
 /** `modeOf`: not a button of its own, a mode of that tool (its bar switches to it; its key still works). */
 export const TOOLS: ToolDef[] = [
-  { id: 'select', label: 'Select', key: 'V', icon: ICONS.toolSelect },
-  { id: 'direct', label: 'Point select', key: 'A', icon: ICONS.toolDirect },
-  { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen },
-  { id: 'extend', label: 'Extend / Shorten', key: 'A', icon: ICONS.toolExtend, modeOf: 'direct' },
-  { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil },
-  { id: 'erase', label: 'Erase', key: 'E', icon: ICONS.eraser },
-  { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth },
-  { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect },
-  { id: 'text', label: 'Text', key: 'T', icon: ICONS.text },
-  { id: 'builder', label: 'Shape builder', key: 'M', icon: ICONS.toolBuilder },
-  { id: 'style', label: 'Style', key: 'I', icon: ICONS.toolStyle },
-  { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly },
-  { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose },
-  { id: 'motion', label: 'Motion pencil', key: '⇧N', icon: ICONS.toolMotion },
-  { id: 'motiontool', label: 'Motion', key: '⇧Q', icon: ICONS.toolMotionScripts },
-  { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant },
-  { id: 'polish', label: 'Polish', key: 'Q', icon: ICONS.toolPolish },
-  { id: 'area', label: 'Drawing area', key: 'D', icon: ICONS.toolArea },
+  { id: 'select', label: 'Select', key: 'V', icon: ICONS.toolSelect, tip: 'Pick, move, resize and turn layers' },
+  { id: 'direct', label: 'Point select', key: 'A', icon: ICONS.toolDirect, tip: 'Move single points and curve handles' },
+  { id: 'pen', label: 'Pen', key: 'P', icon: ICONS.toolPen, tip: 'Click points to make exact lines and curves' },
+  { id: 'extend', label: 'Extend / Shorten', key: 'A', icon: ICONS.toolExtend, modeOf: 'direct', tip: 'Grow or cut back the end of a line' },
+  { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil, tip: 'Draw freehand; it smooths as you go' },
+  { id: 'erase', label: 'Erase', key: 'E', icon: ICONS.eraser, tip: 'Rub out parts of lines and shapes' },
+  { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth, tip: 'Make a line thicker or thinner along its length' },
+  { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect, tip: 'Rectangles, circles, stars, arrows…' },
+  { id: 'text', label: 'Text', key: 'T', icon: ICONS.text, tip: 'Type words on the canvas' },
+  { id: 'builder', label: 'Shape builder', key: 'M', icon: ICONS.toolBuilder, tip: 'Join, cut and split overlapping shapes' },
+  { id: 'style', label: 'Style', key: 'I', icon: ICONS.toolStyle, tip: 'Copy the look of one shape onto others' },
+  { id: 'lowpoly', label: 'Low-poly', key: 'L', icon: ICONS.toolLowPoly, tip: 'Build pictures out of triangles' },
+  { id: 'pose', label: 'Pose', key: 'J', icon: ICONS.toolPose, tip: 'Drag hands and feet; the limbs follow' },
+  { id: 'motion', label: 'Motion pencil', key: '⇧N', icon: ICONS.toolMotion, tip: 'Draw the path a layer moves along' },
+  { id: 'motiontool', label: 'Motion', key: '⇧Q', icon: ICONS.toolMotionScripts, tip: 'Fix up timing: smooth, overshoot, stagger…' },
+  { id: 'assistant', label: 'Assistant', key: 'K', icon: ICONS.toolAssistant, tip: 'Rulers, circles, perspective and mirror for steady lines' },
+  { id: 'polish', label: 'Polish', key: 'Q', icon: ICONS.toolPolish, tip: 'Tidy up a drawing: join ends, smooth, straighten' },
+  { id: 'area', label: 'Drawing area', key: 'D', icon: ICONS.toolArea, tip: 'Keep drawing inside (or outside) an area' },
 ];
 
 const ASSIST_KINDS: { id: AssistantKind | 'mirror'; label: string; tip: string; hint: string }[] = [
@@ -187,19 +188,29 @@ export function ToolGlyph({ t, size = 18, shapeIcon }: { t: ToolDef; size?: numb
   return <Icon d={t.id === 'shape' && shapeIcon ? shapeIcon : t.icon} size={size} />;
 }
 
-/** Tool buttons in the top bar. */
+/** The More tools button's face while none of its tools is in use. */
+const MORE_TOOLS: ToolDef = { id: 'select', label: 'More tools', key: '', icon: ICONS.moreTools };
+
+/**
+ * Tool buttons in the top bar: the tools you keep in this view have a button each (the tool
+ * showcase: Settings and first run); the others share one More tools button, whose list names
+ * each tool, its key and what it does (core/toolbarItems.ts). Every tool's key works.
+ */
 export function Toolbar() {
   const { tool, toolOptions } = useEditor();
   const s = useEditor();
   const prefs = useViewPrefs();
-  const lesson = !!useLearn().active;
   const all = useAllTools();
   const navRef = useRef<HTMLElement>(null);
   const [layout, setLayout] = useState<{ group: boolean; perRow: number | null }>({ group: false, perRow: null });
-  const [groupOpen, setGroupOpen] = useState(false);
-  const shown = all.filter((t) => !t.modeOf && itemShown(toolKey(t.id), s, prefs, lesson));
-  const polish = shown.filter((t) => isPolishTool(t.id));
-  const total = shown.length, polishCount = polish.length;
+  /** The open list: 'more' or 'polish-tools'. */
+  const [openList, setOpenList] = useState<string | null>(null);
+  const usable = all.filter((t) => !t.modeOf && toolUsable(t.id, s));
+  const byId = new Map(all.map((t) => [t.id as string, t]));
+  const polish = usable.filter((t) => isPolishTool(t.id));
+  const kept = usable.filter((t) => isPolishTool(t.id) || toolKept(t.id, s, prefs));
+  const items = toolbarItems(kept.map((t) => t.id), polish.map((t) => t.id), usable.filter((t) => !kept.includes(t)).map((t) => t.id));
+  const total = items.length, polishCount = polish.length;
 
   // Measure the room left by the rest of the top bar (and again whenever it changes size).
   useLayoutEffect(() => {
@@ -215,8 +226,10 @@ export function Toolbar() {
         const inner = ([...el.children] as HTMLElement[]).filter((c) => c.offsetWidth > 0);
         return inner.reduce((s, c) => s + c.offsetWidth, 0) + (parseFloat(st.columnGap) || 0) * Math.max(0, inner.length - 1) + parseFloat(st.paddingLeft) + parseFloat(st.paddingRight);
       };
-      const others = kids.filter((c) => c !== nav).reduce((sum, c) => sum + need(c), 0);
-      const gaps = (parseFloat(cs.columnGap) || 0) * Math.max(0, kids.filter((c) => c.offsetWidth > 0).length - 1);
+      // Popups that float over the bar (the Draw scope question) take no room in it.
+      const inRow = kids.filter((c) => c.offsetWidth > 0 && !['fixed', 'absolute'].includes(getComputedStyle(c).position));
+      const others = inRow.filter((c) => c !== nav).reduce((sum, c) => sum + need(c), 0);
+      const gaps = (parseFloat(cs.columnGap) || 0) * Math.max(0, inRow.length - 1);
       const avail = header.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - others - gaps;
       const btn = nav.querySelector<HTMLElement>('.tool-btn');
       const next = toolbarLayout(avail, (btn?.offsetWidth ?? 36) + 2, total, polishCount);
@@ -225,68 +238,105 @@ export function Toolbar() {
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(header);
-    for (const c of header.children) if (c !== nav) ro.observe(c);
-    return () => ro.disconnect();
+    const watch = () => { ro.disconnect(); ro.observe(header); for (const c of header.children) if (c !== nav) ro.observe(c); };
+    watch();
+    // Parts that come and go (Add animation, a popup) change what is left for the tools.
+    const mo = new MutationObserver(() => { watch(); measure(); });
+    mo.observe(header, { childList: true });
+    return () => { ro.disconnect(); mo.disconnect(); };
   }, [total, polishCount]);
 
-  // The fold's list closes on a click elsewhere.
+  // An open list closes on a click elsewhere or Esc.
   useEffect(() => {
-    if (!groupOpen) return;
-    const close = (e: PointerEvent) => { if (!(e.target as Element)?.closest?.('.tool-group')) setGroupOpen(false); };
+    if (!openList) return;
+    const close = (e: PointerEvent) => { if (!(e.target as Element)?.closest?.('.tool-group')) setOpenList(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); setOpenList(null); } };
     window.addEventListener('pointerdown', close, true);
-    return () => window.removeEventListener('pointerdown', close, true);
-  }, [groupOpen]);
+    window.addEventListener('keydown', key, true);
+    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('keydown', key, true); };
+  }, [openList]);
 
-  const button = (t: ToolDef, extra = '') => {
-    const on = tool === t.id || TOOLS.some((m) => m.modeOf === t.id && m.id === tool);
+  const pick = (id: ToolId) => { setTool(id); setOpenList(null); };
+  const isOn = (t: ToolDef) => tool === t.id || TOOLS.some((m) => m.modeOf === t.id && m.id === tool);
+  const button = (t: ToolDef) => {
+    const on = isOn(t);
     return (
       <button
         key={t.id}
         type="button"
-        className={`tool-btn${on ? ' on' : ''}${extra}`}
+        className={`tool-btn${on ? ' on' : ''}`}
+        data-tools={t.id}
         aria-label={`${t.label} (${t.key})`}
         aria-pressed={on}
-        title={`${t.label} (${t.key})`}
-        onClick={() => { setTool(t.id); setGroupOpen(false); }}
+        title={`${t.label} (${t.key})${t.tip ? `: ${t.tip}` : ''}`}
+        onClick={() => pick(t.id)}
       >
         <ToolGlyph t={t} shapeIcon={SHAPE_ICONS[toolOptions.shape]} />
       </button>
     );
   };
+  /** One button for several tools: it shows the one in use (else `rest`, or the first) and opens their list. */
+  const group = (key: string, label: string, members: ToolDef[], showTips: boolean, rest?: ToolDef) => {
+    const current = members.find(isOn);
+    const face = current ?? rest ?? members[0];
+    const open = openList === key;
+    const arrows = (e: React.KeyboardEvent<HTMLElement>) => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const list = Array.from(e.currentTarget.closest('.tool-group')?.querySelectorAll<HTMLButtonElement>('.tool-group-item') ?? []);
+      const i = list.indexOf(document.activeElement as HTMLButtonElement);
+      list[i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length]?.focus();
+    };
+    return (
+      <span key={`group:${key}`} className="tool-group" onKeyDown={arrows}>
+        <button
+          type="button"
+          className={`tool-btn${current ? ' on' : ''}`}
+          data-tools={members.map((m) => m.id).join(' ')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={`${label}: ${members.map((m) => m.label).join(', ')}`}
+          title={`${label}: ${members.map((m) => `${m.label} (${m.key})`).join(', ')}`}
+          onClick={() => setOpenList(open ? null : key)}
+        >
+          <ToolGlyph t={face} shapeIcon={SHAPE_ICONS[toolOptions.shape]} />
+          <span className="tool-group-mark" aria-hidden="true">▾</span>
+        </button>
+        {open && (
+          <span className={`tool-group-list${showTips ? ' with-tips' : ''}`} role="menu" aria-label={label}>
+            <span className="tool-group-head">{label}</span>
+            {members.map((m) => (
+              <button key={m.id} type="button" role="menuitem" data-tools={m.id} className={`tool-group-item${isOn(m) ? ' on' : ''}`} autoFocus={m === (current ?? members[0])} onClick={() => pick(m.id)}>
+                <ToolGlyph t={m} size={16} />
+                <span className="tool-group-name">{m.label}{showTips && m.tip ? <small>{m.tip}</small> : null}</span>
+                <kbd>{m.key}</kbd>
+              </button>
+            ))}
+          </span>
+        )}
+      </span>
+    );
+  };
+
   const folded = layout.group && polishCount >= 2;
-  const current = polish.find((t) => t.id === tool);
-  const items: React.ReactNode[] = [];
-  for (const t of shown) {
-    if (folded && isPolishTool(t.id)) {
-      if (t !== polish[0]) continue;
-      // One button for all your polish tools: it shows the one in use (or the first) and opens the list.
-      const face = current ?? polish[0];
-      items.push(
-        <span key="polish-tools" className="tool-group">
-          <button type="button" className={`tool-btn${current ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={groupOpen} aria-label={`Your polish tools (${polishCount})`} title={`Your polish tools (${polishCount}): ⇧1 … ⇧${polishCount}`} onClick={() => setGroupOpen((o) => !o)}>
-            <ToolGlyph t={face} />
-            <span className="tool-group-mark" aria-hidden="true">▾</span>
-          </button>
-          {groupOpen && (
-            <span className="tool-group-list" role="menu" aria-label="Your polish tools">
-              {polish.map((p) => (
-                <button key={p.id} type="button" role="menuitem" className={`tool-group-item${tool === p.id ? ' on' : ''}`} onClick={() => { setTool(p.id); setGroupOpen(false); }}>
-                  <ToolGlyph t={p} size={16} /> <span className="tool-group-name">{p.label}</span> <kbd>{p.key}</kbd>
-                </button>
-              ))}
-            </span>
-          )}
-        </span>,
-      );
+  const out: React.ReactNode[] = [];
+  for (const item of items) {
+    if (item.kind === 'more') {
+      out.push(group('more', 'More tools', item.tools.map((id) => byId.get(id)!), true, MORE_TOOLS));
       continue;
     }
-    items.push(button(t));
+    const t = byId.get(item.id)!;
+    if (folded && isPolishTool(t.id)) {
+      // Your polish tools fold into one button when the top bar is short of room.
+      if (t === polish[0]) out.push(group('polish-tools', `Your polish tools (${polishCount})`, polish, false));
+      continue;
+    }
+    out.push(button(t));
   }
   const style = layout.perRow ? { width: layout.perRow * ((navRef.current?.querySelector<HTMLElement>('.tool-btn')?.offsetWidth ?? 36) + 2) + 4 } : undefined;
   return (
     <nav ref={navRef} className={`toolbar${layout.perRow ? ' rows' : ''}`} aria-label="Tools" style={style}>
-      {items}
+      {out}
     </nav>
   );
 }

@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react';
 import { getState, subscribe as subscribeEditor } from '../state/store';
 import type { EditorState } from '../state/store';
-import { LESSONS, TIPS, lessonById } from './lessons';
+import { TIPS, lessonById } from './lessons';
 import type { StepCtx } from './lessons';
 
 const STORE_KEY = 'velori.learn.v1';
@@ -14,6 +14,8 @@ interface Saved {
   tipsSeen: string[];
   tipsOff: boolean;
   welcomed: boolean;
+  /** The first-run question (what do you want to make?) has been answered or skipped. */
+  asked: boolean;
 }
 
 export interface LearnState extends Saved {
@@ -24,26 +26,28 @@ export interface LearnState extends Saved {
   /** A lesson offered at the right moment. */
   offer: { lessonId: string; text: string } | null;
   menuOpen: boolean;
+  /** First visit: the welcome card asks what the user wants to make. */
+  welcome: boolean;
 }
 
 function load(): Saved {
   try {
     const raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}');
-    return { done: raw.done ?? [], tipsSeen: raw.tipsSeen ?? [], tipsOff: !!raw.tipsOff, welcomed: !!raw.welcomed };
+    return { done: raw.done ?? [], tipsSeen: raw.tipsSeen ?? [], tipsOff: !!raw.tipsOff, welcomed: !!raw.welcomed, asked: !!raw.asked };
   } catch {
-    return { done: [], tipsSeen: [], tipsOff: false, welcomed: false };
+    return { done: [], tipsSeen: [], tipsOff: false, welcomed: false, asked: false };
   }
 }
 
-let state: LearnState = { ...load(), active: null, finished: null, offer: null, menuOpen: false };
+let state: LearnState = { ...load(), active: null, finished: null, offer: null, menuOpen: false, welcome: false };
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<LearnState>) {
   state = { ...state, ...patch };
-  if ('done' in patch || 'tipsSeen' in patch || 'tipsOff' in patch || 'welcomed' in patch) {
+  if ('done' in patch || 'tipsSeen' in patch || 'tipsOff' in patch || 'welcomed' in patch || 'asked' in patch) {
     try {
-      const { done, tipsSeen, tipsOff, welcomed } = state;
-      localStorage.setItem(STORE_KEY, JSON.stringify({ done, tipsSeen, tipsOff, welcomed }));
+      const { done, tipsSeen, tipsOff, welcomed, asked } = state;
+      localStorage.setItem(STORE_KEY, JSON.stringify({ done, tipsSeen, tipsOff, welcomed, asked }));
     } catch { /* storage unavailable */ }
   }
   for (const l of listeners) l();
@@ -77,7 +81,7 @@ function finishLesson(lessonId: string) {
 
 export function startLesson(lessonId: string) {
   if (!lessonById(lessonId)) return;
-  set({ menuOpen: false, offer: null, welcomed: true });
+  set({ menuOpen: false, offer: null, welcomed: true, welcome: false, asked: true });
   enterStep(lessonId, 0, getState());
 }
 
@@ -103,6 +107,10 @@ export function setMenuOpen(open: boolean) { set({ menuOpen: open, offer: open ?
 export function dismissOffer() { set({ offer: null, welcomed: true }); }
 export function setTipsOff(off: boolean) { set({ tipsOff: off, offer: off ? null : state.offer }); }
 export function resetProgress() { set({ done: [], tipsSeen: [] }); }
+/** The welcome card was answered (or skipped): offer the basics lesson next. */
+export function finishWelcome(offerText: string | null) {
+  set({ welcome: false, asked: true, offer: offerText ? { lessonId: 'basics', text: offerText } : null, welcomed: !offerText });
+}
 
 let celebrateTimer: ReturnType<typeof setTimeout> | undefined;
 let prevEditor: EditorState = getState();
@@ -110,9 +118,11 @@ let prevEditor: EditorState = getState();
 /** Checks the running step (and lesson offers) whenever the editor changes. Call once. */
 export function startLearnEngine(): () => void {
   if (!state.welcomed && !state.done.length) {
-    // First visit: offer the basics once the app has settled.
+    // First visit: ask what they want to make (it picks the view preset), then offer the basics.
     setTimeout(() => {
-      if (!state.active && !state.welcomed) set({ offer: { lessonId: 'basics', text: 'New to Velori? Learn the basics by doing them.' } });
+      if (state.active || state.welcomed) return;
+      if (!state.asked) set({ welcome: true });
+      else set({ offer: { lessonId: 'basics', text: 'New to Velori? Learn the basics by doing them.' } });
     }, 800);
   }
   return subscribeEditor(() => {
@@ -142,4 +152,3 @@ export function startLearnEngine(): () => void {
   });
 }
 
-export const LESSON_COUNT = LESSONS.length;
