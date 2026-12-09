@@ -58,4 +58,10 @@ export interface MotionScript {
   tip: string;
   settings: SettingSpec[];
   run(input: MotionInput): MotionResult;
+  /**
+   * A custom script (the user's own JavaScript): `run` is not called; the code runs in the
+   * sandbox (state/scriptSandbox.ts) with the motion helpers (sandboxApi.ts) and its result is
+   * checked (validate.ts). See docs/motion-scripts.md → Custom motion scripts.
+   */
+  custom?: { code: string; approved: boolean; imported?: boolean };
 }

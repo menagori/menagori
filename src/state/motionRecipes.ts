@@ -5,6 +5,7 @@
 // as a gesture (like Grow / shrink), so Continue still ends in one undo step and Cancel puts
 // everything back. See docs/motion-scripts.md → Recipes.
 
+import { runMotionOn } from './motion';
 import { motionRecipe, runRecipeOn, usesPhysics } from '../core/motionRecipes';
 import type { AskRunner, MotionRecipe } from '../core/motionRecipes';
 import { recipePreviewSvg, sampleProject, selectionProject } from '../core/recipePreview';
@@ -70,7 +71,7 @@ export async function runMotionRecipe(id: string): Promise<void> {
     // The user's own keys (generators write their results again after the edit).
     const copy = structuredClone(s.project);
     toInputView(copy);
-    const r = await runRecipeOn(copy, recipe, scope, polishStepOn, ask);
+    const r = await runRecipeOn(copy, recipe, scope, polishStepOn, ask, runMotionOn);
     if (!r.ok) { giveUp(r.cancelled ? undefined : `${recipe.name}: ${r.error}`); return; }
     if (changedMeanwhile()) { giveUp(`${recipe.name}: the drawing changed while it ran. Run it again.`); return; }
     if (physics) {

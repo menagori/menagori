@@ -155,11 +155,12 @@ export function cleanResult(raw: unknown, targetIds: Set<string>): Out<PolishRes
 
 // ---------- Script files ----------
 
-export interface CustomScriptFile { name: string; tip: string; code: string }
+/** `kind`: 'motion' for a custom motion script (missing: a polish script, as older files). */
+export interface CustomScriptFile { name: string; tip: string; code: string; kind?: 'motion' }
 const FILE_TAG = 'velori-script';
 
 export function scriptToFile(s: CustomScriptFile): string {
-  return JSON.stringify({ [FILE_TAG]: 1, name: s.name, tip: s.tip, code: s.code }, null, 2);
+  return JSON.stringify({ [FILE_TAG]: 1, ...(s.kind === 'motion' ? { kind: 'motion' } : {}), name: s.name, tip: s.tip, code: s.code }, null, 2);
 }
 
 /** A script read from a .velori-script.json, or null when the text is not one. */
@@ -167,7 +168,7 @@ export function scriptFromFile(text: string): CustomScriptFile | null {
   try {
     const d = JSON.parse(text);
     if (!isObj(d) || d[FILE_TAG] !== 1 || typeof d.code !== 'string' || d.code.length > MAX_CODE) return null;
-    return { name: str(d.name, 60).trim() || 'Imported script', tip: str(d.tip, 200), code: d.code };
+    return { name: str(d.name, 60).trim() || 'Imported script', tip: str(d.tip, 200), code: d.code, ...(d.kind === 'motion' ? { kind: 'motion' as const } : {}) };
   } catch {
     return null;
   }

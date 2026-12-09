@@ -69,7 +69,7 @@ export function SettingsDialog() {
           <button type="button" role="tab" aria-selected={tab === 'views'} className={tab === 'views' ? 'on' : ''} onClick={() => setTab('views')}>What the views show</button>
           <button type="button" role="tab" id="settings-pen-tab" aria-selected={tab === 'pen'} className={tab === 'pen' ? 'on' : ''} onClick={() => setTab('pen')}>Pen buttons</button>
           <button type="button" role="tab" id="settings-polish-tab" aria-selected={tab === 'polish'} className={tab === 'polish' ? 'on' : ''} onClick={() => setTab('polish')}>Polish scripts</button>
-          <button type="button" role="tab" id="settings-motion-tab" aria-selected={tab === 'motion'} className={tab === 'motion' ? 'on' : ''} onClick={() => setTab('motion')}>Motion recipes</button>
+          <button type="button" role="tab" id="settings-motion-tab" aria-selected={tab === 'motion'} className={tab === 'motion' ? 'on' : ''} onClick={() => setTab('motion')}>Motion scripts</button>
         </div>
 
         {scriptEditor ? <SettingsScriptEditor id={scriptEditor} /> : tab === 'pen' ? <PenButtonSettings /> : tab === 'polish' ? <PolishListSettings /> : tab === 'motion' ? <MotionRecipeSettings /> : <div className="settings-scroll">

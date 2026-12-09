@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MOTION_GROUPS, motionScript } from '../core/motionScripts/index';
+import { motionGroups, motionScript } from '../core/motionScripts/index';
 import { READY_MADE, isMotionRecipeId } from '../core/motionRecipes';
 import type { MotionRecipe } from '../core/motionRecipes';
 import { stepNames } from './recipeNames';
@@ -91,7 +91,7 @@ export function MotionMenu() {
 
   if (!shown) return null;
   const searching = query.trim() !== '';
-  const groups = MOTION_GROUPS.map((g) => ({ g, items: g.items.filter((id) => !!motionScript(id) && (!searching || matchesSearch(query, motionScript(id)!.name, g.name))) }));
+  const groups = motionGroups().map((g) => ({ g, items: g.items.filter((id) => !!motionScript(id) && (!searching || matchesSearch(query, motionScript(id)!.name, g.name))) }));
   const ready = READY_MADE.filter((r) => !searching || matchesSearch(query, r.name, READY_NAME));
   const mine = mineAll.filter((r) => !searching || matchesSearch(query, r.name, MINE_NAME));
   const firstMatch = searching ? groups.find((x) => x.items.length)?.items[0] ?? ready[0]?.id ?? mine[0]?.id ?? null : null;
@@ -117,7 +117,7 @@ export function MotionMenu() {
             <RecipePicture recipe={r} />
             {r.tip && <p>{r.tip}</p>}
             <p className="recipe-steps">{stepNames(r)}</p>
-            <button type="button" className="btn-chip small" title="Settings → Motion recipes: change its steps, make a copy, share it" onClick={() => setUi({ motionMenu: null, settingsOpen: true, settingsTab: 'motion' })}>Edit in Settings…</button>
+            <button type="button" className="btn-chip small" title="Settings → Motion scripts: change its steps, make a copy, share it" onClick={() => setUi({ motionMenu: null, settingsOpen: true, settingsTab: 'motion' })}>Edit in Settings…</button>
           </div>
         )}
       </div>
@@ -135,12 +135,14 @@ export function MotionMenu() {
             {sc.name}
           </button>
           {hover === id && slow.current.has(id) && <span className="polish-slow">Run to see</span>}
+          {sc.custom && !sc.custom.approved && <span className="polish-slow" title="Someone else's script: Run opens it to read and Trust">not trusted</span>}
           <button type="button" className="btn-chip small on" onClick={() => run(id)}>Run</button>
         </div>
         {opened && (
           <div className="polish-row-body">
-            <p>{sc.tip}</p>
+            {sc.tip && <p>{sc.tip}</p>}
             {sc.settings.length > 0 && <div className="polish-row-settings"><MotionSettings id={id} /></div>}
+            {sc.custom && <button type="button" className="btn-chip small" title="Open it in the script editor" onClick={() => setUi({ motionMenu: null, scriptEditor: id })}>Edit script</button>}
           </div>
         )}
       </div>

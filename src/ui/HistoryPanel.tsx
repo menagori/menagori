@@ -40,7 +40,7 @@ export function HistoryPanel() {
     setPicked(new Set());
     if (motion) {
       const r = addMyRecipe(name, steps);
-      showToast(`Recipe “${r.name}” is in the Motion menu under My recipes. Steps that need other layers than the step before: add a Select step in Settings → Motion recipes.`);
+      showToast(`Recipe “${r.name}” is in the Motion menu under My recipes. Steps that need other layers than the step before: add a Select step in Settings → Motion scripts.`);
       return;
     }
     const r = addRecipe(name, pickedRows.flatMap((x) => (x.meta!.kind === 'polish' ? x.meta!.steps : [])));

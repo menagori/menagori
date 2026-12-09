@@ -44,6 +44,16 @@ fix never adds keys between frames; pops are not looked for on tracks keyed ever
 flashes are not checked apart. When a phase ships, move what it built into
 [animation-features.md](../animation-features.md) (and [editor-ui.md](../editor-ui.md) for the
 tool and the timeline), and mark the phase done here.
+**Phase 7 built** (2026-12-09): custom motion scripts ([motion-scripts.md](../motion-scripts.md) →
+Custom motion scripts). Decided while building: one list of custom scripts with a `kind`, not a
+second store (one editor, file format, trust flow and recipe sharing); the sandbox injects the
+helpers by kind; scripts may set numbers and fill / stroke colours, not outlines or path data;
+`h.follow` is damped by its own speed (it trails; with no wobble it never overshoots); a `fewer`
+flag lets a script write a key every frame and leave the thinning to Velori; the Settings tab is
+now *Motion scripts*; Follow-through ships as an example custom script
+(`examples/scripts/follow-through.velori-script.json`) rather than a built-in, since *Springy*
+covers bones; `h.spring` became `h.follow`, and the key fits are the `fewer` flag. Not built:
+scripts reading outlines or setting shapes, a sample of curved motion paths in `h.sample`.
 (Index: [CLAUDE.md](../../CLAUDE.md). Builds on [polish.md](../polish.md): the same contract,
 menu, recipes and sandbox, used for motion instead of outlines.)
 
@@ -344,8 +354,8 @@ script on just that range:
 | 3 ✓ | (built) The rest of §3.5, but Makers, Follow-through, Walk cycle and the Timing commands (see status) | motion-scripts.md |
 | 4 ✓ | (built) Save as effect, My curves | animation-features, lessons tip |
 | 5 ✓ | (built) Motion check | rendering-and-export (next to Optimize) |
-| 6 | Motion recipes, Record, from History | motion-scripts.md |
-| 7 | Custom motion scripts | motion-scripts.md |
+| 6 ✓ | (built, as [motion-recipes.md](motion-recipes.md)) Motion recipes, Record, from History | motion-scripts.md |
+| 7 ✓ | (built) Custom motion scripts | motion-scripts.md |
 | 8 | Custom generators | architecture (generators) |
 
 Phase 1 doesn't depend on any later phase. Phases 2 → 3 → 6 → 7 → 8 build on each other. 4 and

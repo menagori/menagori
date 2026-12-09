@@ -7,7 +7,7 @@ import { splitNodeAt } from '../retime';
 import { parentMatrix, worldPivot } from '../rigSpace';
 import { lookupNode } from '../tree';
 import type { Project, PropName, SceneNode } from '../types';
-import type { MotionResult, MotionScript, MotionTarget } from './types';
+import type { MotionInput, MotionResult, MotionScript, MotionTarget } from './types';
 
 /** Seconds: closer than this to an edge counts as on it. */
 export const EDGE_EPS = 1e-4;
@@ -47,9 +47,17 @@ export interface MotionRun {
  * (a track set to what it already was is no change). Nothing is written.
  */
 export function computeMotion(project: Project, script: MotionScript, ids: string[], range: { start: number; end: number }, values: Record<string, number | boolean | string>): { result: MotionResult; changed: string[] } {
+  return keepChanges(project, script.run(motionInput(project, ids, range, values)));
+}
+
+/** A script's input: the layers `ids` over `range` (clamped to the animation, either way round). */
+export function motionInput(project: Project, ids: string[], range: { start: number; end: number }, values: Record<string, number | boolean | string>): MotionInput {
   const start = Math.max(0, Math.min(range.start, range.end)), end = Math.min(project.duration, Math.max(range.start, range.end));
-  const targets = motionTargets(project, ids, { start, end });
-  const result = script.run({ range: { start, end }, fps: project.fps, duration: project.duration, targets, values });
+  return { range: { start, end }, fps: project.fps, duration: project.duration, targets: motionTargets(project, ids, { start, end }), values };
+}
+
+/** A result with only the tracks that really change (a track set to what it already was is no change), and the layers changed. */
+export function keepChanges(project: Project, result: MotionResult): { result: MotionResult; changed: string[] } {
   const strip = (keys: unknown) => JSON.stringify((keys as { time: number; value: unknown; easing: string; bezier?: unknown; pathIn?: unknown; pathOut?: unknown }[] | undefined ?? []).map((k) => [Number(k.time.toFixed(6)), k.value, k.easing, k.bezier, k.pathIn, k.pathOut]));
   // Only tracks that change are written (an untouched track keeps everything, even its key ids).
   result.set = result.set.filter((s) => { const n = lookupNode(project.nodes, s.id); return !!n && strip(n.tracks[s.prop]) !== strip(s.keys); });

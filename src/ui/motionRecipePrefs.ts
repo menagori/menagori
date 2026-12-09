@@ -75,13 +75,13 @@ export function duplicateRecipe(r: MotionRecipe): MotionRecipe {
 
 export const isReadyMade = (id: string): boolean => READY_MADE.some((r) => r.id === id);
 
-/** Downloads a recipe as a .velori-motion-recipe.json (with the code of your own polish scripts it uses). */
+/** Downloads a recipe as a .velori-motion-recipe.json (with the code of your own polish and motion scripts it uses). */
 export function exportMyRecipe(r: MotionRecipe): void {
   const scripts: SharedScript[] = [];
   for (const st of r.steps) {
-    if (st.kind !== 'polish' || !st.script.startsWith(CUSTOM_PREFIX)) continue;
+    if ((st.kind !== 'polish' && st.kind !== 'motion' && st.kind !== undefined) || !('script' in st) || !st.script.startsWith(CUSTOM_PREFIX)) continue;
     const s = getStoredScript(st.script);
-    if (s && !scripts.some((x) => x.id === s.id)) scripts.push({ id: s.id, name: s.name, tip: s.tip, code: s.code });
+    if (s && !scripts.some((x) => x.id === s.id)) scripts.push({ id: s.id, name: s.name, tip: s.tip, code: s.code, ...(s.kind === 'motion' ? { kind: 'motion' as const } : {}) });
   }
   downloadBlob(new Blob([motionRecipeToFile(r, scripts)], { type: 'application/json' }), `${r.name.replace(/[^\w\- ]+/g, '').trim() || 'recipe'}.velori-motion-recipe.json`);
 }
@@ -95,9 +95,9 @@ export async function importMyRecipeFile(file: File): Promise<boolean> {
   // Each script gets an id here; the recipe's steps point to the new ids.
   const ids = new Map<string, string>();
   for (const s of got.scripts) ids.set(s.id, importSharedScript(s));
-  const steps = got.recipe.steps.map((st) => (st.kind === 'polish' && ids.has(st.script) ? { ...st, script: ids.get(st.script)! } : st));
+  const steps = got.recipe.steps.map((st) => ('script' in st && (st.kind === 'polish' || st.kind === 'motion' || st.kind === undefined) && ids.has(st.script) ? { ...st, script: ids.get(st.script)! } : st));
   mine = [...mine, { ...got.recipe, steps }];
   changed();
-  showToast(`Recipe “${got.recipe.name}” is in the Motion menu under My recipes.${got.scripts.length ? ` It brought ${got.scripts.length} script${got.scripts.length === 1 ? '' : 's'}: read and Trust ${got.scripts.length === 1 ? 'it' : 'them'} in Settings → Polish scripts before it runs.` : ''}`);
+  showToast(`Recipe “${got.recipe.name}” is in the Motion menu under My recipes.${got.scripts.length ? ` It brought ${got.scripts.length} script${got.scripts.length === 1 ? '' : 's'}: read and Trust ${got.scripts.length === 1 ? 'it' : 'them'} in Settings (Polish scripts, or Motion scripts) before it runs.` : ''}`);
   return true;
 }

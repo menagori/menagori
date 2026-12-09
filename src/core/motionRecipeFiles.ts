@@ -1,6 +1,6 @@
 // Your own motion recipes: checking a recipe that comes from storage or a file (nothing in it is
 // trusted: unknown steps and values are dropped), the share file (.velori-motion-recipe.json, with
-// the code of any custom polish scripts it uses), and the recorder's rule for the select steps
+// the code of any custom polish or motion scripts it uses), and the recorder's rule for the select steps
 // between recorded steps. Pure. See docs/motion-scripts.md → Recipes.
 
 import { MOTION_RECIPE_PREFIX, pickPart } from './motionRecipes';
@@ -110,7 +110,8 @@ export function cleanMotionRecipe(raw: unknown, newId?: () => string): MotionRec
 // ---------- Share files ----------
 
 /** A custom polish script a shared recipe uses: its code comes along (and comes in untrusted). */
-export interface SharedScript { id: string; name: string; tip: string; code: string }
+/** A custom script a shared recipe brings (`kind: 'motion'` for a motion step's; else a polish step's). */
+export interface SharedScript { id: string; name: string; tip: string; code: string; kind?: 'motion' }
 const FILE_TAG = 'velori-motion-recipe';
 
 export function motionRecipeToFile(r: MotionRecipe, scripts: SharedScript[] = []): string {
@@ -126,7 +127,7 @@ export function motionRecipeFromFile(text: string, newId: () => string): { recip
     if (!recipe) return null;
     const scripts = (Array.isArray(d.scripts) ? d.scripts : []).slice(0, 20).filter(isObj)
       .filter((s) => typeof s.id === 'string' && typeof s.code === 'string' && s.code.length <= 100_000)
-      .map((s) => ({ id: str(s.id, 80), name: str(s.name, 60) || 'Imported script', tip: str(s.tip, 200), code: s.code as string }));
+      .map((s) => ({ id: str(s.id, 80), name: str(s.name, 60) || 'Imported script', tip: str(s.tip, 200), code: s.code as string, ...(s.kind === 'motion' ? { kind: 'motion' as const } : {}) }));
     return { recipe, scripts };
   } catch {
     return null;

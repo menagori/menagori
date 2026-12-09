@@ -5,6 +5,8 @@
 
 import { useSyncExternalStore } from 'react';
 import { DEFAULT_GROUPS, POLISH_SCRIPTS, getCustomScripts, setCustomScripts } from '../core/polish';
+import { setCustomMotionScripts } from '../core/motionScripts/index';
+import type { MotionScript } from '../core/motionScripts/types';
 import type { PolishScript, SettingSpec } from '../core/polish';
 import type { AskSpec } from '../core/polish/types';
 import { CUSTOM_PREFIX, checkCode, cleanParts, cleanSettings, scriptFromFile, scriptToFile } from '../core/polish/validate';
@@ -40,7 +42,8 @@ let recipes: PolishRecipe[] = (load<unknown[]>(RECIPES_KEY) ?? []).filter(okReci
 
 /** A custom script as stored. */
 /** `parts`: how it takes shapes with holes or several parts (its `const parts`), read when it is saved. */
-export interface StoredScript { id: string; name: string; tip: string; code: string; settings: SettingSpec[]; approved: boolean; imported?: boolean; parts?: 'each' | 'whole'; asks?: AskSpec[] }
+/** `kind`: 'motion' for a custom motion script (the Motion menu's My scripts); missing: a polish script. */
+export interface StoredScript { id: string; name: string; tip: string; code: string; settings: SettingSpec[]; approved: boolean; imported?: boolean; parts?: 'each' | 'whole'; asks?: AskSpec[]; kind?: 'motion' }
 const okScript = (x: unknown): x is StoredScript => { const s = x as StoredScript; return !!s && typeof s.id === 'string' && s.id.startsWith(CUSTOM_PREFIX) && typeof s.name === 'string' && typeof s.code === 'string'; };
 let scripts: StoredScript[] = (load<unknown[]>(SCRIPTS_KEY) ?? []).filter(okScript).map((s) => ({ ...s, tip: s.tip ?? '', settings: cleanSettings(s.settings), approved: s.approved === true, parts: cleanParts(s.parts), asks: cleanAsks(s.asks) }));
 const asPolishScript = (s: StoredScript): PolishScript => ({
@@ -48,7 +51,18 @@ const asPolishScript = (s: StoredScript): PolishScript => ({
   run: () => { throw new Error('Custom scripts run in their sandbox (state/polish.ts runCustom).'); },
   custom: { code: s.code, approved: s.approved, ...(s.imported ? { imported: true } : {}) },
 });
-setCustomScripts(scripts.map(asPolishScript));
+const asMotionScript = (s: StoredScript): MotionScript => ({
+  id: s.id, name: s.name, tip: s.tip, settings: s.settings,
+  run: () => { throw new Error('Custom motion scripts run in their sandbox (state/motion.ts).'); },
+  custom: { code: s.code, approved: s.approved, ...(s.imported ? { imported: true } : {}) },
+});
+const isMotion = (s: StoredScript) => s.kind === 'motion';
+/** Each kind's registry gets its own scripts. */
+function register(): void {
+  setCustomScripts(scripts.filter((s) => !isMotion(s)).map(asPolishScript));
+  setCustomMotionScripts(scripts.filter(isMotion).map(asMotionScript));
+}
+register();
 setKnownRecipes(recipes);
 const storedLayout = load<PolishLayout>(LAYOUT_KEY);
 let layout: PolishLayout = fit(storedLayout && Array.isArray(storedLayout.groups) && Array.isArray(storedLayout.hidden) ? storedLayout : defaultLayout(DEFAULT_GROUPS));
@@ -72,7 +86,7 @@ let openGroups: string[] | null = Array.isArray(storedOpen) ? storedOpen.filter(
 let snapshot = { layout, recipes, scripts, recent, openGroups };
 const listeners = new Set<() => void>();
 function changed(): void {
-  setCustomScripts(scripts.map(asPolishScript));
+  register();
   setKnownRecipes(recipes);
   layout = fit(layout);
   recent = { ...recent, ids: fitRecent(recent.ids, [...scriptIds(), ...recipes.map((r) => r.id)]) };
@@ -242,15 +256,18 @@ export type SaveScriptResult = { ok: true; id: string } | { ok: false; error: st
  * Saves a script (new when `id` is missing): the code is checked and loaded in the sandbox to read
  * its settings. Saving your own code approves it to run.
  */
-export async function saveCustomScript(draft: { id?: string; name: string; tip: string; code: string }): Promise<SaveScriptResult> {
+export async function saveCustomScript(draft: { id?: string; name: string; tip: string; code: string; kind?: 'motion' }): Promise<SaveScriptResult> {
   const bad = checkCode(draft.code);
   if (bad) return { ok: false, error: bad };
   const id = draft.id ?? `${CUSTOM_PREFIX}${newId('s')}`;
-  const d = await describeInSandbox(id, draft.code);
+  const was = scripts.find((s) => s.id === id);
+  const motion = (draft.kind ?? was?.kind) === 'motion';
+  const d = await describeInSandbox(id, draft.code, 1500, motion ? 'motion' : 'polish');
   if (!d.ok) return { ok: false, error: d.error, line: d.line };
   if (!d.value.hasRun) return { ok: false, error: 'The script needs a function run(input, h).' };
-  const was = scripts.find((s) => s.id === id);
-  const entry: StoredScript = { id, name: draft.name.trim().slice(0, 60) || 'My script', tip: draft.tip.trim().slice(0, 200), code: draft.code, settings: cleanSettings(d.value.settings), approved: true, ...(was?.imported ? { imported: true } : {}), ...(cleanParts(d.value.parts) ? { parts: cleanParts(d.value.parts) } : {}), ...(cleanAsks(d.value.asks).length ? { asks: cleanAsks(d.value.asks) } : {}) };
+  // Holes and asks are polish scripts' (a motion script works on keys, not outlines).
+  const polishOnly = motion ? {} : { ...(cleanParts(d.value.parts) ? { parts: cleanParts(d.value.parts) } : {}), ...(cleanAsks(d.value.asks).length ? { asks: cleanAsks(d.value.asks) } : {}) };
+  const entry: StoredScript = { id, name: draft.name.trim().slice(0, 60) || 'My script', tip: draft.tip.trim().slice(0, 200), code: draft.code, settings: cleanSettings(d.value.settings), approved: true, ...(was?.imported ? { imported: true } : {}), ...polishOnly, ...(motion ? { kind: 'motion' as const } : {}) };
   scripts = scripts.some((s) => s.id === id) ? scripts.map((s) => (s.id === id ? entry : s)) : [...scripts, entry];
   changed();
   return { ok: true, id };
@@ -260,7 +277,7 @@ export async function saveCustomScript(draft: { id?: string; name: string; tip: 
 export async function approveCustomScript(id: string): Promise<SaveScriptResult> {
   const s = getStoredScript(id);
   if (!s) return { ok: false, error: 'That script is gone.' };
-  return saveCustomScript({ id, name: s.name, tip: s.tip, code: s.code });
+  return saveCustomScript({ id, name: s.name, tip: s.tip, code: s.code, ...(s.kind ? { kind: s.kind } : {}) });
 }
 
 export function deleteCustomScript(id: string): void {
@@ -280,18 +297,18 @@ export async function importScriptFile(file: File): Promise<void> {
   try { text = await file.text(); } catch { showToast(`Could not read ${file.name}.`, 'error'); return; }
   const got = scriptFromFile(text);
   if (!got) { showToast(`${file.name} is not a Velori script.`, 'error'); return; }
-  const entry: StoredScript = { id: `${CUSTOM_PREFIX}${newId('s')}`, name: got.name, tip: got.tip, code: got.code, settings: [], approved: false, imported: true };
+  const entry: StoredScript = { id: `${CUSTOM_PREFIX}${newId('s')}`, name: got.name, tip: got.tip, code: got.code, settings: [], approved: false, imported: true, ...(got.kind ? { kind: got.kind } : {}) };
   scripts = [...scripts, entry];
   changed();
-  setUi({ scriptEditor: entry.id, polishMenu: false });
+  setUi({ scriptEditor: entry.id, polishMenu: false, motionMenu: null });
 }
 
 /**
  * A custom script that came with a shared motion recipe: added as imported and not trusted (it
  * runs once the user reads it and presses Trust). Returns its id here.
  */
-export function importSharedScript(s: { name: string; tip: string; code: string }): string {
-  const entry: StoredScript = { id: `${CUSTOM_PREFIX}${newId('s')}`, name: s.name.slice(0, 60) || 'Imported script', tip: s.tip.slice(0, 200), code: s.code, settings: [], approved: false, imported: true };
+export function importSharedScript(s: { name: string; tip: string; code: string; kind?: 'motion' }): string {
+  const entry: StoredScript = { id: `${CUSTOM_PREFIX}${newId('s')}`, name: s.name.slice(0, 60) || 'Imported script', tip: s.tip.slice(0, 200), code: s.code, settings: [], approved: false, imported: true, ...(s.kind === 'motion' ? { kind: 'motion' as const } : {}) };
   scripts = [...scripts, entry];
   changed();
   return entry.id;

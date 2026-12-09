@@ -4,7 +4,13 @@
 
 import { noteMotionStep } from './motionRecording';
 import { motionScript, motionValues } from '../core/motionScripts/index';
-import { computeMotion, runMotionScript, writeResult } from '../core/motionScripts/run';
+import { computeMotion, keepChanges, motionInput, runMotionScript, writeResult } from '../core/motionScripts/run';
+import type { MotionResult, MotionScript } from '../core/motionScripts/types';
+import { cleanMotionResult, toSandboxInput } from '../core/motionScripts/validate';
+import { checkCode } from '../core/polish/validate';
+import { inputView } from '../core/generators';
+import type { Project } from '../core/types';
+import { runInSandbox } from './scriptSandbox';
 import { pushRecent } from '../core/polish/recipes';
 import { walk } from '../core/tree';
 import type { SceneNode } from '../core/types';
@@ -60,6 +66,57 @@ function noteRecent(id: string) {
 
 // ---------- Run and preview ----------
 
+// ---------- Custom motion scripts (the sandbox) ----------
+
+/** How long a custom motion script may run (ms): a run, and a hover preview. */
+export const MOTION_CUSTOM_LIMIT = { run: 3000, preview: 600 };
+
+export type CustomMotionRun = { ok: true; result: MotionResult; changed: string[] } | { ok: false; error: string; line?: number };
+
+/**
+ * Runs a custom motion script in the sandbox on `project` (as the user edits it: the generators'
+ * input view; not changed): its result checked, only the tracks it really changes. Built-in
+ * scripts run here too (at once), so recipes can use one runner for both.
+ */
+export async function runMotionOn(project: Project, sc: MotionScript, ids: string[], range: { start: number; end: number }, values: Record<string, number | boolean | string>, limit = MOTION_CUSTOM_LIMIT.run): Promise<CustomMotionRun> {
+  if (!sc.custom) return { ok: true, ...computeMotion(project, sc, ids, range, values) };
+  if (!sc.custom.approved) return { ok: false, error: 'This script came from someone else: read it and press Trust first.' };
+  const bad = checkCode(sc.custom.code);
+  if (bad) return { ok: false, error: bad };
+  const input = motionInput(project, ids, range, values);
+  const r = await runInSandbox(sc.id, sc.custom.code, toSandboxInput(input), limit, 'motion');
+  if (!r.ok) return { ok: false, error: r.error, line: r.line };
+  const clean = cleanMotionResult(r.value, input);
+  if (!clean.ok) return { ok: false, error: clean.error };
+  return { ok: true, ...keepChanges(project, clean.value) };
+}
+
+/** A failed custom run: the error and its line, with Edit script. */
+function customError(sc: MotionScript, r: { error: string; line?: number }): void {
+  showToast(`${sc.name}: ${r.line ? `line ${r.line}: ` : ''}${r.error}`, 'error', { label: 'Edit script', run: () => setUi({ scriptEditor: sc.id, motionMenu: null }) });
+}
+
+/** Runs a custom motion script on the scope (async: it runs in the sandbox), then one undo step. */
+async function runMotionCustom(sc: MotionScript, values: Record<string, number | boolean | string>): Promise<void> {
+  if (!sc.custom?.approved) { setUi({ scriptEditor: sc.id, motionMenu: null }); showToast('This script came from someone else: read it, then press Trust.'); return; }
+  const scope = motionScope();
+  if ('none' in scope) { showToast(scope.none); return; }
+  const s = getState();
+  const r = await runMotionOn(inputView(s.project), sc, scope.ids, { start: scope.start, end: scope.end }, values);
+  if (!r.ok) { customError(sc, r); return; }
+  if (getState().project !== s.project) { showToast(`${sc.name}: the animation changed while it ran. Run it again.`); return; }
+  commit(sc, values, scope.ids, r.result, r.changed);
+}
+
+/** Writes a result as one undo step, remembers it (Recent, Record, Run again) and says what it did. */
+function commit(sc: MotionScript, values: Record<string, number | boolean | string>, ids: string[], result: MotionResult, changed: string[]): void {
+  if (changed.length) edit((draft) => writeResult(draft, result), { label: sc.name, only: ids, meta: { kind: 'motion', steps: [{ script: sc.id, values }] } });
+  if (changed.length) noteMotionStep({ script: sc.id, values }, ids);
+  setUi({ motionLast: sc.id, motionPreview: null });
+  noteRecent(sc.id);
+  showToast(changed.length ? result.note ?? sc.name : result.note ?? 'Nothing changed');
+}
+
 /**
  * Runs a script on the current scope: one undo step, then a toast with what it did. `override`:
  * settings to use instead of the user's (a Motion check fix).
@@ -67,6 +124,7 @@ function noteRecent(id: string) {
 export function runMotion(id: string, override?: Record<string, number | boolean | string>): void {
   const sc = motionScript(id);
   if (!sc) return;
+  if (sc.custom) { void runMotionCustom(sc, override ? motionValues(sc, override) : motionValuesNow(id)); return; }
   const scope = motionScope();
   if ('none' in scope) { showToast(scope.none); return; }
   const values = override ? motionValues(sc, override) : motionValuesNow(id);
@@ -95,14 +153,34 @@ function pruned(nodes: SceneNode[], keep: Set<string>): SceneNode[] {
 
 /** Shows (or clears, with null) what a script would do: ghosts of the changed layers at a few moments. */
 export function previewMotion(id: string | null): void {
+  previewing = id;
   if (!id) { if (getState().motionPreview) setUi({ motionPreview: null }); return; }
   const sc = motionScript(id);
   const scope = motionScope();
   if (!sc || 'none' in scope) { setUi({ motionPreview: null }); return; }
   const s = getState();
+  if (sc.custom) { void previewCustom(sc, scope, s.project); return; }
   const r = runMotionScript(s.project, sc, scope.ids, { start: scope.start, end: scope.end }, motionValuesNow(id));
-  if (!r.changed.length) { setUi({ motionPreview: { nodes: [], times: [], note: r.result.note } }); return; }
-  setUi({ motionPreview: { nodes: pruned(r.project.nodes, new Set(r.changed)), times: previewTimes(r.result.set, scope.start, scope.end, s.project.fps), note: r.result.note } });
+  showPreview(r.project, r.result, r.changed, scope, s.project.fps);
+}
+
+/** The script being previewed now (a custom one's answer is dropped when this changed meanwhile). */
+let previewing: string | null = null;
+
+function showPreview(next: Project, result: MotionResult, changed: string[], scope: { start: number; end: number }, fps: number): void {
+  if (!changed.length) { setUi({ motionPreview: { nodes: [], times: [], note: result.note } }); return; }
+  setUi({ motionPreview: { nodes: pruned(next.nodes, new Set(changed)), times: previewTimes(result.set, scope.start, scope.end, fps), note: result.note } });
+}
+
+/** A custom script's preview: run in the sandbox (shorter limit), shown if it is still the one hovered and nothing changed. */
+async function previewCustom(sc: MotionScript, scope: { ids: string[]; start: number; end: number }, project: Project): Promise<void> {
+  if (!sc.custom?.approved) { setUi({ motionPreview: { nodes: [], times: [], note: 'Not trusted yet: Run opens it to read.' } }); return; }
+  const r = await runMotionOn(inputView(project), sc, scope.ids, { start: scope.start, end: scope.end }, motionValuesNow(sc.id), MOTION_CUSTOM_LIMIT.preview);
+  if (previewing !== sc.id || getState().project !== project) return;
+  if (!r.ok) { setUi({ motionPreview: { nodes: [], times: [], note: `${r.line ? `Line ${r.line}: ` : ''}${r.error}` } }); return; }
+  const next = structuredClone(project);
+  writeResult(next, r.result);
+  showPreview(next, r.result, r.changed, scope, project.fps);
 }
 
 /**

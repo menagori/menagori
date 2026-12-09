@@ -21,5 +21,5 @@ export function noteMotionStep(step: MotionRecipeStep, ids: string[], made: stri
   if (!s.motionRecording) return;
   const { rec, guessed } = recordStep(s.motionRecording, step, ids, made, s.project, s.time);
   setUi({ motionRecording: rec });
-  if (guessed) showToast('Recorded. The layers for this step are a guess: check its Select step in Settings → Motion recipes.');
+  if (guessed) showToast('Recorded. The layers for this step are a guess: check its Select step in Settings → Motion scripts.');
 }

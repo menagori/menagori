@@ -8,6 +8,7 @@
 import { drawList } from './drawList';
 import { motionScript, motionValues } from './motionScripts/index';
 import { computeMotion, writeResult } from './motionScripts/run';
+import type { MotionResult, MotionScript } from './motionScripts/types';
 import { contentPoints, layerMatrices } from './worldPoints';
 import { walk } from './tree';
 import { bodiesStep, forceStep, worldStep } from './physics/edit';
@@ -213,6 +214,12 @@ function stepSettings(step: MotionRecipeStep | undefined): SettingSpec[] {
 /** A polish step: runs a polish script on layers of the project (mutating it) at time t, with the answers to its asks. */
 export type PolishStepRunner = (p: Project, script: string, values: StepValues, ids: string[], t: number, asked?: Record<string, AskedValue>) => Promise<{ made: string[]; changed: string[]; note?: string } | { error: string }>;
 
+/**
+ * A motion step's runner (custom motion scripts run in the editor's sandbox: async). Without one,
+ * built-in scripts run here and custom ones can't.
+ */
+export type MotionStepRunner = (p: Project, script: MotionScript, ids: string[], range: { start: number; end: number }, values: Record<string, number | boolean | string>) => Promise<{ ok: true; result: MotionResult; changed: string[] } | { ok: false; error: string; line?: number }>;
+
 export type RecipeRun =
   | { ok: true; layers: string[]; notes: string[]; animated: boolean; longer: number | null }
   | { ok: false; error: string; cancelled?: boolean };
@@ -224,7 +231,7 @@ export type RecipeRun =
  * `animated`: a still project became animated; `longer`: the animation's new length when a step
  * ran past its end.
  */
-export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope: RecipeScope, polish: PolishStepRunner, ask?: AskRunner): Promise<RecipeRun> {
+export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope: RecipeScope, polish: PolishStepRunner, ask?: AskRunner, motion?: MotionStepRunner): Promise<RecipeRun> {
   const was = project.duration;
   let current = scope.ids.slice(), made: string[] = [], changed: string[] = [];
   let animated = false, touched = false;
@@ -357,7 +364,11 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
     if (!sc) return { ok: false, error: `There is no motion script “${step.script}” in this Velori.` };
     // A still picture starts to move: it becomes an animation.
     if (project.mode !== 'animated') { project.mode = 'animated'; animated = true; }
-    const { result, changed: moved } = computeMotion(project, sc, current, { start: scope.start, end: Math.max(scope.end, scope.start) }, motionValues(sc, step.values));
+    const range = { start: scope.start, end: Math.max(scope.end, scope.start) }, values = motionValues(sc, step.values);
+    if (sc.custom && !motion) return { ok: false, error: `${sc.name}: your own scripts run only in the editor.` };
+    const ran = motion ? await motion(project, sc, current, range, values) : { ok: true as const, ...computeMotion(project, sc, current, range, values) };
+    if (!ran.ok) return { ok: false, error: `${sc.name}: ${ran.line ? `line ${ran.line}: ` : ''}${ran.error}` };
+    const { result, changed: moved } = ran;
     if (!moved.length) return { ok: false, error: result.note ? `${sc.name}: ${result.note}` : `${sc.name}: nothing to change.` };
     writeResult(project, result);
     touched = true;

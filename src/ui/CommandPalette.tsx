@@ -176,6 +176,8 @@ function buildCommands(s: EditorState, tools: ReturnType<typeof useAllTools>): C
   add({ id: 'settings', group: 'Settings', label: 'Settings: what the views show', keywords: 'hide tools sections preferences', run: () => setUi({ settingsOpen: true, settingsTab: 'views' }) });
   add({ id: 'settings-pen', group: 'Settings', label: 'Settings: pen buttons', keywords: 'tablet stylus', run: () => setUi({ settingsOpen: true, settingsTab: 'pen' }) });
   add({ id: 'settings-polish', group: 'Settings', label: 'Settings: polish scripts', keywords: 'recipes', run: () => setUi({ settingsOpen: true, settingsTab: 'polish' }) });
+  add({ id: 'settings-motion', group: 'Settings', label: 'Settings: motion scripts', keywords: 'recipes my scripts custom javascript', run: () => setUi({ settingsOpen: true, settingsTab: 'motion' }) });
+  add({ id: 'new-motion-script', group: 'Settings', label: 'New motion script', hint: 'Write your own (JavaScript), starting from a working example', keywords: 'custom code javascript script motion', run: () => setUi({ scriptEditor: 'new-motion' }) });
   for (const [id, p] of Object.entries(VIEW_PRESETS)) {
     add({ id: `preset:${id}`, group: 'Settings', label: `Show: ${p.label}`, hint: p.tip, keywords: 'preset simple tools fewer more', why: view.preset === id ? 'Already chosen' : '', run: () => applyViewPreset(id as keyof typeof VIEW_PRESETS) });
   }

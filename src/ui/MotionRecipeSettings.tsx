@@ -1,16 +1,17 @@
-// Settings → Motion recipes: the ready-made recipes (Duplicate to change one) and your own (name,
+// Settings → Motion scripts: your own motion scripts, the ready-made recipes (Duplicate to change one) and your own (name,
 // tip, steps: move, remove, change, add; Share… and Import…). Steps are edited in place and saved
 // as you go (ui/motionRecipePrefs.ts, checked by core/motionRecipeFiles.ts `cleanMotionRecipe`).
 
 import { useRef, useState } from 'react';
 import { READY_MADE } from '../core/motionRecipes';
 import type { MotionRecipe, MotionRecipeStep, RecipePart, StepValues } from '../core/motionRecipes';
-import { MOTION_SCRIPTS, motionScript } from '../core/motionScripts/index';
+import { MOTION_SCRIPTS, getCustomMotionScripts, motionScript } from '../core/motionScripts/index';
 import { POLISH_SCRIPTS, getCustomScripts, polishScript } from '../core/polish';
 import { knownRecipes } from '../core/polish/recipes';
 import { FORCES } from '../core/physics/presets';
 import type { SettingSpec } from '../core/polish/types';
-import { showToast } from '../state/store';
+import { setUi, showToast } from '../state/store';
+import { deleteCustomScript, exportCustomScript, importScriptFile, usePolishPrefs } from './polishPrefs';
 import { SettingInputs } from './SettingInputs';
 import { stepName, stepNames } from './recipeNames';
 import { deleteMyRecipe, duplicateRecipe, exportMyRecipe, importMyRecipeFile, updateMyRecipe, useMyMotionRecipes } from './motionRecipePrefs';
@@ -57,6 +58,7 @@ export function MotionRecipeSettings() {
         <button type="button" className="btn-chip" title="Add a recipe someone shared (.velori-motion-recipe.json)" onClick={() => file.current?.click()}>Import…</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importMyRecipeFile(f); }} />
       </div>
+      <MyMotionScripts />
       <div className="settings-group">Ready-made</div>
       {READY_MADE.map((r) => (
         <div key={r.id} className="recipe-set-row">
@@ -81,6 +83,35 @@ export function MotionRecipeSettings() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Your own motion scripts: + Script, Import…, and each with Edit, Share… and Delete. */
+function MyMotionScripts() {
+  const mine = usePolishPrefs().scripts.filter((s) => s.kind === 'motion');
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <div className="settings-group">My scripts</div>
+      <p className="settings-intro">Motion scripts of your own, in JavaScript: they get the layers’ keys in the time lasso and give back new keys. They run in a sandbox and show in the Motion menu under My scripts.</p>
+      <div className="settings-presets">
+        <button type="button" className="btn-chip" id="motion-new-script" title="Write your own motion script (JavaScript), starting from a working example" onClick={() => setUi({ scriptEditor: 'new-motion' })}>+ Script</button>
+        <button type="button" className="btn-chip" title="Add a script someone shared (.velori-script.json): you read it and Trust it before it runs" onClick={() => file.current?.click()}>Import script…</button>
+        <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importScriptFile(f); }} />
+      </div>
+      {mine.map((s) => (
+        <div key={s.id} className="recipe-set-row">
+          <div className="recipe-set-head">
+            <b>{s.name}</b>{!s.approved && <span className="polish-slow">not trusted</span>}
+            <span className="spacer" />
+            <button type="button" className="btn-chip small" onClick={() => setUi({ scriptEditor: s.id })}>{s.approved ? 'Edit' : 'Read…'}</button>
+            {s.approved && <button type="button" className="btn-chip small" title="Download it as a .velori-script.json to share" onClick={() => exportCustomScript(s)}>Share…</button>}
+            <button type="button" className="btn-chip small" title="Delete this script" onClick={() => { if (window.confirm(`Delete “${s.name}”? Recipes that use it stop at that step.`)) deleteCustomScript(s.id); }}>Delete</button>
+          </div>
+          {s.tip && <p className="recipe-set-steps">{s.tip}</p>}
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -268,7 +299,7 @@ function StepEditor({ st, index, all, set }: { st: MotionRecipeStep; index: numb
   }
   // Motion and polish scripts: which one, and its settings.
   const polish = st.kind === 'polish';
-  const scripts = polish ? [...POLISH_SCRIPTS, ...getCustomScripts()] : MOTION_SCRIPTS;
+  const scripts = polish ? [...POLISH_SCRIPTS, ...getCustomScripts()] : [...MOTION_SCRIPTS, ...getCustomMotionScripts()];
   const specs: SettingSpec[] = (polish ? polishScript(st.script)?.settings : motionScript(st.script)?.settings) ?? [];
   const values: StepValues = st.values ?? {};
   return (

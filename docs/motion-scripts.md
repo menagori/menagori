@@ -21,6 +21,9 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 | `state/motionRecipes.ts` | `runMotionRecipe(id)`: a recipe on a copy, then one `edit` |
 | `core/motionCheck.ts` | The Motion check: `checkMotion(project, { loops })`, `flashFindings` (the Export window), `luminance`, `busiestFlashes` |
 | `core/contentBox.ts` (`layerBoxes`) | Every layer's box on the artboard at a moment (off-artboard and flash-size checks) |
+| `core/motionScripts/sandboxApi.ts` | `motionSandboxApi()`: the helpers custom motion scripts get as `h` (§ Custom motion scripts). Copied into the sandbox as source text: self-contained |
+| `core/motionScripts/validate.ts` | Custom motion scripts: `toSandboxInput` (plain data in), `cleanMotionResult` (nothing coming back is trusted), `fewerInside` |
+| `core/motionScripts/template.ts` | `MOTION_SCRIPT_TEMPLATE`: what a new custom motion script starts as (Shake) |
 | `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers (with Burst); the *Ready-made* recipes come after them; the order in each is the menu's), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
 | `state/motion.ts` | `motionScope()` (ids + range from the scope), `runMotion(id)` (one `edit`, labelled with the script's name; a toast with its note), `previewMotion(id)` (ghosts: `motionPreview`), recent scripts (`velori.ui.motionRecent.v1`), `setMotionValue`, `motionScopeText` |
 | `ui/MotionOverlay.tsx` | `MotionMenu` (the menu), `MotionSettings` (a script's inputs), `MotionPreviewGhosts` (in the artboard, under the scene) |
@@ -178,7 +181,8 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
   recipes that ask). *Make recipe* with a motion row ticked makes a motion recipe (polish rows
   become polish steps); with polish rows only, a polish recipe as before. No select steps are
   inferred there.
-- **Settings → Motion recipes** (`ui/MotionRecipeSettings.tsx`): Ready-made (Duplicate) and My
+- **Settings → Motion scripts** (`ui/MotionRecipeSettings.tsx`; the tab was *Motion recipes*): My
+  scripts (§ Custom motion scripts), Ready-made (Duplicate) and My
   recipes (name, tip, Share…, Duplicate, Delete; steps listed in plain words, `ui/recipeNames.ts`,
   shared with the menu). Each step: ↑ ↓ ✕ and an editor for its kind (script and its settings;
   *Along your lines* for polish steps; select's source, part and *All but that part*; body start,
@@ -187,7 +191,8 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
   for settings asks the later steps' settings to ask; a polish step whose script asks: each ask
   *Ask at this step* or *Use “key”*; a force point *At “key”*). *Add a step* offers every kind. *Import…*.
 - **Files** (`.velori-motion-recipe.json`, `motionRecipeToFile` / `motionRecipeFromFile`): name,
-  tip, steps, and the code of your own polish scripts it uses. On import those scripts come in
+  tip, steps, and the code of your own polish and motion scripts it uses (`SharedScript.kind:
+  'motion'` for a motion script's). On import those scripts come in
   untrusted (`importSharedScript` in `ui/polishPrefs.ts`) with new ids the steps are pointed to;
   the recipe stops at them with "read it and press Trust" until they are trusted.
 
@@ -236,6 +241,68 @@ steps, the runner loads the engine (`ensurePhysics`) and says *working out the p
 one `edit`, which runs the simulation (generators run inside an edit): about 0.3–0.45 s for 24
 pieces. The commit also puts the copy's generators and guides in.
 
+## Custom motion scripts
+
+The user's own motion scripts, in JavaScript: the same contract as the built-ins (`settings`, a
+`SettingSpec[]` the menu draws, and `run(input, h)` returning `{ set, note?, duration? }`), run in
+the same sandbox as custom polish scripts ([polish.md](polish.md) → Custom scripts: an iframe
+with no access to the page and a worker stopped after 3 s, 600 ms for a hover preview) with
+motion helpers instead of shape ones.
+
+- **Kinds** (`ScriptKind` in `state/scriptSandbox.ts`): the worker's prelude injects
+  `motionSandboxApi` for `'motion'`, `sandboxApi` for `'polish'`; `runInSandbox` and
+  `describeInSandbox` take the kind, and the frame is told how many prelude lines each source has
+  (they differ: error lines are shifted back by them).
+- **Storage**: the same list as custom polish scripts (`StoredScript` in `ui/polishPrefs.ts`,
+  `velori.polishScripts.v1`) with `kind: 'motion'`; `register()` gives each registry its own
+  (`setCustomScripts` polish, `setCustomMotionScripts` motion), so the Polish menu, its layout
+  and tools never see motion scripts. Ids start with `custom:` as polish ones do (each registry
+  looks up its own). Script files (`.velori-script.json`) carry `kind: 'motion'`; older files
+  have none and are polish scripts.
+- **Input** (`toSandboxInput`): plain data: `range`, `fps`, `duration`, `values`, and per layer
+  `id`, `name`, `type`, `order` (Layers, top first), `at` (pivot on the artboard at the start),
+  `parent` (its parent's matrix then), `anchor`, `base` (resting numbers and colours) and `tracks`
+  (its own keys, split at the range's edges, as built-in scripts get them; no outlines or path
+  data). The input is built from the generators' input view, so a script edits the user's own
+  keys (`runMotionOn`).
+- **Result** (`cleanMotionResult`, tested): only the targets it was given; numeric props
+  (`NUMERIC_PROPS`) with finite numbers up to 1e7, `fill` / `stroke` with colour text (#hex,
+  rgb()/rgba(), none); times 0 … 3600 s; easings by name (`custom` needs `bezier`); motion path
+  handles on X kept; at most 5,000 keys a track, 1,000 tracks and 200,000 keys in all; `duration`
+  up to 3600 s; `note` up to 300 characters. Anything else refuses the whole result naming the
+  entry (`set[2].keys[5]: x needs a number`). A track marked `fewer` keeps only the keys needed
+  inside the range (`fewerInside`: `reduceTrack` at Fewer keyframes' closeness; keys outside and
+  on the edges untouched). Then `keepChanges` drops tracks that don't really change, as for
+  built-ins.
+- **Helpers** (`h`, `motionSandboxApi`): reading (`sample(target, prop, t)` as the editor plays it,
+  `keys`, `valueOf`, `frames(input, step?)`), writing (`setKey`, `keysFrom`, `replace(keys, range,
+  inside)` keeping keys outside the range, `between`, `set(out, target, prop, keys, { fewer })`),
+  motion (`ease`, `follow(values, fps, stiffness?, wobble?)`: a spring chasing the values, damped
+  by its own speed so it trails and doesn't overshoot without wobble; `noise(seed)`, `random(seed)`)
+  and numbers (`lerp`, `clamp`, `round`). Its easing and sampling repeat `core/easing.ts` and
+  `valueOf` (`interpolate.valueAt`) for numbers; a test checks they agree. Colours sample as the key
+  before; X / Y follow keys in a straight line (a curved motion path's bend isn't followed).
+  `MOTION_SCRIPT_TEMPLATE` lists every input field and helper with a line each (**a new helper
+  goes there too**), then a working **Shake**.
+- **Running** (`state/motion.ts`): `runMotion` sends a custom script to `runMotionCustom` (async:
+  an untrusted one opens in the editor instead; if the project changed meanwhile it says so and
+  does nothing; errors in a toast with the line and *Edit script*); `commit` writes the result as
+  one undo step, labelled, recorded (Record, History) and in Recent, as for built-ins. Hover
+  previews run it in the sandbox (`previewCustom`, 600 ms) and are dropped when another row is
+  hovered or the project changed. `runMotionOn` runs either kind, and is the motion-step runner
+  recipes get (`runRecipeOn`'s `motion` argument): without one, a recipe stops at a custom step.
+- **Menu**: *My scripts* after the built-in groups (`motionGroups()`), *not trusted* on imports,
+  *Edit script* in a row (its own window). Not offered in the bar's *Script* picker.
+- **Settings → Motion scripts**: My scripts (*+ Script* opens the editor on `'new-motion'`,
+  *Import script…*, Edit / Read…, Share…, Delete), and recipe steps can pick your own scripts.
+- **Editor** (`ui/ScriptEditor.tsx`): the polish editor, kind-aware (`motion` from the stored
+  script or the `'new-motion'` id): the motion template, *Test* on the Motion tool's scope (time
+  lasso, selection or whole animation: counts layers and tracks; changes nothing), and its labels.
+- **Example**: `examples/scripts/follow-through.velori-script.json` (*Follow-through*: turns, and
+  with *Moves too* moves, lag behind and swing past, more for each layer down the list, landing
+  back on their own over the range's last fifth); `motionCustom.test.ts` runs it, and the
+  template, through the real worker source.
+
 ## Motion check
 
 **Check** in the bar (or `openMotionCheck`) runs `checkMotion` on the user's own keys
@@ -265,8 +332,9 @@ frames (a fix must not cause a new finding; a test checks Fix pops and Soften fl
   the plan's *Makers* group would only repeat them.
 - Make seamless, Ping-pong and Play backwards stay in Properties → Timing (they work on the whole
   project or the play range, not on a lasso).
-- Follow-through (a rig chain's children lagging) and Walk cycle need the rig code
-  ([rigging.md](rigging.md)) and come later.
+- Follow-through ships as an example custom script (`examples/scripts/follow-through.velori-script.json`);
+  for bones, *Springy* ([rigging.md](rigging.md) → Springy parts) does it as a generator. Walk
+  cycle needs a design on top of the rig code and comes later.
 
 ## Gotchas
 

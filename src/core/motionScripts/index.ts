@@ -18,7 +18,21 @@ export const MOTION_GROUPS: { id: string; name: string; items: string[] }[] = [
   { id: 'many', name: 'Many layers', items: ['stagger', 'mirror', 'desync', 'burst'] },
 ];
 
-export const motionScript = (id: string): MotionScript | undefined => MOTION_SCRIPTS.find((s) => s.id === id);
+/** The menu's group for the user's own scripts (after the built-in groups). */
+export const MY_MOTION_SCRIPTS = 'my-scripts';
+
+let customScripts: MotionScript[] = [];
+/** The user's custom motion scripts (set by ui/polishPrefs.ts when they load or change). */
+export function setCustomMotionScripts(list: MotionScript[]): void { customScripts = list; }
+export const getCustomMotionScripts = (): MotionScript[] => customScripts;
+
+/** The menu's groups, My scripts included when there are any. */
+export function motionGroups(): { id: string; name: string; items: string[] }[] {
+  return customScripts.length ? [...MOTION_GROUPS, { id: MY_MOTION_SCRIPTS, name: 'My scripts', items: customScripts.map((s) => s.id) }] : MOTION_GROUPS;
+}
+
+/** A built-in or custom motion script by id. */
+export const motionScript = (id: string): MotionScript | undefined => MOTION_SCRIPTS.find((s) => s.id === id) ?? customScripts.find((s) => s.id === id);
 
 /** A setting's value: the stored one when it is valid, else the script's default. */
 export function motionSettingValue(script: MotionScript, values: Record<string, unknown> | undefined, key: string): number | boolean | string {

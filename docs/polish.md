@@ -315,7 +315,7 @@ The user's own scripts, in JavaScript, with the same contract as built-in ones: 
 `PolishResult`. Ids start with `custom:`; they join *My scripts* (`SCRIPTS_GROUP`) and work in
 recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
 
-- **Safety** (`state/scriptSandbox.ts`): a hidden `<iframe sandbox="allow-scripts">` from
+- **Safety** (`state/scriptSandbox.ts`, shared with custom motion scripts: the helpers injected depend on the script's kind): a hidden `<iframe sandbox="allow-scripts">` from
   `srcdoc` (an opaque origin: no access to the page, localStorage, IndexedDB or the project
   library) with its own CSP `default-src 'none'; script-src 'unsafe-inline' blob:; worker-src
   blob:` (no network, `import()` of anything but its own blobs is blocked, no eval /
@@ -392,7 +392,9 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   their pivot in the middle and are folded in Layers. In `applyResult` (chaining) they go
   in front of everything. Example: the template fills the shapes (or the lasso) with dots
   (`h.circle` on `h.grid(h.region(input).box, …)`, kept where `region.inside(c)`).
-- **Storage** (`ui/polishPrefs.ts`): `velori.polishScripts.v1` in localStorage, loaded before the
+- **Storage** (`ui/polishPrefs.ts`): `velori.polishScripts.v1` in localStorage (custom motion
+  scripts are in the same list with `kind: 'motion'` and only reach the motion registry:
+  [motion-scripts.md](motion-scripts.md) → Custom motion scripts), loaded before the
   menu layout is fitted (so a custom script never falls out of its group), registered in core
   with `setCustomScripts` so `polishScript(id)` finds them. `approved`: saving your own code
   approves it; an imported one is not approved until *Trust*.

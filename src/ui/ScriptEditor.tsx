@@ -1,6 +1,8 @@
-// The custom polish script editor: name, what it does, and its code (JavaScript with line
-// numbers). Test runs it on what the Polish tool has now (lasso, selection or whole drawing) and
-// says what it would change, or the error and its line. An imported script shows its code with a
+// The custom script editor (polish and motion scripts): name, what it does, and its code
+// (JavaScript with line numbers). Test runs it on what the Polish tool has now (lasso, selection or
+// whole drawing), or for a motion script on what the Motion tool has (time lasso, selection or the
+// whole animation), and says what it would change, or the error and its line. `scriptEditor` is
+// a script's id, 'new' (a polish script) or 'new-motion'. An imported script shows its code with a
 // warning and can't run until you press Trust.
 //
 // Opened from Settings → Polish scripts it is drawn inside the Settings window in place of the
@@ -14,6 +16,11 @@ import { cleanSettings } from '../core/polish/validate';
 import { describeInSandbox } from '../state/scriptSandbox';
 import { activeLasso, polishScope, polishTargets, polishValues, runCustom, screenUnit } from '../state/polish';
 import { getState, setUi, showToast, useEditor } from '../state/store';
+import { MOTION_SCRIPT_TEMPLATE } from '../core/motionScripts/template';
+import type { MotionScript } from '../core/motionScripts/types';
+import { motionValues } from '../core/motionScripts/index';
+import { motionScope, runMotionOn } from '../state/motion';
+import { inputView } from '../core/generators';
 import { SCRIPT_TEMPLATE, approveCustomScript, deleteCustomScript, exportCustomScript, getStoredScript, saveCustomScript } from './polishPrefs';
 import { Icon, ICONS } from './Icon';
 
@@ -45,19 +52,23 @@ let leaveCheck: (() => boolean) | null = null;
 function useShownKey(scriptEditor: string | null): number {
   // A new editor each time it opens or shows another script (not when a new script is first saved).
   const shown = useRef<{ id: string | null; n: number }>({ id: null, n: 0 });
-  if (scriptEditor !== shown.current.id && !(shown.current.id === 'new' && scriptEditor && getStoredScript(scriptEditor) && savedNew === scriptEditor)) shown.current = { id: scriptEditor, n: shown.current.n + 1 };
+  if (scriptEditor !== shown.current.id && !(isNew(shown.current.id) && scriptEditor && getStoredScript(scriptEditor) && savedNew === scriptEditor)) shown.current = { id: scriptEditor, n: shown.current.n + 1 };
   else shown.current.id = scriptEditor;
   return shown.current.n;
 }
+
+const isNew = (id: string | null) => id === 'new' || id === 'new-motion';
 
 /** The id a new script got when it was first saved (its editor stays as it is). */
 let savedNew: string | null = null;
 
 function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boolean }) {
-  const stored = id === 'new' ? undefined : getStoredScript(id);
-  const [name, setName] = useState(stored?.name ?? 'My script');
+  const stored = isNew(id) ? undefined : getStoredScript(id);
+  const motion = id === 'new-motion' || stored?.kind === 'motion';
+  const where = motion ? 'Motion menu' : 'Polish menu';
+  const [name, setName] = useState(stored?.name ?? (motion ? 'My motion script' : 'My script'));
   const [tip, setTip] = useState(stored?.tip ?? '');
-  const [code, setCode] = useState(stored?.code ?? SCRIPT_TEMPLATE);
+  const [code, setCode] = useState(stored?.code ?? (motion ? MOTION_SCRIPT_TEMPLATE : SCRIPT_TEMPLATE));
   const [status, setStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
   const [trusted, setTrusted] = useState(stored ? stored.approved : true);
@@ -82,14 +93,31 @@ function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boo
 
   const save = async () => {
     setBusy(true);
-    const r = await saveCustomScript({ id: stored?.id, name, tip, code });
+    const r = await saveCustomScript({ id: stored?.id, name, tip, code, ...(motion ? { kind: 'motion' as const } : {}) });
     setBusy(false);
     if (!r.ok) { setStatus({ kind: 'error', text: r.error, line: r.line }); return; }
-    setStatus({ kind: 'info', text: 'Saved. It is in the Polish menu under My scripts.' });
+    setStatus({ kind: 'info', text: `Saved. It is in the ${where} under My scripts.` });
     if (!stored) { savedNew = r.id; setUi({ scriptEditor: r.id }); }
   };
 
+  const testMotion = async () => {
+    const scope = motionScope();
+    if ('none' in scope) { setStatus({ kind: 'info', text: `${scope.none} with the Motion tool (⇧Q), or choose Selection or Whole animation in its bar, then Test.` }); return; }
+    setBusy(true);
+    const key = stored?.id ?? 'custom:draft-motion';
+    const d = await describeInSandbox(key, code, 1500, 'motion');
+    if (!d.ok) { setBusy(false); setStatus({ kind: 'error', text: d.error, line: d.line }); return; }
+    const script: MotionScript = { id: key, name, tip, settings: cleanSettings(d.value.settings), run: () => ({ set: [] }), custom: { code, approved: true } };
+    const t0 = performance.now();
+    const r = await runMotionOn(inputView(getState().project), script, scope.ids, { start: scope.start, end: scope.end }, motionValues(script, getState().toolOptions.motionValues?.[key]));
+    setBusy(false);
+    if (!r.ok) { setStatus({ kind: 'error', text: r.error, line: r.line }); return; }
+    const n = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`;
+    setStatus({ kind: 'info', text: `Of ${n(scope.ids.length, 'layer')} (${scope.start.toFixed(2)}–${scope.end.toFixed(2)} s) it would change ${n(r.changed.length, 'layer')}, ${n(r.result.set.length, 'track')} (${Math.round(performance.now() - t0)} ms).${r.result.note ? ` “${r.result.note}”` : ''} Nothing was changed: Save, then run it from the Motion menu.` });
+  };
+
   const test = async () => {
+    if (motion) { await testMotion(); return; }
     const lasso = activeLasso();
     if (!lasso) { setStatus({ kind: 'info', text: 'Draw a lasso with the Polish tool first (or choose Selection or Whole drawing in its bar), then Test.' }); return; }
     setBusy(true);
@@ -114,7 +142,7 @@ function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boo
     setBusy(false);
     if (!r.ok) { setStatus({ kind: 'error', text: r.error, line: r.line }); return; }
     setTrusted(true);
-    setStatus({ kind: 'info', text: 'Trusted: it runs from the Polish menu under My scripts.' });
+    setStatus({ kind: 'info', text: `Trusted: it runs from the ${where} under My scripts.` });
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -139,12 +167,12 @@ function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boo
     el.scrollTop = Math.max(0, (line - 4) * 18);
   };
 
-  const title = stored ? (embedded ? stored.name : 'Custom script') : 'New custom script';
+  const title = stored ? (embedded ? stored.name : motion ? 'Custom motion script' : 'Custom script') : motion ? 'New motion script' : 'New custom script';
   const body = (
     <>
         {embedded ? (
           <div className="script-head">
-            <button type="button" className="btn small" id="script-back" title="Back to the list of polish scripts (Esc)" onClick={close}>‹ Polish scripts</button>
+            <button type="button" className="btn small" id="script-back" title={motion ? 'Back to Motion scripts (Esc)' : 'Back to the list of polish scripts (Esc)'} onClick={close}>{motion ? '‹ Motion scripts' : '‹ Polish scripts'}</button>
             <h3 id="script-title">{title}</h3>
           </div>
         ) : (
@@ -156,12 +184,12 @@ function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boo
         )}
         {!trusted && (
           <div className="script-warning" role="alert">
-            <b>This script came from someone else.</b> It runs in a sandbox: it can’t see your other projects, your files or the internet, and it is stopped after 3 seconds. But it can change the drawing you run it on. Read it, and press <b>Trust</b> only if it looks right.
+            <b>This script came from someone else.</b> It runs in a sandbox: it can’t see your other projects, your files or the internet, and it is stopped after 3 seconds. But it can change the {motion ? 'animation' : 'drawing'} you run it on. Read it, and press <b>Trust</b> only if it looks right.
           </div>
         )}
         <div className="script-fields">
           <label>Name <input id="script-name" value={name} maxLength={60} readOnly={!trusted} onChange={(e) => setName(e.target.value)} /></label>
-          <label>What it does <input id="script-tip" value={tip} maxLength={200} placeholder="One sentence, shown in the Polish menu" readOnly={!trusted} onChange={(e) => setTip(e.target.value)} /></label>
+          <label>What it does <input id="script-tip" value={tip} maxLength={200} placeholder={`One sentence, shown in the ${where}`} readOnly={!trusted} onChange={(e) => setTip(e.target.value)} /></label>
         </div>
         <div className="script-code">
           <div className="script-gutter" ref={gutter} aria-hidden="true">
@@ -192,7 +220,7 @@ function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boo
         <div className="script-actions">
           {trusted ? (
             <>
-              <button type="button" className="btn" id="script-test" disabled={busy} onClick={() => void test()} title="Run it on what the Polish tool has now and say what it would do (nothing changes)">Test</button>
+              <button type="button" className="btn" id="script-test" disabled={busy} onClick={() => void test()} title={motion ? 'Run it on what the Motion tool has now (its time lasso, the selection or the whole animation) and say what it would do (nothing changes)' : 'Run it on what the Polish tool has now and say what it would do (nothing changes)'}>Test</button>
               <button type="button" className="btn primary" id="script-save" disabled={busy || !dirty} onClick={() => void save()} title="Save (⌘S)">Save</button>
             </>
           ) : (
