@@ -17,6 +17,9 @@ import { parseSubpaths } from '../core/pathPoints';
 import { nodeReduction } from '../core/keyReduce';
 import { inputView } from '../core/generators';
 import { physicsSettings } from '../core/physics/settings';
+import { bonesOf } from '../core/rig';
+import { canBeSpringy, springSettings } from '../core/springs';
+import { skinSettings } from '../core/skin';
 
 /** The selected layer is path data of several parts (an imported icon, a shape with a hole). */
 function severalParts(s: EditorState): boolean {
@@ -127,6 +130,12 @@ const pouches = (s: EditorState) => allNodes(s).filter((n) => !!n.pouch);
 const rotated = (s: EditorState, from: EditorState) => allNodes(s).some((n) => { const o = byId(from, n.id); return n.type === 'group' && !!o && (n.base.rotation !== o.base.rotation || JSON.stringify(n.tracks.rotation) !== JSON.stringify(o.tracks.rotation)); });
 /** Physical layers' settings. */
 const bodies = (s: EditorState) => { const g = s.project.generators?.find((x) => x.kind === 'physics'); return g ? physicsSettings(g).bodies : []; };
+/** The project's constraints of a kind (pin, look at, hold). */
+const constraints = (s: EditorState, kind?: string) => (s.project.generators ?? []).filter((g) => (kind ? g.kind === kind : ['pin', 'lookAt', 'hold'].includes(g.kind)));
+/** The project's springy bones' settings. */
+const springs = (s: EditorState) => (s.project.generators ?? []).filter((g) => g.kind === 'spring').map(springSettings);
+/** The project's skins (shapes bound to bones). */
+const skins = (s: EditorState) => (s.project.generators ?? []).filter((g) => g.kind === 'skin').map(skinSettings);
 const forces = (s: EditorState) => { const g = s.project.generators?.find((x) => x.kind === 'physics'); return g ? physicsSettings(g).forces : []; };
 
 const nothingSelected: Step = {
@@ -849,6 +858,7 @@ const LESSON_LIST: Lesson[] = [
     title: 'Posing with the Pose tool',
     summary: 'Drag a hand or foot and the limb follows (IK); limits keep elbows and knees natural.',
     minutes: 3,
+    next: 'constraints',
     animated: true,
     steps: [
       { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), use your own from the rigging lesson, or draw a figure from separate parts (body, head, arms, legs, each overlapping the one it hangs from), select them all and right-click → **Make rig**. Press **Next** when it is there.', target: 'svg.artboard' },
@@ -856,7 +866,58 @@ const LESSON_LIST: Lesson[] = [
       { text: 'Drag a **hand** (the filled round handle at the end of an arm): the arm turns at the shoulder and the elbow to follow it. That is IK.', target: '.pose-tip', done: (s, c) => rotated(s, c.start) },
       { text: 'Click the **elbow** (the joint between the upper arm and the forearm), then in Properties → **Joint** press **Bends one way**. A wedge shows how far it may turn.', target: '[data-sec="joint"]', done: (s) => allNodes(s).some((n) => n.joint?.min !== undefined || n.joint?.max !== undefined) },
       { text: 'Drag the hand again: the elbow never bends backwards now. Drag the wedge\'s round ends to change the limits. Press **Next**.', target: '.pose-wedge' },
-      { text: 'More: drag a bone itself to turn just it (Shift: 15° steps); **Flip bend** in the bar bends an elbow or knee the other way; drag the root (at the feet) to move the whole figure. Poses are ordinary Rotation keys, so animate by posing at different moments. Press **Finish**.', target: '.tool-options' },
+      { text: 'More: drag a bone itself to turn just it (Shift: 15° steps); **Flip bend** in the bar bends an elbow or knee the other way; drag the root (at the feet) to move the whole figure; **Pin** (or **P**) keeps the selected hand or foot on its spot for a second while the body moves. Poses are ordinary Rotation keys, so animate by posing at different moments. Press **Finish**.', target: '.tool-options' },
+    ],
+  },
+  {
+    id: 'constraints',
+    title: 'Pin, look at, hold and throw',
+    summary: 'A foot that stays on the spot, a head that keeps facing something, a ball carried in a hand and thrown.',
+    minutes: 4,
+    next: 'springy',
+    animated: true,
+    steps: [
+      { text: 'You need a rig that moves: open **examples/09-rigged-figure** (Open… in the top bar), or use your own figure with some animation. Press **Next** when it is there.', target: 'svg.artboard' },
+      { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}).`, target: tool('pose'), done: (s) => s.tool === 'pose' },
+      { text: 'Click a **knee**: the joint between an upper and a lower leg. That selects the lower leg, with the foot at its end.', target: 'svg.artboard', done: (s) => { const b = s.selectedId ? bonesOf(s.project.nodes).get(s.selectedId) : undefined; return !!b && !b.children.length && !!b.parent; } },
+      { text: 'Press **Pin** in the tool bar (or **P**): from the playhead for one second, the foot stays where it is on the artboard and the leg bends to keep it there. Press **Play** to see it.', target: '#pose-pin', done: (s) => constraints(s, 'pin').length > 0 },
+      { text: 'The pin shows as a bar on the leg\'s row in the timeline. **Properties → Constraints** sets how long it lasts: change **To**. **Blend** eases it in and out so the leg never snaps.', target: '[data-sec="constraints"]', optional: true, done: (s, c) => constraints(s, 'pin').some((g) => { const o = constraints(c.start, 'pin').find((x) => x.id === g.id); return !!o && Math.abs(o.to - g.to) > 1e-3; }) },
+      { text: 'Now a head that watches something: click the **neck** joint to select the head, press **Look at…** in the tool bar, click a **hand** on the canvas, then **Continue**.', target: '#pose-look', done: (s) => constraints(s, 'lookAt').length > 0 },
+      { text: (s) => `Draw a small **circle** next to a hand: a ball (**Shapes** tool${quick(s)}, key **R**).`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
+      { text: 'Pick the **Select** tool (**V**), right-click the ball → **Hold…**, click the **hand**, then **Continue**. From the playhead the ball moves with the hand.', target: 'svg.artboard', done: (s) => constraints(s, 'hold').length > 0 },
+      { text: 'With the ball selected, in **Properties → Constraints** set **Lets go** to a moment the arm swings, and tick **Then throw**. Press **Play**: physics takes the ball when it lets go, with the hand\'s speed.', target: '[data-sec="constraints"]', done: (s) => constraints(s, 'hold').some((g) => !!(g.settings as { throw?: boolean }).throw) },
+      { text: 'Each constraint can be turned off, made into ordinary keys (**Make editable**) or removed. Your own keys stay underneath until then. **examples/35-constraints** shows a whole walk made this way: only the hips and the leg swings are keyed, pins keep the feet down. Press **Finish**.', target: '[data-sec="constraints"]' },
+    ],
+  },
+  {
+    id: 'springy',
+    title: 'Springy parts',
+    summary: 'Tails, hair and floppy arms that lag behind when the body moves and wobble back.',
+    minutes: 2,
+    next: 'bones',
+    animated: true,
+    steps: [
+      { text: 'You need a rig that moves: open **examples/09-rigged-figure** (Open… in the top bar; its arms swing), or use your own. Press **Next** when it is there.', target: 'svg.artboard' },
+      { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}).`, target: tool('pose'), done: (s) => s.tool === 'pose' },
+      { text: 'Click an **elbow**: the joint between an upper arm and a forearm. That selects the forearm.', target: 'svg.artboard', done: (s) => !!s.selectedId && canBeSpringy(s.project, s.selectedId) },
+      { text: 'Press **Springy** in the tool bar, then **Play**: the forearm lags behind when the arm swings and wobbles back. (Springy on a bone makes every bone hanging from it springy too: a whole tail at once.)', target: '#pose-springy', done: (s) => springs(s).length > 0 },
+      { text: 'In **Properties → Joint**, change **Wobble** (how long it keeps swinging) or **Droop** (how much gravity pulls it down), and play it again.', target: '#spring-wobble', done: (s, c) => springs(s).some((sp) => { const o = springs(c.start).find((x) => x.bone === sp.bone); return !!o && (o.wobble !== sp.wobble || o.droop !== sp.droop || o.stiffness !== sp.stiffness); }) },
+      { text: 'This animation loops: tick **Seamless loop**, so the wobble at the end leads into the start without a jump.', target: '#spring-seamless', optional: true, done: (s) => springs(s).some((sp) => sp.seamless) },
+      { text: 'Your own Rotation keys stay underneath: the spring follows them. Press **Springy** again to stop. **examples/35-constraints** has a springy ponytail of three bones that bounces with each step. Press **Finish**.', target: '.tool-options' },
+    ],
+  },
+  {
+    id: 'bones',
+    title: 'Bend a shape with bones',
+    summary: 'One shape (a noodle arm, a tail, a worm) bent smoothly by bones inside it: no pieces, no seams.',
+    minutes: 2,
+    animated: true,
+    steps: [
+      { text: (s) => `Pick the **Shapes** tool${quick(s)} (key **R**) and draw a long, thin box: a noodle arm. (A shape drawn with the Pencil or the Pen works too.)`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
+      { text: 'Pick the **Select** tool (**V**), right-click the box → **Add bones (bend it smoothly)**. Velori puts 3 bones along its middle and switches to the **Pose** tool.', target: 'svg.artboard', done: (s) => skins(s).length > 0 },
+      { text: 'Drag the **round handle at the end** of the box: the bones turn and the box bends smoothly with them, staying as thick as it was.', target: 'svg.artboard', done: (s, c) => rotated(s, c.start) },
+      { text: 'Select the box again (Select tool), and in **Properties → Bends with bones** change **Softness**: low makes sharp bends at the joints, high spreads them into long curves.', target: '#skin-softness', done: (s, c) => skins(s).some((k) => { const o = skins(c.start).find((x) => x.layer === k.layer); return !!o && o.softness !== k.softness; }) },
+      { text: 'The bones are ordinary bones: pose them at different moments to animate, **Pin** an end, or make them **Springy** for a floppy tail. **examples/36-noodle-arms** has a waving arm and a springy one. Press **Finish**.', target: '.tool-options' },
     ],
   },
 ];
@@ -915,6 +976,9 @@ export const TIPS: Tip[] = [
   { id: 'lowpoly', lesson: 'lowpoly', text: 'First time with the Low-poly tool? A four-minute tour: tracing a picture, adding detail, parts that turn.', when: (s, p) => s.tool === 'lowpoly' && p.tool !== 'lowpoly' },
   { id: 'pouch', lesson: 'pouch', text: 'Your first Shape Pouch: want a three-minute tour of tension, reach and clipping?', when: (s, p) => allNodes(s).some((n) => !!n.pouch) && !allNodes(p).some((n) => !!n.pouch) },
   { id: 'physics', lesson: 'physics', text: 'Your first physical layer. Want a three-minute tour: throwing, bouncing, floors and walls?', when: (s, p) => bodies(s).length > 0 && !bodies(p).length },
+  { id: 'bones', lesson: 'bones', text: 'Your first shape with bones. A two-minute tour: posing it, softness, and what else bones can do.', when: (s, p) => skins(s).length > 0 && !skins(p).length },
+  { id: 'springy', lesson: 'springy', text: 'Your first springy part. A two-minute tour: wobble, droop and seamless loops.', when: (s, p) => springs(s).length > 0 && !springs(p).length },
+  { id: 'constraints', lesson: 'constraints', text: 'Your first constraint. A four-minute tour: a pinned foot, a head that keeps facing something, a ball held and thrown.', when: (s, p) => constraints(s).length > 0 && !constraints(p).length },
   { id: 'pose', lesson: 'pose', text: 'First time with the Pose tool? A three-minute tour: dragging hands and feet, joint limits, flip bend.', when: (s, p) => s.tool === 'pose' && p.tool !== 'pose' },
   { id: 'tablet', lesson: 'tablet', text: 'Tablet mode is on. A two-minute tour of the pen buttons?', when: (s, p) => s.tabletMode && !p.tabletMode },
 ];

@@ -1,6 +1,12 @@
 import { useStill } from './viewItems';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { setJoint } from '../state/pose';
+import { setSpring, setSpringy } from '../state/springs';
+import { makeSkinEditable, setSkinSoftness, unbindSkin } from '../state/skin';
+import { skinOf, skinSettings } from '../core/skin';
+import { canBeSpringy, springOf, springSettings } from '../core/springs';
+import { constraintsOn, isThrown, makeConstraintEditable, removeConstraint, setConstraint, setConstraintOff, setThrow } from '../state/constraints';
+import { constraintTarget, holdSettings, lookAtSettings, pinSettings } from '../core/constraints';
 import { bonesOf, ownRotation } from '../core/rig';
 import { addFloor, addForcePoint, addWalls, bodyOf, forceOf, makeBodyEditable, makePhysical, physicsOf, removeForce, removePhysical, setBody, setForce, setGuidePhysics, setWorld } from '../state/physics';
 import { physicsSettings, physicsStart } from '../core/physics/settings';
@@ -470,6 +476,8 @@ export function PropertiesPanel() {
       {FOXPACK && (node.type === 'path' || isGroup) && <HeightsSection nodes={[node]} />}
       {isMeshPart(node) && <BendSection node={node} />}
       {isGroup && <JointSection node={node} />}
+      <ConstraintsSection node={node} />
+      <SkinSection node={node} />
       {isGroup && !forceOf(physicsOf(project), node.id) && <PouchSection node={node} />}
       <PouchMemberRow node={node} />
       <EffectsList node={node} />
@@ -1984,6 +1992,103 @@ function ForceSection({ node }: { node: SceneNode }) {
 }
 
 /** A rig's bone (a group in a rig): how far its joint may turn, how stiff it is for IK, where IK stops. */
+/** Constraints on this layer (Pin, Look at, Hold): each one's range, settings, and what to do with it. */
+function ConstraintsSection({ node }: { node: SceneNode }) {
+  const { project } = useEditor();
+  const list = constraintsOn(project, node.id);
+  if (!list.length) return null;
+  const info = 'Ties this layer to something for a while: a foot that stays on the spot, a head that keeps facing something, a ball that moves with a hand. Velori writes ordinary keys and makes them again when anything they follow changes. Your own keys stay underneath.';
+  return (
+    <Sec id="constraints" title="Constraints" summary={list.length === 1 ? list[0].label : `${list.length}`} info={info}>
+      {list.map((g) => {
+        const target = constraintTarget(g);
+        const id = (k: string) => `cn-${k}-${g.id}`;
+        return (
+          <div key={g.id} className="ph-guide" data-constraint={g.kind}>
+            <p className="note" style={{ marginTop: 0 }}><strong>{g.label}</strong>{g.off ? ' (off)' : ''}{target && !findNode(project.nodes, target) ? ' · what it follows is gone' : ''}</p>
+            <div className="pouch-nums" style={{ marginTop: 4 }}>
+              <PlainNumber id={id('from')} label="From" unit="s" value={Math.round(g.from * 100) / 100} min={0} max={project.duration} step={0.1} onChange={(v) => setConstraint(g.id, { from: v })} title={g.kind === 'hold' ? 'When it starts moving with the other layer (it keeps where it is relative to it then)' : 'When it starts (it eases in over the Blend before)'} />
+              <PlainNumber id={id('to')} label={g.kind === 'hold' ? 'Lets go' : 'To'} unit="s" value={Math.round(g.to * 100) / 100} min={0} max={project.duration} step={0.1} onChange={(v) => setConstraint(g.id, { to: v })} title={g.kind === 'hold' ? 'When it lets go: it stays where it is then (or is thrown)' : 'When it stops (it eases out over the Blend after)'} />
+            </div>
+            {g.kind === 'pin' && (
+              <div className="pouch-nums one" style={{ marginTop: 8 }}>
+                <PlainNumber id={id('blend')} label="Blend" unit="frames" value={pinSettings(g).blend} min={0} max={30} step={1} onChange={(v) => setConstraint(g.id, { settings: { blend: v } })} title="How many frames it eases in before and out after, so the limb doesn't snap: 0 = at once" />
+              </div>
+            )}
+            {g.kind === 'lookAt' && (
+              <div className="pouch-nums" style={{ marginTop: 8 }}>
+                <PlainNumber id={id('strength')} label="Strength" unit="%" value={Math.round(lookAtSettings(g).strength * 100)} min={0} max={100} step={10} onChange={(v) => setConstraint(g.id, { settings: { strength: v / 100 } })} title="How much it turns to keep facing: 100 = all the way · 50 = halfway, a lazy glance" />
+                <PlainNumber id={id('offset')} label="Turn more" unit="°" value={lookAtSettings(g).offset} min={-180} max={180} step={5} onChange={(v) => setConstraint(g.id, { settings: { offset: v } })} title="Turns it further than the way it faced the target at the start" />
+                <PlainNumber id={id('blend')} label="Blend" unit="frames" value={lookAtSettings(g).blend} min={0} max={30} step={1} onChange={(v) => setConstraint(g.id, { settings: { blend: v } })} title="How many frames it eases in before and out after: 0 = at once" />
+              </div>
+            )}
+            {g.kind === 'hold' && (
+              <label className="check pouch-check" title="When it lets go, physics takes it over with the speed and spin it has then, so it flies off and falls">
+                <input type="checkbox" checked={isThrown(project, g)} onChange={(e) => void setThrow(g.id, e.target.checked)} /> Then throw
+              </label>
+            )}
+            {g.kind === 'hold' && holdSettings(g).throw && !isThrown(project, g) && <p className="note">Physics on it was removed, so it isn't thrown: tick Then throw again.</p>}
+            <div className="ph-actions">
+              <button type="button" className="btn-chip small" title={g.off ? 'Turn it on again' : 'Keep it, but show the layer\'s own keys'} onClick={() => setConstraintOff(g.id, !g.off)}>{g.off ? 'Turn on' : 'Turn off'}</button>
+              <button type="button" className="btn-chip small" title="The motion it makes becomes ordinary keys you can edit; the constraint goes" onClick={() => makeConstraintEditable(g.id)}>Make editable</button>
+              <button type="button" className="btn-chip small" title="Remove it: the layer gets its own keys back" onClick={() => removeConstraint(g.id)}>Remove</button>
+            </div>
+          </div>
+        );
+      })}
+    </Sec>
+  );
+}
+
+/** Joint → Springy: it lags behind when the body moves and wobbles back (core/springs.ts). */
+function SpringRows({ node }: { node: SceneNode }) {
+  const { project } = useEditor();
+  const g = springOf(project, node.id);
+  const sp = g ? springSettings(g) : null;
+  return (
+    <>
+      <label className="check pouch-check" title="It lags behind when the body moves and wobbles back: tails, hair, antennas, ears. Velori writes its Rotation keys; your own keys are what it springs towards">
+        <input id="joint-springy" type="checkbox" checked={!!g} onChange={(e) => setSpringy([node.id], e.target.checked)} /> Springy
+      </label>
+      {sp && (
+        <>
+          <div className="pouch-nums" style={{ marginTop: 8 }}>
+            <PlainNumber id="spring-stiff" label="Stiffness" unit="%" value={Math.round(sp.stiffness * 100)} min={0} max={100} step={10} onChange={(v) => setSpring(node.id, { stiffness: v / 100 })} title="How fast it springs back: 0 = floppy, swings slowly · 100 = stiff, barely lags" />
+            <PlainNumber id="spring-wobble" label="Wobble" unit="%" value={Math.round(sp.wobble * 100)} min={0} max={100} step={10} onChange={(v) => setSpring(node.id, { wobble: v / 100 })} title="0 = settles without swinging back and forth · 100 = keeps wobbling for a long time" />
+            <PlainNumber id="spring-droop" label="Droop" unit="%" value={Math.round(sp.droop * 100)} min={0} max={100} step={10} onChange={(v) => setSpring(node.id, { droop: v / 100 })} title="How much gravity pulls it down: 0 = none · 100 = hangs heavily (a floppy ear)" />
+          </div>
+          <label className="check pouch-check" title="For an animation that loops: the end leads into the start without a jump (it plays the loop round until the wobble repeats)">
+            <input id="spring-seamless" type="checkbox" checked={sp.seamless} onChange={(e) => setSpring(node.id, { seamless: e.target.checked })} /> Seamless loop
+          </label>
+          <p className="note">Changes here apply to the springy bones hanging from it too.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Bends with bones (smooth bends, core/skin.ts): the shape follows a chain of bones. */
+function SkinSection({ node }: { node: SceneNode }) {
+  const { project } = useEditor();
+  const g = skinOf(project, node.id);
+  if (!g) return null;
+  const s = skinSettings(g);
+  const names = s.bones.map((id) => findNode(project.nodes, id)?.name ?? '?');
+  const info = 'This shape bends smoothly with a chain of bones: pose them with the Pose tool (J), pin them, make them springy. Velori writes the bent outlines as keys, and makes them again when the bones move. Its own outline (and outline keys) stay underneath.';
+  return (
+    <Sec id="skin" title="Bends with bones" summary={`${s.bones.length} ${s.bones.length === 1 ? 'bone' : 'bones'}`} info={info}>
+      <p className="note" style={{ marginTop: 0 }}>Bones: {names.join(' → ')}</p>
+      <div className="pouch-nums one">
+        <PlainNumber id="skin-softness" label="Softness" unit="%" value={Math.round(s.softness * 100)} min={0} max={100} step={10} onChange={(v) => setSkinSoftness(node.id, v / 100)} title="How far along the bones a bend spreads: 0 = a sharp bend right at the joint · 100 = a long, soft curve" />
+      </div>
+      <div className="ph-actions">
+        <button type="button" className="btn-chip small" title="The shape stops following the bones and keeps its own outline (the bones stay; delete them in Layers if you don't need them)" onClick={() => unbindSkin(node.id)}>Unbind</button>
+        <button type="button" className="btn-chip small" title="The bent outlines become the shape's own outline keys, to edit by hand; it stops following the bones" onClick={() => makeSkinEditable(node.id)}>Make editable</button>
+      </div>
+    </Sec>
+  );
+}
+
 function JointSection({ node }: { node: SceneNode }) {
   const { project, time } = useEditor();
   if (!bonesOf(project.nodes).has(node.id)) return null;
@@ -2009,6 +2114,7 @@ function JointSection({ node }: { node: SceneNode }) {
         <PlainNumber id="joint-stiff" label="Stiffness" unit="%" value={Math.round((j.stiffness ?? 0) * 100)} min={0} max={95} step={5} onChange={(v) => setJoint(node.id, { stiffness: v / 100 })} title="When you drag a hand or foot, a stiff joint turns less and the others more: 0 = turns easily" />
       </div>
       <label className="check pouch-check" title="Dragging a hand or foot turns the limb up to this bone and no further (stops IK from bending the body)"><input type="checkbox" checked={!!j.chainStart} onChange={(e) => setJoint(node.id, { chainStart: e.target.checked })} /> IK stops here</label>
+      {canBeSpringy(project, node.id) && <SpringRows node={node} />}
       <p className="note">Rotation now: {r}°</p>
     </Sec>
   );

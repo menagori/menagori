@@ -28,7 +28,7 @@ const TL_WINDOW_FROM = 150;
 const TL_MARGIN = 600;
 
 /** A bar on a layer's row: one per effect, one for loose keyframes, one per generator; groups get one for everything inside. */
-type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen' | 'force'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[]; force?: ForceSettings; ticks?: number[] };
+type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen' | 'force'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[]; genPlace?: string; force?: ForceSettings; ticks?: number[] };
 type RowInfo = { props: PropName[]; isGroup: boolean; bars: Bar[]; lanes: number[]; rowH: number };
 /** Each row's bars and height, by the layer's object (at one zoom). */
 const rowCache = new WeakMap<SceneNode, { pps: number; shown: SceneNode | undefined; gens: unknown; info: RowInfo }>();
@@ -500,7 +500,7 @@ export function Timeline() {
         const ks = gp.flatMap((pp) => (shownNode?.tracks[pp] ?? []).filter((k) => k.id.startsWith(`gen-${g.id}`)));
         if (!ks.length) continue;
         const times = ks.map((k) => k.time);
-        bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks });
+        bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks, genPlace: g.kind === 'physics' ? 'Physics' : g.kind === 'spring' ? 'Joint' : g.kind === 'skin' ? 'Bends with bones' : 'Constraints' });
       }
       // A force point: when it acts (a tick per kick).
       const force = forceOf(physicsOf(shownProject), node.id);
@@ -653,7 +653,7 @@ export function Timeline() {
                         if (b.kind === 'gen') {
                           return (
                             <div key={`gen-${i}`} className={`span-bar gen${sel ? ' selected' : ''}`} style={{ left, width, top }}
-                              title={`${b.label} · ${fmtTime(b.range[0])}–${fmtTime(b.range[1])} · made from its settings: change them in Properties → ${b.label}`}
+                              title={`${b.label} · ${fmtTime(b.range[0])}–${fmtTime(b.range[1])} · made from its settings: change them in Properties → ${b.genPlace ?? b.label}`}
                               onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); selectNode(node.id, false); }}>
                               <span className="span-label">{b.label}</span>
                               {b.genKeys!.map((k) => <span key={k.id} className="gen-dot" style={{ left: xOf(k.time) - left - 2 }} />)}

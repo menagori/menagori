@@ -1,6 +1,10 @@
 // Right-click menu for the selected layers (canvas and Layers panel).
 
 import { makeRig } from '../state/pose';
+import { addHold, addLookAt, pinBone } from '../state/constraints';
+import { addBonesTo, bindToBones, canBindSelection } from '../state/skin';
+import { canSkin } from '../core/skin';
+import { bonesOf } from '../core/rig';
 import { addForcePoint, bodyOf, makePhysical, physicsOf, removePhysical } from '../state/physics';
 import { useEffect, useRef } from 'react';
 import { walk, lookupNode } from '../core/tree';
@@ -75,6 +79,11 @@ export function ContextMenu() {
     { label: 'Ungroup', keys: '⇧⌘G', run: ungroupSelection, off: !hasGroup },
     { label: 'Wrap in a pouch', run: makePouch, off: none },
     { label: 'Make rig', run: () => makeRig(selectedIds), off: nodes.length < 2 },
+    ...(one && bonesOf(project.nodes).get(one.id) && bonesOf(project.nodes).get(one.id)!.children.length < 2 ? [{ label: 'Pin (stays on the spot)', run: () => pinBone(one.id) }] : []),
+    ...(one && canSkin(one) ? [{ label: 'Add bones (bend it smoothly)', run: () => addBonesTo(one.id) }] : []),
+    ...(nodes.length >= 2 && canBindSelection(selectedIds) ? [{ label: 'Bind to bones', run: () => bindToBones(selectedIds) }] : []),
+    { label: 'Look at…', run: () => void addLookAt(one!.id), off: !one },
+    { label: 'Hold…', run: () => void addHold(one!.id), off: !one },
     ...(physical
       ? [{ label: 'Remove physics', run: () => removePhysical(selectedIds) }]
       : [{ label: 'Make physical', run: () => void makePhysical(selectedIds), off: none }]),

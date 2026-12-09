@@ -8,6 +8,10 @@ import { findNode } from '../core/tree';
 import { isStill } from '../core/projectMode';
 import { spreadEdit } from '../core/spreadEdit';
 import { fromInputView, inputView, toInputView } from '../core/generators';
+// Constraints (pin, look at, hold) and springs are small: registered up front, so a project's never show frozen.
+import '../core/constraints';
+import '../core/springs';
+import '../core/skin';
 import { getImage, putImage } from './imageStore';
 import { saveToLibrary } from './library';
 import { staticSvg } from '../core/svgExport';

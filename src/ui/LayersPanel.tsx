@@ -33,6 +33,8 @@ const MARGIN_ROWS = 15;
 
 /** A force point (an empty group that pushes or pulls): a target with arrows out. */
 const FORCE_ICON = 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5M12 2v4M12 18v4M2 12h4M18 12h4M9.5 4.5 12 2l2.5 2.5M9.5 19.5 12 22l2.5-2.5M4.5 9.5 2 12l2.5 2.5M19.5 9.5 22 12l-2.5 2.5';
+/** A bone-only group (it bends a shape bound to it): a bone. */
+const BONE_ICON = 'M7 4.5a2 2 0 1 0-2.8 2.8 2 2 0 1 0 2.8 2.8L14 17a2 2 0 1 0 2.8 2.8 2 2 0 1 0 2.8-2.8 2 2 0 1 0-2.8-2.8L9.8 7.3A2 2 0 1 0 7 4.5z';
 const TYPE_ICON = { group: ICONS.group, path: ICONS.path, ellipse: ICONS.ellipse, text: ICONS.text, rect: ICONS.rect };
 
 export function LayersPanel() {
@@ -179,7 +181,7 @@ export function LayersPanel() {
                 ) : (
                   <span className="mini-spacer" />
                 )}
-                <Icon d={forces.has(node.id) ? FORCE_ICON : TYPE_ICON[node.type]} size={15} />
+                <Icon d={forces.has(node.id) ? FORCE_ICON : node.bone ? BONE_ICON : TYPE_ICON[node.type]} size={15} />
                 {renaming === node.id ? (
                   <input
                     className="rename-input"

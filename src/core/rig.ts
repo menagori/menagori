@@ -1,7 +1,8 @@
 // Rigs: nested groups with pivots at the joints (no separate rig data). A rig is an outermost
 // group that has a group inside it; every group in it is a bone.
 // - A bone runs from its pivot to its tip: the pivot of its only child bone, or (with no child
-//   bones) the farthest point of what it draws itself (a hand, a foot, a head).
+//   bones) the farthest point of what it draws itself (a hand, a foot, a head), or for a
+//   bone-only group (`node.bone`, core/skin.ts) the tip it keeps.
 // - A bone with two or more child bones is a hub (hips, a torso): chains stop there.
 // - A chain for IK: from a bone up through its parents while each parent has just this one child
 //   bone, isn't a hub and isn't marked `joint.chainStart` (an arm: shoulder → elbow → hand).
@@ -86,6 +87,7 @@ export function rigPose(project: Project, bones: Map<string, Bone>, t: number): 
     const pose = out.get(b.id), l = layers.get(b.id);
     if (!pose || !l) continue;
     if (b.children.length === 1) pose.tip = out.get(b.children[0])?.pivot ?? null;
+    else if (!b.children.length && b.node.bone) pose.tip = applyMat(l.world, b.node.bone.tip); // a bone-only group: where it ends
     else if (!b.children.length) {
       // The farthest point of its own drawing from the pivot.
       const pts = contentPoints(l.item.body, l.world);

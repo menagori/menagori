@@ -22,6 +22,8 @@
     "showcases:scripts": "tsx src/showcases/makeScriptsShowcase.ts examples",
     "showcases:recipes": "tsx src/showcases/makeRecipePreviews.ts public/recipe-previews",
     "showcases:motion": "tsx src/showcases/makeMotionShowcase.ts examples",
+    "showcases:constraints": "tsx src/showcases/makeConstraintsShowcase.ts examples",
+    "showcases:skin": "tsx src/showcases/makeSkinShowcase.ts examples",
     "showcases:motion-scripts": "tsx src/showcases/makeMotionScriptsShowcase.ts examples"
   },
   "dependencies": {

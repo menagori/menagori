@@ -14,6 +14,7 @@ import { RepeatPanel, openRepeat } from './ui/RepeatPanel';
 import { useEffect } from 'react';
 import { copyStyle, pasteStyle, selectAllLayers, leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
 import { getState, insideGroupOf, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
+import { pinBone } from './state/constraints';
 import { Canvas } from './ui/Canvas';
 import { LayersPanel } from './ui/LayersPanel';
 import { PropertiesPanel } from './ui/PropertiesPanel';
@@ -190,7 +191,8 @@ export function App() {
           pickTool(t === 'direct' ? 'extend' : 'direct');
           break;
         }
-        case 'p': case 'P': pickTool('pen'); break;
+        // In the Pose tool, P pins the selected hand or foot; elsewhere it is the Pen.
+        case 'p': case 'P': if (getState().tool === 'pose' && !e.shiftKey) { pinBone(); break; } pickTool('pen'); break;
         case 'e': case 'E': pickTool('erase'); break;
         case 'n': case 'N': pickTool('pencil'); break;
         case 'i': case 'I': pickTool('style'); break;

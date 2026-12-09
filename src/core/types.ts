@@ -238,6 +238,11 @@ export interface SceneNode {
   driven?: Partial<Record<PropName, DrivenProp>>;
   /** A rig's bone (a group): how its joint may turn and how IK treats it (core/rig.ts, core/ik.ts). */
   joint?: JointSettings;
+  /**
+   * A bone-only group (it draws nothing; it bends a shape bound to it, core/skin.ts). `tip`: where
+   * the bone ends, in its own coordinates (used when it has no child bone).
+   */
+  bone?: { tip: Vec };
   /** How the layer mixes with what is behind it (missing = normal). */
   blend?: BlendMode;
   /** A drop shadow under the whole layer (offset in its parent's coordinates, so light comes from one side). */

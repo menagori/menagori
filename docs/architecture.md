@@ -160,7 +160,11 @@ preferences, play state, tablet mode, recent colours, toasts…
 Stored settings that write keys: physics, pins, look at, hold, springs, skins (plan:
 [plans/physics-and-ik.md](plans/physics-and-ik.md)). Everything stays keyframes:
 
-- `Project.generators`: `{ id, kind, label, from, to, settings, off? }`. Each kind registers a
+- `Project.generators`: `{ id, kind, label, from, to, settings, off? }`. Built: physics
+  (`core/physics/generator.ts`, loaded lazily with planck) the constraints pin / look at / hold
+  (`core/constraints.ts`), springs (`core/springs.ts`) and skins (`core/skin.ts`), all registered
+  by `state/store.ts`; see [rigging.md](rigging.md). Run order (rank): hold 1, pin 2, look at 3,
+  spring 3.5, physics 4, skin 5. Each kind registers a
   `GeneratorImpl` (`rank` = run order between kinds, `writes`, `reads`, `run`, optional
   `cacheKey` and `remapTimes`).
 - `SceneNode.driven[prop] = { by, input }`: `tracks[prop]` holds the **result** (what every
