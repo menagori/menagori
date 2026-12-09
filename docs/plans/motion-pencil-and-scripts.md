@@ -23,8 +23,8 @@ Settings yet; only the settings inputs are shared now (`ui/SettingInputs.tsx`); 
 whole tracks (§3.1 said "keys in range") and the runner writes only tracks that really change;
 Stagger moves everything from the range's start on (not only inside it); the preview is green
 ghosts under the scene at the script's key moments, not old / new motion paths (the graph
-editor's dashed old curve is not built); a canvas lasso to pick layers is not built (a canvas
-click selects, for *Selection*; the label was *Selected layers*, shortened to fit the bar).
+editor's dashed old curve under the new one came later, 2026-12-09); the canvas lasso to pick layers became a box (as the Select tool's, 2026-12-09; it also gives a time lasso its layers); a canvas
+click selects, for *Selection* (the label was *Selected layers*, shortened to fit the bar).
 Decided while building Phase 3: ten scripts (Fix pops, Snap to frames, Even speed, Fewer
 keyframes, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync); the *Makers*
 group is dropped (Blink, Breathe, Wiggle and Typewriter are effects already); Make seamless,

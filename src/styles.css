@@ -679,6 +679,8 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .graph-grid { stroke: #e7e5e4; stroke-width: 1; }
 .graph-grid-label { font-size: 10px; fill: #a8a29e; font-variant-numeric: tabular-nums; pointer-events: none; }
 .graph-curve { fill: none; stroke-width: 2; pointer-events: none; }
+.graph-curve.old { stroke-dasharray: 4 4; opacity: .55; }
+.graph-curve.after { stroke-width: 2.5; filter: drop-shadow(0 0 2px rgba(22, 163, 74, .6)); }
 .graph-key { fill: #fff; stroke-width: 2; cursor: move; }
 .graph-key.selected { fill: currentColor; }
 .graph-key.selected { fill: #1c1917; }

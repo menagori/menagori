@@ -52,13 +52,15 @@ interface Props {
 type Range = { min: number; max: number };
 
 export function GraphRow({ laneW, height, xOf, pps, nameW }: Props) {
-  const { project: shownProject, selectedId, selectedKeys } = useEditor();
+  const { project: shownProject, selectedId, selectedKeys, motionPreview } = useEditor();
   const project = inputView(shownProject); // driven tracks: the user's own keys
   const [hidden, setHidden] = useState<Set<PropName>>(new Set());
   const [normalize, setNormalize] = useState(true);
   const frozen = useRef<Record<string, Range> | null>(null);
   const node = selectedId ? lookupNode(project.nodes, selectedId) : null;
-  const props = node && node.type !== 'group' ? NUMERIC_PROPS.filter((p) => (node.tracks[p]?.length ?? 0) > 0) : [];
+  // A motion script being previewed (hovered in the Motion menu): its result for this layer.
+  const preview = node && motionPreview?.nodes.length ? lookupNode(motionPreview.nodes, node.id) : null;
+  const props = node && node.type !== 'group' ? NUMERIC_PROPS.filter((p) => (node.tracks[p]?.length ?? 0) > 0 || (preview?.tracks[p]?.length ?? 0) > 0) : [];
   const shown = props.filter((p) => !hidden.has(p));
   const H = Math.max(120, height);
 
@@ -71,6 +73,14 @@ export function GraphRow({ laneW, height, xOf, pps, nameW }: Props) {
       for (const p of props) (samples[p] ??= []).push(v[p]);
     }
   }
+  const after: Partial<Record<PropName, number[]>> = {};
+  if (preview) {
+    const D = project.duration;
+    for (let i = 0; i <= SAMPLES; i++) {
+      const v = ownProps(preview, (D * i) / SAMPLES) as unknown as Record<PropName, number>;
+      for (const p of props) (after[p] ??= []).push(v[p]);
+    }
+  }
   const rangeOf = (vals: number[]): Range => {
     let min = Math.min(...vals), max = Math.max(...vals);
     if (max - min < 1e-6) { const d = Math.max(1, Math.abs(min) * 0.1); min -= d; max += d; }
@@ -80,7 +90,7 @@ export function GraphRow({ laneW, height, xOf, pps, nameW }: Props) {
   let ranges: Record<string, Range> = {};
   if (frozen.current) ranges = frozen.current;
   else if (shown.length) {
-    const all = (p: PropName) => [...samples[p]!, ...node!.tracks[p]!.map((k) => k.value as number)];
+    const all = (p: PropName) => [...samples[p]!, ...(after[p] ?? []), ...(node!.tracks[p] ?? []).map((k) => k.value as number)];
     if (normalize) for (const p of shown) ranges[p] = rangeOf(all(p));
     else { const r = rangeOf(shown.flatMap(all)); for (const p of shown) ranges[p] = r; }
   }
@@ -230,10 +240,16 @@ export function GraphRow({ laneW, height, xOf, pps, nameW }: Props) {
           {shown.map((p) => {
             const vals = samples[p]!;
             const d = vals.map((v, i) => `${i ? 'L' : 'M'}${xOf((project.duration * i) / SAMPLES).toFixed(1)} ${yOf(p, v).toFixed(1)}`).join('');
-            return <path key={p} className="graph-curve" d={d} stroke={GRAPH_COLORS[p]} />;
+            return <path key={p} className={`graph-curve${preview ? ' old' : ''}`} d={d} stroke={GRAPH_COLORS[p]} />;
+          })}
+          {preview && shown.map((p) => {
+            // What the hovered script would make, over the curve as it is now (dashed).
+            const vals = after[p]!;
+            const d = vals.map((v, i) => `${i ? 'L' : 'M'}${xOf((project.duration * i) / SAMPLES).toFixed(1)} ${yOf(p, v).toFixed(1)}`).join('');
+            return <path key={`after-${p}`} className="graph-curve after" d={d} stroke={GRAPH_COLORS[p]} />;
           })}
           {shown.map((p) => {
-            const keys = node!.tracks[p]!;
+            const keys = node!.tracks[p] ?? [];
             return (
               <g key={`k${p}`}>
                 {keys.map((k, i) => {

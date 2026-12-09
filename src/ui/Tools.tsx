@@ -778,7 +778,7 @@ export function ToolOptionsBar() {
           {again && <button type="button" className="btn-chip" title={`Run ${motionScript(again)?.name} on ${motionScopeText()}`} onClick={() => runMotion(again)}>{chosen !== 'ask' ? 'Run' : 'Run again'}</button>}
           <button type="button" className="btn-chip" title="The menu of motion scripts" onClick={() => { const r = document.querySelector('.timeline')?.getBoundingClientRect(); setUi({ motionMenu: { left: Math.max(8, (r?.right ?? window.innerWidth) - 340), top: Math.max(60, (r?.top ?? 500) - 440) }, motionCheck: null }); }}>Scripts…</button>
           <button type="button" className="btn-chip" title="Look over the whole animation for pops, flashing, keys between frames, lockstep moves and jumps at the loop, each with a fix" onClick={() => { const r = document.querySelector('.timeline')?.getBoundingClientRect(); openMotionCheck({ left: Math.max(8, (r?.right ?? window.innerWidth) - 380), top: Math.max(60, (r?.top ?? 500) - 440) }); }}>Check</button>
-          <Hint>{scope === 'range' ? 'Drag across layers and a stretch of time in the timeline, then pick a script · Shift-drag adds layers, Alt-drag takes them away · Esc lets go' : `${motionScopeText()} · Scripts… or Run`}</Hint>
+          <Hint>{scope === 'range' ? 'Drag across layers and a stretch of time in the timeline, then pick a script · Shift-drag adds layers, Alt-drag takes them away · a box on the canvas picks the layers · Esc lets go' : `${motionScopeText()} · Scripts… or Run · drag a box on the canvas to pick layers`}</Hint>
         </>
       );
       break;

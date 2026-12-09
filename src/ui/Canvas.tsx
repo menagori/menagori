@@ -586,6 +586,49 @@ export function Canvas() {
     wrap.addEventListener('pointerup', up);
     wrap.addEventListener('pointercancel', up);
   };
+  /**
+   * Drag a box on empty canvas: every layer it touches is selected, as a click would pick it
+   * (Shift adds to the selection). `onPick` gets the ids on every move.
+   */
+  const selectByBox = (e: React.PointerEvent, additive: boolean, onPick?: (ids: string[]) => void) => {
+    const had = additive ? getState().selectedIds : [];
+    const leaves: { id: string; box: Box }[] = [];
+    const masks = new Set<string>();
+    walk(getState().project.nodes, (n) => { if (n.mask) masks.add(n.mask.id); });
+    const before = getState().selectedIds;
+    const insideNow = insideGroupOf();
+    // Every layer element once (a lookup per layer is slow with thousands of layers).
+    const els = new Map<string, Element>();
+    svgRef.current?.querySelectorAll('[data-node-id]').forEach((el) => { const k = el.getAttribute('data-node-id'); if (k && !els.has(k)) els.set(k, el); });
+    // `within`: inside the entered group (or no group entered).
+    const visit = (list: SceneNode[], within: boolean) => {
+      for (const n of list) {
+        if (n.hidden || masks.has(n.id)) continue; // mask layers are not drawn, so a box does not pick them
+        const el = els.get(n.id);
+        if (n.type === 'group') {
+          // A group drawn as a picture (ui/pictures.ts) is one thing on the canvas: its box.
+          if (el && pictureOf(el)) {
+            if (within && !el.closest('[data-locked]')) { const b = screenBox(el); if (b) leaves.push({ id: resolveClick(n.id, before), box: b }); }
+            continue;
+          }
+          if (n.children) visit(n.children, within || n.id === insideNow);
+          continue;
+        }
+        if (!within) continue; // outside the entered group
+        if (!el || el.closest('[data-locked]')) continue; // locked layers (or layers in a locked group) are left alone
+        const b = screenBox(el);
+        // Like a click: whole groups, unless you are inside one.
+        if (b) leaves.push({ id: resolveClick(n.id, before), box: b });
+      }
+    };
+    visit(getState().project.nodes, !insideNow);
+    startMarquee(e, (box) => {
+      const hit = leaves.filter(({ box: b }) => b.left <= box.right && b.right >= box.left && b.top <= box.bottom && b.bottom >= box.top).map((l) => l.id);
+      const ids = [...new Set([...had, ...hit])];
+      setUi({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null, selectedPoints: [], selectedKeys: [] });
+      onPick?.(ids);
+    }, () => { if (!additive) selectNode(null); });
+  };
   /** Lines & arcs: the tidied stroke while drawing. */
   const [shapePreview, setShapePreview] = useState<{ points: PathPoint[]; closed: boolean } | null>(null);
 
@@ -1390,7 +1433,13 @@ export function Canvas() {
 
     // Motion tool: a click only picks layers (for *Selected layers*); nothing moves.
     if (tool === 'motiontool') {
-      if (id) selectNode(resolveClick(id), additive); else if (!additive) selectNode(null);
+      if (id) { selectNode(resolveClick(id), additive); return; }
+      // Drag a box over the layers to pick them; with a time lasso in the timeline, it then works
+      // on these layers over the same stretch of time.
+      selectByBox(e, additive, (ids) => {
+        const l = getState().motionLasso;
+        if (l && ids.length) setUi({ motionLasso: { ...l, ids } });
+      });
       return;
     }
 
@@ -1454,42 +1503,7 @@ export function Canvas() {
     } else {
       if (!id) {
         // Drag a box on empty canvas: every layer it touches is selected (Shift adds to the selection).
-        const had = additive ? getState().selectedIds : [];
-        const leaves: { id: string; box: Box }[] = [];
-        const masks = new Set<string>();
-        walk(getState().project.nodes, (n) => { if (n.mask) masks.add(n.mask.id); });
-        const before = getState().selectedIds;
-        const insideNow = insideGroupOf();
-        // Every layer element once (a lookup per layer is slow with thousands of layers).
-        const els = new Map<string, Element>();
-        svgRef.current?.querySelectorAll('[data-node-id]').forEach((el) => { const k = el.getAttribute('data-node-id'); if (k && !els.has(k)) els.set(k, el); });
-        // `within`: inside the entered group (or no group entered).
-        const visit = (list: SceneNode[], within: boolean) => {
-          for (const n of list) {
-            if (n.hidden || masks.has(n.id)) continue; // mask layers are not drawn, so a box does not pick them
-            const el = els.get(n.id);
-            if (n.type === 'group') {
-              // A group drawn as a picture (ui/pictures.ts) is one thing on the canvas: its box.
-              if (el && pictureOf(el)) {
-                if (within && !el.closest('[data-locked]')) { const b = screenBox(el); if (b) leaves.push({ id: resolveClick(n.id, before), box: b }); }
-                continue;
-              }
-              if (n.children) visit(n.children, within || n.id === insideNow);
-              continue;
-            }
-            if (!within) continue; // outside the entered group
-            if (!el || el.closest('[data-locked]')) continue; // locked layers (or layers in a locked group) are left alone
-            const b = screenBox(el);
-            // Like a click: whole groups, unless you are inside one.
-            if (b) leaves.push({ id: resolveClick(n.id, before), box: b });
-          }
-        };
-        visit(getState().project.nodes, !insideNow);
-        startMarquee(e, (box) => {
-          const hit = leaves.filter(({ box: b }) => b.left <= box.right && b.right >= box.left && b.top <= box.bottom && b.bottom >= box.top).map((l) => l.id);
-          const ids = [...new Set([...had, ...hit])];
-          setUi({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null, selectedPoints: [], selectedKeys: [] });
-        }, () => { if (!additive) selectNode(null); });
+        selectByBox(e, additive);
         return;
       }
       if (additive) { selectNode(id, true); return; }

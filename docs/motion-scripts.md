@@ -37,8 +37,11 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 
 - **⇧Q** or the toolbar picks the tool (`tool: 'motiontool'`, Animate view only: `TIME_ONLY_TOOLS`).
 - **Scope** (`toolOptions.motionScope`): **Range** (the time lasso), **Selection** (the selected layers, over the
-  play range, else the whole animation; a click on the canvas only selects with this tool), **Whole
-  animation** (every animated layer, 0 → duration).
+  play range, else the whole animation; a click on the canvas only selects with this tool, and a
+  box dragged on empty canvas selects every layer it touches, as the Select tool's box does:
+  `selectByBox` in `ui/Canvas.tsx`; with a time lasso in the timeline, the box's layers become
+  its layers too, over the same stretch of time), **Whole animation** (every animated layer,
+  0 → duration).
 - **Time lasso:** with the tool on, a drag in the timeline's lanes takes the rows it crosses
   (layer rows and their property rows count for their layer) and the time it spans, on frames.
   Shift-drag adds rows (the time grows to cover both), Alt-drag takes rows away. A click lets go
@@ -57,7 +60,10 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
   script puts keys inside the range (an overshoot's peak) plus six even steps, at most 12, at
   least a frame apart (`previewTimes`). A preview that takes more than 80 ms is not shown
   again for that script while the menu is open ("Run to see"). A script that would change
-  nothing shows its note at the bottom of the menu.
+  nothing shows its note at the bottom of the menu. **Graph editor** (Curves): when the selected
+  layer is one the hovered script changes, its curves as they are now go dashed and faint, and
+  the script's curves are drawn over them (`.graph-curve.old` / `.after`, from the preview's
+  layers in `motionPreview.nodes`; a property the script adds shows too).
 
 ## The rule that keeps the rest as it was
 
