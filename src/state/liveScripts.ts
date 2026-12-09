@@ -7,11 +7,11 @@ import { motionScope, motionValuesNow, runMotionOn } from './motion';
 import { runInSandbox } from './scriptSandbox';
 import { newId } from '../core/ids';
 import { addGenerator, inputView, makeEditable, removeGenerator, setGeneratorOff } from '../core/generators';
-import { LIVE_KIND, liveHas, liveKey, liveSettings, putLiveResult, seedLive, setLiveRequester } from '../core/liveScripts';
+import { LIVE_KIND, liveHas, liveKey, liveSettings, putLiveResult, seedLive, liveWrites, setLiveRequester, withWrites } from '../core/liveScripts';
 import type { LiveRequest, LiveSet, LiveSettings } from '../core/liveScripts';
 import { motionScript } from '../core/motionScripts/index';
 import { cleanMotionResult } from '../core/motionScripts/validate';
-import type { Generator, Project, PropName } from '../core/types';
+import type { Generator, Project } from '../core/types';
 
 /** How long one run of a live script may take (ms). */
 export const LIVE_LIMIT = 3000;
@@ -47,9 +47,8 @@ async function go(req: LiveRequest): Promise<void> {
   refreshGenerators((p) => {
     const g = p.generators?.find((x) => x.id === req.genId);
     if (!g || !set) return;
-    const s = liveSettings(g);
-    const more = [...new Set(set.map((x) => x.prop))].filter((prop) => !s.props.includes(prop));
-    if (more.length) g.settings = { ...g.settings, props: [...s.props, ...more] };
+    const s = liveSettings(g), next = withWrites(s, set);
+    if (JSON.stringify(next) !== JSON.stringify(s)) g.settings = { ...g.settings, ...next };
   });
   if (!running.size) { const w = settledWaiters; settledWaiters = []; for (const f of w) f(); }
 }
@@ -72,8 +71,8 @@ export function scriptsChanged(): void {
 
 // ---------- Commands ----------
 
-/** The live scripts working on a layer. */
-export const liveOn = (p: Project, id: string): Generator[] => (p.generators ?? []).filter((g) => g.kind === LIVE_KIND && liveSettings(g).layers.includes(id));
+/** The live scripts working on a layer (one of its layers, or a layer it writes, like a figure's bones). */
+export const liveOn = (p: Project, id: string): Generator[] => (p.generators ?? []).filter((g) => g.kind === LIVE_KIND && (liveSettings(g).layers.includes(id) || liveWrites(liveSettings(g)).some((w) => w.id === id)));
 
 /**
  * Keep live: runs the script on the Motion tool's scope once, then keeps it on those layers as a
@@ -89,9 +88,8 @@ export async function keepLive(id: string): Promise<void> {
   const r = await runMotionOn(view, sc, scope.ids, { start: scope.start, end: scope.end }, values);
   if (!r.ok) { showToast(`${sc.name}: ${r.line ? `line ${r.line}: ` : ''}${r.error}`, 'error', sc.custom ? { label: 'Edit script', run: () => setUi({ scriptEditor: sc.id, motionMenu: null }) } : undefined); return; }
   if (getState().project !== s.project) { showToast(`${sc.name}: the animation changed while it ran. Try again.`); return; }
-  const props = [...new Set(r.result.set.map((x) => x.prop as PropName))];
-  if (!props.length) { showToast(`${sc.name} changes nothing here yet, so there is nothing to keep live.`); return; }
-  const settings: LiveSettings = { script: sc.id, name: sc.name, layers: [...scope.ids], props, values };
+  if (!r.result.set.length) { showToast(`${sc.name} changes nothing here yet, so there is nothing to keep live.`); return; }
+  const settings: LiveSettings = withWrites({ script: sc.id, name: sc.name, layers: [...scope.ids], props: [], values }, r.result.set as LiveSet);
   const g: Generator = { id: newId('live'), kind: LIVE_KIND, label: `${sc.name} (live)`, from: scope.start, to: scope.end, settings: settings as unknown as Record<string, unknown> };
   // Its first result is the run just made: no second run.
   if (sc.custom) putLiveResult(g.id, liveKey(view, g), r.result.set as LiveSet);

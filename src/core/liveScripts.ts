@@ -30,16 +30,38 @@ export interface LiveSettings {
   name: string;
   /** The layers it works on. */
   layers: string[];
-  /** The properties it writes (what it set when added, and anything it sets later). */
+  /** The properties it writes on each of `layers` (what it set when added, and anything it sets later). */
   props: PropName[];
+  /**
+   * Tracks it writes on other layers (inside its layers: a walk cycle turns the figure's bones),
+   * as { id, prop }; kept the same way.
+   */
+  more?: { id: string; prop: PropName }[];
   /** Its settings, by key (the script's defaults fill the rest). */
   values: Record<string, number | boolean | string>;
 }
 
 export const liveSettings = (g: Generator): LiveSettings => {
   const s = g.settings as Partial<LiveSettings>;
-  return { script: s.script ?? '', name: s.name ?? 'Script', layers: s.layers ?? [], props: s.props ?? [], values: s.values ?? {} };
+  return { script: s.script ?? '', name: s.name ?? 'Script', layers: s.layers ?? [], props: s.props ?? [], values: s.values ?? {}, ...(s.more?.length ? { more: s.more } : {}) };
 };
+
+/** Every { id, prop } it writes: its layers' props, then the tracks on other layers. */
+export function liveWrites(s: LiveSettings): { id: string; prop: PropName }[] {
+  const out = s.layers.flatMap((id) => s.props.map((prop) => ({ id, prop })));
+  for (const w of s.more ?? []) if (!out.some((o) => o.id === w.id && o.prop === w.prop)) out.push(w);
+  return out;
+}
+
+/** The settings with what a run set added to what it writes (unchanged when nothing is new). */
+export function withWrites(s: LiveSettings, set: LiveSet): LiveSettings {
+  const props = [...s.props], more = [...(s.more ?? [])];
+  for (const x of set) {
+    if (s.layers.includes(x.id)) { if (!props.includes(x.prop)) props.push(x.prop); }
+    else if (!more.some((m) => m.id === x.id && m.prop === x.prop)) more.push({ id: x.id, prop: x.prop });
+  }
+  return { ...s, props, ...(more.length ? { more } : {}) };
+}
 
 /** The tracks a run sets: { layer, prop, keys }. */
 export type LiveSet = { id: string; prop: PropName; keys: Keyframe[] }[];
@@ -107,7 +129,7 @@ export const liveScriptOf = (g: Generator) => motionScript(liveSettings(g).scrip
 export function liveKey(project: Project, g: Generator): string {
   const s = liveSettings(g), sc = motionScript(s.script);
   const code = sc?.custom ? hashText(sc.custom.code) : sc ? 'built-in' : 'none';
-  return JSON.stringify([s.script, code, g.from, g.to, sc ? motionValues(sc, s.values) : s.values, s.layers, project.fps, project.duration, layersKey(project, s.layers)]);
+  return JSON.stringify([s.script, code, g.from, g.to, sc ? motionValues(sc, s.values) : s.values, s.layers, project.fps, project.duration, layersKey(project, [...s.layers, ...(s.more ?? []).map((m) => m.id)])]);
 }
 
 const range = (g: Generator) => ({ start: g.from, end: g.to });
@@ -115,14 +137,12 @@ const range = (g: Generator) => ({ start: g.from, end: g.to });
 /** The keys it writes: what the result set for each of its layers and props, the track as it is for the rest. */
 function outputs(project: Project, s: LiveSettings, set: LiveSet): GenOutput[] {
   const out: GenOutput[] = [];
-  for (const id of s.layers) {
+  for (const { id, prop } of liveWrites(s)) {
     const n = lookupNode(project.nodes, id);
     if (!n) continue;
-    for (const prop of s.props) {
-      const mine = [...set].reverse().find((x) => x.id === id && x.prop === prop);
-      const keys = mine ? sortKeys(mine.keys.filter((k) => Number.isFinite(k.time)).map((k) => ({ ...k, time: Number(k.time.toFixed(6)) }))) : n.tracks[prop] ?? [];
-      out.push({ nodeId: id, prop, keys });
-    }
+    const mine = [...set].reverse().find((x) => x.id === id && x.prop === prop);
+    const keys = mine ? sortKeys(mine.keys.filter((k) => Number.isFinite(k.time)).map((k) => ({ ...k, time: Number(k.time.toFixed(6)) }))) : n.tracks[prop] ?? [];
+    out.push({ nodeId: id, prop, keys });
   }
   return out;
 }
@@ -131,10 +151,7 @@ registerGenerator({
   kind: LIVE_KIND,
   // After everything else: it sees what physics, constraints, springs and bends made.
   rank: 6,
-  writes: (project, g) => {
-    const s = liveSettings(g);
-    return s.layers.filter((id) => !!lookupNode(project.nodes, id)).flatMap((nodeId) => s.props.map((prop) => ({ nodeId, prop })));
-  },
+  writes: (project, g) => liveWrites(liveSettings(g)).filter((w) => !!lookupNode(project.nodes, w.id)).map((w) => ({ nodeId: w.id, prop: w.prop })),
   reads: () => [],
   ready: (g) => { const sc = liveScriptOf(g); return !!sc && (!sc.custom || sc.custom.approved); },
   cacheKey: (project, g) => {

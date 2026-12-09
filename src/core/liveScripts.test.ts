@@ -145,3 +145,22 @@ test('a script that fails keeps its last result and says why', () => {
     assert.ok(liveError(g.id)?.error, 'the code check refused it');
   } finally { setCustomMotionScripts([]); }
 });
+
+test('a live walk cycle on a figure writes its bones too, and follows a change to a bone\'s own keys', async () => {
+  clearLiveResults();
+  const { readFileSync } = await import('node:fs');
+  const p0: Project = JSON.parse(readFileSync(new URL('../../examples/09-rigged-figure.velori.json', import.meta.url), 'utf8'));
+  const strip = (ns: SceneNode[]) => { for (const n of ns) { n.tracks = {}; delete n.effects; if (n.children) strip(n.children); } };
+  strip(p0.nodes);
+  const fig = p0.nodes.find((n) => n.name === 'figure')!;
+  const leg = fig.children!.find((n) => n.name === 'left leg')!;
+  const g: Generator = { id: 'walk', kind: LIVE_KIND, label: 'Walk cycle (live)', from: 0, to: p0.duration, settings: { script: 'walk-cycle', name: 'Walk cycle', layers: [fig.id], props: ['y'], more: [{ id: leg.id, prop: 'rotation' }], values: {} } };
+  let p = edit(p0, (d) => addGenerator(d, g));
+  const rot = (q: Project, t: number) => valueAt(lookupNode(q.nodes, leg.id)!.tracks.rotation ?? [], t, 0) as number;
+  const swing = rot(p, 0.25);
+  assert.ok(Math.abs(swing) > 10, `the leg swings: ${swing}`);
+  // The leg's own keys: turned 10° more all through; the walk is added on top.
+  p = edit(p, (d) => { lookupNode(d.nodes, leg.id)!.tracks.rotation = [{ id: 'r0', time: 0, value: 10, easing: 'linear' }]; });
+  assert.ok(Math.abs(rot(p, 0.25) - (swing + 10)) < 0.5, `${rot(p, 0.25)}`);
+  assert.equal(inputView(p).nodes.find((n) => n.id === fig.id)!.children!.find((n) => n.id === leg.id)!.tracks.rotation!.length, 1, 'your own key underneath');
+});

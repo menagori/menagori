@@ -17,6 +17,7 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 | `core/motionScripts/scripts.ts` | Smooth motion, Stagger, Overshoot, On twos, and the helpers the others use (`numberTracks`, `sampler`, `frames`, `seeded`, `num` / `str`) |
 | `core/motionScripts/more.ts` | Fix pops (and `popIndices`, shared with the check), Snap to frames, Even speed, Fewer keyframes, Soften flashing, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync |
 | `core/motionScripts/burst.ts` | Burst (and Assemble, its reverse): § The scripts |
+| `core/motionScripts/walk.ts` | Walk cycle and `findLimbs` (a rig's legs and arms): § The scripts |
 | `core/motionRecipes.ts` | Motion recipes: the step model, `READY_MADE`, `runRecipeOn` (§ Recipes), `pickPart` |
 | `state/motionRecipes.ts` | `runMotionRecipe(id)`: a recipe on a copy, then one `edit` |
 | `core/motionCheck.ts` | The Motion check: `checkMotion(project, { loops })`, `flashFindings` (the Export window), `luminance`, `busiestFlashes` |
@@ -93,6 +94,7 @@ or `valueAt`; they must not change the copy they read from (X then Y read the sa
 | Desync | Per layer (seeded): a time warp `t + dt · sin(π (t − start) / span)` (dt at most Timing either way, and at most 0.3 span / π so keys can't cross) and moves scaled from the start value by 1 ± Amount; edges stay | Timing 0.12 s, Amount 10 %, Variation |
 | Soften flashing | Opacity and fill opacity in range: a Gaussian average (σ 0.12 s, sampled at half frames, reading past the range) on every frame, eased back to the exact values over 0.1 s at both edges. A full on / off swing at 3 flashes a second keeps under 8 % of its size, so nothing counts as a flash any more | — |
 | Burst | The middle of the box round every layer's pivot is the centre. Each layer goes out from it (a layer right on it any way), its direction turned up to ±17° and its reach Distance × 0.7–1.3 × (0.6 + 0.4 × how far out it is), the move turned into its parent's x / y (`MotionTarget.parent`), so it is as far on the artboard inside a scaled or turned group. It turns ±Spin × 0.5–1.5, fades to 0 (*Fade*). Middle layers go first, the outer ones up to Ripple % × 0.6 × Length later; the move eases out (fast first), opacity eases in. It starts at the range's start whatever the range's end, lasts *Length*, and makes the animation that long (`result.duration`). Keys before its start stay; X, Y, Rotation and Opacity keys from the start on are replaced. **Assemble**: the same in reverse, away and hidden at the start, landing (easing out) where the layer is at the start, later for the middle ones; keys after its end stay | Distance 300, Spin 120°, Fade on, Ripple 30, Length 1.2 s, Assemble off, Variation |
+| Walk cycle (`walk.ts`) | Selected rigs only (a group with bones). Limbs (`findLimbs`): chains of bones from a hub down to the end of the line, hanging within ~50° of down at the range's start; the two with the lowest tops are legs, the next two arms, each pair ordered by x. A whole number of cycles (two steps) fits the range. Legs: hip −dir·Stride·sin φ (the second half a cycle later), knee dir·1.6·Stride·max(0, cos φ) (bent as it passes forward), a third bone −0.4× that; arms against the leg on their side, elbow −dir·0.8·Arm swing·max(0, sin). Added to each bone's own Rotation (split at the edges, keys on frames, then `fewerInside`). The rig dips Bounce·sin² φ (lowest as a foot lands) and, with *Moves along*, goes forward 2·leg·sin(Stride) a step (in its parent's space; keys after the range move along). Over the whole animation it loops seamlessly; otherwise it eases in and out over a quarter cycle at each edge. Facing right (dir 1), forward is a negative turn | Steps 2 /s, Stride 25°, Arm swing 20°, Bounce 4 px, Walks to the Right, Moves along off |
 | Stagger | Orders the layers (Layers order, left to right, top to bottom, from the middle out, random with a seed) and moves each one's keys from the range's start on by i × Gap, with a copy of its start key left in place so it waits there; the animation grows to fit (`result.duration`) | Gap 0.1 s, Order, Variation |
 
 ## Recipes
@@ -339,7 +341,9 @@ saved files only ever see keys.
 
 - **Generator** `kind: 'script'`, rank 6 (after physics, constraints, springs and bends: it sees
   what they made). Settings (`LiveSettings`): `script` (id), `name` (for when it is missing),
-  `layers`, `props` (what it wrote when kept; props a later run sets are added), `values`. Its
+  `layers`, `props` (what it wrote on them when kept; props a later run sets are added), `more`
+  (`{ id, prop }` it writes on other layers, as Walk cycle turns a figure's bones: `withWrites`,
+  `liveWrites`; they count in its key too), `values`. Its
   range is the generator's `from` / `to` (the scope's stretch; moved by time edits like any
   generator). A result's `duration` is ignored (a generator can't lengthen the animation).
 - **What it reads** (`liveKey`): the script's id and code (hashed), range, settings (with

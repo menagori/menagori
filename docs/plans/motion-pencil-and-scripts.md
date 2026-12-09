@@ -29,7 +29,7 @@ Decided while building Phase 3: ten scripts (Fix pops, Snap to frames, Even spee
 keyframes, Anticipation, Arcs, Exaggerate, Moving hold, Mirror motion, Desync); the *Makers*
 group is dropped (Blink, Breathe, Wiggle and Typewriter are effects already); Make seamless,
 Ping-pong and Play backwards stay in Timing; Follow-through and Walk cycle wait for a design on
-top of the rig code; Mirror motion copies the top layer to the others and goes round the range
+top of the rig code (Walk cycle built 2026-12-09, in *Feel alive*: legs and arms found from the rig's shape, a seamless loop over the whole animation, eased in and out over part of it; Follow-through is an example custom script); Mirror motion copies the top layer to the others and goes round the range
 when later; Fix pops leaves curved motion paths alone.
 Decided while building Phase 4: effects are relative to the layer's resting look (its values
 with no animation), not to where it starts, so a saved entrance lands any layer in its own
