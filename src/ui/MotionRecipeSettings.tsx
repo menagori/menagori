@@ -242,7 +242,7 @@ function StepEditor({ st, index, all, set }: { st: MotionRecipeStep; index: numb
         <label className="opt" title="A name for the answer, so later steps can use it: a script's ask of the same kind, or a force point (letters, digits, _)">Keep the answer as
           <input type="text" value={st.key ?? ''} maxLength={30} placeholder="no name" onChange={(e) => set(tidy({ ...st, key: e.target.value.replace(/[^A-Za-z0-9_]/g, '') || undefined }))} />
         </label>
-        <p className="note">{st.ask === 'point' ? 'A force point set to “At your point” goes where you click.' : st.ask === 'line' ? 'A polish step set to “Along your lines” (Slice) cuts along them.' : 'The next step works on the layers you click.'}</p>
+        <p className="note">{st.ask === 'point' ? 'A force point set to “At your point” goes where you click.' : st.ask === 'line' ? 'A polish step set to “Along your lines” (Slice) cuts along them; a motion step set to “Along your line” gets the first one.' : 'The next step works on the layers you click.'}</p>
       </div>
     );
   }
@@ -311,7 +311,8 @@ function StepEditor({ st, index, all, set }: { st: MotionRecipeStep; index: numb
         </select>
       </label>
       {specs.length > 0 && <SettingInputs settings={specs} get={(k) => values[k] ?? specs.find((s) => s.key === k)!.default} set={(k, v) => set({ ...st, values: { ...values, [k]: v } })} />}
-      {polish && st.kind === 'polish' && <label className="opt"><input type="checkbox" checked={st.line === 'asked'} onChange={(e) => set(tidy({ ...st, line: e.target.checked ? ('asked' as const) : undefined }))} /> Along your lines (an Ask: lines step before it)</label>}
+      {polish && st.kind === 'polish' && <label className="opt"><input type="checkbox" checked={st.line === 'asked'} onChange={(e) => set(tidy({ ...st, line: e.target.checked ? ('asked' as const) : undefined }))} /> Along your lines (the line dragged in an earlier step)</label>}
+      {!polish && (st.kind === 'motion' || st.kind === undefined) && <label className="opt" title="The script gets the first line you dragged as values ax, ay, bx, by (your own scripts can move things along it)"><input type="checkbox" checked={st.line === 'asked'} onChange={(e) => set(tidy({ ...st, line: e.target.checked ? ('asked' as const) : undefined }))} /> Along your line (the line dragged in an earlier step)</label>}
       {polish && st.kind === 'polish' && (polishScript(st.script)?.asks ?? []).map((spec) => (
         <label key={spec.key} className="opt" title={spec.text}>It asks “{spec.label ?? spec.key}”
           <select value={st.asked?.[spec.key] ?? ''} onChange={(e) => { const asked = { ...(st.asked ?? {}) }; if (e.target.value) asked[spec.key] = e.target.value; else delete asked[spec.key]; set(tidy({ ...st, asked: Object.keys(asked).length ? asked : undefined })); }}>

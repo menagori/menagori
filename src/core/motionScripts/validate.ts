@@ -25,11 +25,16 @@ export interface SandboxMotionInput {
   fps: number;
   duration: number;
   values: Record<string, number | boolean | string>;
-  targets: { id: string; name: string; type: string; order: number; at: { x: number; y: number }; parent: number[]; anchor: { x: number; y: number }; base: Record<string, unknown>; tracks: Record<string, Keyframe[]> }[];
+  targets: { id: string; name: string; type: string; order: number; at: { x: number; y: number }; parent: number[]; anchor: { x: number; y: number }; base: Record<string, unknown>; tracks: Record<string, Keyframe[]>; box?: { x: number; y: number; width: number; height: number } }[];
 }
 
-/** A motion input as plain data for the sandbox (each layer's own tracks, split at the range's edges; no children, outlines or images). */
-export function toSandboxInput(input: MotionInput): SandboxMotionInput {
+/**
+ * A motion input as plain data for the sandbox (each layer's own tracks, split at the range's
+ * edges; no children, outlines or images). `boxes`: where each layer's drawing is on the artboard
+ * at the range's start (core/contentBox.ts `layerBoxes`), so a script can tell layers apart by
+ * place (pieces of one shape share its pivot).
+ */
+export function toSandboxInput(input: MotionInput, boxes?: Map<string, { x0: number; y0: number; x1: number; y1: number }>): SandboxMotionInput {
   const plain = (keys: Keyframe[]) => keys.map((k) => ({ id: k.id, time: k.time, value: k.value, easing: k.easing, ...(k.bezier ? { bezier: k.bezier } : {}), ...(k.pathIn ? { pathIn: k.pathIn } : {}), ...(k.pathOut ? { pathOut: k.pathOut } : {}) }));
   return {
     range: { ...input.range }, fps: input.fps, duration: input.duration, values: { ...input.values },
@@ -38,7 +43,8 @@ export function toSandboxInput(input: MotionInput): SandboxMotionInput {
       for (const [prop, keys] of Object.entries(t.tracks) as [PropName, Keyframe[] | undefined][]) if (keys?.length && prop !== 'shape' && prop !== 'pathData') tracks[prop] = plain(keys);
       const base: Record<string, unknown> = {};
       for (const p of [...NUMERIC_PROPS, ...COLOR_PROPS]) { const v = (t.node.base as unknown as Record<string, unknown>)[p]; if (typeof v === 'number' || typeof v === 'string') base[p] = v; }
-      return { id: t.id, name: t.name, type: t.node.type, order: t.order, at: { ...t.at }, parent: [...t.parent], anchor: { ...t.node.anchor }, base, tracks };
+      const b = boxes?.get(t.id);
+      return { id: t.id, name: t.name, type: t.node.type, order: t.order, at: { ...t.at }, parent: [...t.parent], anchor: { ...t.node.anchor }, base, tracks, ...(b ? { box: { x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 } } : {}) };
     }),
   };
 }

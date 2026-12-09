@@ -26,7 +26,8 @@ export type StepValues = Record<string, number | boolean | string>;
 export type RecipePart = 'upper' | 'lower' | 'left' | 'right' | 'largest' | 'smallest' | 'lowest' | 'highest';
 
 export type MotionRecipeStep =
-  | { kind?: 'motion'; script: string; values?: StepValues }
+  /** `line: 'asked'`: the first line an ask step got goes in as `ax`, `ay`, `bx`, `by` (and all as `lines`), for scripts that move along it. */
+  | { kind?: 'motion'; script: string; values?: StepValues; line?: 'asked' }
   /**
    * `line: 'asked'`: the lines an ask step got go to the script's first line ask, and in as `lines`
    * ("ax ay bx by;…", the first also as `ax`, `ay`, `bx`, `by`) for scripts that read values.
@@ -224,6 +225,9 @@ export type RecipeRun =
   | { ok: true; layers: string[]; notes: string[]; animated: boolean; longer: number | null }
   | { ok: false; error: string; cancelled?: boolean };
 
+/** Asked lines as values: the first as `ax`, `ay`, `bx`, `by`, all of them as `lines` ("ax ay bx by;…"). */
+const lineValues = (lines: [Vec, Vec][]): StepValues => ({ ax: lines[0][0].x, ay: lines[0][0].y, bx: lines[0][1].x, by: lines[0][1].y, lines: lines.map(([p, q]) => `${p.x} ${p.y} ${q.x} ${q.y}`).join(';') });
+
 /**
  * Runs a recipe on `project` (changed in place: give it a copy). Each step gets the layers the step
  * before made, else the ones it worked on; a select step picks others. Stops with an error at the
@@ -326,8 +330,8 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
     }
     if (!current.length) return { ok: false, error: `${label}: there are no layers left to work on.` };
     if (step.kind === 'polish') {
-      if (step.line === 'asked' && !lines.length) return { ok: false, error: `${label}: it needs a line, asked for by an ask step before it.` };
-      const asked: StepValues = step.line === 'asked' ? { ax: lines[0][0].x, ay: lines[0][0].y, bx: lines[0][1].x, by: lines[0][1].y, lines: lines.map(([p, q]) => `${p.x} ${p.y} ${q.x} ${q.y}`).join(';') } : {};
+      if (step.line === 'asked' && !lines.length) return { ok: false, error: `${label}: it needs a line: drag one in an earlier step (an Ask: line step, or a script that asks for one).` };
+      const asked: StepValues = step.line === 'asked' ? lineValues(lines) : {};
       const values = { ...(step.values ?? {}), ...asked };
       // The script's own asks: an answer the recipe has (by key, or the lines it asked for), else asked now.
       const specs = polishScript(step.script)?.asks ?? [];
@@ -343,6 +347,9 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
           const a = await ask(askRequestOf(spec, current, k + 1, specs.length, marks.slice()), touched ? project : null);
           if (!a) return { ok: false, error: 'Cancelled.', cancelled: true };
           v = answerValue(spec, a);
+          // A line asked here is the recipe's asked line from now on, as an ask step's would be:
+          // later steps set to "Along your line(s)" use it.
+          if (spec.ask === 'line' && v !== undefined) lines = spec.many ? (v as [Vec, Vec][]) : [v as [Vec, Vec]];
         }
         if (v === undefined) { if (spec.optional) continue; return { ok: false, error: `${label}: no answer to “${spec.label ?? spec.key}”.` }; }
         given[spec.key] = v;
@@ -364,7 +371,10 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
     if (!sc) return { ok: false, error: `There is no motion script “${step.script}” in this Velori.` };
     // A still picture starts to move: it becomes an animation.
     if (project.mode !== 'animated') { project.mode = 'animated'; animated = true; }
-    const range = { start: scope.start, end: Math.max(scope.end, scope.start) }, values = motionValues(sc, step.values);
+    if (step.line === 'asked' && !lines.length) return { ok: false, error: `${sc.name}: it needs a line: drag one in an earlier step (an Ask: line step, or a script that asks for one).` };
+    const range = { start: scope.start, end: Math.max(scope.end, scope.start) };
+    // The asked line goes in beside the settings (a script's own settings are kept to what it declares).
+    const values = { ...motionValues(sc, step.values), ...(step.line === 'asked' ? lineValues(lines) : {}) };
     if (sc.custom && !motion) return { ok: false, error: `${sc.name}: your own scripts run only in the editor.` };
     const ran = motion ? await motion(project, sc, current, range, values) : { ok: true as const, ...computeMotion(project, sc, current, range, values) };
     if (!ran.ok) return { ok: false, error: `${sc.name}: ${ran.line ? `line ${ran.line}: ` : ''}${ran.error}` };

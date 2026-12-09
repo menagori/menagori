@@ -376,7 +376,10 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
   parts? }` for a result) and `h.drawPiece(out, piece, style?, group?, from?)`. The worked
   example is **Shatter** (`examples/scripts/shatter.velori-script.json`: cuts shapes into
   shards, cracked glass, slices or tiles for a burst; a piece keeps a hole wholly inside it);
-  its test runs it on a square with a hole in every cut style.
+  its test runs it on a square with a hole in every cut style. More in `examples/scripts/`:
+  *Parallel slices* (strips along an asked line) and *Merge every nth* (every Nth shape along an
+  asked helper line merged into one layer, `changed` with `parts`), for recipes with the motion
+  script *Slide apart* ([motion-scripts.md](motion-scripts.md) → Custom motion scripts).
 - **Packs** (`added[].pack`, built-in scripts only: Shatter): pieces with `from` and the same pack
   go into one new plain group (no transform of its own, `packGroups` in `state/polish.ts`) where
   the first source was, one per parent, so each piece, a copy of its source keeping its own

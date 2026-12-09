@@ -11,7 +11,9 @@ export const MOTION_SCRIPT_TEMPLATE = `// A custom motion script. Velori calls r
 //                  tracks: { x: [{ time, value, easing }], rotation: [...], ... }, each split
 //                  exactly at the range's edges (so keys there exist); base: the resting values
 //                  (x, y, rotation, scale, opacity, fill …); at: its pivot on the artboard at the
-//                  start; order: its place in Layers (0 is the top)
+//                  start; order: its place in Layers (0 is the top); box: { x, y, width, height },
+//                  where its drawing is on the artboard at the start (pieces cut from one
+//                  shape share its pivot: tell them apart by their boxes)
 //   input.values   your settings (below), by key
 //
 // RESULT: h.result() makes an empty one to fill in:
@@ -26,7 +28,8 @@ export const MOTION_SCRIPT_TEMPLATE = `// A custom motion script. Velori calls r
 //  Reading   sample(target, prop, t): the value at t, as it plays   keys(target, prop): a copy of its keys
 //            valueOf(keys, t, fallback): any list of keys at t     frames(input, step?): every frame in the range
 //  Writing   setKey(keys, t, value, easing?): a copy with a key at t   keysFrom(times, values, easing?)
-//            replace(keys, input.range, inside): keys outside the range, yours inside
+//            replace(keys, input.range, inside): keys outside the range, yours inside (your
+//            keys on the edges count where the track has none there)
 //            between(keys, input.range): the keys inside the range
 //            set(out, target, prop, keys, { fewer: true }?): put a track in the result; fewer: Velori
 //            keeps only the keys needed to look the same (for a key on every frame)

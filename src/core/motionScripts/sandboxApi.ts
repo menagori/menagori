@@ -97,10 +97,15 @@ export function motionSandboxApi() {
     return out.sort((a, b) => a.time - b.time);
   }
 
-  /** The keys before `from` and after `to` (the edges themselves kept), with `inside` put between. */
+  /**
+   * The keys outside the range and on its edges, with `inside` put between. Where the track has no
+   * key on an edge (a property with no keys yet), `inside`'s own key there is used, so the layer
+   * stays as it was before and after the range.
+   */
   function replace(list: Key[], range: { start: number; end: number }, inside: Key[]): Key[] {
+    const near = (t: number, e: number) => Math.abs(t - e) <= 1e-4;
     const keep = list.filter((k) => k.time <= range.start + 1e-4 || k.time >= range.end - 1e-4).map((k) => ({ ...k }));
-    const add = inside.filter((k) => k.time > range.start + 1e-4 && k.time < range.end - 1e-4).map((k) => ({ ...k }));
+    const add = inside.filter((k) => (k.time > range.start + 1e-4 && k.time < range.end - 1e-4) || (near(k.time, range.start) && !keep.some((x) => near(x.time, range.start))) || (near(k.time, range.end) && !keep.some((x) => near(x.time, range.end)))).map((k) => ({ ...k }));
     return [...keep, ...add].sort((a, b) => a.time - b.time);
   }
 

@@ -263,7 +263,9 @@ motion helpers instead of shape ones.
   `id`, `name`, `type`, `order` (Layers, top first), `at` (pivot on the artboard at the start),
   `parent` (its parent's matrix then), `anchor`, `base` (resting numbers and colours) and `tracks`
   (its own keys, split at the range's edges, as built-in scripts get them; no outlines or path
-  data). The input is built from the generators' input view, so a script edits the user's own
+  data), and `box` (`{ x, y, width, height }`: where its drawing is on the artboard at the range's
+  start, `layerBoxes`; pieces cut from one shape share its pivot, so a script tells them apart by
+  their boxes). The input is built from the generators' input view, so a script edits the user's own
   keys (`runMotionOn`).
 - **Result** (`cleanMotionResult`, tested): only the targets it was given; numeric props
   (`NUMERIC_PROPS`) with finite numbers up to 1e7, `fill` / `stroke` with colour text (#hex,
@@ -291,6 +293,10 @@ motion helpers instead of shape ones.
   previews run it in the sandbox (`previewCustom`, 600 ms) and are dropped when another row is
   hovered or the project changed. `runMotionOn` runs either kind, and is the motion-step runner
   recipes get (`runRecipeOn`'s `motion` argument): without one, a recipe stops at a custom step.
+  A motion step with `line: 'asked'` (*Along your line* in Settings) gets the first line asked
+  before it (by an ask step, or by a polish script's own line ask at its step: a line asked there
+  becomes the recipe's asked line from then on) as `ax`, `ay`, `bx`, `by` (all of them as `lines`) beside its settings, as polish steps
+  do; a script reads them from `input.values`.
 - **Menu**: *My scripts* after the built-in groups (`motionGroups()`), *not trusted* on imports,
   *Edit script* in a row (its own window). Not offered in the bar's *Script* picker.
 - **Settings → Motion scripts**: My scripts (*+ Script* opens the editor on `'new-motion'`,
@@ -298,7 +304,18 @@ motion helpers instead of shape ones.
 - **Editor** (`ui/ScriptEditor.tsx`): the polish editor, kind-aware (`motion` from the stored
   script or the `'new-motion'` id): the motion template, *Test* on the Motion tool's scope (time
   lasso, selection or whole animation: counts layers and tracks; changes nothing), and its labels.
-- **Example**: `examples/scripts/follow-through.velori-script.json` (*Follow-through*: turns, and
+- **Examples**: *Parallel slices* (`examples/scripts/parallel-slices.velori-script.json`, a polish
+  script: asks for a line and cuts the shapes into strips along it, one cut every *Spacing*, your
+  line being one of them; holes too) and *Slide apart* (`slide-apart.velori-script.json`, motion:
+  the strips slide along their cuts, every other one the other way, hold and slide back; the cut
+  direction from `ax` … `by` when the recipe step is *Along your line*, else guessed from the
+  strips' boxes, right only for upright or level cuts). Made for a recipe: Parallel slices (asking its
+  *Cut* at its step) → Slide apart (*Along your line*); no Ask step is needed. *Merge every nth*
+  (`merge-every-nth.velori-script.json`, polish) can go between them: it asks for a helper line,
+  counts the shapes by where their box middles fall along it (or *Across* it, to reuse the cut
+  line) and merges every Nth into one layer of several parts (Every 2: odd and even strips), so
+  each set takes its own smear or effect. Tests run them on a slanted cut through a shape with a
+  hole. And `examples/scripts/follow-through.velori-script.json` (*Follow-through*: turns, and
   with *Moves too* moves, lag behind and swing past, more for each layer down the list, landing
   back on their own over the range's last fifth); `motionCustom.test.ts` runs it, and the
   template, through the real worker source.

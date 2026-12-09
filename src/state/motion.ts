@@ -11,6 +11,7 @@ import { checkCode } from '../core/polish/validate';
 import { inputView } from '../core/generators';
 import type { Project } from '../core/types';
 import { runInSandbox } from './scriptSandbox';
+import { layerBoxes } from '../core/contentBox';
 import { pushRecent } from '../core/polish/recipes';
 import { walk } from '../core/tree';
 import type { SceneNode } from '../core/types';
@@ -84,7 +85,7 @@ export async function runMotionOn(project: Project, sc: MotionScript, ids: strin
   const bad = checkCode(sc.custom.code);
   if (bad) return { ok: false, error: bad };
   const input = motionInput(project, ids, range, values);
-  const r = await runInSandbox(sc.id, sc.custom.code, toSandboxInput(input), limit, 'motion');
+  const r = await runInSandbox(sc.id, sc.custom.code, toSandboxInput(input, layerBoxes(project, input.range.start)), limit, 'motion');
   if (!r.ok) return { ok: false, error: r.error, line: r.line };
   const clean = cleanMotionResult(r.value, input);
   if (!clean.ok) return { ok: false, error: clean.error };

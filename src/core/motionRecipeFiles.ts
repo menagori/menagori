@@ -55,7 +55,7 @@ export function cleanStep(raw: unknown): MotionRecipeStep | null {
   const values = cleanValues(raw.values);
   const script = str(raw.script, 80);
   const kind = raw.kind ?? 'motion';
-  if (kind === 'motion') return script ? { script, ...(values ? { values } : {}) } : null;
+  if (kind === 'motion') return script ? { script, ...(values ? { values } : {}), ...(raw.line === 'asked' ? { line: 'asked' as const } : {}) } : null;
   if (kind === 'polish') {
     // `asked`: the script's ask keys → the recipe's answer keys.
     const asked = isObj(raw.asked) ? Object.fromEntries(Object.entries(raw.asked).filter(([k, v]) => KEY.test(k) && typeof v === 'string' && KEY.test(v)).slice(0, 8)) as Record<string, string> : {};
