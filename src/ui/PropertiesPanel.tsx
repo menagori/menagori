@@ -1368,7 +1368,7 @@ function ColorsSection({ ids }: { ids?: string[] }) {
   const u = used.find((x) => x.color === picked);
   return (
     <Sec id="colors" title={`Colours${ids ? ' in selection' : ''}`} summary={`${used.length} in use`}>
-      <div className="palette" role="list" aria-label="Colours in use">
+      <div className="used-colors" role="list" aria-label="Colours in use">
         {used.map((c) => (
           <button key={c.color} type="button" role="listitem" className={`swatch palette-swatch${picked === c.color ? ' on' : ''}`} style={{ background: c.color }}
             title={`${c.color} · used ${c.uses}× on ${c.layers} ${c.layers === 1 ? 'layer' : 'layers'}. Click to replace it everywhere.`}

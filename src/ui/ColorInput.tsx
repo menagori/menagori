@@ -3,6 +3,7 @@
 // a single pick is its own step. Every picked colour goes into the recent colours.
 
 import { ColorPicker } from './ColorPicker';
+import './canvasPick'; // the eyedropper picks from the canvas (reference images too)
 import { beginGesture, holdHistory, rememberColor, useEditor } from '../state/store';
 
 export function ColorInput({ value, label, onChange, className, id, disabled }: { value: string; label: string; onChange: (hex: string) => void; className?: string; id?: string; disabled?: boolean }) {

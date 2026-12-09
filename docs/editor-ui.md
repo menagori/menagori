@@ -700,12 +700,23 @@ Tidiness): the bar was too crowded.
 - **Colour picker** (`ui/ColorPicker.tsx` + `ui/colorPicker.css`, no editor state, so FoxPack
   uses it too): a button (`swatch-hit` fills a `.swatch`; `swatch-btn` is its own swatch) that
   opens a panel with a saturation / brightness square, a hue strip (both work with the arrow
-  keys; Shift: bigger steps), the hex code, an eyedropper where the browser has one, recent
-  colours and a palette. Esc or a press outside closes it. It is the same in every browser (the
+  keys; Shift: bigger steps), the hex code, an eyedropper, recent colours and a palette. Esc or
+  a press outside closes it. **Eyedropper**: the app can give its own (`setScreenPicker`); Velori
+  does (`ui/canvasPick.ts`, loaded by `ColorInput`), so it works in every browser: the pointer
+  becomes a crosshair with a loupe showing the colour under it, a click on the canvas picks it,
+  Esc or a click outside the canvas cancels (the panel stays open; while picking it ignores its
+  own Esc and outside clicks). It samples the picture, not the screen (`canvasSampler`): the
+  background, reference images behind, the layers at the playhead (`staticSvg`) and reference
+  images in front, drawn once at the screen's scale (at most 4096 px a side); reference images
+  count at full strength (their Opacity is a tracing aid), so a pick gives the picture's real
+  colour; where nothing is drawn nothing is picked. FoxPack sets none and keeps the browser's
+  EyeDropper (Chrome, Edge). It is the same in every browser (the
   browser's own picker differed a lot). Velori uses it through `ui/ColorInput.tsx`: a drag in
   the square or strip is one undo step (`beginGesture`, then the live changes under
   `holdHistory`), a single pick is its own step, and picked colours go into the recent colours.
-  FoxPack's `FpColor` does the same with its own `beginGesture` / `endGesture`. Don't add
+  FoxPack's `FpColor` does the same with its own `beginGesture` / `endGesture`.
+- **Class names**: the ⌘K command palette owns `.palette*`; Properties → Colours lists its
+  swatches in `.used-colors` (it was `.palette`, which picked up the command palette's box). Don't add
   `<input type="color">`: use `ColorInput` (Velori) or `ColorPicker` (FoxPack).
 
 ## UI rules

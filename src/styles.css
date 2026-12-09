@@ -192,7 +192,7 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .joint-ring.off { stroke: #a8a29e; }
 .handle-line { stroke: var(--accent); stroke-width: 1; }
 .swatch.is-mixed { background: conic-gradient(#f97316 0 25%, #0ea5e9 0 50%, #a3e635 0 75%, #f43f5e 0); }
-.palette { display: flex; flex-wrap: wrap; gap: 6px; }
+.used-colors { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px; }
 .palette-swatch { width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(0,0,0,.12); cursor: pointer; padding: 0; }
 .palette-swatch.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .replace-color { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; }

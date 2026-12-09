@@ -1,6 +1,6 @@
 // Velori's own colour picker (the same in every browser): a swatch button that opens a small
 // panel with a saturation / brightness square, a hue strip, the hex code, an eyedropper (where the
-// browser has one), recent colours and a palette. It knows nothing about the editor's state:
+// browser has one, or the app's own: setScreenPicker), recent colours and a palette. It knows nothing about the editor's state:
 // Velori wraps it in ColorInput (undo, recent colours); FoxPack in its own wrapper.
 //
 // onChange(hex, live): live is true while dragging in the square or the strip (between
@@ -34,6 +34,24 @@ export interface ColorPickerProps {
   id?: string;
   disabled?: boolean;
   children?: ReactNode;
+}
+
+// Picking a colour from what is on screen: the app can give its own picker (Velori picks from the
+// canvas, reference images included, in every browser: ui/canvasPick.ts); without one, the
+// browser's EyeDropper where there is one (Chrome, Edge).
+let screenPicker: (() => Promise<string | null>) | null = null;
+let picking = false;
+/** Sets the app's own "pick a colour on screen" (it resolves with a colour, or null when cancelled). */
+export function setScreenPicker(fn: (() => Promise<string | null>) | null): void { screenPicker = fn; }
+
+async function pickOnScreen(): Promise<string | null> {
+  if (screenPicker) {
+    picking = true;
+    try { return await screenPicker(); } finally { picking = false; }
+  }
+  const Drop = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
+  if (!Drop) return null;
+  try { return (await new Drop().open()).sRGBHex; } catch { return null; }
 }
 
 /** #rgb → #rrggbb, lower case; null when it is not a colour. */
@@ -80,8 +98,9 @@ function Panel({ value, label, onChange, onDragStart, onDragEnd, recent, at, tri
 
   // Esc closes (and does nothing else); a press outside (not on the button) closes.
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); onClose(); } };
-    const down = (e: PointerEvent) => { if (onTabletSlider(e)) return; const t = e.target as Node; if (!ref.current?.contains(t) && !trigger.current?.contains(t)) onClose(); };
+    // While picking a colour on screen, Esc and the click belong to the picker.
+    const key = (e: KeyboardEvent) => { if (picking) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); onClose(); } };
+    const down = (e: PointerEvent) => { if (picking || onTabletSlider(e)) return; const t = e.target as Node; if (!ref.current?.contains(t) && !trigger.current?.contains(t)) onClose(); };
     window.addEventListener('keydown', key, true);
     window.addEventListener('pointerdown', down, true);
     return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); };
@@ -141,7 +160,7 @@ function Panel({ value, label, onChange, onDragStart, onDragEnd, recent, at, tri
     onChange(v, false);
   };
   const commitText = () => { const v = fullHex(text); if (v && v !== hex) pick(v); else setText(hex); };
-  const canDrop = typeof window !== 'undefined' && 'EyeDropper' in window;
+  const canDrop = !!screenPicker || (typeof window !== 'undefined' && 'EyeDropper' in window);
   const recents = (recent ?? []).filter((c) => fullHex(c)).slice(0, 9);
 
   return (
@@ -160,8 +179,8 @@ function Panel({ value, label, onChange, onDragStart, onDragEnd, recent, at, tri
         <input className="cp-hex" aria-label="Hex code" value={text} spellCheck={false} onChange={(e) => setText(e.target.value)} onBlur={commitText}
           onKeyDown={(e) => { if (e.key === 'Enter') { commitText(); (e.target as HTMLInputElement).select(); } }} />
         {canDrop && (
-          <button type="button" className="cp-drop" title="Pick a colour from anywhere on the screen" aria-label="Pick a colour from the screen"
-            onClick={() => { new (window as unknown as { EyeDropper: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper().open().then((r) => pick(r.sRGBHex)).catch(() => { /* cancelled */ }); }}>
+          <button type="button" className="cp-drop" title={screenPicker ? 'Pick a colour from the canvas: your drawing or a reference image (Esc cancels)' : 'Pick a colour from anywhere on the screen'} aria-label={screenPicker ? 'Pick a colour from the canvas' : 'Pick a colour from the screen'}
+            onClick={() => { void pickOnScreen().then((c) => { if (c) pick(c); }); }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 6l4 4M12 8l4 4-7.5 7.5H5v-3.5zM15 5l1.5-1.5a2.1 2.1 0 0 1 3 3L18 8" /></svg>
           </button>
         )}

@@ -39,3 +39,9 @@
 .cp-sw { aspect-ratio: 1; width: 100%; padding: 0; border: 1px solid rgba(28, 25, 23, 0.15); border-radius: 4px; cursor: pointer; }
 .cp-sw:hover { transform: scale(1.12); }
 .cp-sw:focus-visible { outline: 2px solid var(--accent, #ea580c); outline-offset: 1px; }
+
+/* Picking a colour on the canvas (ui/canvasPick.ts): a layer over everything with a crosshair, and a loupe by the pointer. */
+.canvas-pick { position: fixed; inset: 0; z-index: 10000; cursor: crosshair; }
+.canvas-pick-loupe { position: fixed; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 4px; background: #fff; border: 1px solid #d6d3d1; border-radius: 8px; box-shadow: 0 4px 14px rgba(28, 25, 23, .18); font: 12px/1.2 system-ui, sans-serif; color: #44403c; pointer-events: none; white-space: nowrap; transform: translate(-9999px, -9999px); }
+.canvas-pick-swatch { width: 22px; height: 22px; border-radius: 5px; border: 1px solid rgba(0, 0, 0, .15); }
+.canvas-pick-loupe.none .canvas-pick-swatch { background: repeating-conic-gradient(#e7e5e4 0 25%, #fff 0 50%) 0 0 / 8px 8px !important; }
