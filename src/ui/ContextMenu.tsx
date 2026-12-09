@@ -1,7 +1,7 @@
 // Right-click menu for the selected layers (canvas and Layers panel).
 
 import { makeRig } from '../state/pose';
-import { addHold, addLookAt, pinBone } from '../state/constraints';
+import { addHold, addLookAt, addLookAtPoint, pinBone } from '../state/constraints';
 import { addBonesTo, bindToBones, canBindSelection } from '../state/skin';
 import { canSkin } from '../core/skin';
 import { bonesOf } from '../core/rig';
@@ -83,6 +83,7 @@ export function ContextMenu() {
     ...(one && canSkin(one) ? [{ label: 'Add bones (bend it smoothly)', run: () => addBonesTo(one.id) }] : []),
     ...(nodes.length >= 2 && canBindSelection(selectedIds) ? [{ label: 'Bind to bones', run: () => bindToBones(selectedIds) }] : []),
     { label: 'Look at…', run: () => void addLookAt(one!.id), off: !one },
+    { label: 'Look at a spot…', run: () => void addLookAtPoint(one!.id), off: !one },
     { label: 'Hold…', run: () => void addHold(one!.id), off: !one },
     ...(physical
       ? [{ label: 'Remove physics', run: () => removePhysical(selectedIds) }]

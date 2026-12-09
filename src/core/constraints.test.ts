@@ -93,6 +93,21 @@ test('look at: the head keeps facing a moving target the way it faced it at the 
   assert.ok(Math.abs(halfway - turned / 2) < 0.5, `${halfway} vs ${turned / 2}`);
 });
 
+test('look at a spot: a moving head keeps facing a fixed point, and moving the spot turns it', () => {
+  const head = makeShape('rect', { x: 90, y: 90 }, { x: 110, y: 110 }, o, 'head');
+  head.anchor = { x: 100, y: 100 };
+  head.tracks.x = [{ id: 'x0', time: 0, value: 0, easing: 'linear' }, { id: 'x1', time: 3, value: 300, easing: 'linear' }];
+  const spot = { x: 250, y: 300 };
+  const p = edit(proj([head]), (d) => addGenerator(d, { id: 'la', kind: 'lookAt', label: 'Keeps facing a spot', from: 0, to: 3, settings: { layer: head.id, point: spot, blend: 0 } }));
+  const h = findNode(p.nodes, head.id)!;
+  const facing = (q: Project, t: number, at: Vec) => { const n = findNode(q.nodes, head.id)!, a = worldPivot(q.nodes, n, t); return worldAngle(q.nodes, n, t) - (Math.atan2(at.y - a.y, at.x - a.x) * 180) / Math.PI; };
+  const f0 = facing(p, 0, spot);
+  for (const t of frames(p, 0, 3)) assert.ok(Math.abs(((facing(p, t, spot) - f0 + 540) % 360) - 180) < 0.5, `facing at ${t}`);
+  assert.ok(Math.abs(rotAt(h, 3)) > 30, 'it turns as it passes the spot');
+  const moved = edit(p, (d) => { d.generators![0].settings.point = { x: 250, y: -300 }; });
+  assert.ok(Math.abs(rotAt(findNode(moved.nodes, head.id)!, 3) - rotAt(h, 3)) > 10, 'a moved spot turns it differently');
+});
+
 test('hold: the ball moves with the hand from the start, and stays where it is let go', () => {
   const hand = emptyGroup('hand', { x: 100, y: 200 });
   hand.tracks.x = [{ id: 'hx0', time: 0, value: 0, easing: 'linear' }, { id: 'hx1', time: 2, value: 200, easing: 'linear' }, { id: 'hx2', time: 3, value: 200, easing: 'linear' }];

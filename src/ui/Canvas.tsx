@@ -17,6 +17,7 @@ import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
 import { ForceOverlay, PhysicsOverlay } from './PhysicsOverlay';
 import { PoseOverlay } from './PoseOverlay';
+import { ConstraintMarks } from './ConstraintMarks';
 import { MotionSketchOverlay } from './MotionSketchOverlay';
 import { MotionCheckPanel, MotionMenu, MotionPreviewGhosts } from './MotionOverlay';
 import { RecipeAskLayer, RecipeAskPanel } from './RecipeAsk';
@@ -2162,6 +2163,7 @@ export function Canvas() {
       <PhysicsOverlay />
       <ForceOverlay />
       <PoseOverlay />
+      <ConstraintMarks />
       <MotionSketchOverlay />
       <MotionMenu />
       <MotionCheckPanel />

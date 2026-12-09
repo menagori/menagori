@@ -878,6 +878,13 @@ svg.graph { display: block; background: #fcfcfb; cursor: text; }
 .pose-wedge { fill: rgba(234, 179, 8, .25); stroke: #ca8a04; stroke-width: 1; }
 .pose-limit-end { fill: #fff; stroke: #ca8a04; stroke-width: 1.5; }
 .pose-layer.active .pose-bone, .pose-layer.active .pose-joint, .pose-layer.active .pose-tip, .pose-layer.active .pose-limit-end { pointer-events: all; cursor: grab; }
+.constraint-marks { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.pin-mark path { stroke: #be123c; stroke-width: 2; stroke-linecap: round; }
+.pin-mark circle { fill: #e11d48; stroke: #fff; stroke-width: 1.5; }
+.look-mark { pointer-events: all; cursor: grab; }
+.look-mark circle { fill: none; stroke: #7c3aed; stroke-width: 1.8; }
+.look-mark .look-hit { fill: rgba(124, 58, 237, .12); stroke: none; }
+.look-mark path { stroke: #7c3aed; stroke-width: 1.5; }
 .lp-edge { stroke: rgba(255, 255, 255, 0.75); stroke-width: 1; mix-blend-mode: difference; }
 .lp-edge.outer { stroke-width: 1.6; }
 .lp-vert { fill: #fff; stroke: #2563eb; stroke-width: 1.2; }

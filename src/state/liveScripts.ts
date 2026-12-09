@@ -110,12 +110,12 @@ export function setLiveValue(id: string, key: string, v: number | boolean | stri
 }
 
 /** Its stretch of time. */
-export function setLiveRange(id: string, patch: { from?: number; to?: number }): void {
+export function setLiveRange(id: string, patch: { from?: number; to?: number }, history = true): void {
   change(id, (g) => {
     const D = getState().project.duration;
     const from = Math.max(0, Math.min(D, patch.from ?? g.from)), to = Math.max(0, Math.min(D, patch.to ?? g.to));
     g.from = Math.min(from, to); g.to = Math.max(from, to);
-  });
+  }, history);
 }
 
 export function setLiveOff(id: string, off: boolean): void { edit((p) => setGeneratorOff(p, id, off)); }

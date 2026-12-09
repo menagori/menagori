@@ -5,7 +5,12 @@ import { animatedProps } from '../core/interpolate';
 import { assignLanes, clipRange, clipRefs, liveEffects, looseKeyRange } from '../core/effects';
 import { clampShift, keyRange } from '../core/shift';
 import { flattenForPanel, lookupNode, walk } from '../core/tree';
-import type { EffectClip, PropName, SceneNode } from '../core/types';
+import type { EffectClip, Generator, PropName, SceneNode } from '../core/types';
+import { setConstraint } from '../state/constraints';
+import { setLiveRange } from '../state/liveScripts';
+
+/** Generators whose bar can be dragged (they have a stretch of time of their own). */
+const RANGED_GENS = new Set<string>(['pin', 'lookAt', 'hold', 'script']);
 import { PROP_LABELS } from '../core/types';
 import { sameKey, timesOf } from '../core/multiKey';
 import type { KeyRef } from '../core/multiKey';
@@ -28,7 +33,7 @@ const TL_WINDOW_FROM = 150;
 const TL_MARGIN = 600;
 
 /** A bar on a layer's row: one per effect, one for loose keyframes, one per generator; groups get one for everything inside. */
-type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen' | 'force'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[]; genPlace?: string; force?: ForceSettings; ticks?: number[] };
+type Bar = { kind: 'effect' | 'loose' | 'group' | 'gen' | 'force'; range: [number, number]; clip?: EffectClip; label?: string; genKeys?: { time: number; id: string }[]; genPlace?: string; gen?: Generator; force?: ForceSettings; ticks?: number[] };
 type RowInfo = { props: PropName[]; isGroup: boolean; bars: Bar[]; lanes: number[]; rowH: number };
 /** Each row's bars and height, by the layer's object (at one zoom). */
 const rowCache = new WeakMap<SceneNode, { pps: number; shown: SceneNode | undefined; gens: unknown; info: RowInfo }>();
@@ -229,6 +234,31 @@ export function Timeline() {
         setForce(f.id, { at, until: at + span }, false);
       } else if (what === 'at') setForce(f.id, { at: Math.min(snap(f.at + dt), f.until - 1 / fps) }, false);
       else setForce(f.id, { until: Math.max(snap(f.until + dt), f.at + 1 / fps) }, false);
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  };
+
+  /** Drags a constraint's or live script's stretch of time (one undo step), as force bars. */
+  const startGenDrag = (e: React.PointerEvent, g: Generator, what: 'move' | 'from' | 'to') => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    let began = false;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const set = (patch: { from?: number; to?: number }) => (g.kind === 'script' ? setLiveRange(g.id, patch, false) : setConstraint(g.id, patch, false));
+    const move = (ev: PointerEvent) => {
+      if (!began && Math.abs(ev.clientX - startX) < dragThreshold(e)) return;
+      if (!began) { beginGesture(); began = true; }
+      const { duration, fps } = getState().project;
+      const snap = (t: number) => Math.round(Math.max(0, Math.min(duration, t)) * fps) / fps;
+      const dt = (ev.clientX - startX) / pps;
+      if (what === 'move') {
+        const span = g.to - g.from, from = snap(Math.min(Math.max(0, g.from + dt), duration - span));
+        set({ from, to: from + span });
+      } else if (what === 'from') set({ from: Math.min(snap(g.from + dt), g.to - 1 / fps) });
+      else set({ to: Math.max(snap(g.to + dt), g.from + 1 / fps) });
     };
     const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
     el.addEventListener('pointermove', move);
@@ -498,9 +528,11 @@ export function Timeline() {
       // Generators (physics…): one bar over what they write, read from the result.
       for (const { g, props: gp } of generatorsOn(shownProject, node.id)) {
         const ks = gp.flatMap((pp) => (shownNode?.tracks[pp] ?? []).filter((k) => k.id.startsWith(`gen-${g.id}`)));
-        if (!ks.length) continue;
+        // Constraints and live scripts have a stretch of time you drag; the rest cover what they wrote.
+        const ranged = RANGED_GENS.has(g.kind);
+        if (!ks.length && !ranged) continue;
         const times = ks.map((k) => k.time);
-        bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks, genPlace: g.kind === 'physics' ? 'Physics' : g.kind === 'spring' ? 'Joint' : g.kind === 'skin' ? 'Bends with bones' : g.kind === 'script' ? 'Live scripts' : 'Constraints' });
+        bars.push({ kind: 'gen', ...(ranged ? { gen: g } : {}), range: ranged ? [g.from, g.to] : [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks, genPlace: g.kind === 'physics' ? 'Physics' : g.kind === 'spring' ? 'Joint' : g.kind === 'skin' ? 'Bends with bones' : g.kind === 'script' ? 'Live scripts' : 'Constraints' });
       }
       // A force point: when it acts (a tick per kick).
       const force = forceOf(physicsOf(shownProject), node.id);
@@ -651,12 +683,15 @@ export function Timeline() {
                         const width = Math.max(12, xOf(b.range[1] - b.range[0]) + 12);
                         const top = 4 + lanes[i] * 22;
                         if (b.kind === 'gen') {
+                          const g = b.gen;
                           return (
-                            <div key={`gen-${i}`} className={`span-bar gen${sel ? ' selected' : ''}`} style={{ left, width, top }}
-                              title={`${b.label} · ${fmtTime(b.range[0])}–${fmtTime(b.range[1])} · made from its settings: change them in Properties → ${b.genPlace ?? b.label}`}
-                              onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); selectNode(node.id, false); }}>
+                            <div key={`gen-${i}`} className={`span-bar gen${sel ? ' selected' : ''}`} style={{ left, width, top }} data-gen-bar={g?.id}
+                              title={`${b.label} · ${fmtTime(b.range[0])}–${fmtTime(b.range[1])} · ${g ? 'drag to move it in time, drag the edges to change when it starts and stops; ' : ''}made from its settings: change them in Properties → ${b.genPlace ?? b.label}`}
+                              onPointerDown={(e) => { if (e.button !== 0) return; e.stopPropagation(); selectNode(node.id, false); if (g) startGenDrag(e, g, 'move'); }}>
+                              {g && <span className="edge left" onPointerDown={(e) => { e.stopPropagation(); startGenDrag(e, g, 'from'); }} />}
                               <span className="span-label">{b.label}</span>
-                              {b.genKeys!.map((k) => <span key={k.id} className="gen-dot" style={{ left: xOf(k.time) - left - 2 }} />)}
+                              {b.genKeys!.filter((k) => k.time >= b.range[0] - 1e-6 && k.time <= b.range[1] + 1e-6).map((k) => <span key={k.id} className="gen-dot" style={{ left: xOf(k.time) - left - 2 }} />)}
+                              {g && <span className="edge right" onPointerDown={(e) => { e.stopPropagation(); startGenDrag(e, g, 'to'); }} />}
                             </div>
                           );
                         }

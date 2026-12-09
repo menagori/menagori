@@ -133,11 +133,18 @@ keep their shape; turning it off gives them back exactly).
   `state/asking.ts`). **Properties → Constraints** (`ConstraintsSection`) lists the layer's
   constraints with From / To (*Lets go* for Hold), Blend, Strength, Turn more, Then throw, and
   Turn off / Make editable / Remove. Each shows as a generator bar on the timeline rows it
-  writes.
+  writes, over its From–To: drag the bar to move it in time, its ends to change when it starts
+  and stops (`startGenDrag` in `ui/Timeline.tsx`, one undo step; live scripts' bars too).
+- **Look at a spot…** (right-click, `addLookAtPoint`): the target is a point clicked through
+  the ask panel (`settings.point`, label *Keeps facing a spot*); Properties shows Spot X / Y.
+- **Canvas marks** (`ui/ConstraintMarks.tsx`, shown with the Pose tool, the Skeleton view or
+  when the constrained layer is selected, not while playing): a pushpin where a pinned end stays
+  (its tip at `from`, while the playhead is inside From–To), and a target mark at a Look at
+  spot, dragged to move the spot (one undo step).
 
 Tests: `src/core/constraints.test.ts` (blend weight, splicing, a pinned foot within 1 px on
 `examples/09` while the figure moves and the own keys outside, look at keeping its angle and
-strength, hold and let go, Make editable, hold → throw → physics with the hand's speed, follow
+strength, look at a spot (a moving head, a moved spot), hold and let go, Make editable, hold → throw → physics with the hand's speed, follow
 checks, constraints running into the animation's ends, and example 35's feet staying put).
 
 Example `35-constraints` (`src/showcases/makeConstraintsShowcase.ts`, `npm run
@@ -248,9 +255,8 @@ keys; size against Bend; binding to a chain and unbinding; example 36 loops). Ex
 *Stretch to reach* (limbs stretching when the target is out of reach) is left out: Stretch on a
 group stretches its children too, which shears a bent child; it needs stretch along each bone's
 own axis. Choosing the root by hand and a preview before building (undo and rebuild instead); guessing
-elbow and knee limits. Constraints: dragging a bar's ends on the timeline (use Properties), pin
-markers on the canvas, Look at a point you drag (the model has `point`; the UI only picks a
-layer), a Hold that also follows the layer's own keys inside the hand. Springs: a time range
+elbow and knee limits. Constraints: a Hold that also follows the layer's own keys inside the
+hand; the blend frames shown on the bar. Springs: a time range
 (they cover the whole animation), a preview while dragging. Smooth bends: weights you paint,
 shapes with several parts (path data), smooth handles on the points binding adds (bends show small
 corners at low Softness), a preview of the bones before Add bones builds them.

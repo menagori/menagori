@@ -62,6 +62,17 @@ export async function addLookAt(layer: string | null = getState().selectedId): P
   showToast(`${nameOf(s.project, layer)} keeps facing ${nameOf(s.project, target)} from here on, the way it faces it now.`);
 }
 
+/** Look at a spot: the layer keeps facing a point you click (drag its mark to move it later). */
+export async function addLookAtPoint(layer: string | null = getState().selectedId): Promise<void> {
+  if (!layer) { showToast('Select the layer that should keep facing something (a head, an eye).'); return; }
+  const a = await askUser('Keeps facing', { ask: 'point', text: 'Click the spot it should keep facing. You can drag the spot later.', layers: [layer] });
+  if (!a || !('point' in a)) return;
+  const s = getState(), point = { x: a.point.x, y: a.point.y };
+  edit((p) => addGenerator(p, { id: newId('look'), kind: 'lookAt', label: 'Keeps facing a spot', from: s.time, to: s.project.duration, settings: { layer, point, offset: 0, strength: 1, blend: 4 } }));
+  setUi({ selectedId: layer, selectedIds: [layer] });
+  showToast(`${nameOf(s.project, layer)} keeps facing that spot from here on, the way it faces it now. Drag the spot's mark to move it.`);
+}
+
 /** Hold: the layer moves with another one (a ball in a hand) from the playhead on. */
 export async function addHold(layer: string | null = getState().selectedId): Promise<void> {
   if (!layer) { showToast('Select the layer to be held (a ball, a cup).'); return; }

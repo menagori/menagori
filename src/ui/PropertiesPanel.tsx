@@ -2020,6 +2020,12 @@ function ConstraintsSection({ node }: { node: SceneNode }) {
                 <PlainNumber id={id('blend')} label="Blend" unit="frames" value={pinSettings(g).blend} min={0} max={30} step={1} onChange={(v) => setConstraint(g.id, { settings: { blend: v } })} title="How many frames it eases in before and out after, so the limb doesn't snap: 0 = at once" />
               </div>
             )}
+            {g.kind === 'lookAt' && lookAtSettings(g).point && (
+              <div className="pouch-nums" style={{ marginTop: 8 }}>
+                <PlainNumber id={id('px')} label="Spot X" unit="px" value={Math.round(lookAtSettings(g).point!.x)} min={-100000} max={100000} step={1} onChange={(v) => setConstraint(g.id, { settings: { point: { ...lookAtSettings(g).point!, x: v } } })} title="Where the spot it keeps facing is, across the artboard (or drag its mark on the canvas)" />
+                <PlainNumber id={id('py')} label="Spot Y" unit="px" value={Math.round(lookAtSettings(g).point!.y)} min={-100000} max={100000} step={1} onChange={(v) => setConstraint(g.id, { settings: { point: { ...lookAtSettings(g).point!, y: v } } })} title="Where the spot it keeps facing is, down the artboard (or drag its mark on the canvas)" />
+              </div>
+            )}
             {g.kind === 'lookAt' && (
               <div className="pouch-nums" style={{ marginTop: 8 }}>
                 <PlainNumber id={id('strength')} label="Strength" unit="%" value={Math.round(lookAtSettings(g).strength * 100)} min={0} max={100} step={10} onChange={(v) => setConstraint(g.id, { settings: { strength: v / 100 } })} title="How much it turns to keep facing: 100 = all the way · 50 = halfway, a lazy glance" />
