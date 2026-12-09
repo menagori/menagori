@@ -271,6 +271,11 @@ export interface JointSettings {
   stiffness?: number;
   /** IK pulls stop here: dragging a hand turns the arm up to this bone, not past it. */
   chainStart?: boolean;
+  /**
+   * Stretch to reach: how much longer the bone may get when IK pulls past what the limb reaches
+   * (0 … 0.5 = up to half again; missing: it doesn't). See core/reach.ts.
+   */
+  reach?: number;
 }
 
 /** A property written by generators: who writes it and the user's own keys under it. */

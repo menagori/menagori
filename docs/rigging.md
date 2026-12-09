@@ -54,7 +54,23 @@ target, { bend })` → new Rotation values (each the nearest turn to its old val
 ## Properties → Joint (`JointSection` in `PropertiesPanel.tsx`)
 
 For groups in a rig: **Bends one way** (straight at 0, up to 150° the way it bends now), **Free**,
-From / To (`#joint-min` / `#joint-max`), Stiffness, *IK stops here*, and the Rotation now.
+From / To (`#joint-min` / `#joint-max`), Stiffness, Stretch to reach (`#joint-reach`), *IK stops here*, and the Rotation now.
+
+## Stretch to reach (`core/reach.ts`)
+
+**Properties → Joint → Stretch to reach** (`joint.reach`, 0–50 %, not on bone-only groups): when a
+Pose tool pull (`pullBone`) goes further than the chain reaches, its bones with a reach grow along
+their own length (sharing the extra by how much each may grow, at most their own), then IK turns
+them (`stretchToReach` gives the chain's joints at the new lengths and the values to write). The
+bone group never stretches (that would shear the bones inside it): its own drawings (the layers
+directly in it that aren't groups) get **Stretch** along the bone (`stretchAngle` = its
+direction in the bone's coordinates) round the bone's pivot (a drawing whose pivot is elsewhere
+is moved to make up for it: `x = S·x_rest + (S − I)(A − P)`), and the next bone slides out along
+it by the extra length (its X / Y). The length now is read from what is there (a drawing
+stretched on the bone's line), so pulling back in gives the bone its own length again exactly. A
+drawing with its own squash in another direction is left alone. Everything is written at the
+playhead with the Rotation (`setBoneRotations(…, more)`: keyed like the pose). Pins don't stretch
+(they use IK without it). Tests: `core/reach.test.ts`.
 
 ## Auto rig (`core/autoRig.ts`, `state/pose.ts` → `makeRig`)
 
@@ -252,9 +268,7 @@ keys; size against Bend; binding to a chain and unbinding; example 36 loops). Ex
 
 ## Not yet
 
-*Stretch to reach* (limbs stretching when the target is out of reach) is left out: Stretch on a
-group stretches its children too, which shears a bent child; it needs stretch along each bone's
-own axis. Choosing the root by hand and a preview before building (undo and rebuild instead); guessing
+Stretch to reach for pins, and for smooth bends (bone-only groups). Choosing the root by hand and a preview before building (undo and rebuild instead); guessing
 elbow and knee limits. Constraints: a Hold that also follows the layer's own keys inside the
 hand; the blend frames shown on the bar. Springs: a time range
 (they cover the whole animation), a preview while dragging. Smooth bends: weights you paint,

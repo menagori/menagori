@@ -14,19 +14,23 @@ import { bendOf, solveIK } from '../core/ik';
 import type { IKChain } from '../core/ik';
 import { bonesOf, chainFor, rigPose } from '../core/rig';
 import { positionAt } from '../core/interpolate';
+import { stretchToReach } from '../core/reach';
+import type { ReachValue } from '../core/reach';
 import type { JointSettings, SceneNode, Vec } from '../core/types';
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 
-/** Writes Rotation values for bones at the playhead. */
-export function setBoneRotations(ids: string[], rotations: number[], history = true): void {
+/** Writes Rotation values for bones at the playhead (and any other pose values with them: Stretch to reach). */
+export function setBoneRotations(ids: string[], rotations: number[], history = true, more: ReachValue[] = []): void {
   const t = getState().time, all = !!getState().toolOptions.poseKeyAll;
+  const values: ReachValue[] = [...ids.map((id, i) => ({ id, prop: 'rotation' as const, value: rotations[i] })), ...more];
   edit((p) => {
-    ids.forEach((id, i) => {
-      const n = findNode(p.nodes, id);
-      if (!n) return;
-      if (all) upsertKey(n, 'rotation', t, r3(rotations[i])); else setPropValue(n, 'rotation', t, r3(rotations[i]));
-    });
+    for (const v of values) {
+      const n = findNode(p.nodes, v.id);
+      if (!n) continue;
+      const value = v.prop === 'stretch' ? Math.round(v.value * 1e5) / 1e5 : r3(v.value);
+      if (all) upsertKey(n, v.prop, t, value); else setPropValue(n, v.prop, t, value);
+    }
   }, { history });
 }
 
@@ -54,7 +58,10 @@ export function chainNow(boneId: string): { ids: string[]; chain: IKChain } | nu
 export function pullBone(boneId: string, target: Vec, history = true): void {
   const c = chainNow(boneId);
   if (!c) return;
-  setBoneRotations(c.ids, solveIK(c.chain, target), history);
+  // Stretch to reach: bones that may grow get the length the pull needs first, then IK turns them.
+  const s = getState();
+  const r = stretchToReach(s.project, s.time, c.ids, c.chain.joints, target);
+  setBoneRotations(c.ids, solveIK(r ? { ...c.chain, joints: r.joints } : c.chain, target), history, r?.values ?? []);
 }
 
 /** Turns one bone so it points at `target` (no IK; Shift in the Pose tool). */
@@ -107,7 +114,7 @@ export function setJoint(id: string, patch: Partial<JointSettings> | null, histo
     if (!n) return;
     if (patch === null) { delete n.joint; return; }
     const j: JointSettings = { ...n.joint, ...patch };
-    for (const k of Object.keys(j) as (keyof JointSettings)[]) if (j[k] === undefined || j[k] === false || (k === 'stiffness' && !j[k])) delete j[k];
+    for (const k of Object.keys(j) as (keyof JointSettings)[]) if (j[k] === undefined || j[k] === false || ((k === 'stiffness' || k === 'reach') && !j[k])) delete j[k];
     if (j.min !== undefined && j.max !== undefined && j.min > j.max) [j.min, j.max] = [j.max, j.min];
     if (Object.keys(j).length) n.joint = j; else delete n.joint;
   }, { history });

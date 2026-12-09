@@ -2161,6 +2161,11 @@ function JointSection({ node }: { node: SceneNode }) {
       <div className="pouch-nums one" style={{ marginTop: 8 }}>
         <PlainNumber id="joint-stiff" label="Stiffness" unit="%" value={Math.round((j.stiffness ?? 0) * 100)} min={0} max={95} step={5} onChange={(v) => setJoint(node.id, { stiffness: v / 100 })} title="When you drag a hand or foot, a stiff joint turns less and the others more: 0 = turns easily" />
       </div>
+      {!node.bone && (
+        <div className="pouch-nums one" style={{ marginTop: 8 }}>
+          <PlainNumber id="joint-reach" label="Stretch to reach" unit="%" value={Math.round((j.reach ?? 0) * 100)} min={0} max={50} step={5} onChange={(v) => setJoint(node.id, { reach: v / 100 })} title="When you drag a hand or foot further than the limb reaches, this bone grows along its length to get there: 0 = it stops short · 50 = up to half again as long (rubber-hose arms)" />
+        </div>
+      )}
       <label className="check pouch-check" title="Dragging a hand or foot turns the limb up to this bone and no further (stops IK from bending the body)"><input type="checkbox" checked={!!j.chainStart} onChange={(e) => setJoint(node.id, { chainStart: e.target.checked })} /> IK stops here</label>
       {canBeSpringy(project, node.id) && <SpringRows node={node} />}
       <p className="note">Rotation now: {r}°</p>
