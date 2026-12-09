@@ -20,6 +20,7 @@ import { setUi, useEditor } from '../state/store';
 import { Icon, ICONS } from './Icon';
 import { NodeList } from './SceneSvg';
 import { SettingInputs } from './SettingInputs';
+import { keepLive } from '../state/liveScripts';
 
 /** The groups the user opened (this device); null until they open or close one: then like the Polish menu. */
 const OPEN_KEY = 'velori.ui.motionOpenGroups.v1';
@@ -142,7 +143,10 @@ export function MotionMenu() {
           <div className="polish-row-body">
             {sc.tip && <p>{sc.tip}</p>}
             {sc.settings.length > 0 && <div className="polish-row-settings"><MotionSettings id={id} /></div>}
-            {sc.custom && <button type="button" className="btn-chip small" title="Open it in the script editor" onClick={() => setUi({ motionMenu: null, scriptEditor: id })}>Edit script</button>}
+            <div className="ph-actions">
+              <button type="button" className="btn-chip small" title="Runs it now and keeps it on these layers: change their keys later and it runs again by itself. Your own keys stay underneath (Properties → Live scripts)" onClick={() => { setUi({ motionMenu: null }); void keepLive(id); }}>Keep live</button>
+              {sc.custom && <button type="button" className="btn-chip small" title="Open it in the script editor" onClick={() => setUi({ motionMenu: null, scriptEditor: id })}>Edit script</button>}
+            </div>
           </div>
         )}
       </div>

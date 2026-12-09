@@ -34,6 +34,11 @@ export interface GeneratorImpl {
   cacheKey?(project: Project, g: Generator): string;
   /** Moves times kept in its settings when the timeline is retimed (from / to move by themselves). */
   remapTimes?(g: Generator, map: (t: number) => number): void;
+  /**
+   * False when it can't run on this device now (a live script whose script isn't here, or isn't
+   * trusted): its props are left exactly as they are, like a kind this build doesn't know.
+   */
+  ready?(g: Generator): boolean;
 }
 
 const impls = new Map<string, GeneratorImpl>();
@@ -51,14 +56,20 @@ const byId = (project: Project) => {
   return m;
 };
 
+/** A generator this build and device can run now (its kind is known and it is ready). */
+const canRun = (g: Generator): boolean => { const im = impls.get(g.kind); return !!im && im.ready?.(g) !== false; };
+
 /**
- * A driven prop is frozen when one of its generators is of a kind this build can't run (a file
- * from a newer Velori): it is left exactly as it is. (A generator that is gone is not a reason:
- * its props get their input back.)
+ * A driven prop is frozen when one of its generators can't run here (a kind from a newer Velori,
+ * or a live script whose script isn't on this device): it is left exactly as it is. (A generator
+ * that is gone is not a reason: its props get their input back.)
  */
 function frozen(by: string[], gens: Map<string, Generator>): boolean {
-  return by.some((id) => { const g = gens.get(id); return !!g && !impls.has(g.kind); });
+  return by.some((id) => { const g = gens.get(id); return !!g && !canRun(g); });
 }
+
+/** Whether a generator's props are left as they are (it can't run here). */
+export const isFrozen = (g: Generator): boolean => !canRun(g);
 
 /** Before an edit: every driven track shows the user's own keys. */
 export function toInputView(project: Project): void {
@@ -142,7 +153,7 @@ export function runGenerators(project: Project): void {
 
   // Run: each sees the tracks as the ones before it left them.
   for (const { g } of order) {
-    if (g.off) continue;
+    if (g.off || !canRun(g)) continue;
     const impl = impls.get(g.kind)!;
     const key = impl.cacheKey ? impl.cacheKey(project, g) : defaultCacheKey(project, g, impl);
     const hit = cache.get(g.id);
@@ -158,13 +169,16 @@ export function runGenerators(project: Project): void {
 }
 
 function defaultCacheKey(project: Project, g: Generator, im: GeneratorImpl): string {
+  return JSON.stringify([g, project.fps, project.duration, layersKey(project, [...im.writes(project, g).map((t) => t.nodeId), ...im.reads(project, g)])]);
+}
+
+/** What a run depends on in these layers and their parents (each one's own values, keys and drawing). */
+export function layersKey(project: Project, layerIds: string[]): string {
   const nodes = byId(project);
   const ids = new Set<string>();
   const add = (id: string) => { for (let e = nodes.get(id); e && !ids.has(e.node.id); e = e.parent ? nodes.get(e.parent.id) : undefined) ids.add(e.node.id); };
-  for (const t of im.writes(project, g)) add(t.nodeId);
-  for (const id of im.reads(project, g)) add(id);
-  const shallow = [...ids].sort().map((id) => { const n = nodes.get(id)!.node; return [id, n.base, n.anchor, n.tracks, n.geom, n.type]; });
-  return JSON.stringify([g, project.fps, project.duration, shallow]);
+  for (const id of layerIds) add(id);
+  return JSON.stringify([...ids].sort().map((id) => { const n = nodes.get(id)!.node; return [id, n.base, n.anchor, n.tracks, n.geom, n.type]; }));
 }
 
 // ---------- Editing generators (call inside edit(); the runner then tidies up) ----------
@@ -193,6 +207,12 @@ export function setGeneratorOff(project: Project, id: string, off: boolean): voi
 export function makeEditable(project: Project, id: string): void {
   const g = project.generators?.find((x) => x.id === id);
   if (!g) return;
+  if (!canRun(g)) {
+    // Its props were left as they are (the result it last made): they become the keys.
+    walk(project.nodes, (n) => { for (const d of Object.values(n.driven ?? {})) if (d?.by.includes(id)) d.input = n.tracks[(Object.entries(n.driven!).find(([, x]) => x === d)![0]) as PropName] ?? []; });
+    removeGenerator(project, id);
+    return;
+  }
   const hit = cache.get(id);
   const out = hit?.out ?? (g.off ? [] : impls.get(g.kind)?.run(project, g) ?? []);
   const nodes = byId(project);

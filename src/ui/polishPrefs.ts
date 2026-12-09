@@ -20,6 +20,7 @@ import { RECIPE_PREFIX, defaultLayout, fitLayout, fitRecent, moveItem, pushRecen
 import type { PolishLayout, PolishRecipe, RecipeStep } from '../core/polish/recipes';
 import { newId } from '../core/ids';
 import { setUi, showToast } from '../state/store';
+import { scriptsChanged } from '../state/liveScripts';
 import { downloadBlob } from './exporter';
 
 const LAYOUT_KEY = 'velori.ui.polishLayout.v1';
@@ -58,9 +59,14 @@ const asMotionScript = (s: StoredScript): MotionScript => ({
 });
 const isMotion = (s: StoredScript) => s.kind === 'motion';
 /** Each kind's registry gets its own scripts. */
+let motionSig = '';
 function register(): void {
   setCustomScripts(scripts.filter((s) => !isMotion(s)).map(asPolishScript));
-  setCustomMotionScripts(scripts.filter(isMotion).map(asMotionScript));
+  const motion = scripts.filter(isMotion).map(asMotionScript);
+  setCustomMotionScripts(motion);
+  // Live scripts run again when a motion script's code or trust changes (or it comes or goes).
+  const sig = JSON.stringify(motion.map((m) => [m.id, m.custom?.code, m.custom?.approved]));
+  if (sig !== motionSig) { motionSig = sig; scriptsChanged(); }
 }
 register();
 setKnownRecipes(recipes);

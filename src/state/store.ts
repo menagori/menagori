@@ -12,6 +12,7 @@ import { fromInputView, inputView, toInputView } from '../core/generators';
 import '../core/constraints';
 import '../core/springs';
 import '../core/skin';
+import { seedLive } from '../core/liveScripts';
 import { getImage, putImage } from './imageStore';
 import { saveToLibrary } from './library';
 import { staticSvg } from '../core/svgExport';
@@ -591,6 +592,23 @@ export function edit(fn: (draft: Project) => void, opts: EditOptions = {}): void
   emit();
 }
 
+/**
+ * Runs the generators again without an undo step, when something they read changed outside the
+ * project (a live script's answer came, its code was edited). `fn` may change the project too
+ * (a live script that now sets more props).
+ */
+export function refreshGenerators(fn?: (draft: Project) => void): void {
+  const prev = state.project;
+  if (!prev.generators?.length) return;
+  const draft = structuredClone(prev);
+  toInputView(draft);
+  fn?.(draft);
+  fromInputView(draft);
+  state = { ...state, project: shareUnchanged(prev, draft) };
+  scheduleAutosave();
+  emit();
+}
+
 let holding = false;
 /** While on, edits make no undo steps (a drag that applies values through code that would). */
 export function holdHistory(on: boolean): void { holding = on; }
@@ -746,6 +764,7 @@ function moveInHistory(dir: -1 | 1, n: number): void {
   let moved = false;
   for (let i = 0; i < n; i++) { if (!stepBy(dir)) break; moved = true; }
   if (!moved) return;
+  seedLive(state.project);
   scheduleAutosave();
   emit();
 }
@@ -803,6 +822,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   past = [];
   future = [];
   rememberCurrentId(projectId);
+  seedLive(project);
   pending = null;
   lastScoped = null;
   state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, motionLasso: null, motionMenu: null, motionPreview: null, motionCheck: null, recipeAsk: null, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, ...drawingPatch(project, state), time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };

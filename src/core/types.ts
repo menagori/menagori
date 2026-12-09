@@ -281,7 +281,7 @@ export interface DrivenProp {
   input: Keyframe[];
 }
 
-export type GeneratorKind = 'physics' | 'pin' | 'lookAt' | 'hold' | 'spring' | 'skin';
+export type GeneratorKind = 'physics' | 'pin' | 'lookAt' | 'hold' | 'spring' | 'skin' | 'script';
 
 /**
  * A stored recipe that writes keys (physics, pins, look at, hold, springs, skins). Its settings

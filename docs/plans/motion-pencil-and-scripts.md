@@ -1,6 +1,6 @@
 # Plan: Motion pencil and motion scripts
 
-Status: **Phases 1 to 5 built** (2026-11-30; Phase 5: see [motion-scripts.md](../motion-scripts.md) → Motion check; Phase 4: see [animation-features.md](../animation-features.md) → My effects and my curves; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
+Status: **All phases built** (Phase 8, live scripts, on 2026-12-09); **Phases 1 to 5 built** (2026-11-30; Phase 5: see [motion-scripts.md](../motion-scripts.md) → Motion check; Phase 4: see [animation-features.md](../animation-features.md) → My effects and my curves; Phase 2: see [motion-scripts.md](../motion-scripts.md); see [animation-features.md](../animation-features.md) →
 Motion pencil). Decided with the owner: the Motion pencil is **its own tool** on **⇧N**, not a
 Pencil mode; recording past the end **extends the animation**; motion scripts get **a separate
 Motion tool** on **⇧Q** with its own menu, not a side of the Polish menu. Decided while building
@@ -337,6 +337,13 @@ script on just that range:
   expressions do without breaking "everything is keyframes": exports only ever see keys.
   `cacheKey` = code hash + settings + input tracks. Runs in the sandbox, so it is async: the
   canvas shows the last result until the new one arrives.
+  **Built** (2026-12-09) as **live scripts** ([motion-scripts.md](../motion-scripts.md) → Live
+  scripts). Decided while building: not a new kind of script but any motion script, built-in
+  or custom, kept live (*Keep live* in the Motion menu), with the same input and result as Run,
+  over the scope's stretch of time; the props it writes are the ones its first run set (more are
+  added when later runs set them); it reads only its own layers and their parents (no other
+  layers yet); a custom run that is under way shows the last result, never the bare keys;
+  results are kept per input so undo needs no run; a missing or untrusted script freezes it.
 - **Rules** (idea, not planned): "every layer named `eye*` gets Blink", kept in the project and
   re-run on change. Powerful, but hard to keep easy to understand and to undo.
 - **Record with Pose** (idea): the Motion pencil's recording, but dragging a hand with the Pose
@@ -356,7 +363,7 @@ script on just that range:
 | 5 ✓ | (built) Motion check | rendering-and-export (next to Optimize) |
 | 6 ✓ | (built, as [motion-recipes.md](motion-recipes.md)) Motion recipes, Record, from History | motion-scripts.md |
 | 7 ✓ | (built) Custom motion scripts | motion-scripts.md |
-| 8 | Custom generators | architecture (generators) |
+| 8 ✓ | (built, as *live scripts*) Custom generators | architecture (generators), motion-scripts.md → Live scripts |
 
 Phase 1 doesn't depend on any later phase. Phases 2 → 3 → 6 → 7 → 8 build on each other. 4 and
 5 can go any time after 2 (5's fixes are scripts).

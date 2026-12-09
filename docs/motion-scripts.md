@@ -26,6 +26,8 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 | `core/motionScripts/template.ts` | `MOTION_SCRIPT_TEMPLATE`: what a new custom motion script starts as (Shake) |
 | `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers (with Burst); the *Ready-made* recipes come after them; the order in each is the menu's), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
 | `state/motion.ts` | `motionScope()` (ids + range from the scope), `runMotion(id)` (one `edit`, labelled with the script's name; a toast with its note), `previewMotion(id)` (ghosts: `motionPreview`), recent scripts (`velori.ui.motionRecent.v1`), `setMotionValue`, `motionScopeText` |
+| `core/liveScripts.ts` | Live scripts (§ Live scripts): the `'script'` generator, `liveSettings`, `liveKey`, `putLiveResult` / `liveError` / `liveHas`, `setLiveRequester`, `seedLive` |
+| `state/liveScripts.ts` | `keepLive(id)`, the sandbox runner for live scripts (one run at a time each, newest waiting), `liveSettled()` (exports wait), `scriptsChanged()`, `setLiveValue` / `setLiveRange` / `setLiveOff` / `makeLiveEditable` / `removeLive`, `liveOn` |
 | `ui/MotionOverlay.tsx` | `MotionMenu` (the menu), `MotionSettings` (a script's inputs), `MotionPreviewGhosts` (in the artboard, under the scene) |
 | `ui/SettingInputs.tsx` | A script's settings as inputs; shared with the Polish menu (`PolishSettings` uses it) |
 | `ui/Timeline.tsx` (`startTimeLasso`) | The time lasso; `data-row-node` on layer and property rows says which layer a row is |
@@ -319,6 +321,50 @@ motion helpers instead of shape ones.
   with *Moves too* moves, lag behind and swing past, more for each layer down the list, landing
   back on their own over the range's last fifth); `motionCustom.test.ts` runs it, and the
   template, through the real worker source.
+
+## Live scripts
+
+Any motion script, built-in or your own, can be kept on layers as a **generator** (motion plan
+Phase 8, the plan's *custom generators*): open its row in the Motion menu and press **Keep live**.
+It runs once on the Motion tool's scope (as Run does), then stays: whenever what it reads
+changes, it runs again and its tracks are written over the layers' own keys, which stay
+underneath (`driven`, [architecture.md](architecture.md) → Generators). Exports, FoxPack and
+saved files only ever see keys.
+
+- **Generator** `kind: 'script'`, rank 6 (after physics, constraints, springs and bends: it sees
+  what they made). Settings (`LiveSettings`): `script` (id), `name` (for when it is missing),
+  `layers`, `props` (what it wrote when kept; props a later run sets are added), `values`. Its
+  range is the generator's `from` / `to` (the scope's stretch; moved by time edits like any
+  generator). A result's `duration` is ignored (a generator can't lengthen the animation).
+- **What it reads** (`liveKey`): the script's id and code (hashed), range, settings (with
+  defaults), fps, duration, and base / anchor / tracks / geom of its layers and their parents
+  (`layersKey`). Not the drawings inside a group layer (the `box` a script gets): changing only
+  those doesn't run it again.
+- **Built-in scripts** run inside `run`, at once. **Custom scripts** run in the sandbox: `run`
+  asks `state/liveScripts.ts` (`setLiveRequester`) and meanwhile gives the **last result** it
+  has (never the bare keys once it has one), and its `cacheKey` ends in `#waiting<n>` so the
+  runner calls it again when any answer comes. The runner runs one input per live script at a
+  time; while it runs, only the newest waiting input is kept (a drag sends many). Each answer
+  is checked (`cleanMotionResult`), kept (`putLiveResult`, up to 8 inputs per script, so undo
+  and redo find theirs) and written by `refreshGenerators` (no undo step).
+- **Seeding** (`seedLive`): opening a project, undo and redo, and loading or editing scripts
+  take a custom live script's written tracks as the result for the inputs they have, so nothing
+  runs until something changes. (The key is made on `inputView`; when another generator also
+  writes one of its layers the keys differ and it runs once, harmlessly.)
+- **Not runnable here**: the script isn't on this device, or is someone else's and not trusted:
+  the generator is *frozen* (`ready` false): its keys stay exactly as saved; Properties says why;
+  *Make editable* keeps them. Editing, trusting or adding the script runs it again
+  (`scriptsChanged`, from `ui/polishPrefs.ts` when a motion script's code or trust changes).
+- **Errors**: a failed run (or a refused result) keeps the last good result; Properties → Live
+  scripts shows the error and its line.
+- **Exports** wait for runs under way (`liveSettled()` in `ui/ExportDialog.tsx`).
+- **UI**: Motion menu row → *Keep live* (one undo step, *Keep … live*); Properties → **Live
+  scripts** on each of its layers: From / To, the script's settings (`SettingInputs`, each change
+  one undo step), Turn off, Make editable, Edit script, Remove; its timeline bar points there.
+  Tip `liveScript`; the *motion-scripts* lesson's last step mentions it.
+- Tests: `core/liveScripts.test.ts` (a built-in kept live follows key edits, Make editable and
+  Remove; a custom one through the real worker source: no result yet, the last result while
+  waiting, settings, seeding; missing / untrusted scripts frozen; the code check).
 
 ## Motion check
 

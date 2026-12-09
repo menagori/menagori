@@ -5,6 +5,10 @@ import { setSpring, setSpringy } from '../state/springs';
 import { makeSkinEditable, setSkinSoftness, unbindSkin } from '../state/skin';
 import { skinOf, skinSettings } from '../core/skin';
 import { canBeSpringy, springOf, springSettings } from '../core/springs';
+import { liveOn, makeLiveEditable, removeLive, setLiveOff, setLiveRange, setLiveValue } from '../state/liveScripts';
+import { liveError, liveScriptOf, liveSettings } from '../core/liveScripts';
+import { motionValues } from '../core/motionScripts/index';
+import { SettingInputs } from './SettingInputs';
 import { constraintsOn, isThrown, makeConstraintEditable, removeConstraint, setConstraint, setConstraintOff, setThrow } from '../state/constraints';
 import { constraintTarget, holdSettings, lookAtSettings, pinSettings } from '../core/constraints';
 import { bonesOf, ownRotation } from '../core/rig';
@@ -478,6 +482,7 @@ export function PropertiesPanel() {
       {isGroup && <JointSection node={node} />}
       <ConstraintsSection node={node} />
       <SkinSection node={node} />
+      <LiveScriptsSection node={node} />
       {isGroup && !forceOf(physicsOf(project), node.id) && <PouchSection node={node} />}
       <PouchMemberRow node={node} />
       <EffectsList node={node} />
@@ -2032,6 +2037,43 @@ function ConstraintsSection({ node }: { node: SceneNode }) {
               <button type="button" className="btn-chip small" title={g.off ? 'Turn it on again' : 'Keep it, but show the layer\'s own keys'} onClick={() => setConstraintOff(g.id, !g.off)}>{g.off ? 'Turn on' : 'Turn off'}</button>
               <button type="button" className="btn-chip small" title="The motion it makes becomes ordinary keys you can edit; the constraint goes" onClick={() => makeConstraintEditable(g.id)}>Make editable</button>
               <button type="button" className="btn-chip small" title="Remove it: the layer gets its own keys back" onClick={() => removeConstraint(g.id)}>Remove</button>
+            </div>
+          </div>
+        );
+      })}
+    </Sec>
+  );
+}
+
+/** Live scripts on this layer: motion scripts kept on it that run again when its keys change. */
+function LiveScriptsSection({ node }: { node: SceneNode }) {
+  const { project } = useEditor();
+  const list = liveOn(project, node.id);
+  if (!list.length) return null;
+  const info = 'Motion scripts kept on this layer (Motion tool → a script → Keep live). Each one runs again whenever the keys under it change, and writes ordinary keys over yours. Your own keys stay underneath: the timeline shows them.';
+  return (
+    <Sec id="live-scripts" title="Live scripts" summary={list.length === 1 ? liveSettings(list[0]).name : `${list.length}`} info={info}>
+      {list.map((g) => {
+        const s = liveSettings(g), sc = liveScriptOf(g), err = liveError(g.id);
+        const others = s.layers.length - 1;
+        const id = (k: string) => `ls-${k}-${g.id}`;
+        const values = sc ? motionValues(sc, s.values) : {};
+        return (
+          <div key={g.id} className="ph-guide" data-live-script={s.script}>
+            <p className="note" style={{ marginTop: 0 }}><strong>{s.name}</strong>{g.off ? ' (off)' : ''}{others > 0 ? ` · with ${others} more layer${others === 1 ? '' : 's'}` : ''}</p>
+            {!sc && <p className="note">The script isn’t on this device, so its keys stay as they are. Add it in Settings → Motion scripts (same name) or press Make editable.</p>}
+            {sc?.custom && !sc.custom.approved && <p className="note">This script came from someone else: open it in Settings → Motion scripts, read it and press Trust, and it runs again.</p>}
+            {err && <p className="note" role="alert">It failed{err.line ? ` on line ${err.line}` : ''}: {err.error} The last keys it made stay.</p>}
+            <div className="pouch-nums" style={{ marginTop: 4 }}>
+              <PlainNumber id={id('from')} label="From" unit="s" value={Math.round(g.from * 100) / 100} min={0} max={project.duration} step={0.1} onChange={(v) => setLiveRange(g.id, { from: v })} title="Where its stretch of time starts: the motion before stays yours" />
+              <PlainNumber id={id('to')} label="To" unit="s" value={Math.round(g.to * 100) / 100} min={0} max={project.duration} step={0.1} onChange={(v) => setLiveRange(g.id, { to: v })} title="Where its stretch of time ends: the motion after stays yours" />
+            </div>
+            {sc && sc.settings.length > 0 && <div className="polish-row-settings" style={{ marginTop: 8 }}><SettingInputs settings={sc.settings} get={(k) => values[k]} set={(k, v) => setLiveValue(g.id, k, v)} /></div>}
+            <div className="ph-actions">
+              <button type="button" className="btn-chip small" title={g.off ? 'Turn it on again' : 'Keep it, but show the layers’ own keys'} onClick={() => setLiveOff(g.id, !g.off)}>{g.off ? 'Turn on' : 'Turn off'}</button>
+              <button type="button" className="btn-chip small" title="The keys it made become ordinary keys you can edit; the live script goes" onClick={() => makeLiveEditable(g.id)}>Make editable</button>
+              {sc?.custom && <button type="button" className="btn-chip small" title="Open it in the script editor: when you save, it runs again" onClick={() => setUi({ scriptEditor: sc.id })}>Edit script</button>}
+              <button type="button" className="btn-chip small" title="Remove it: the layers get their own keys back" onClick={() => removeLive(g.id)}>Remove</button>
             </div>
           </div>
         );

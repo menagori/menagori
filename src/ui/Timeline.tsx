@@ -500,7 +500,7 @@ export function Timeline() {
         const ks = gp.flatMap((pp) => (shownNode?.tracks[pp] ?? []).filter((k) => k.id.startsWith(`gen-${g.id}`)));
         if (!ks.length) continue;
         const times = ks.map((k) => k.time);
-        bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks, genPlace: g.kind === 'physics' ? 'Physics' : g.kind === 'spring' ? 'Joint' : g.kind === 'skin' ? 'Bends with bones' : 'Constraints' });
+        bars.push({ kind: 'gen', range: [Math.min(...times), Math.max(...times)], label: g.off ? `${g.label} (off)` : g.label, genKeys: ks, genPlace: g.kind === 'physics' ? 'Physics' : g.kind === 'spring' ? 'Joint' : g.kind === 'skin' ? 'Bends with bones' : g.kind === 'script' ? 'Live scripts' : 'Constraints' });
       }
       // A force point: when it acts (a tick per kick).
       const force = forceOf(physicsOf(shownProject), node.id);

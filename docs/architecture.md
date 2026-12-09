@@ -157,16 +157,23 @@ preferences, play state, tablet mode, recent colours, toasts…
 
 ## Generators (`core/generators.ts`)
 
-Stored settings that write keys: physics, pins, look at, hold, springs, skins (plan:
-[plans/physics-and-ik.md](plans/physics-and-ik.md)). Everything stays keyframes:
+Stored settings that write keys: physics, pins, look at, hold, springs, skins, live scripts
+(plans: [plans/physics-and-ik.md](plans/physics-and-ik.md), motion plan Phase 8). Everything
+stays keyframes:
 
 - `Project.generators`: `{ id, kind, label, from, to, settings, off? }`. Built: physics
   (`core/physics/generator.ts`, loaded lazily with planck) the constraints pin / look at / hold
-  (`core/constraints.ts`), springs (`core/springs.ts`) and skins (`core/skin.ts`), all registered
+  (`core/constraints.ts`), springs (`core/springs.ts`), skins (`core/skin.ts`) and live scripts
+  (`core/liveScripts.ts`, [motion-scripts.md](motion-scripts.md) → Live scripts), all registered
   by `state/store.ts`; see [rigging.md](rigging.md). Run order (rank): hold 1, pin 2, look at 3,
-  spring 3.5, physics 4, skin 5. Each kind registers a
+  spring 3.5, physics 4, skin 5, live script 6. Each kind registers a
   `GeneratorImpl` (`rank` = run order between kinds, `writes`, `reads`, `run`, optional
-  `cacheKey` and `remapTimes`).
+  `cacheKey`, `remapTimes` and `ready`).
+- **`run` is synchronous; an answer that comes later** (a custom live script in the sandbox)
+  is handled by the kind: `run` gives the last result it has and asks for a run; `cacheKey`
+  says the result isn't there yet, so the runner calls `run` again once it is; the store's
+  `refreshGenerators(fn?)` runs the generators again without an undo step (and without the
+  Draw view's spreading) when the answer comes.
 - `SceneNode.driven[prop] = { by, input }`: `tracks[prop]` holds the **result** (what every
   renderer, export and FoxPack reads); `input` holds the **user's own keys** under it.
 - **Editing sees the input.** `edit()` calls `toInputView(draft)` (driven tracks show their
@@ -181,10 +188,12 @@ Stored settings that write keys: physics, pins, look at, hold, springs, skins (p
   dropped ones get their input back), then runs each in order (`rank`, then parents first),
   each seeing the tracks as the ones before left them. Results are cached per generator by an
   input key (the generator, and base / anchor / tracks / geom of every layer it reads or writes
-  and their parents).
+  and their parents: `layersKey`).
 - `off` shows the input; `removeGenerator` restores it; `makeEditable` writes the result as
-  plain keys and drops the generator. A kind this build doesn't know (a newer file) is
-  *frozen*: its props are left exactly as they are.
+  plain keys and drops the generator. A kind this build doesn't know (a newer file), or one
+  whose `ready(g)` is false (a live script whose script isn't on this device or isn't trusted),
+  is *frozen*: its props are left exactly as they are (`isFrozen`), and `makeEditable` keeps
+  them as the keys.
 - Copies (`cloneWithNewIds`: duplicate, paste) drop `driven`: generators aren't copied.
 - Time edits move generator ranges with the timeline (`remapGenerators`, called from
   `remapClips`).
