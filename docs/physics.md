@@ -242,8 +242,20 @@ Choreography is found by looking: render a contact sheet of frames (paused `stat
 Measured (planck, 10 s at 240 Hz, everything piling up): 1 body 3 ms, 20 bodies 45 ms, 50
 bodies 176 ms, 200 bodies 0.7 s. The run happens inside `edit()` (one undo step with the
 change); results are cached by `cacheKey`, so edits that don't touch physics cost nothing.
-Arrow drags re-run it on every move; fine for typical scenes (≤ 20 bodies). Not done yet: a
-worker for big piles (the plan's §7), as previews during drags.
+Arrow drags re-run it on every move; fine for typical scenes (≤ 20 bodies).
+
+**Big worlds run in a Web Worker** (`state/physicsWorker.ts`, `physicsWorker.worker.ts`): a world
+whose estimated run (`physicsCost`: seconds / 10 × (2n + 0.015 n²) ms for n bodies, from the
+numbers above) is over `PHYSICS_INLINE_MS` (30) is sent to the worker once the editor has set a
+requester (`setPhysicsRequester`, when the engine loads). Meanwhile `run` gives the last result
+it has (never the bare keys once it has one); its `cacheKey` ends in `#waiting<n>` so the runner
+calls it again when an answer comes (`putPhysicsResult`, a few inputs kept, then
+`refreshGenerators`: no undo step). One run at a time, only the newest waiting input kept (an
+arrow drag sends many). A project opened, or undo / redo, takes its written keys as the result
+for its inputs (the generator's `seed`, via `seedGenerators`), so it doesn't run again until
+something changes. Exports wait for a run under way (`physicsSettled`). Without a requester
+(tests, showcases, Node) everything runs inline. Not done: drawing paths while a drag waits for
+the worker (the last result shows instead).
 
 ## Things to keep true
 

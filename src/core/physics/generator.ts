@@ -48,6 +48,73 @@ const POSE_PROPS: PropName[] = ['x', 'y', 'rotation'];
 const SQUASH_PROPS: PropName[] = ['stretch', 'stretchAngle'];
 const usesStretch = (b: { squash: number; speedStretch: number }) => b.squash > 0 || b.speedStretch > 0;
 
+// ---------- Big worlds run in a worker (state/physicsWorker.ts) ----------
+//
+// A world estimated to take longer than PHYSICS_INLINE_MS runs in a Web Worker when the editor has
+// set a requester: `run` asks for it and meanwhile gives the last result it has; the answer is
+// kept per input (`putPhysicsResult`) and the editor runs the generators again, which find it.
+// Without a requester (tests, the showcases, Node) everything runs inline as before.
+
+/** Worlds estimated to run in less than this (ms) run at once, inside the edit. */
+export const PHYSICS_INLINE_MS = 30;
+
+/**
+ * About how long a world takes to run (ms), from measurements with planck (docs/physics.md →
+ * Performance: 10 s with 20 bodies ≈ 45 ms, 50 ≈ 176 ms, 200 ≈ 0.7 s).
+ */
+export function physicsCost(project: Project, g: Generator): number {
+  const s = physicsSettings(g);
+  const n = s.bodies.filter((b) => !!findNode(project.nodes, b.id)).length;
+  if (!n) return 0;
+  const end = Math.min(g.to, project.duration), seconds = Math.max(0, end - physicsStart(s, end));
+  return (seconds / 10) * (2 * n + 0.015 * n * n);
+}
+
+export interface PhysicsRequest { genId: string; key: string; project: Project; g: Generator }
+let requester: ((r: PhysicsRequest) => void) | null = null;
+/** Who runs big worlds elsewhere (the editor's worker). */
+export function setPhysicsRequester(fn: ((r: PhysicsRequest) => void) | null): void { requester = fn; }
+
+const results = new Map<string, { key: string; out: GenOutput[] }[]>();
+let seq = 0;
+const seqOf = new Map<string, number>();
+const KEEP = 4;
+/** A worker's answer for these inputs (then run the generators again). */
+export function putPhysicsResult(genId: string, key: string, out: GenOutput[]): void {
+  const list = (results.get(genId) ?? []).filter((e) => e.key !== key);
+  list.push({ key, out });
+  if (list.length > KEEP) list.splice(0, list.length - KEEP);
+  results.set(genId, list);
+  seqOf.set(genId, ++seq);
+}
+export const physicsHas = (genId: string, key: string): boolean => !!results.get(genId)?.some((e) => e.key === key);
+const lastOut = (genId: string): GenOutput[] => { const l = results.get(genId); return l?.length ? l[l.length - 1].out : []; };
+/** Forgets the worker's answers (tests). */
+export function clearPhysicsResults(): void { results.clear(); seqOf.clear(); }
+
+/** Runs a world now (the worker calls this too). */
+export function runPhysicsNow(project: Project, g: Generator): GenOutput[] {
+  const runs = simulate(project, g, backend);
+  const out: GenOutput[] = [];
+  for (const r of runs) out.push(...bodyKeys(project, g, r));
+  return out;
+}
+
+const elsewhere = (project: Project, g: Generator) => !!requester && physicsCost(project, g) > PHYSICS_INLINE_MS;
+
+/** What shapes a world's result (its settings, guides, bodies, force points and their parents). */
+function inputKey(project: Project, g: Generator): string {
+  const parts: unknown[] = [g, project.fps, project.duration, (project.guides ?? []).filter((x) => x.solid)];
+  const s = physicsSettings(g);
+  for (const b of [...s.bodies, ...s.forces]) {
+    const n = findNode(project.nodes, b.id);
+    if (!n) continue;
+    parts.push(n);
+    for (let a = parentOf(project.nodes, n.id); a; a = parentOf(project.nodes, a.id)) parts.push([a.id, a.base, a.anchor, a.tracks, a.geom.transform]);
+  }
+  return JSON.stringify(parts);
+}
+
 registerGenerator({
   kind: PHYSICS_KIND,
   rank: 4,
@@ -64,23 +131,32 @@ registerGenerator({
   cacheKey(project, g) {
     // Everything that shapes the result: settings, solid guides, the bodies (and what's inside
     // them: their shape), the force points, and the layers around them (their motion moves the
-    // bodies' keys and the forces).
-    const parts: unknown[] = [g, project.fps, project.duration, (project.guides ?? []).filter((x) => x.solid)];
-    // Force points too: where they are and how they move is part of the result.
-    const s = physicsSettings(g);
-    for (const b of [...s.bodies, ...s.forces]) {
-      const n = findNode(project.nodes, b.id);
-      if (!n) continue;
-      parts.push(n);
-      for (let a = parentOf(project.nodes, n.id); a; a = parentOf(project.nodes, a.id)) parts.push([a.id, a.base, a.anchor, a.tracks, a.geom.transform]);
-    }
-    return JSON.stringify(parts);
+    // bodies' keys and the forces). A big world whose answer isn't back yet says which result
+    // is shown meanwhile, so the next one is picked up when it comes.
+    const key = inputKey(project, g);
+    return elsewhere(project, g) && !physicsHas(g.id, key) ? `${key}#waiting${seqOf.get(g.id) ?? 0}` : key;
   },
   run(project, g) {
-    const runs = simulate(project, g, backend);
+    if (!elsewhere(project, g)) return runPhysicsNow(project, g);
+    const key = inputKey(project, g);
+    const hit = results.get(g.id)?.find((e) => e.key === key);
+    if (hit) return hit.out;
+    // A copy: the project given is the edit's draft, changed after this.
+    requester!({ genId: g.id, key, project: structuredClone(project), g: structuredClone(g) });
+    return lastOut(g.id).filter((o) => !!findNode(project.nodes, o.nodeId));
+  },
+  seed(project, g, view) {
+    // The keys a big world wrote are its result for the inputs they have.
+    if (!elsewhere(view, g)) return;
+    const key = inputKey(view, g);
+    if (physicsHas(g.id, key)) return;
     const out: GenOutput[] = [];
-    for (const r of runs) out.push(...bodyKeys(project, g, r));
-    return out;
+    for (const b of physicsSettings(g).bodies) {
+      const n = findNode(project.nodes, b.id);
+      if (!n || b.start === 'never') continue;
+      for (const prop of [...POSE_PROPS, ...(usesStretch(b) ? SQUASH_PROPS : [])]) out.push({ nodeId: b.id, prop, keys: (n.tracks[prop] ?? []).map((k) => ({ ...k })) });
+    }
+    putPhysicsResult(g.id, key, out);
   },
 });
 

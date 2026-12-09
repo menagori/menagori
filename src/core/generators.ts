@@ -39,11 +39,25 @@ export interface GeneratorImpl {
    * trusted): its props are left exactly as they are, like a kind this build doesn't know.
    */
   ready?(g: Generator): boolean;
+  /**
+   * For a kind whose results can come later (run elsewhere: a sandbox, a worker): take the tracks
+   * it wrote in `project` as its result for the inputs they have (`view`: the project's input
+   * view), so a project opened, or undo and redo, needs no run. See `seedGenerators`.
+   */
+  seed?(project: Project, g: Generator, view: Project): void;
 }
 
 const impls = new Map<string, GeneratorImpl>();
 export function registerGenerator(impl: GeneratorImpl): void { impls.set(impl.kind, impl); }
 export const generatorImpl = (kind: string) => impls.get(kind);
+
+/** Lets every generator that answers later keep the results a project already holds (open, undo, redo). */
+export function seedGenerators(project: Project): void {
+  const gens = (project.generators ?? []).filter((g) => !g.off && impls.get(g.kind)?.seed);
+  if (!gens.length) return;
+  const view = inputView(project);
+  for (const g of gens) impls.get(g.kind)!.seed!(project, g, view);
+}
 
 /** Last results per generator (not saved: after opening a file the first run computes them). */
 const cache = new Map<string, { key: string; out: GenOutput[] }>();

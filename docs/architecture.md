@@ -173,7 +173,10 @@ stays keyframes:
   is handled by the kind: `run` gives the last result it has and asks for a run; `cacheKey`
   says the result isn't there yet, so the runner calls `run` again once it is; the store's
   `refreshGenerators(fn?)` runs the generators again without an undo step (and without the
-  Draw view's spreading) when the answer comes.
+  Draw view's spreading) when the answer comes. Such a kind also has `seed`: opening a project,
+  undo and redo call `seedGenerators`, which hands each the project and its input view so it can
+  take the tracks it wrote as its result for those inputs (nothing runs until something
+  changes). Live scripts (custom) and big physics worlds (a Web Worker) work this way.
 - `SceneNode.driven[prop] = { by, input }`: `tracks[prop]` holds the **result** (what every
   renderer, export and FoxPack reads); `input` holds the **user's own keys** under it.
 - **Editing sees the input.** `edit()` calls `toInputView(draft)` (driven tracks show their

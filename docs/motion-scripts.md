@@ -357,7 +357,7 @@ saved files only ever see keys.
   time; while it runs, only the newest waiting input is kept (a drag sends many). Each answer
   is checked (`cleanMotionResult`), kept (`putLiveResult`, up to 8 inputs per script, so undo
   and redo find theirs) and written by `refreshGenerators` (no undo step).
-- **Seeding** (`seedLive`): opening a project, undo and redo, and loading or editing scripts
+- **Seeding** (`seed`, through `seedGenerators`; `seedLive` is the same): opening a project, undo and redo, and loading or editing scripts
   take a custom live script's written tracks as the result for the inputs they have, so nothing
   runs until something changes. (The key is made on `inputView`; when another generator also
   writes one of its layers the keys differ and it runs once, harmlessly.)

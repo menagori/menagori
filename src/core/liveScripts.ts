@@ -8,7 +8,7 @@
 // it has. When the answer comes, `putLiveResult` keeps it and the editor runs the generators again,
 // which now find it. Results are kept per input (a few per generator), so undo and redo find theirs.
 
-import { layersKey, registerGenerator, inputView } from './generators';
+import { layersKey, registerGenerator, seedGenerators } from './generators';
 import type { GenOutput } from './generators';
 import { layerBoxes } from './contentBox';
 import { motionScript, motionValues } from './motionScripts/index';
@@ -153,6 +153,7 @@ registerGenerator({
   rank: 6,
   writes: (project, g) => liveWrites(liveSettings(g)).filter((w) => !!lookupNode(project.nodes, w.id)).map((w) => ({ nodeId: w.id, prop: w.prop })),
   reads: () => [],
+  seed: (project, g, view) => seed(project, g, view),
   ready: (g) => { const sc = liveScriptOf(g); return !!sc && (!sc.custom || sc.custom.approved); },
   cacheKey: (project, g) => {
     const sc = liveScriptOf(g), key = liveKey(project, g);
@@ -184,20 +185,18 @@ registerGenerator({
 /**
  * Keeps the results a project already holds (opened from a file, or undo / redo): a custom live
  * script's written tracks are the result for the inputs they have, so nothing runs again until
- * something changes.
+ * something changes. (Through `seedGenerators`, which every kind that answers later shares.)
  */
-export function seedLive(project: Project): void {
-  const gens = (project.generators ?? []).filter((g) => g.kind === LIVE_KIND && !g.off && liveScriptOf(g)?.custom);
-  if (!gens.length) return;
-  const view = inputView(project);
-  for (const g of gens) {
-    const key = liveKey(view, g);
-    if (liveHas(g.id, key)) continue;
-    const s = liveSettings(g), set: LiveSet = [];
-    for (const id of s.layers) {
-      const n = lookupNode(project.nodes, id);
-      if (n) for (const prop of s.props) set.push({ id, prop, keys: (n.tracks[prop] ?? []).map((k) => ({ ...k })) });
-    }
-    remember(g.id, { key, set });
+export const seedLive = (project: Project): void => seedGenerators(project);
+
+function seed(project: Project, g: Generator, view: Project): void {
+  if (!liveScriptOf(g)?.custom) return;
+  const key = liveKey(view, g);
+  if (liveHas(g.id, key)) return;
+  const set: LiveSet = [];
+  for (const { id, prop } of liveWrites(liveSettings(g))) {
+    const n = lookupNode(project.nodes, id);
+    if (n) set.push({ id, prop, keys: (n.tracks[prop] ?? []).map((k) => ({ ...k })) });
   }
+  remember(g.id, { key, set });
 }

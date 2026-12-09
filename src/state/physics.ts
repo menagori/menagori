@@ -4,7 +4,7 @@
 import { noteMotionStep } from './motionRecording';
 import { edit, getState, insideGroupOf, setUi, showToast } from './store';
 import { newId } from '../core/ids';
-import { inputView, makeEditable } from '../core/generators';
+import { inputView, makeEditable, seedGenerators } from '../core/generators';
 import { findNode, walk } from '../core/tree';
 import { bodyOf, defaultForce, forceOf, physicsOf } from '../core/physics/settings';
 import type { BodySettings, ForceSettings, PhysicsSettings } from '../core/physics/settings';
@@ -19,7 +19,11 @@ let loaded = false;
 
 /** Loads the physics engine (once). Projects with physics show their saved result until then. */
 export function ensurePhysics(): Promise<void> {
-  loading ??= import('../core/physics/generator').then(() => { loaded = true; });
+  loading ??= Promise.all([import('../core/physics/generator'), import('./physicsWorker')]).then(() => {
+    loaded = true;
+    // Big worlds keep the keys they saved until something they read changes.
+    seedGenerators(getState().project);
+  });
   return loading;
 }
 export const physicsReady = () => loaded;

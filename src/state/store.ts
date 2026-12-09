@@ -7,12 +7,12 @@ import { withCurrentFormat } from '../core/projectFile';
 import { findNode } from '../core/tree';
 import { isStill } from '../core/projectMode';
 import { spreadEdit } from '../core/spreadEdit';
-import { fromInputView, inputView, toInputView } from '../core/generators';
+import { fromInputView, inputView, seedGenerators, toInputView } from '../core/generators';
 // Constraints (pin, look at, hold) and springs are small: registered up front, so a project's never show frozen.
 import '../core/constraints';
 import '../core/springs';
 import '../core/skin';
-import { seedLive } from '../core/liveScripts';
+import '../core/liveScripts';
 import { getImage, putImage } from './imageStore';
 import { saveToLibrary } from './library';
 import { staticSvg } from '../core/svgExport';
@@ -764,7 +764,7 @@ function moveInHistory(dir: -1 | 1, n: number): void {
   let moved = false;
   for (let i = 0; i < n; i++) { if (!stepBy(dir)) break; moved = true; }
   if (!moved) return;
-  seedLive(state.project);
+  seedGenerators(state.project);
   scheduleAutosave();
   emit();
 }
@@ -822,7 +822,7 @@ export function replaceProject(project: Project, projectId: string = makeProject
   past = [];
   future = [];
   rememberCurrentId(projectId);
-  seedLive(project);
+  seedGenerators(project);
   pending = null;
   lastScoped = null;
   state = { ...state, project, projectId, phase: loadPhase(projectId), insideGroup: null, scopeAsk: false, polishLasso: null, polishMenu: false, motionLasso: null, motionMenu: null, motionPreview: null, motionCheck: null, recipeAsk: null, selectedId: null, selectedIds: [], selectedPoints: [], selectedKeys: [], selectedEffect: null, selectedAssistant: null, ...drawingPatch(project, state), time: 0, playing: false, expanded: {}, collapsed: {}, view: { fit: true, zoom: 1, x: 0, y: 0 } };

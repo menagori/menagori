@@ -194,3 +194,45 @@ test('presets: a material or world sets its settings, and is recognised until on
   };
   assert.ok(run('bowling') > run('tennis') + 20, `bowling ${run('bowling')} vs tennis ${run('tennis')}`);
 });
+
+test('a big world runs elsewhere: the last result shows until the answer comes, then it is written; small ones run at once', async () => {
+  const { PHYSICS_INLINE_MS, clearPhysicsResults, physicsCost, putPhysicsResult, runPhysicsNow, setPhysicsRequester } = await import('./generator');
+  const { seedGenerators } = await import('../generators');
+  clearPhysicsResults();
+  const asked: { genId: string; key: string; project: Project; g: Generator }[] = [];
+  setPhysicsRequester((r) => asked.push(r));
+  try {
+    // One ball: small, at once.
+    const b0 = ball(200, 100);
+    const small = physics(proj([b0]), [{ id: b0.id }]);
+    assert.equal(asked.length, 0);
+    assert.ok(at(small, small.nodes[0].id, 2).y > 300, 'fell at once');
+    // Sixty balls over 4 s: estimated over the limit, so asked for.
+    const balls = Array.from({ length: 60 }, (_, i) => ball(40 + (i % 15) * 48, 40 + Math.floor(i / 15) * 48, 18, `b${i}`));
+    const big = physics(proj(balls), balls.map((b) => ({ id: b.id })));
+    assert.ok(physicsCost(big, big.generators![0]) > PHYSICS_INLINE_MS);
+    assert.equal(asked.length, 1);
+    const id = balls[0].id;
+    assert.ok(Math.abs(at(big, id, 2).y - at(big, id, 0).y) < 1e-6, 'no result yet: where it was');
+    const req = asked.shift()!;
+    putPhysicsResult(req.genId, req.key, runPhysicsNow(req.project, req.g));
+    let p = edit(big, () => {});
+    const y0 = at(big, id, 0).y;
+    assert.ok(at(p, id, 2).y > y0 + 150, 'the answer is written');
+    assert.equal(asked.length, 0);
+    // A change: the last result shows meanwhile (not the bare keys).
+    p = edit(p, (d) => { d.guides = [{ id: 'floor', axis: 'y', pos: FLOOR - 50, solid: true }]; });
+    assert.equal(asked.length, 1);
+    assert.ok(at(p, id, 3).y > y0 + 150, 'the old result meanwhile');
+    // Opened again: its keys are its result, so nothing runs.
+    clearPhysicsResults();
+    asked.length = 0;
+    const saved = structuredClone(big);
+    putPhysicsResult(req.genId, req.key, runPhysicsNow(req.project, req.g));
+    const written = edit(saved, () => {});
+    clearPhysicsResults();
+    seedGenerators(written);
+    edit(written, () => {});
+    assert.equal(asked.length, 0, 'seeded: no run');
+  } finally { setPhysicsRequester(null); clearPhysicsResults(); }
+});

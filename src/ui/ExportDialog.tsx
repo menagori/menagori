@@ -1,5 +1,6 @@
 import { flashFindings } from '../core/motionCheck';
 import { liveSettled } from '../state/liveScripts';
+import { physicsReady } from '../state/physics';
 import { PlotWizard } from './PlotWizard';
 import { isStill } from '../core/projectMode';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -126,6 +127,7 @@ export function ExportDialog() {
     try {
       // Live scripts still running get to finish, so the export has their latest keys.
       await liveSettled();
+      if (physicsReady()) await (await import('../state/physicsWorker')).physicsSettled();
       const src = onlySelected && getState().selectedIds.length ? onlyLayers(getState().project, getState().selectedIds) : getState().project;
       const opts = { format, scale: effScale, loop, transparent: canTransparent && transparent, time, quality: quality / 100, columns, precision, names, clean: format === 'svg-still' ? cleanStill : format === 'svg' && cleanAnim };
       const live = getState().project.clips ?? [];
