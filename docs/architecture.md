@@ -91,7 +91,9 @@ write keyframes.
   per layer (`setFillKind` converts every key). Anything that moves an outline must move the
   gradient too: `transformGeometry` maps it (base and keys); the shape builder / combine map it by
   the shape's matrix; Copy style stores it as fractions of the layer's box (`outlineBox`).
-- Files: `core/projectFile.ts` (`parseProject` / `serializeProject`, `.velori.json`). The parser
+- Files: `core/projectFile.ts` (`parseProject` / `serializeProject`, `.velori.json`). *Save*
+  writes compact JSON (`serializeProject(p, false)`; indentation made files about 2.5× bigger);
+  the showcase generators keep one value per line so git diffs of `examples/` stay readable. The parser
   copies top-level fields one by one: **a new top-level field must be added there** (generators
   once went missing this way).
   Old files must keep opening: add defaults when reading rather than changing old data.
@@ -223,8 +225,9 @@ stays keyframes:
   size cap, oldest first). *Restore* is one undo step (`replaceAsStep` in the store) after saving
   the current state as *Before restoring*; *Open as a copy* opens a new project. Deleting a
   project deletes its versions. *Save project file* writes them as an optional `versions` array
-  (plus `versionImages` for images the project itself lacks) unless *Put versions in saved
-  project files* is off (per device); `parseProject` ignores both, `openProjectFile` puts them
+  (plus `versionImages` for images the project itself lacks) unless *Include versions*
+  (Velori menu, under Save; the same switch as *Put versions in saved project files* in the
+  Versions window) is off (per device); `parseProject` ignores both, `openProjectFile` puts them
   back into the library (`versionsFromFile`).
 - Reference images and FoxPack media are stored as blobs (`state/imageStore.ts`, `idb*` helpers).
 - **Renamed from Keyfox**: the app was called Keyfox. Old data still opens: `parseProject`,

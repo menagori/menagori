@@ -725,13 +725,16 @@ function download(filename: string, text: string, type: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Downloads the project as a .velori.json, with its versions unless that is turned off (Versions window). */
+/**
+ * Downloads the project as a .velori.json (compact JSON), with its versions unless that is turned
+ * off (menu → Include versions, or the Versions window).
+ */
 export async function saveProjectFile(): Promise<void> {
   const { project: p, projectId } = getState();
-  let text = serializeProject(p);
+  let text = serializeProject(p, false);
   if (versionsInFile()) {
     const got = await versionsForSave(projectId).catch(() => null);
-    if (got?.versions.length) text = JSON.stringify({ ...p, ...versionsForFile(p, got.versions, got.images) }, null, 2);
+    if (got?.versions.length) text = serializeProject({ ...p, ...versionsForFile(p, got.versions, got.images) }, false);
   }
   download(`${p.name || 'untitled'}${FILE_EXTENSION}`, text, 'application/json');
 }

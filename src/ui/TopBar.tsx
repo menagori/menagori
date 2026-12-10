@@ -2,7 +2,7 @@ import { useShown, useStill } from './viewItems';
 import { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { addAnimation, makeStill, sendToFoxPack, setToolOptions, importSvgFile, newProject, toggleFullscreen, toggleTabletMode, openProjectFile, renameProject, saveProjectFile } from '../state/actions';
 import { canRedo, canUndo, getState, phaseOf, redo, setPhase, setUi, showToast, undo, useEditor } from '../state/store';
-import { saveNamedVersion } from '../state/versions';
+import { saveNamedVersion, setVersionsInFile, versionsInFile } from '../state/versions';
 import { Icon, ICONS } from './Icon';
 import { FOXPACK } from '../features';
 import { useFitOnScreen } from './fitOnScreen';
@@ -137,6 +137,9 @@ function ScopeQuestion() {
   );
 }
 
+/** The items the arrow keys move between in the app menu. */
+const MENU_ITEMS = '[role="menuitem"], [role="menuitemcheckbox"]';
+
 /** Make still asks first: it removes every key, effect and clip (undo brings them back). */
 export function confirmMakeStill() {
   const ok = confirm('Make this a still picture?\n\nThe picture at the playhead stays. Keyframes, effects, clips, physics and motion paths are removed. Undo (⌘Z) brings them back.');
@@ -148,9 +151,12 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
   const still = useStill();
   const left = LESSONS.length - learn.done.length;
   const [open, setOpen] = useState(false);
+  const [withVersions, setWithVersions] = useState(versionsInFile);
   const wrap = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   useFitOnScreen(listRef, open);
+  // The Versions window has the same switch: read it again each time the menu opens.
+  useEffect(() => { if (open) setWithVersions(versionsInFile()); }, [open]);
   useEffect(() => {
     if (!open) return;
     const down = (e: PointerEvent) => { if (onTabletSlider(e)) return; if (!wrap.current?.contains(e.target as Node)) setOpen(false); };
@@ -158,14 +164,14 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('keydown', key, true);
     // Focus the first item so the menu works from the keyboard.
-    wrap.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    wrap.current?.querySelector<HTMLButtonElement>(MENU_ITEMS)?.focus();
     return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true); };
   }, [open]);
   const pick = (fn: () => void) => () => { setOpen(false); fn(); };
   const arrows = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const items = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    const items = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEMS) ?? []);
     const i = items.indexOf(document.activeElement as HTMLButtonElement);
     items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
   };
@@ -199,6 +205,17 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
           <button type="button" role="menuitem" onClick={pick(() => { newProject(false); showToast('New project. The previous one is in Projects.'); })} title="New project (the current one stays in Projects)">New</button>
           <button type="button" role="menuitem" onClick={pick(onOpen)} title="Open a project file">Open…</button>
           <button type="button" role="menuitem" onClick={pick(() => void saveProjectFile())} title="Save project file">Save <kbd>⌘S</kbd></button>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={withVersions}
+            className="menu-check"
+            id="menu-save-versions"
+            onClick={() => { setVersionsInFile(!withVersions); setWithVersions(!withVersions); }}
+            title="Save puts this project's versions in the file, so opening it elsewhere brings them back. Off: a much smaller file with only the project as it is now"
+          >
+            Include versions <span className="menu-check-box" aria-hidden="true">{withVersions ? '✓' : ''}</span>
+          </button>
           <button type="button" role="menuitem" onClick={pick(() => void saveNamedVersion())} title="Save how the project looks now as a named version (kept in this browser)">Save version… <kbd>⌥⌘S</kbd></button>
           <hr />
           {still

@@ -13,8 +13,13 @@ export function withCurrentFormat<T extends { format?: string } | null | undefin
   return p && p.format === LEGACY_FORMAT ? { ...p, format: 'velori' } : p;
 }
 
-export function serializeProject(p: Project): string {
-  return JSON.stringify(p, null, 2);
+/**
+ * A project as file text. `pretty`: one value per line, for files kept in git (the examples), so
+ * a diff shows what changed. Files people download are written compact: indentation alone made
+ * them about 2.5× bigger, and any editor shows them pretty.
+ */
+export function serializeProject(p: object, pretty = true): string {
+  return pretty ? JSON.stringify(p, null, 2) : JSON.stringify(p);
 }
 
 /** Parses a project file and checks the basics. Throws a readable error if it is not a Velori project. */

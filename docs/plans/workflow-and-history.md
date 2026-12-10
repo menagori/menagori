@@ -149,8 +149,8 @@ As built: stores `versions` + `versionMeta` (DB version 5); images are never del
 `images` store, so no use counting was needed. The list is a *Versions* window (menu, ⌥⌘S
 saves a named one, a clock button on each card in Projects; other projects: *Open as a copy*
 only) with the chosen version's picture beside *Now*. The "save dialog" choice is a per-device
-checkbox in the Versions window (*Put versions in saved project files*, on by default); ⌘S
-stays one keystroke. There is no Bake action to hook; restore keeps the project's current name.
+checkbox in the Versions window (*Put versions in saved project files*, on by default), also in
+the Velori menu under Save as *Include versions* (2026-12-10); ⌘S stays one keystroke. There is no Bake action to hook; restore keeps the project's current name.
 Original plan:
 
 

@@ -53,6 +53,9 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .ctx-menu.app-menu-list { position: absolute; top: calc(100% + 6px); left: 0; min-width: 190px; }
 .assist-pick button { min-width: 26px; font-variant-numeric: tabular-nums; }
 .ctx-menu.app-menu-list hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
+.ctx-menu .menu-check { padding-left: 22px; font-size: 12.5px; color: var(--text-2); }
+.menu-check-box { width: 14px; height: 14px; border: 1px solid var(--border); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: var(--accent); flex: none; }
+.menu-check[aria-checked="true"] .menu-check-box { border-color: var(--accent); }
 .name-input { border: 1px solid transparent; background: transparent; border-radius: 6px; padding: 4px 6px; color: var(--text-2); max-width: min(240px, 18vw); box-sizing: content-box; }
 .name-input:hover { border-color: var(--border); }
 .name-input:focus { border-color: var(--accent-line); outline: none; color: var(--text); }
