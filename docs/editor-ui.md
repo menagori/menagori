@@ -184,6 +184,9 @@ limit) stays visible as `.opt-editing` text.
   time-only tools say *animations only* under Draw; Select is always kept). Shown in Settings →
   What the views show (in place of the old tool ticks, between the presets and the section ticks)
   and as the first-run *Your tools* step. Demo mask and clip ids are fixed: one showcase at a time.
+  Every `animateMotion` there sets `calcMode="linear"` (the default, paced, ignores `keyTimes`, so
+  the pointer drifted out of step with what it draws); a pointer that draws a curve moves along
+  that same path (`<Cursor path from to>`), so it stays on the line's tip.
   Demos use `maskUnits="userSpaceOnUse"` (a flat line's box has no height).
 - **Optional Properties sections** (`PanelSection.tsx`): `Sec` with `optional` shows only while
   `inUse` (the layer has a shadow or blur, a mask or is one, a smear, a physics body, a pouch:

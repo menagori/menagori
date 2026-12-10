@@ -8,14 +8,25 @@ import type { ReactNode } from 'react';
 const DUR = '3s';
 const INK = '#44403c', ACCENT = '#ea580c', SOFT = '#fdba74', TINT = '#fed7aa', GUIDE = '#a8a29e';
 
-/** The mouse pointer, moved through `values` ("x,y;x,y…") at `times`. */
-function Cursor({ values, times }: { values: string; times: string }) {
+/**
+ * The mouse pointer, moved through `values` ("x,y;x,y…") at `times`, or along `path` (the same
+ * path a line is drawn on, so the pointer stays on the line's tip) from start to end between
+ * `from` and `to`. calcMode is linear everywhere: animateMotion's default (paced) ignores
+ * keyTimes, and the pointer would drift through the loop out of step with what it draws.
+ */
+function Cursor(props: { values: string; times: string } | { path: string; from: number; to: number }) {
   return (
     <g>
       <path d="M0 0V11.5L3.2 8.6L5.6 13.6L7.6 12.7L5.3 7.8H9.6Z" fill="#1c1917" stroke="#fff" strokeWidth="0.9" strokeLinejoin="round" />
-      <animateMotion dur={DUR} repeatCount="indefinite" values={values} keyTimes={times} />
+      {'path' in props
+        ? <animateMotion dur={DUR} repeatCount="indefinite" calcMode="linear" path={props.path} keyPoints="0;0;1;1" keyTimes={`0;${props.from};${props.to};1`} />
+        : <animateMotion dur={DUR} repeatCount="indefinite" calcMode="linear" values={props.values} keyTimes={props.times} />}
     </g>
   );
+}
+/** Shown only between two moments (0–1 of the loop). */
+function Between({ from, to }: { from: number; to: number }) {
+  return <animate attributeName="opacity" dur={DUR} repeatCount="indefinite" calcMode="discrete" values="0;1;0" keyTimes={`0;${from};${to}`} />;
 }
 /** Draws a path along its length between two moments (0–1 of the loop). */
 function Draw({ from, to }: { from: number; to: number }) {
@@ -27,6 +38,8 @@ function Fade({ from, to, out }: { from: number; to: number; out?: boolean }) {
 }
 const stroke = (w = 3, color = INK) => ({ fill: 'none', stroke: color, strokeWidth: w, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const });
 const drawn = { pathLength: 100, strokeDasharray: 100 };
+const PENCIL_WIGGLE = 'M20 62c6-12 10-2 16-8s9-12 15-6 10 6 16-2 10-10 16-6 8 10 15 4 10-12 16-8 8 6 14 0';
+const HAND_WOBBLE = 'M30 66c10-8 14 2 24-6s12-8 22-10 12-10 22-10 12-6 22-10';
 
 const DEMOS: Record<string, ReactNode> = {
   select: (
@@ -47,35 +60,53 @@ const DEMOS: Record<string, ReactNode> = {
       </polygon>
       {[[40, 28], [92, 72], [40, 72]].map(([x, y]) => <rect key={`${x}${y}`} x={x - 2.5} y={y - 2.5} width="5" height="5" fill="#fff" stroke={INK} />)}
       <rect width="6" height="6" fill={ACCENT}>
-        <animateMotion dur={DUR} repeatCount="indefinite" values="89,25;89,25;123,11;123,11;89,25" keyTimes="0;.2;.6;.85;1" />
+        <animateMotion dur={DUR} repeatCount="indefinite" calcMode="linear" values="89,25;89,25;123,11;123,11;89,25" keyTimes="0;.2;.6;.85;1" />
       </rect>
       <Cursor values="92,28;92,28;126,14;126,14;92,28" times="0;.2;.6;.85;1" />
     </>
   ),
   pen: (
     <>
-      <path d="M24 70C44 14 92 14 108 52L136 30" {...stroke(3)} {...drawn}><Draw from={0.1} to={0.7} /></path>
-      {[[24, 70, 0.1], [108, 52, 0.4], [136, 30, 0.7]].map(([x, y, t]) => (
-        <rect key={x} x={x - 3} y={y - 3} width="6" height="6" fill="#fff" stroke={ACCENT} strokeWidth="1.5"><Fade from={t - 0.02} to={t} /></rect>
+      {/* Click a point; a preview line follows the pointer to the next; click and drag there bends
+          the curve by its handle; the next preview is curved by that handle; click to end. */}
+      <path {...stroke(1.2, GUIDE)} strokeDasharray="3 2" opacity="0">
+        <animate attributeName="d" dur={DUR} repeatCount="indefinite" values="M24 70L24 70;M24 70L24 70;M24 70L108 52;M24 70L108 52" keyTimes="0;.1;.35;1" />
+        <Between from={0.1} to={0.35} />
+      </path>
+      <path {...stroke(1.2, GUIDE)} strokeDasharray="3 2" opacity="0">
+        <animate attributeName="d" dur={DUR} repeatCount="indefinite" values="M108 52C126 70 126 70 126 70;M108 52C126 70 126 70 126 70;M108 52C126 70 136 30 136 30;M108 52C126 70 136 30 136 30" keyTimes="0;.55;.72;1" />
+        <Between from={0.55} to={0.72} />
+      </path>
+      <path {...stroke(3)} opacity="0">
+        <animate attributeName="d" dur={DUR} repeatCount="indefinite" values="M24 70C44 14 108 52 108 52;M24 70C44 14 108 52 108 52;M24 70C44 14 90 34 108 52;M24 70C44 14 90 34 108 52" keyTimes="0;.38;.52;1" />
+        <Between from={0.35} to={1} />
+      </path>
+      <path d="M108 52C126 70 136 30 136 30" {...stroke(3)} opacity="0"><Between from={0.72} to={1} /></path>
+      <path stroke={ACCENT} strokeWidth="1" opacity="0">
+        <animate attributeName="d" dur={DUR} repeatCount="indefinite" values="M108 52L108 52;M108 52L108 52;M90 34L126 70;M90 34L126 70" keyTimes="0;.38;.52;1" />
+        <Between from={0.38} to={0.72} />
+      </path>
+      {[[24, 70, 0.1], [108, 52, 0.35], [136, 30, 0.72]].map(([x, y, t]) => (
+        <rect key={x} x={x - 3} y={y - 3} width="6" height="6" fill="#fff" stroke={ACCENT} strokeWidth="1.5" opacity="0"><Between from={t} to={1} /></rect>
       ))}
-      <path d="M90 34L126 70" stroke={ACCENT} strokeWidth="1" opacity="0"><animate attributeName="opacity" dur={DUR} repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;.4;.45;.65;.7" /></path>
-      <Cursor values="24,70;24,70;108,52;126,70;136,30;136,30" times="0;.1;.4;.55;.7;1" />
+      <Cursor values="24,70;24,70;108,52;108,52;126,70;126,70;136,30;136,30" times="0;.1;.35;.38;.52;.55;.72;1" />
     </>
   ),
   pencil: (
     <>
-      <path d="M20 62c6-12 10-2 16-8s9-12 15-6 10 6 16-2 10-10 16-6 8 10 15 4 10-12 16-8 8 6 14 0" {...stroke(2.5, GUIDE)} {...drawn}>
+      <path d={PENCIL_WIGGLE} {...stroke(2.5, GUIDE)} {...drawn}>
         <Draw from={0.05} to={0.5} /><animate attributeName="opacity" dur={DUR} repeatCount="indefinite" values="1;1;0;0" keyTimes="0;.55;.7;1" />
       </path>
-      <path d="M20 62C50 36 100 66 140 40" {...stroke(3)}><Fade from={0.55} to={0.7} /></path>
-      <Cursor values="20,62;20,62;140,44;140,44" times="0;.05;.5;1" />
+      <path d="M20 62C50 36 96 60 128 36" {...stroke(3)}><Fade from={0.55} to={0.7} /></path>
+      <Cursor path={PENCIL_WIGGLE} from={0.05} to={0.5} />
     </>
   ),
   erase: (
     <>
-      <mask id="demo-erase" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="96"><rect width="160" height="96" fill="#fff" /><rect x="62" y="30" width="0" height="36" fill="#000"><animate attributeName="width" dur={DUR} repeatCount="indefinite" values="0;0;38;38" keyTimes="0;.25;.7;1" /></rect></mask>
+      {/* The cut is the eraser's whole circle (radius 10) swept from 62 to 100. */}
+      <mask id="demo-erase" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="96"><rect width="160" height="96" fill="#fff" /><rect x="52" y="30" width="0" height="36" fill="#000"><animate attributeName="width" dur={DUR} repeatCount="indefinite" values="0;0;20;58;58" keyTimes="0;.25;.25;.7;1" /></rect></mask>
       <path d="M18 48H142" {...stroke(6)} mask="url(#demo-erase)" />
-      <circle r="10" fill="none" stroke={ACCENT} strokeWidth="1.5" strokeDasharray="3 2"><animateMotion dur={DUR} repeatCount="indefinite" values="62,48;62,48;100,48;100,48" keyTimes="0;.25;.7;1" /></circle>
+      <circle r="10" fill="none" stroke={ACCENT} strokeWidth="1.5" strokeDasharray="3 2"><animateMotion dur={DUR} repeatCount="indefinite" calcMode="linear" values="62,48;62,48;100,48;100,48" keyTimes="0;.25;.7;1" /></circle>
       <Cursor values="62,48;62,48;100,48;100,48" times="0;.25;.7;1" />
     </>
   ),
@@ -95,7 +126,7 @@ const DEMOS: Record<string, ReactNode> = {
         <animate attributeName="d" dur={DUR} repeatCount="indefinite" keyTimes="0;.2;.6;.85;1"
           values="M20 46C60 46 100 46 140 46L140 50C100 50 60 50 20 50Z;M20 46C60 46 100 46 140 46L140 50C100 50 60 50 20 50Z;M20 47C60 30 100 30 140 47L140 49C100 66 60 66 20 49Z;M20 47C60 30 100 30 140 47L140 49C100 66 60 66 20 49Z;M20 46C60 46 100 46 140 46L140 50C100 50 60 50 20 50Z" />
       </path>
-      <circle r="3.5" fill="#fff" stroke={ACCENT} strokeWidth="1.5"><animateMotion dur={DUR} repeatCount="indefinite" values="80,46;80,46;80,35;80,35;80,46" keyTimes="0;.2;.6;.85;1" /></circle>
+      <circle r="3.5" fill="#fff" stroke={ACCENT} strokeWidth="1.5"><animateMotion dur={DUR} repeatCount="indefinite" calcMode="linear" values="80,46;80,46;80,35;80,35;80,46" keyTimes="0;.2;.6;.85;1" /></circle>
       <Cursor values="80,46;80,46;80,35;80,35;80,46" times="0;.2;.6;.85;1" />
     </>
   ),
@@ -173,12 +204,13 @@ const DEMOS: Record<string, ReactNode> = {
     <>
       <path d="M22 70C52 6 96 92 138 26" {...stroke(1.5, ACCENT)} strokeDasharray="4 3" />
       <path d="M22 70C52 6 96 92 138 26" {...stroke(4, '#fff')} {...drawn}>
-        <animate attributeName="stroke-dashoffset" dur={DUR} repeatCount="indefinite" values="0;0;100;100" keyTimes="0;.05;.45;1" />
+        {/* A negative offset uncovers it from its start, where the pointer begins. */}
+        <animate attributeName="stroke-dashoffset" dur={DUR} repeatCount="indefinite" values="0;0;-100;-100" keyTimes="0;.05;.45;1" />
       </path>
       <circle r="8" fill={INK}>
         <animateMotion dur={DUR} repeatCount="indefinite" path="M22 70C52 6 96 92 138 26" keyPoints="0;0;1;1" keyTimes="0;.5;.9;1" calcMode="linear" />
       </circle>
-      <g><Fade from={0.45} to={0.5} out /><Cursor values="22,70;22,70;138,26;138,26" times="0;.05;.45;1" /></g>
+      <g><Fade from={0.45} to={0.5} out /><Cursor path="M22 70C52 6 96 92 138 26" from={0.05} to={0.45} /></g>
     </>
   ),
   motiontool: (
@@ -195,9 +227,9 @@ const DEMOS: Record<string, ReactNode> = {
   assistant: (
     <>
       <path d="M14 74L146 22" stroke={GUIDE} strokeWidth="1.2" strokeDasharray="5 3" />
-      <path d="M30 66c10-8 14 2 24-6s12-8 22-10 12-10 22-10 12-6 22-10" {...stroke(1.5, GUIDE)} strokeDasharray="1.5 3" opacity="0.8" />
-      <path d="M30 67.7L130 28.3" {...stroke(3)} {...drawn}><Draw from={0.1} to={0.6} /></path>
-      <Cursor values="30,66;30,66;130,30;130,30" times="0;.1;.6;1" />
+      <path d={HAND_WOBBLE} {...stroke(1.5, GUIDE)} strokeDasharray="1.5 3" opacity="0.8" />
+      <path d="M30.6 67.5L120.8 31.9" {...stroke(3)} {...drawn}><Draw from={0.1} to={0.6} /></path>
+      <Cursor path={HAND_WOBBLE} from={0.1} to={0.6} />
     </>
   ),
   polish: (
@@ -216,7 +248,7 @@ const DEMOS: Record<string, ReactNode> = {
       <circle cx="80" cy="48" r="30" fill={ACCENT} fillOpacity="0.08" stroke={ACCENT} strokeWidth="1.2" strokeDasharray="4 3" />
       <path d="M8 70C36 10 64 88 92 26S134 78 154 34" {...stroke(1.5, GUIDE)} strokeDasharray="1.5 3" />
       <path d="M8 70C36 10 64 88 92 26S134 78 154 34" {...stroke(3)} {...drawn} clipPath="url(#demo-area)"><Draw from={0.1} to={0.7} /></path>
-      <Cursor values="8,70;8,70;154,34;154,34" times="0;.1;.7;1" />
+      <Cursor path="M8 70C36 10 64 88 92 26S134 78 154 34" from={0.1} to={0.7} />
     </>
   ),
 };
