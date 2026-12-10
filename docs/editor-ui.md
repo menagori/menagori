@@ -296,7 +296,10 @@ limit) stays visible as `.opt-editing` text.
   comes from the library's internal face flags: the version is **pinned exactly** (`1.0.4`), and
   `shapeBuilder.test.ts` fails if an upgrade changes them. If the library throws, the bar says it
   could not work the shapes out. Erase, the drawing area, bridges and Grow / shrink still use the
-  polygon arrangement in `core/arrangement.ts` (they cut with lines and offsets).
+  polygon arrangement in `core/arrangement.ts` (they cut with lines and offsets). It compares
+  segments through a uniform grid (`overlappingPairs`, near linear for line art) and traces faces
+  with integer vertex and half-edge ids (half-edge `2·e` is edge e forwards, `2·e + 1` backwards);
+  `cutLines` / `edgeRegions` give the Fill tool its areas with holes and the lines each runs along.
 - **Grow / shrink** (`ui/GrowPanel.tsx`, opened by `openGrow()` from the `#grow-shrink` chip in
   Properties → Shape or the right-click menu; `EditorState.growOpen` is where it shows). Every
   change calls `growPreview(opts)` (`state/actions.ts`): the first call is `beginGesture()`, each

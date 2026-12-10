@@ -61,7 +61,23 @@ function reachSegments(line: Vec[], touch: number): { a: Vec; s: Vec }[] {
  * Echoes, masks themselves and text are left out.
  */
 export function sceneLines(project: Project, t: number, skipId: string | null): Vec[][] {
-  const out: Vec[][] = [];
+  return sceneLinesWithIds(project, t, skipId).map((l) => l.pts);
+}
+
+/** A layer's outline or line on the artboard (see sceneLines). */
+export interface SceneLine {
+  /** The polyline; a closed one repeats its first point at the end. */
+  pts: Vec[];
+  closed: boolean;
+  /** The layer has a fill (an open line with a fill is filled as if closed). */
+  filled: boolean;
+  /** The layer's id. */
+  id: string;
+}
+
+/** sceneLines, each with its layer, whether it is closed and whether the layer is filled. */
+export function sceneLinesWithIds(project: Project, t: number, skipId: string | null): SceneLine[] {
+  const out: SceneLine[] = [];
   const collect = (items: DrawItem[], m: Mat2D) => {
     for (const it of items) {
       if (it.kind === 'layer') { if (it.id !== skipId) collect(it.body, mulMat(m, layerMatrix(it))); }
@@ -77,7 +93,7 @@ export function sceneLines(project: Project, t: number, skipId: string | null): 
           if (pl.points.length < 2) continue;
           const pts = pl.points.map((q) => applyMat(m, q));
           if (pl.closed) pts.push(pts[0]);
-          out.push(pts);
+          out.push({ pts, closed: pl.closed, filled, id: it.node.id });
         }
       }
     }
