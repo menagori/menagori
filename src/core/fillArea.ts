@@ -359,7 +359,13 @@ export function fillShape(areas: FillAreas, picked: Iterable<number>, opts: Fill
     }
   }
   const tol = opts.tol ?? 0.25;
-  const parts = rings.map((r) => fitCurves(r, tol, { closed: true })).filter((p) => p.length >= 3);
+  // A small round part can fit to two points (two half circles); fit it closer, else keep the
+  // polygon. A part is never dropped: a lost hole would fill over something the preview left out.
+  const fit = (r: Vec[]): PathPoint[] => {
+    for (const t of [tol, tol / 4]) { const p = fitCurves(r, t, { closed: true }); if (p.length >= 3) return p; }
+    return r.map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }));
+  };
+  const parts = rings.filter((r) => r.length >= 3).map(fit);
   if (!parts.length) return null;
   return {
     rings,

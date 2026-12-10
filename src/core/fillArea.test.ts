@@ -96,6 +96,19 @@ test('a click inside a small circle fills the circle; a stroke from outside into
   near(areaOf(s.rings), 10000, 1);
 });
 
+test('small round holes are never lost (a circle can fit to two points)', () => {
+  // Same-size circles that only differ in where their outline starts: each must stay a hole.
+  for (let k = 0; k < 12; k++) {
+    const c = circle('c', 150, 150, 6, 48);
+    const turn = k * 4;
+    const ring = { ...c, pts: [...c.pts.slice(turn), ...c.pts.slice(0, turn)] };
+    const areas = buildFillAreas([box('b', 0, 0, 300, 300), ring], { gap: 4, skip: 6 / 2, artboard: board });
+    const s = fillShape(areas, [areas.at(V(10, 10))])!;
+    assert.equal(s.parts.length, 2, `start ${turn}: ${s.parts.length} parts`);
+    assert.equal(s.parts.length, s.rings.length);
+  }
+});
+
 test('rings inside rings give holes', () => {
   const areas = buildFillAreas([box('o', 0, 0, 100, 100), box('i', 30, 30, 70, 70)], { gap: 4, skip: 6, artboard: board });
   const s = fillShape(areas, [areas.at(V(10, 10))], { tuck: 0 })!;

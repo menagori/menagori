@@ -84,9 +84,26 @@ export function bucketFillAt(p: Vec): string | null {
   return null;
 }
 
-/** The shape the picked areas make (for the preview and for makeFill). */
+// Shapes already made from these areas (the hover preview shows the real result; makeFill then
+// reuses it), per scene.
+let shapes: { scene: FillScene; byKey: Map<string, FillShape | null> } | null = null;
+
+/** The shape the picked areas make (for the preview and for makeFill), kept per scene. */
 export function fillShapeOf(picked: Iterable<number>): FillShape | null {
-  return fillShape(fillSceneNow().areas, picked);
+  const scene = fillSceneNow();
+  if (shapes?.scene !== scene) shapes = { scene, byKey: new Map() };
+  const key = [...new Set(picked)].sort((a, b) => a - b).join(',');
+  if (!shapes.byKey.has(key)) {
+    if (shapes.byKey.size > 40) shapes.byKey.clear();
+    shapes.byKey.set(key, fillShape(scene.areas, key ? key.split(',').map(Number) : []));
+  }
+  return shapes.byKey.get(key)!;
+}
+
+/** The shape for these areas if it was already made, else undefined (does not make it). */
+export function fillShapeIfReady(picked: number[]): FillShape | null | undefined {
+  const key = [...new Set(picked)].sort((a, b) => a - b).join(',');
+  return shapes?.scene === fillSceneNow() ? shapes.byKey.get(key) : undefined;
 }
 
 /**

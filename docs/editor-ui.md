@@ -243,7 +243,9 @@ lines say where the edges are. Plan and decisions: [plans/fill-tool](plans/fill-
   dragging only look areas up (`at`, and `along` between pointer samples, so a fast drag doesn't
   jump over a narrow area).
 - **Overlay** (`ui/FillOverlay.tsx`, `.fill-layer` over the canvas, bucket cursor): hover tints
-  the area under the pointer in the tool's colour (the raw area rings, `evenodd`), with an orange
+  the area under the pointer in the tool's colour: the raw area rings (`evenodd`) at once, then,
+  after the pointer rests 60 ms on it, **the exact shape a click makes** (`fillShapeOf`, kept per
+  scene and reused by `makeFill`, so the preview and the result can't differ), with an orange
   mark on each gap bridge near it; *Reaches the edge. Too much? Make Close gaps bigger.* when the
   area runs along the artboard's edge. A drag adds every area it passes through and shows the
   stroke dashed; Esc drops it. On letting go `makeFill(picked)`: `fillShape` (merged, tucked

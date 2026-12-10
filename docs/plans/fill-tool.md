@@ -15,8 +15,15 @@ recolour, ⌥-click colour, the lesson *Fill* (after *Pencil and grid*) and its 
 - **Recolour finds the fill geometrically** (the topmost filled layer whose outline holds the
   point) rather than from the screen, so it works in big groups drawn as pictures too; a filled
   layer above the fill there wins, and then a click makes a new fill instead.
-- **The preview draws the raw areas** (polygons, `evenodd`), not the fitted curves: merging and
-  fitting run once, on letting go.
+- **The hover preview shows the exact result** (after a 60 ms rest; the raw areas before that
+  and while dragging). At first it drew only the raw areas, and a fill could differ from it
+  unseen: making the shape of a whole tree with 40 holes takes 65–110 ms, too slow per pointer
+  move, so it is made once per area and kept (`fillShapeOf`).
+- **A hole was lost when its circle fitted to two points** (found by the owner: one ornament
+  of several of the same size was filled over). A small round part can fit to two points (two
+  half circles), and `fillShape` dropped parts under three points. Which circles did depended
+  on where their outline started: 53 of 225 test circles. Now such a part is fitted closer
+  (tolerance / 4), else kept as a fine polygon, and never dropped.
 - **Pen upper button = Hold as Alt** with Fill, so a tap with it held takes a colour.
 - Checked in a browser: click with a 3 px gap and a dot inside, a drag across three areas into a
   group, recolour, undo, ⌥-click, the edge hint, a fill inside a group's ring landing in that

@@ -7,13 +7,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Vec } from '../core/types';
 import { setToolOptions } from '../state/actions';
-import { bucketFillAt, fillColorOf, fillSceneNow, makeFill, recolourFill } from '../state/fill';
+import { bucketFillAt, fillColorOf, fillSceneNow, fillShapeIfReady, fillShapeOf, makeFill, recolourFill } from '../state/fill';
 import { getState, showToast, useEditor } from '../state/store';
 import { canvasSampler } from './canvasPick';
 import { artboardEl } from './measure';
 
 /** A press that moves less than this (screen px) is a click. */
 const CLICK_SLOP = 4;
+/** How long the pointer rests on an area before the preview shows the exact shape a click makes (ms). */
+const EXACT_AFTER_MS = 60;
 
 interface Stroke { picked: number[]; pts: Vec[]; startClient: Vec; moved: boolean }
 
@@ -32,6 +34,7 @@ export function FillOverlay() {
   const [hover, setHover] = useState<{ at: Vec; index: number } | null>(null);
   const [stroke, setStroke] = useState<Stroke | null>(null);
   const [, setTick] = useState(0);
+  const [, setExactTick] = useState(0);
   const strokeRef = useRef<Stroke | null>(null);
   const last = useRef<Vec | null>(null);
   const layerRef = useRef<HTMLDivElement>(null);
@@ -57,6 +60,13 @@ export function FillOverlay() {
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [tool]);
+  // Resting on an area: make the exact shape a click would make, so the preview shows it.
+  const hoverIndex = hover?.index ?? -1;
+  useEffect(() => {
+    if (tool !== 'fill' || hoverIndex < 0 || stroke || fillShapeIfReady([hoverIndex]) !== undefined) return;
+    const timer = window.setTimeout(() => { fillShapeOf([hoverIndex]); setExactTick((t) => t + 1); }, EXACT_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [tool, hoverIndex, stroke, project, time, toolOptions.fillGap, toolOptions.fillSkip, insideGroup]);
   useEffect(() => {
     const on = () => setTick((t) => t + 1);
     window.addEventListener('resize', on);
@@ -124,6 +134,8 @@ export function FillOverlay() {
   const shown = stroke ? stroke.picked : hover && hover.index >= 0 ? [hover.index] : [];
   const regions = shown.map((i) => scene.areas.regions[i]).filter(Boolean);
   const color = fillColorOf(getState());
+  // The exact shape a click makes, once it is ready (the raw areas until then, and while dragging).
+  const exact = !stroke && shown.length === 1 ? fillShapeIfReady(shown) ?? null : null;
   // Gap marks near what is shown.
   const near = (b: { a: Vec; b: Vec }) => regions.some((r) => {
     const x = (b.a.x + b.b.x) / 2, y = (b.a.y + b.b.y) / 2;
@@ -150,7 +162,8 @@ export function FillOverlay() {
       <svg className="fill-svg" aria-hidden="true">
         {m && (
           <g transform={m}>
-            {regions.length > 0 && <path className="fill-area" d={regions.map((r) => ringsD(r.rings)).join('')} fill={color} fillRule="evenodd" vectorEffect="non-scaling-stroke" />}
+            {exact ? <path className="fill-area" d={exact.d} fill={color} vectorEffect="non-scaling-stroke" />
+              : regions.length > 0 && <path className="fill-area" d={regions.map((r) => ringsD(r.rings)).join('')} fill={color} fillRule="evenodd" vectorEffect="non-scaling-stroke" />}
             {bridges.map((b, i) => <line key={i} className="fill-gap" x1={b.a.x} y1={b.a.y} x2={b.b.x} y2={b.b.y} vectorEffect="non-scaling-stroke" />)}
           </g>
         )}
