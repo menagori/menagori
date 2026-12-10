@@ -44,6 +44,7 @@ import { COMBINE_LABELS, builderLayers, combineSelection } from './builder';
 import { keepOnScreen } from './fitOnScreen';
 import { setDrawArea, setMirror } from '../state/actions';
 import { ColorInput } from './ColorInput';
+import { FILL_GAP, FILL_SKIP, fillColorOf } from '../state/fill';
 import { WidthProfileEditor } from './WidthProfileEditor';
 import { FOXPACK } from '../features';
 import type { CombineOp } from '../core/combine';
@@ -79,6 +80,7 @@ export const TOOLS: ToolDef[] = [
   { id: 'extend', label: 'Extend / Shorten', key: 'A', icon: ICONS.toolExtend, modeOf: 'direct', tip: 'Grow or cut back the end of a line' },
   { id: 'pencil', label: 'Pencil', key: 'N', icon: ICONS.toolPencil, tip: 'Draw freehand; it smooths as you go' },
   { id: 'erase', label: 'Erase', key: 'E', icon: ICONS.eraser, tip: 'Rub out parts of lines and shapes' },
+  { id: 'fill', label: 'Fill', key: 'B', icon: ICONS.toolFill, tip: 'Paint over areas to colour them in' },
   { id: 'width', label: 'Width', key: 'W', icon: ICONS.toolWidth, tip: 'Make a line thicker or thinner along its length' },
   { id: 'shape', label: 'Shapes', key: 'R', icon: ICONS.shapeRect, tip: 'Rectangles, circles, stars, arrows…' },
   { id: 'text', label: 'Text', key: 'T', icon: ICONS.text, tip: 'Type words on the canvas' },
@@ -419,7 +421,7 @@ function LineWidthOption({ width }: { width: number }) {
 
 /** Floating bar above the canvas with the active tool's settings. */
 export function ToolOptionsBar() {
-  const { tool, toolOptions: o, selectedId, selectedIds, selectedPoints, project, time, canvasPrefs, selectedAssistant } = useEditor();
+  const { tool, toolOptions: o, selectedId, selectedIds, selectedPoints, project, time, canvasPrefs, selectedAssistant, recentColors } = useEditor();
   const { recent: polishRecent } = usePolishPrefs();
   const node = selectedId ? lookupNode(project.nodes, selectedId) : null;
   /** Pencil: the selected drawing, which new strokes continue or redraw until it is finished. */
@@ -616,6 +618,26 @@ export function ToolOptionsBar() {
           <AreaChip />
           <NumberOption label="Size" value={o.eraseSize ?? 20} min={2} max={200} onChange={(v) => setToolOptions({ eraseSize: Math.round(v) })} suffix="px" title="How wide the eraser is on the screen (pressing harder with a pen makes it bigger)" />
           <Hint>Drag over anything to rub it out: lines lose the part you went over, filled shapes get it cut out (they can split in two or get a hole) · One undo step per stroke · Locked and hidden layers are left alone</Hint>
+        </>
+      );
+      break;
+    }
+    case 'fill': {
+      const color = fillColorOf(getState());
+      const recent = recentColors.filter((c) => c !== color.toLowerCase()).slice(0, 6);
+      body = (
+        <>
+          <span className="opt fill-colors">
+            <ColorInput label="Fill colour" value={color} onChange={(c) => setToolOptions({ fillToolColor: c })} />
+            {recent.map((c) => (
+              <button key={c} type="button" className="swatch fill-recent" style={{ background: c }} title={`Fill with ${c}`} aria-label={`Fill colour ${c}`} onClick={() => setToolOptions({ fillToolColor: c })} />
+            ))}
+          </span>
+          <NumberOption label="Close gaps" value={o.fillGap ?? FILL_GAP} min={0} max={20} step={0.5} onChange={(v) => setToolOptions({ fillGap: v })} suffix="px"
+            title="Lines that almost meet count as closed if the gap is this small or smaller. 0: only lines that really touch." />
+          <NumberOption label="Skip small bits" value={o.fillSkip ?? FILL_SKIP} min={0} max={50} onChange={(v) => setToolOptions({ fillSkip: Math.round(v) })} suffix="px"
+            title="Little shapes inside the area up to this size are filled over instead of cut out. 0: every shape inside makes a hole." />
+          <Hint>Click inside lines to colour the area, or paint across several to fill them as one shape · The fill goes under its lines · Click a fill to recolour it · ⌥-click takes a colour from the canvas</Hint>
         </>
       );
       break;

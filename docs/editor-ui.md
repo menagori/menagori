@@ -216,6 +216,7 @@ limit) stays visible as `.opt-editing` text.
 | A again | Extend / Shorten (a mode of Point select; A in Point select switches to it and back, `App.tsx`, key repeat ignored: `TOOLS` entry with `modeOf: 'direct'`, no toolbar button; `PointMode` in both bars switches; its visibility follows Point select through `toolKey`): click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
 | N | Pencil (smooth curves, points with radius, Lines & arcs, snap to grid, pressure, close within). See *Pencil* below | `core/curveFit.ts`, `core/lineArcFit.ts`, `core/pathPoints.pencilToPath` / `gridPath` |
 | E | Erase (`tool: 'erase'`), see *Erase and Mirror* below | `Canvas.tsx`, `core/erase.ts` |
+| B | Fill (`tool: 'fill'`): a paint bucket that works like a brush, see *Fill* below. Its overlay takes the pointer (`Canvas` returns early) | `FillOverlay.tsx`, `state/fill.ts`, `core/fillArea.ts` |
 | I | Style: an eyedropper for looks, see *Copy / Paste style* below | `Canvas.tsx` (`tool === 'style'`), `styleFromLayer` in `state/actions.ts` |
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
 | R | Shapes (rect, ellipse, polygon, star, line, arrow, Velori logo) | `core/shapes.ts` |
@@ -229,6 +230,38 @@ limit) stays visible as `.opt-editing` text.
 | ⇧N | Motion pencil (`tool: 'motion'`, Animate view only: `TIME_ONLY_TOOLS`; read in `App.tsx` before the plain letters): draw the path the selected layers follow, with the drawn timing. Its own layer takes the pointer (`Canvas` returns early); the motion path of a single selected layer shows (not draggable) so the result is seen at once. See [animation-features](animation-features.md) → Motion pencil | `MotionSketchOverlay.tsx`, `core/motionSketch.ts` |
 | ⇧Q | Motion tool (`tool: 'motiontool'`, Animate view only): the time lasso in the timeline (`startTimeLasso` in `Timeline.tsx`), the Motion menu and its ghost preview; a canvas click only selects (for *Selection*). See [motion-scripts](motion-scripts.md) | `MotionOverlay.tsx`, `state/motion.ts`, `core/motionScripts/` |
 | K | Drawing assistants (ruler, parallel, circle, concentric, vanishing point), see below | `AssistantsLayer.tsx`, `core/assistants.ts` |
+
+## Fill (B)
+
+A paint bucket that works like a brush (like a colorize mask): the stroke says which areas, the
+lines say where the edges are. Plan and decisions: [plans/fill-tool](plans/fill-tool.md).
+
+- **Areas** (`state/fill.ts` → `fillSceneNow()`): `sceneLinesWithIds` at the playhead (only
+  layers inside the entered group, if any), minus fills the tool made (`bucketFill`: they are
+  fills, not borders), through `buildFillAreas` (`core/fillArea.ts`) with the artboard edge as a
+  line. Cached per project object, time, group, *Close gaps* and *Skip small bits*; hovering and
+  dragging only look areas up (`at`, and `along` between pointer samples, so a fast drag doesn't
+  jump over a narrow area).
+- **Overlay** (`ui/FillOverlay.tsx`, `.fill-layer` over the canvas, bucket cursor): hover tints
+  the area under the pointer in the tool's colour (the raw area rings, `evenodd`), with an orange
+  mark on each gap bridge near it; *Reaches the edge. Too much? Make Close gaps bigger.* when the
+  area runs along the artboard's edge. A drag adds every area it passes through and shows the
+  stroke dashed; Esc drops it. On letting go `makeFill(picked)`: `fillShape` (merged, tucked
+  0.5 px, curves fitted) becomes one path layer named *Fill* (`bucketFill: true`, fill = the
+  tool's colour, no stroke; one part → points, several → `geom.d`), placed by `fillPlacement`
+  (deepest group of its lines, just below the lowest of them; `placeInside` for the group's
+  coordinates). One undo step labelled *Fill*; the colour goes into the recent colours.
+- **Click on a fill the tool made** (a press that moves under 4 screen px, and the topmost filled
+  layer there is a `bucketFill`, `bucketFillAt`): `recolourFill` gives it the tool's colour (any
+  fill keys are dropped). **⌥-click** samples the drawing under the pointer (`canvasSampler`)
+  into `toolOptions.fillToolColor`. With a pen, the upper button is *Hold as Alt* for Fill by
+  default (`DEFAULT_PEN_BUTTONS.tools.fill`).
+- **Bar**: `ColorInput` (`fillToolColor`, else the project's fill colour) and up to 6 recent
+  colours as round swatches (`recentColors` without the current one), **Close gaps**
+  (`fillGap`, 0–20, default 4) and **Skip small bits** (`fillSkip`, 0–50, default 6), both
+  artboard px; session settings like the Eraser's size.
+- Nothing new to render: the fill is an ordinary path layer. It is a still shape (no keys); it
+  moves with its lines because it is in their group.
 
 ## Select tool bar, selection and style
 

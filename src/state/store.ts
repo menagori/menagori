@@ -32,7 +32,7 @@ import { cleanDrawing } from '../core/projectFile';
 import { copyLayers, shareUnchanged } from '../core/share';
 
 export type TimeUnit = 'seconds' | 'frames';
-export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area' | 'motion' | 'motiontool'
+export type ToolId = 'select' | 'direct' | 'pen' | 'extend' | 'pencil' | 'erase' | 'fill' | 'width' | 'shape' | 'text' | 'builder' | 'style' | 'assistant' | 'lowpoly' | 'pose' | 'polish' | 'area' | 'motion' | 'motiontool'
   /** Polish tools: a script or recipe as a tool of its own (state/polishTools.ts). */
   | 'ptool1' | 'ptool2' | 'ptool3' | 'ptool4' | 'ptool5';
 
@@ -70,6 +70,12 @@ export interface ToolOptions extends ShapeOptions {
   styleParts?: StylePart[];
   /** Eraser size in screen pixels (its diameter; pen pressure makes it up to 1.5× bigger). */
   eraseSize?: number;
+  /** Fill tool: the colour of new fills (default: the project's fill colour, fillColor). */
+  fillToolColor?: string;
+  /** Fill tool: lines that almost meet, this near (artboard px), count as closed (default 4). */
+  fillGap?: number;
+  /** Fill tool: pieces of lines up to this size (artboard px) inside an area are filled over (default 6). */
+  fillSkip?: number;
   /** Assistant tool: what a drag makes. */
   /** The Assistant tool adds this kind (or the mirror). */
   assistKind: AssistantKind | 'mirror';

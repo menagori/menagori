@@ -3,7 +3,24 @@
 Status: **Phase 1 built** (2026-12-10): `core/fillArea.ts` (`gapBridges`, `buildFillAreas` with
 `at` / `along`, `fillShape`, `fillPlacement`, `fillLinesFromScene`), `cutLines` / `edgeRegions`
 and the segment grid in `core/arrangement.ts`, `sceneLinesWithIds` in `core/extendTrim.ts`, tests
-in `core/fillArea.test.ts`. Phase 2 (the tool) is next.
+in `core/fillArea.test.ts`.
+
+**Phase 2 built** (2026-12-10): the tool (B), `state/fill.ts`, `ui/FillOverlay.tsx`, the bar,
+recolour, ⌥-click colour, the lesson *Fill* (after *Pencil and grid*) and its tip, tool demo,
+⌘K words, view presets (*Simple drawing* keeps it), pen buttons, docs and README. See
+[editor UI](../editor-ui.md) → Fill. Decided while building phase 2:
+
+- **Fills the tool made are not borders** for later fills: their tucked outline (0.5 px past
+  the line's middle) would cut slivers between it and the line.
+- **Recolour finds the fill geometrically** (the topmost filled layer whose outline holds the
+  point) rather than from the screen, so it works in big groups drawn as pictures too; a filled
+  layer above the fill there wins, and then a click makes a new fill instead.
+- **The preview draws the raw areas** (polygons, `evenodd`), not the fitted curves: merging and
+  fitting run once, on letting go.
+- **Pen upper button = Hold as Alt** with Fill, so a tap with it held takes a colour.
+- Checked in a browser: click with a 3 px gap and a dot inside, a drag across three areas into a
+  group, recolour, undo, ⌥-click, the edge hint, a fill inside a group's ring landing in that
+  group below the ring, and the lesson end to end.
 
 Found while building phase 1:
 

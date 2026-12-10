@@ -93,6 +93,7 @@ export const DEFAULT_PEN_BUTTONS: PenButtonMap = {
     pencil: { eraser: 'erase' },
     pen: { eraser: 'erase' },
     erase: { eraser: 'erase' },
+    fill: { upperClick: 'holdAlt' },
   },
   stroke: { upper: 'takeBack', lower: 'corner' },
 };

@@ -19,7 +19,7 @@ file when the lesson system changes. (Index: [CLAUDE.md](../CLAUDE.md).)
   the tool showcase, then it offers basics).
 
 Current lessons, in order: basics, transform, tweens, views, motion, effects, timeline, graph, pen,
-pencil, assistants, extend, area, polish, plotting, strokes, gradients, text, width, morph, masks, builder, align, groups, layout, export, tablet,
+pencil, fill, assistants, extend, area, polish, plotting, strokes, gradients, text, width, morph, masks, builder, align, groups, layout, export, tablet,
 smears, timing, clips, joints, lowpoly, pouch, physics, rigging, pose, constraints, springy, bones.
 
 ## When to update (required)

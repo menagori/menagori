@@ -79,6 +79,16 @@ const DEMOS: Record<string, ReactNode> = {
       <Cursor values="62,48;62,48;100,48;100,48" times="0;.25;.7;1" />
     </>
   ),
+  fill: (
+    <>
+      {/* A click fills one area, then a drag across the other two fills them as one shape. */}
+      <rect x="22" y="22" width="38" height="52" fill={SOFT} opacity="0"><animate attributeName="opacity" dur={DUR} repeatCount="indefinite" values="0;0;1;1" keyTimes="0;.22;.26;1" /></rect>
+      <path d="M60 22H138V74H60Z" fill={ACCENT} opacity="0"><animate attributeName="opacity" dur={DUR} repeatCount="indefinite" values="0;0;1;1" keyTimes="0;.78;.82;1" /></path>
+      <path d="M22 22H138V74H22ZM60 22V74M99 22V71" {...stroke(3)} />
+      <path d="M72 48H128" {...stroke(1.5, GUIDE)} strokeDasharray="3 3" opacity="0"><animate attributeName="opacity" dur={DUR} repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;.45;.5;.78;.82;1" /></path>
+      <Cursor values="40,48;40,48;40,48;72,48;128,48;128,48" times="0;.15;.4;.5;.78;1" />
+    </>
+  ),
   width: (
     <>
       <path fill={INK}>

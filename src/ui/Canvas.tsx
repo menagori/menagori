@@ -13,6 +13,7 @@ import { TextEditOverlay } from './TextEditOverlay';
 import { CircleEditOverlay } from './CircleEditOverlay';
 import { aboveButton, portalEvents, useFitOnScreen } from './fitOnScreen';
 import { ExtendToolOverlay } from './ExtendToolOverlay';
+import { FillOverlay } from './FillOverlay';
 import { LowPolyOverlay } from './LowPolyOverlay';
 import { PouchOverlay } from './PouchOverlay';
 import { ForceOverlay, PhysicsOverlay } from './PhysicsOverlay';
@@ -952,7 +953,7 @@ export function Canvas() {
     // The Low-poly tool takes the pointer in its own layer (LowPolyOverlay).
     if (tool === 'lowpoly') return;
     // So does the Pose tool (PoseOverlay), and the Polish tool (PolishOverlay).
-    if (tool === 'pose' || tool === 'polish' || tool === 'motion' || isPolishTool(tool)) return;
+    if (tool === 'pose' || tool === 'polish' || tool === 'motion' || tool === 'fill' || isPolishTool(tool)) return;
 
     if (tool === 'shape') {
       const a = snapArt(e.clientX, e.clientY, e);
@@ -2171,6 +2172,7 @@ export function Canvas() {
       <TextEditOverlay canvasEl={() => wrapRef.current} />
       <CircleEditOverlay canvasEl={() => wrapRef.current} />
       <ExtendToolOverlay />
+      <FillOverlay />
       <PolishOverlay />
       <LowPolyOverlay canvasEl={() => wrapRef.current} />
       <PouchOverlay />

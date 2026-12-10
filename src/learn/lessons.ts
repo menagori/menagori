@@ -85,6 +85,7 @@ const addedSince = (s: EditorState, from: EditorState) => {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const pathTimes = (n: SceneNode) => (n.tracks.x ?? []).filter((k) => (n.tracks.y ?? []).some((y) => Math.abs(y.time - k.time) < 1e-6)).length;
 const keyCount = (n: SceneNode | undefined) => (n ? Object.values(n.tracks).reduce((t, k) => t + (k?.length ?? 0), 0) : 0);
+const bucketFills = (s: EditorState) => allNodes(s).filter((n) => n.bucketFill).length;
 const drawable = (n: SceneNode) => n.type !== 'group' && n.type !== 'text';
 /** Short "keyboard or pen" wording. */
 const kp = (s: EditorState, keys: string, pen: string) => (s.tabletMode ? pen : keys);
@@ -389,7 +390,7 @@ const LESSON_LIST: Lesson[] = [
     title: 'Pencil and grid',
     summary: 'Sketch freely, or snap to a grid for tidy, regular shapes.',
     minutes: 2,
-    next: 'assistants',
+    next: 'fill',
     steps: [
       { text: (s) => `Pick the **Pencil**${quick(s)}.`, target: tool('pencil'), done: (s) => s.tool === 'pencil' },
       { text: 'Draw a stroke on the artboard. Velori turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
@@ -404,6 +405,21 @@ const LESSON_LIST: Lesson[] = [
       },
       { text: (s) => `Click **Erase** in the bar${s.tabletMode ? ' (or turn the pen round: its eraser end erases)' : ' (or press **E**)'} and drag over a line: the part you went over goes.`, target: (s) => (s.tool === 'erase' ? 'svg.artboard' : '#pencil-erase'), done: (s, c) => s.tool === 'erase' && JSON.stringify(s.project.nodes) !== JSON.stringify(c.start.project.nodes) },
       { text: (s) => `Erase works on filled shapes too: rub across one and it splits, or dab in the middle for a hole. Each stroke is one undo step. Click **Erase** again${s.tabletMode ? '' : ' (or press **N**)'} to draw with the Pencil, then press **Next**.`, target: '.tool-options' },
+    ],
+  },
+  {
+    id: 'fill',
+    title: 'Fill',
+    summary: 'Colour in a drawing: click inside lines, or paint across areas to fill them as one shape.',
+    minutes: 2,
+    next: 'assistants',
+    steps: [
+      { text: (s) => `Draw a loop with the **Pencil**${kp(s, ' (key **N**)', '')}, then a line across it. It does not have to close exactly.`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).filter((n) => !n.bucketFill).length >= 2 },
+      { text: (s) => `Pick **Fill**${quick(s)}${kp(s, ' (key **B**)', '')}.`, target: tool('fill'), done: (s) => s.tool === 'fill' },
+      { text: 'Move over your drawing: the area under the pointer lights up. Click inside one part of the loop: it fills, right up to the lines. The fill goes under the lines, so they stay on top.', target: 'svg.artboard', done: (s, c) => bucketFills(s) > bucketFills(c.start) },
+      { text: 'Now press and drag from the other part of the loop out into the space around it: every area the stroke passes through becomes one shape.', target: 'svg.artboard', done: (s, c) => bucketFills(s) > bucketFills(c.start) },
+      { text: 'Pick another colour in the bar (the circles next to it are the colours you used last) and click a fill: it takes the new colour. Alt-click takes a colour from the drawing.', target: '.tool-options', done: (s, c) => allNodes(s).some((n) => n.bucketFill && allNodes(c.start).some((m) => m.id === n.id && m.base.fill !== n.base.fill)) },
+      { text: 'Lines that stop a little short still close an area: **Close gaps** is how short (a small mark shows where). Little shapes inside an area, like a dot for an eye, are filled over up to **Skip small bits**; click inside one to fill just that. Press **Next**.', target: '.tool-options' },
     ],
   },
   {
@@ -966,6 +982,7 @@ export const TIPS: Tip[] = [
   { id: 'recipe', lesson: 'polish', text: 'Your first recipe: it is under My recipes in the Polish menu. Settings… at the foot of the menu renames it, changes its steps or shares it as a file.', when: (s, p) => !!p.polishRecording && !s.polishRecording },
   { id: 'assistant', lesson: 'assistants', text: 'Rulers, circles, parallel lines, concentric circles and vanishing points that Pencil strokes snap to (keys 1–9 pick one). Want a quick tour?', when: (s, p) => s.tool === 'assistant' && p.tool !== 'assistant' },
   { id: 'area', lesson: 'area', text: 'The Drawing area limits the Pencil, Pen, Shapes and Erase to a lasso you draw. A two-minute tour?', when: (s, p) => s.tool === 'area' && p.tool !== 'area' },
+  { id: 'fill', lesson: 'fill', text: 'Fill: click inside lines to colour the area in, or paint across several areas to fill them as one shape. A two-minute tour?', when: (s, p) => s.tool === 'fill' && p.tool !== 'fill' },
   { id: 'extend', lesson: 'extend', text: 'Extend grows a line to the next crossing; Shorten cuts it back (Alt switches). A one-minute tour?', when: (s, p) => s.tool === 'extend' && p.tool !== 'extend' },
   { id: 'builder', lesson: 'builder', text: 'Shape builder joins and cuts overlapping shapes.', when: (s, p) => s.tool === 'builder' && p.tool !== 'builder' },
   { id: 'separate', lesson: 'builder', text: 'This shape is made of several pieces: it resizes and turns as one. Right-click → Separate parts makes each piece its own layer, with points you can edit.', when: (s, p) => s.selectedId !== p.selectedId && severalParts(s) },

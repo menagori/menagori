@@ -54,7 +54,7 @@ interface Command {
 /** Other words people use for a tool. */
 const TOOL_WORDS: Record<string, string> = {
   select: 'move resize rotate arrow pick', direct: 'points nodes anchors handles edit path extend shorten', pen: 'bezier path curves lines',
-  pencil: 'draw freehand sketch brush line', erase: 'eraser rubber remove cut', width: 'thickness stroke taper variable',
+  pencil: 'draw freehand sketch brush line', erase: 'eraser rubber remove cut', fill: 'bucket paint colour color in flood fill area', width: 'thickness stroke taper variable',
   shape: 'rectangle square circle ellipse oval star polygon line arrow', text: 'type words letters font', builder: 'boolean union subtract intersect combine merge',
   style: 'eyedropper copy look colour color', lowpoly: 'triangles mesh polygon', pose: 'rig skeleton bones ik puppet character',
   motion: 'path move animate draw motion', motiontool: 'scripts timing overshoot stagger anticipation smooth recipes', assistant: 'ruler perspective guide mirror symmetry circle vanishing',

@@ -194,6 +194,7 @@ export function App() {
         // In the Pose tool, P pins the selected hand or foot; elsewhere it is the Pen.
         case 'p': case 'P': if (getState().tool === 'pose' && !e.shiftKey) { pinBone(); break; } pickTool('pen'); break;
         case 'e': case 'E': pickTool('erase'); break;
+        case 'b': case 'B': pickTool('fill'); break;
         case 'n': case 'N': pickTool('pencil'); break;
         case 'i': case 'I': pickTool('style'); break;
         case 'r': case 'R': pickTool('shape'); break;

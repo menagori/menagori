@@ -47,8 +47,8 @@ export interface ViewPrefs { preset: PresetId; hidden: Record<ViewName, string[]
 export const toolKey = (id: ToolId) => `tool:${id === 'extend' ? 'direct' : id}`;
 export const secKey = (id: string) => `sec:${id}`;
 
-const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'width', 'shape', 'text', 'builder', 'style', 'assistant', 'lowpoly', 'pose', 'polish', 'area', 'motion', 'motiontool'];
-const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'shape', 'text', 'builder', 'style', 'polish', 'area']);
+const ALL_TOOLS: ToolId[] = ['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'fill', 'width', 'shape', 'text', 'builder', 'style', 'assistant', 'lowpoly', 'pose', 'polish', 'area', 'motion', 'motiontool'];
+const SIMPLE_TOOLS = new Set<ToolId>(['select', 'direct', 'pen', 'extend', 'pencil', 'erase', 'fill', 'shape', 'text', 'builder', 'style', 'polish', 'area']);
 const SIMPLE_SECTIONS = new Set(['text', 'transform', 'shape', 'fill', 'stroke', 'appearance', 'opacity', 'colors', 'p-artboard', 'p-style', 'p-shortcuts']);
 /** Simple animation: what Animate leaves out (specialist tools and sections). */
 const STARTER_HIDDEN_TOOLS: ToolId[] = ['width', 'lowpoly', 'pose', 'assistant', 'area'];

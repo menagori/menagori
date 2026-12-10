@@ -222,6 +222,8 @@ export interface SceneNode {
   smear?: Smear;
   /** Low-poly tool: the fill it gave this face (while the fill is still that, the tool may recolour it). */
   autoFill?: string;
+  /** Fill tool: made by it (a click on it with the tool recolours it; it is not a border for other fills). */
+  bucketFill?: true;
   /** Low-poly tool: a joint cap (drawn behind a part to hide the gap when it turns): not a mesh face. */
   meshRole?: 'cap' | 'part';
   /** Low-poly part: bends at its joint instead of turning (see core/bend.ts). */

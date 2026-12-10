@@ -5,7 +5,7 @@
 
 /** Top bar order of the built-in tools; `polish-tools` is where your own polish tools go (⇧1–⇧5). */
 export const TOOLBAR_ORDER = [
-  'select', 'direct', 'pen', 'pencil', 'shape', 'text', 'erase',
+  'select', 'direct', 'pen', 'pencil', 'shape', 'text', 'erase', 'fill',
   'builder', 'width', 'style', 'lowpoly', 'assistant', 'area', 'polish', 'polish-tools',
   'motion', 'motiontool', 'pose',
 ];
