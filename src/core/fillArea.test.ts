@@ -109,6 +109,78 @@ test('small round holes are never lost (a circle can fit to two points)', () => 
   }
 });
 
+test('two ends facing each other are joined, even with a line a bit nearer (not each to that line)', () => {
+  // An A: its legs' tops stop 10 px apart, with a little stroke 8 px above them.
+  const left = line('l', V(100, 200), V(145, 100));
+  const right = line('r', V(155, 100), V(200, 200));
+  const bit = line('x', V(100, 92), V(200, 92));
+  const b = gapBridges([left, right, bit], 12);
+  const pair = b.find((x) => (near2(x.a, V(145, 100)) && near2(x.b, V(155, 100))) || (near2(x.a, V(155, 100)) && near2(x.b, V(145, 100))));
+  assert.ok(pair, JSON.stringify(b));
+});
+const near2 = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
+
+test('a circle drawn with a small gap closes on itself, however big Close gaps is', () => {
+  const c = circle('c', 150, 150, 7, 48);
+  const open: FillLine = { ...c, closed: false, pts: c.pts.slice(0, 47) }; // a ~1 px gap
+  for (const gap of [4, 12, 20]) {
+    const areas = buildFillAreas([box('b', 0, 0, 300, 300), open], { gap, skip: 0, artboard: board });
+    const s = fillShape(areas, [areas.at(V(10, 10))])!;
+    assert.equal(s.parts.length, 2, `Close gaps ${gap}: the circle is a hole`);
+  }
+  // A short tick does not close on itself.
+  assert.equal(gapBridges([line('t', V(10, 10), V(13, 10))], 4).length, 0);
+});
+
+test('a bay cut off by a bridge goes with the area it opens onto; a hole with a narrow gap does not', () => {
+  // A branch growing from a box's side, its tip 8 px from the side: the wedge between them is a bay.
+  const branch = line('h', V(10, 150), V(18, 90));
+  // A narrow upright (a candy cane) drawn with a hair-thin gap.
+  const cane = line('k', V(200, 100), V(206, 100), V(206, 200), V(200, 200), V(200, 100.5));
+  const areas = buildFillAreas([box('b', 10, 10, 290, 290), branch, cane], { gap: 10, skip: 0, artboard: board });
+  const i = areas.at(V(150, 50));
+  const bay = areas.at(V(12, 120));
+  assert.notEqual(bay, i, 'the bay is an area of its own');
+  assert.ok(areas.expand([i]).includes(bay), 'picking the big area picks the bay');
+  assert.ok(areas.expand([bay]).includes(i), 'and the other way round');
+  const s = fillShape(areas, [i], { tuck: 0 })!;
+  assert.ok(s.rings.some((r) => r.some((p) => p.x === 10 && p.y > 140)), 'the shape covers the bay, down the side to the branch');
+  assert.ok(!areas.bridges.some((b) => b.a.x === 18), 'no gap mark across the bay\'s mouth');
+  // The narrow upright (a candy cane) with a hair-thin gap stays a hole.
+  const cn = areas.at(V(203, 150));
+  assert.notEqual(cn, i);
+  assert.ok(!areas.expand([i]).includes(cn));
+});
+
+test('the fitted outline stays on the area (no curves bulging past the lines)', () => {
+  // A jagged outline (a fir tree's edge): small teeth, long straight runs.
+  const pts: Vec[] = [];
+  for (let k = 0; k <= 40; k++) pts.push(V(20 + k * 6, k % 2 ? 40 : 46), V(23 + k * 6, k % 3 ? 30 : 44));
+  pts.push(V(260, 200), V(20, 200));
+  const areas = buildFillAreas([{ id: 'z', closed: true, pts }], { gap: 4, skip: 0, artboard: board });
+  const r = areas.regions[areas.at(V(140, 150))];
+  const s = fillShape(areas, [areas.at(V(140, 150))], { tuck: 0 })!;
+  const ring = r.rings[0];
+  const segD = (q: Vec, a: Vec, b: Vec) => {
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / l2)) : 0;
+    return Math.hypot(q.x - a.x - dx * t, q.y - a.y - dy * t);
+  };
+  let worst = 0;
+  for (const part of s.parts) for (let k = 0; k < part.length; k++) {
+    const a = part[k], b = part[(k + 1) % part.length];
+    const c1 = a.out ?? a, c2 = b.in ?? b;
+    for (let j = 0; j <= 10; j++) {
+      const t = j / 10, u = 1 - t;
+      const q = V(u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y);
+      let d = Infinity;
+      for (let i = 0; i < ring.length; i++) d = Math.min(d, segD(q, ring[i], ring[(i + 1) % ring.length]));
+      worst = Math.max(worst, d);
+    }
+  }
+  assert.ok(worst <= 0.3, `strays ${worst.toFixed(2)} px from the area`);
+});
+
 test('rings inside rings give holes', () => {
   const areas = buildFillAreas([box('o', 0, 0, 100, 100), box('i', 30, 30, 70, 70)], { gap: 4, skip: 6, artboard: board });
   const s = fillShape(areas, [areas.at(V(10, 10))], { tuck: 0 })!;

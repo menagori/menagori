@@ -30,6 +30,8 @@ export interface CurveFitOptions {
   unit?: number;
   /** A turn sharper than this (radians) becomes a corner. Default 65°. */
   cornerAngle?: number;
+  /** Even out pointer jitter before fitting (default true). False for exact outlines (fills, merged shapes). */
+  smooth?: boolean;
 }
 
 /**
@@ -52,7 +54,7 @@ export function fitCurves(raw: Vec[], tol: number, opts: CurveFitOptions = {}): 
 
   const reach = Math.max(8 * unit, 1.5 * tol);
   const cornerAngle = opts.cornerAngle ?? (65 * Math.PI) / 180;
-  const passes = Math.max(1, Math.min(4, Math.round(tol / unit / 2)));
+  const passes = opts.smooth === false ? 0 : Math.max(1, Math.min(4, Math.round(tol / unit / 2)));
   const curves: Bez[] = [];
 
   if (!closed) {

@@ -24,6 +24,28 @@ recolour, ⌥-click colour, the lesson *Fill* (after *Pencil and grid*) and its 
   half circles), and `fillShape` dropped parts under three points. Which circles did depended
   on where their outline started: 53 of 225 test circles. Now such a part is fitted closer
   (tolerance / 4), else kept as a fine polygon, and never dropped.
+- **Gaps and needles on open lines** (found by the owner on a coloring page: a fir tree drawn
+  with open strokes, hanging branches and open ornaments). Three causes, three fixes:
+  - *Bridges shot past the obvious gap.* The straight-on ray came first, so the two tops of the
+    tree's legs, 10.6 px apart, each bridged to a candy cane 9 px away and left the cane's
+    underside white. Now two open ends within *Close gaps* win unless a line is more than 1.5×
+    nearer (`ENDS_WIN`). A line's own two ends pair up when it is at least 3× longer than the gap
+    between them (`SELF_CLOSE`; before: only when longer than 4 × *Close gaps*, so with *Close
+    gaps* 12 a 14 px ornament drawn with a gap could not close on itself and bridged to a branch).
+  - *Bays.* A branch hanging from the outline with its tip a few px from it gets a bridge, which
+    cuts off the wedge between them as an area of its own: a click on the tree left it white. Now
+    an area closed off only by bridges, no thicker than *Close gaps* (2 · area / perimeter, loose
+    ends left out), whose bridges' total length is at least twice that thickness and with one
+    bigger area across all of them, goes with that area (`FillAreas.expand`: preview, click, drag
+    and `fillShape` all use it; its bridges get no gap mark). A circle or candy cane drawn with a
+    small gap has a narrow mouth for its size and stays a hole. A long slit whose mouth is as wide
+    as the slit is not joined either (it looks just like a candy cane open at one end).
+  - *Needles past the lines.* `fitCurves` is made for pointer strokes: it smooths first and looks
+    for corners over 8 px, so on a jagged outline the curves bulged up to 1.6 px past the polygon,
+    beyond the line's half width (0.875 px for a 1.75 px line), and the fill showed as thin green
+    spikes outside the tips. The outline is now fitted without smoothing (`smooth: false`, new
+    option), with corners at a quarter pixel (`unit: 0.25`) and points every pixel along long
+    sides: it stays within 0.24 px of the polygon, with fewer points (245 instead of 311).
 - **Pen upper button = Hold as Alt** with Fill, so a tap with it held takes a colour.
 - Checked in a browser: click with a 3 px gap and a dot inside, a drag across three areas into a
   group, recolour, undo, ⌥-click, the edge hint, a fill inside a group's ring landing in that
@@ -123,10 +145,14 @@ ids of the layers that bound it), the gap bridges (for the preview) and a lookup
    Curves are flattened at 0.25 artboard px.
 2. **Close gaps.** For every *open end* (first or last point of an open line), in this order of
    preference, the first one within `gap`:
+   - another open end: bridge end to end (two ends that don't quite meet), unless the ray below
+     (or, without one, the nearest line) is more than 1.5× nearer; a line's own other end only
+     when the line is at least 3× longer than the gap (a circle drawn with a gap, not a tick);
    - the line carried on along its last direction (a ray, as Extend casts it) hits another line
      or itself: bridge to that hit (the T junction case, looks the most natural);
-   - another open end: bridge end to end (two ends that don't quite meet);
    - the nearest point on any other line: bridge to it.
+   Bays that a bridge cut off (thin, wide mouth, one area across) go with the area they open
+   onto (`expand`), see the notes at the top.
    An end that already touches something (`Obstacles.touch`) gets no bridge. Each end gets at
    most one. Bridges are extra two-point lines. Near misses between two *closed* outlines (two
    circles 3 px apart) are not bridged (phase 3).
@@ -143,9 +169,10 @@ ids of the layers that bound it), the gap bridges (for the preview) and a lookup
 5. **Pick**: the smallest face that holds the point and not inside one of its holes. A point
    exactly on a line picks nothing (the next sample will). Between two samples, the segment
    from the last one is walked: every face edge it crosses adds the face on the other side.
-6. **Clean outline**: picked faces merged (`mergeRegions`), `simplifyRing`, curves fitted back
-   (`core/curveFit.ts`, tolerance from the flatten step) so round neighbours give a few smooth
-   points, not hundreds of corners, then the 0.5 px grow. Written as path data in the target
+6. **Clean outline**: picked faces merged (`mergeRegions`), `simplifyRing`, the 0.5 px grow,
+   then curves fitted back (`core/curveFit.ts`, 0.25 px, no smoothing, corners at 0.25 px, the
+   ring resampled every pixel) so round neighbours give a few smooth points, not hundreds of
+   corners, and nothing bulges past the lines. Written as path data in the target
    group's coordinates (inverse of its matrix at the playhead).
 
 ### Performance

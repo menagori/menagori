@@ -241,7 +241,9 @@ lines say where the edges are. Plan and decisions: [plans/fill-tool](plans/fill-
   fills, not borders), through `buildFillAreas` (`core/fillArea.ts`) with the artboard edge as a
   line. Cached per project object, time, group, *Close gaps* and *Skip small bits*; hovering and
   dragging only look areas up (`at`, and `along` between pointer samples, so a fast drag doesn't
-  jump over a narrow area).
+  jump over a narrow area). Two open ends that almost meet are bridged to each other before
+  anything else; a thin bay that a bridge cut off (a hanging branch's tip near the outline) goes
+  with the area it opens onto: the preview and the fill take `areas.expand(picked)`.
 - **Overlay** (`ui/FillOverlay.tsx`, `.fill-layer` over the canvas, bucket cursor): hover tints
   the area under the pointer in the tool's colour: the raw area rings (`evenodd`) at once, then,
   after the pointer rests 60 ms on it, **the exact shape a click makes** (`fillShapeOf`, kept per
@@ -249,7 +251,8 @@ lines say where the edges are. Plan and decisions: [plans/fill-tool](plans/fill-
   mark on each gap bridge near it; *Reaches the edge. Too much? Make Close gaps bigger.* when the
   area runs along the artboard's edge. A drag adds every area it passes through and shows the
   stroke dashed; Esc drops it. On letting go `makeFill(picked)`: `fillShape` (merged, tucked
-  0.5 px, curves fitted) becomes one path layer named *Fill* (`bucketFill: true`, fill = the
+  0.5 px, curves fitted without smoothing so they never bulge past the lines) becomes one path
+  layer named *Fill* (`bucketFill: true`, fill = the
   tool's colour, no stroke; one part → points, several → `geom.d`), placed by `fillPlacement`
   (deepest group of its lines, just below the lowest of them; `placeInside` for the group's
   coordinates). One undo step labelled *Fill*; the colour goes into the recent colours.
@@ -443,8 +446,9 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
   with `unit = 1 / zoom`, so the pencil feels the same at any zoom. Before fitting, sharp turns are
   found (`findCorners`: the direction over `reach` before vs after a sample turns more than 65°,
   sharpest in its neighbourhood) and each stretch between them is fitted on its own; a light [1 2 1]
-  smoothing (1–4 passes, more at higher smoothing) removes hand jitter. Nearly straight pieces lose
-  their handles. A loop without corners is one fit with a shared tangent across the seam; a loop
+  smoothing (1–4 passes, more at higher smoothing) removes hand jitter (`smooth: false` skips
+  it for exact outlines, as the Fill tool's). Nearly straight pieces lose their handles. A loop
+  without corners is one fit with a shared tangent across the seam; a loop
   with corners starts at one.
 - The three outputs are icon buttons in the bar (`ICONS.pencilCurves`, `pencilRadius`,
   `pencilLinesArcs`); their names and what they do are in the tooltips (`aria-label` too, for

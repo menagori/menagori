@@ -56,8 +56,13 @@ export interface Bridge { a: Vec; b: Vec }
 
 export interface FillAreas {
   regions: FillRegion[];
-  /** Where gaps were closed (for the preview). */
+  /** Where gaps were closed (for the preview; not the mouths of bays, see expand). */
   bridges: Bridge[];
+  /**
+   * The picked areas with the areas that go with them: a bay (an area closed off only because a
+   * bridge cut across its wide mouth) goes with the area it opens onto, both ways.
+   */
+  expand(picked: Iterable<number>): number[];
   /** The area at a point (a small one wins over the big one around it), or -1. */
   at(p: Vec): number;
   /** The areas the stroke p → q passes through after leaving p (q's own included), in order. */
@@ -70,6 +75,10 @@ const TOUCH = 0.005;
 const OVERSHOOT = 0.05;
 /** The smallest gap closed, even with Close gaps at 0 (rounding in transformed lines). */
 const MIN_GAP = 0.05;
+/** Two open ends win over a line this many times nearer (else the line wins). */
+const ENDS_WIN = 1.5;
+/** A line's own two ends pair up only if it is this many times longer than the gap between them. */
+const SELF_CLOSE = 3;
 
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -124,9 +133,11 @@ function rayHit(o: Vec, d: Vec, len: number, a: Vec, b: Vec): number | null {
 
 /**
  * Bridges for the open ends of lines that stop short of something, at most `gap` away. For each
- * end, the first that works of: the line carried on straight hits a line (a T whose stem stops
- * short); another open end (two ends that don't quite meet); the nearest point of any line. An
- * end that already touches something gets none; each end gets at most one.
+ * end: another open end (two ends that don't quite meet), unless a line is much nearer; else the
+ * line carried on straight hits a line (a T whose stem stops short); else the nearest point of
+ * any line. A line's own two ends pair up when it is long enough to bend round (a circle drawn
+ * with a gap), not when they are its whole length apart (a short tick). An end that already
+ * touches something gets none; each end gets at most one.
  */
 export function gapBridges(lines: FillLine[], gap: number): Bridge[] {
   gap = Math.max(gap, MIN_GAP);
@@ -184,28 +195,32 @@ export function gapBridges(lines: FillLine[], gap: number): Bridge[] {
       if (!best || d < best.d) best = { c, d };
     }
     if (best && best.d <= TOUCH) continue;
-    // 1. Carried on straight.
+    // Carried on straight.
     let hit = Infinity;
     for (const s of near) { const h = rayHit(e.p, e.dir, gap, s.a, s.b); if (h != null && h < hit) hit = h; }
+    // Another open end.
+    let other: End | null = null, od = Infinity;
+    for (const i of endGrid.near(e.p, gap)) {
+      const f = ends[i];
+      if (f === e) continue;
+      const d = dist(f.p, e.p);
+      if (f.line === e.line && lengths[e.line] < SELF_CLOSE * d) continue;
+      if (d <= gap && d < od) { od = d; other = f; }
+    }
+    // 1. Two ends that almost meet, unless a line is much nearer: a gap between two ends is what
+    // Close gaps is for, and shooting past it to some line nearby cuts off a pocket instead.
+    const rival = hit <= gap ? hit : best && best.d <= gap ? best.d : Infinity;
+    if (other && od <= ENDS_WIN * rival) {
+      out.push({ a: e.p, b: other.p });
+      e.done = other.done = true;
+      continue;
+    }
+    // 2. Carried on straight.
     if (hit <= gap) {
       const b = { x: e.p.x + e.dir.x * (hit + OVERSHOOT), y: e.p.y + e.dir.y * (hit + OVERSHOOT) };
       out.push({ a: e.p, b });
       e.done = true;
       landed(b);
-      continue;
-    }
-    // 2. Another open end.
-    let other: End | null = null, od = Infinity;
-    for (const i of endGrid.near(e.p, gap)) {
-      const f = ends[i];
-      if (f === e) continue;
-      if (f.line === e.line && lengths[e.line] <= 2 * ownSkip) continue;
-      const d = dist(f.p, e.p);
-      if (d <= gap && d < od) { od = d; other = f; }
-    }
-    if (other) {
-      out.push({ a: e.p, b: other.p });
-      e.done = other.done = true;
       continue;
     }
     // 3. The nearest point of any line.
@@ -283,6 +298,14 @@ export function buildFillAreas(lines: FillLine[], opts: FillOptions): FillAreas 
   const regions = edgeRegions(big).map((r) => toRegion(r, false));
   const nBig = regions.length;
   const bigAt = (p: Vec) => { for (let i = 0; i < nBig; i++) if (inRegion(regions[i], p)) return i; return -1; };
+  const firstBridge = all.length - bridges.length;
+  const bridgeOf = new Map<string, number>();
+  cut.edges.forEach(([a, b], i) => {
+    if (cut.src[i] < firstBridge) return;
+    bridgeOf.set(`${a.x},${a.y},${b.x},${b.y}`, cut.src[i] - firstBridge);
+    bridgeOf.set(`${b.x},${b.y},${a.x},${a.y}`, cut.src[i] - firstBridge);
+  });
+  const bays = joinBays(regions, bridgeOf, bigAt, Math.max(opts.gap, MIN_GAP));
   for (const r of edgeRegions(small)) {
     const f = toRegion(r, true);
     const p = interiorPoint(f.rings[0], f.rings.slice(1));
@@ -314,7 +337,56 @@ export function buildFillAreas(lines: FillLine[], opts: FillOptions): FillAreas 
     add(1);
     return out;
   };
-  return { regions, bridges, at, along };
+  const group = regions.map((_, i) => (i < nBig ? bays.group[i] : i));
+  const members = new Map<number, number[]>();
+  group.forEach((g, i) => { const l = members.get(g); if (l) l.push(i); else members.set(g, [i]); });
+  const expand = (picked: Iterable<number>) => {
+    const out = new Set<number>();
+    for (const i of picked) if (i >= 0 && i < regions.length) for (const j of members.get(group[i])!) out.add(j);
+    return [...out];
+  };
+  return { regions, bridges: bridges.filter((_, k) => !bays.mouths.has(k)), at, along, expand };
+}
+
+/**
+ * Bays: areas closed off only because a bridge cut across their mouth, no thicker than Close
+ * gaps (thickness: 2 · area / perimeter, loose ends left out), with a mouth at least twice as wide
+ * as that, and one bigger area across all of their bridges. A bay goes with that area (a hook drawn near an outline must not leave a white
+ * sliver behind it), while a hole whose gap is narrow for its size (a circle or a candy cane drawn
+ * with a gap) stays an area of its own. Returns each area's group (the index of the area it goes
+ * with, all the way up) and the bridges that are mouths of bays.
+ */
+function joinBays(regions: FillRegion[], bridgeOf: Map<string, number>, bigAt: (p: Vec) => number, gap: number): { group: number[]; mouths: Set<number> } {
+  const parent = regions.map((_, i) => i);
+  const find = (i: number): number => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const mouths = new Set<number>();
+  regions.forEach((r, i) => {
+    const ring = r.rings[0];
+    // Loose ends run out and back along the same edge: they are not part of the outline.
+    const walked = new Set<string>();
+    for (let k = 0; k < ring.length; k++) { const a = ring[k], b = ring[(k + 1) % ring.length]; walked.add(`${a.x},${a.y},${b.x},${b.y}`); }
+    let perimeter = 0, mouth = 0;
+    const across = new Set<number>(), used = new Set<number>();
+    for (let k = 0; k < ring.length; k++) {
+      const a = ring[k], b = ring[(k + 1) % ring.length];
+      const len = dist(a, b);
+      if (!walked.has(`${b.x},${b.y},${a.x},${a.y}`)) perimeter += len;
+      const bridge = len > 1e-9 ? bridgeOf.get(`${a.x},${a.y},${b.x},${b.y}`) : undefined;
+      if (bridge == null) continue;
+      mouth += len;
+      used.add(bridge);
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const nx = (-(b.y - a.y) / len) * 0.05, ny = ((b.x - a.x) / len) * 0.05;
+      for (const side of [1, -1]) { const j = bigAt({ x: m.x + nx * side, y: m.y + ny * side }); if (j !== i) across.add(j); }
+    }
+    if (across.size !== 1 || !mouth || perimeter <= 0) return;
+    const j = [...across][0];
+    const thick = (2 * r.area) / perimeter;
+    if (j < 0 || regions[j].area <= r.area || thick > gap || mouth < 2 * thick) return;
+    parent[find(i)] = find(j);
+    for (const k of used) mouths.add(k);
+  });
+  return { group: regions.map((_, i) => find(i)), mouths };
 }
 
 // ---------- The shape ----------
@@ -345,7 +417,7 @@ export interface FillShape {
  * already covers it). Null when nothing is picked.
  */
 export function fillShape(areas: FillAreas, picked: Iterable<number>, opts: FillShapeOptions = {}): FillShape | null {
-  const set = new Set([...picked].filter((i) => i >= 0 && i < areas.regions.length));
+  const set = new Set(areas.expand(picked));
   const chosen = [...set].map((i) => areas.regions[i]).filter((r) => !(r.small && set.has(r.within)));
   if (!chosen.length) return null;
   let rings = mergeRegions(chosen.map((r) => ({ rings: r.rings, members: [], area: r.area }))).filter((r) => Math.abs(ringArea(r)) > 1e-6);
@@ -361,8 +433,12 @@ export function fillShape(areas: FillAreas, picked: Iterable<number>, opts: Fill
   const tol = opts.tol ?? 0.25;
   // A small round part can fit to two points (two half circles); fit it closer, else keep the
   // polygon. A part is never dropped: a lost hole would fill over something the preview left out.
+  // The outline is exact (not a pointer stroke): no smoothing, corners as fine as a quarter pixel,
+  // and points every pixel so the fit is checked along long straight sides too (else curves bulge
+  // out between far apart points and show past the lines).
   const fit = (r: Vec[]): PathPoint[] => {
-    for (const t of [tol, tol / 4]) { const p = fitCurves(r, t, { closed: true }); if (p.length >= 3) return p; }
+    const dense = densify(r, 1);
+    for (const t of [tol, tol / 4]) { const p = fitCurves(dense, t, { closed: true, unit: 0.25, smooth: false }); if (p.length >= 3) return p; }
     return r.map((p) => ({ x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100 }));
   };
   const parts = rings.filter((r) => r.length >= 3).map(fit);
@@ -374,6 +450,17 @@ export function fillShape(areas: FillAreas, picked: Iterable<number>, opts: Fill
     ids: [...new Set(chosen.flatMap((r) => r.ids))],
     edge: chosen.some((r) => r.edge),
   };
+}
+
+/** A closed ring with points at most `step` apart. */
+function densify(ring: Vec[], step: number): Vec[] {
+  const out: Vec[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const n = Math.max(1, Math.ceil(dist(a, b) / step));
+    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+  }
+  return out;
 }
 
 // ---------- Where the new layer goes ----------

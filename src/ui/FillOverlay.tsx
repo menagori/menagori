@@ -132,7 +132,8 @@ export function FillOverlay() {
   const m = ctm && box ? `matrix(${ctm.a} ${ctm.b} ${ctm.c} ${ctm.d} ${ctm.e - box.left} ${ctm.f - box.top})` : undefined;
   const scene = fillSceneNow();
   const shown = stroke ? stroke.picked : hover && hover.index >= 0 ? [hover.index] : [];
-  const regions = shown.map((i) => scene.areas.regions[i]).filter(Boolean);
+  // With the bays that go with them (fillShape fills those too).
+  const regions = scene.areas.expand(shown).map((i) => scene.areas.regions[i]);
   const color = fillColorOf(getState());
   // The exact shape a click makes, once it is ready (the raw areas until then, and while dragging).
   const exact = !stroke && shown.length === 1 ? fillShapeIfReady(shown) ?? null : null;
