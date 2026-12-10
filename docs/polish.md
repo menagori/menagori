@@ -420,7 +420,10 @@ recipes. Not offered in the Polish bar's *Script* picker or the plot wizard.
 
 Export → **For a plotter or cutter** (still and animated projects; the frame at the playhead) is a wizard:
 format (plotter SVG / DXF), paper (presets, orientation, margin, fit or actual size: 1 px = 1/96
-inch), pens (one, or one per stroke colour; pen width), filled shapes (hatch / outline / leave
+inch; the drawing **Upright**, **Turn ↻** or **Turn ↺**, a quarter turn on the paper for plotters
+that only take paper one way round, with the size it comes out and a hint when turned would be
+bigger), pens (one, or one per stroke colour; pen width; with a pen per colour, **One file** with a
+layer per pen or **A file per colour**, zipped as `<name>-plot/<name>-pen1-ff0000.dxf`…), filled shapes (hatch / outline / leave
 out), hidden lines, text (single-line / stencil letters / leave out), bridges (shown when there
 are fills or stencil text: off, or on with a width in mm and *Two per hole*), tidy-ups (duplicates, join, clean up, with
 counts), plot order (travel before → after; speed for the time estimate), then a summary with
@@ -429,7 +432,9 @@ undo step). Steps without anything to do (no fills, no text) are skipped. A live
 paper (pens in their colours; pen-up moves dashed) sits beside every step. Answers are remembered
 on this computer (`velori.ui.plot.v1`).
 
-`planPlot` (pure, on a copy): scale (fit inside the margins or actual size; centred) →
+`planPlot` (pure, on a copy): placement (`plotPlacement(project, o)`: the turn, then fit inside the
+margins or actual size, centred; `k` mm per artboard unit, size as it lies, `fits`, `toPaper`; the
+wizard's size hints and *Also apply*'s mm → units use it too; the turn is export only) →
 `collectTargets` → Single-stroke text or Cutout text (or text dropped) → Add bridges (if on,
 while fills are still fills; `background` = the project's) → Hatch fills (or fills turned into outlines / dropped) → Remove hidden lines → tidy-ups measured
 in pen widths (duplicates within one pen width, ends within one joined, specks under two dropped;
@@ -441,7 +446,9 @@ travel / (3 × speed) + 0.3 s per line). Scripts get `size` = artboard units per
 Writers: `plotSvg` (width / height in mm, viewBox in mm, one `inkscape:groupmode="layer"` per pen
 labelled "1 #colour" — AxiDraw plots layers by their leading number — strokes only, round caps,
 paths in plot order) and `plotDxf` (R12 ASCII, mm, y up, a layer per pen `PEN1`… with the nearest
-colour index, every line a POLYLINE).
+colour index, every line a POLYLINE). Both take `only` (a pen index) for a file per pen: that pen
+alone, keeping its number (`PEN3`, "3 #colour") and the same paper, so the files line up when
+plotted one after another; `penFileName(r, i)` names them.
 
 Performance: the illustration example (10 hatched fills, about 750 lines before tidy-up) plans in
 about 0.3 s; the wizard re-plans 120 ms after each change.

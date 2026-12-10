@@ -37,8 +37,10 @@ Decisions made with the owner:
 ## Wizard steps (skipped when they don't apply)
 
 1. Format: Plotter SVG / DXF.
-2. Paper: size (A5, A4, A3, Letter, custom), orientation, margin, fit or actual size.
-3. Pens: one pen, or one per colour (listed, with pen width).
+2. Paper: size (A5, A4, A3, Letter, custom), orientation, the drawing upright or turned a quarter
+   either way (added 2026-12-10: plotters that only take portrait paper), margin, fit or actual size.
+3. Pens: one pen, or one per colour (listed, with pen width); with a pen per colour, one file or a
+   file per colour (zipped; added 2026-12-10).
 4. Filled shapes: hatch (spacing, angle, cross) / outline only / leave out → *Hatch fills*.
 5. Overlaps: remove hidden lines → *Remove hidden lines*.
 6. Text: single-line strokes (Sans, Script) / stencil letters / leave out → *Single-stroke text* / *Cutout text*.

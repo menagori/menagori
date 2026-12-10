@@ -24,8 +24,13 @@ export interface PlotOptions {
   margin: number;
   /** 'fit': as big as fits inside the margins; 'actual': 1 artboard px = 1/96 inch. */
   scale: 'fit' | 'actual';
+  /** The drawing on the paper: upright (0), turned a quarter clockwise (90) or anticlockwise (-90),
+   *  for plotters that only take paper one way round. */
+  turn: 0 | 90 | -90;
   /** One pen for everything, or one pen (layer) per stroke colour. */
   pens: 'one' | 'colour';
+  /** With a pen per colour: every pen in a file of its own (zipped) instead of layers in one file. */
+  split: boolean;
   /** Pen width, mm (line width in the file and preview; hatch and letters use it too). */
   penWidth: number;
   fills: 'hatch' | 'outline' | 'none';
@@ -43,7 +48,7 @@ export interface PlotOptions {
 }
 
 export const DEFAULT_PLOT: PlotOptions = {
-  format: 'svg', paper: { w: 297, h: 210 }, margin: 10, scale: 'fit', pens: 'colour', penWidth: 0.5,
+  format: 'svg', paper: { w: 297, h: 210 }, margin: 10, scale: 'fit', turn: 0, pens: 'colour', split: false, penWidth: 0.5,
   fills: 'hatch', hatch: { spacing: 1.5, angle: 45, cross: false, outline: true }, hidden: true,
   text: 'strokes', face: 'sans', bridges: { on: false, width: 1.5, two: true }, tidy: { duplicates: true, join: true, cleanUp: true }, order: true, speed: 25,
 };
@@ -71,14 +76,27 @@ export interface PlotResult {
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
+/** How the drawing lies on the paper: `k` mm per artboard unit, its size on the paper (mm, as
+ *  turned) and `toPaper`, artboard → paper mm (turned, scaled, centred). */
+export function plotPlacement(project: { width: number; height: number }, o: Pick<PlotOptions, 'paper' | 'margin' | 'scale' | 'turn'>) {
+  const W = project.width, H = project.height;
+  const turned = o.turn === 90 || o.turn === -90;
+  const dw = turned ? H : W, dh = turned ? W : H; // the drawing as it lies, artboard units
+  const aw = o.paper.w - 2 * o.margin, ah = o.paper.h - 2 * o.margin;
+  const k = o.scale === 'fit' ? Math.max(1e-6, Math.min(aw / dw, ah / dh)) : 25.4 / 96;
+  const ox = (o.paper.w - dw * k) / 2, oy = (o.paper.h - dh * k) / 2;
+  // A quarter clockwise: the left edge becomes the top (x, y) → (H − y, x); anticlockwise (y, W − x).
+  const turn = (p: Vec): Vec => (o.turn === 90 ? { x: H - p.y, y: p.x } : o.turn === -90 ? { x: p.y, y: W - p.x } : p);
+  const toPaper = (p: Vec): Vec => { const q = turn(p); return { x: q.x * k + ox, y: q.y * k + oy }; };
+  return { k, w: dw * k, h: dh * k, fits: dw * k <= aw + 1e-6 && dh * k <= ah + 1e-6, toPaper };
+}
+
 /** The plot of the project at time t with these options. */
 export function planPlot(project: Project, t: number, o: PlotOptions): PlotResult {
-  const W = project.width, H = project.height;
-  const aw = o.paper.w - 2 * o.margin, ah = o.paper.h - 2 * o.margin;
-  const k = o.scale === 'fit' ? Math.max(1e-6, Math.min(aw / W, ah / H)) : 25.4 / 96; // mm per artboard unit
-  const ox = (o.paper.w - W * k) / 2, oy = (o.paper.h - H * k) / 2;
+  const place = plotPlacement(project, o);
+  const k = place.k; // mm per artboard unit
   const notes: string[] = [];
-  if (W * k > aw + 1e-6 || H * k > ah + 1e-6) notes.push('At actual size the drawing is bigger than the paper inside its margins: parts will be cut off. Choose “Fit to the paper” or a bigger paper.');
+  if (!place.fits) notes.push('At actual size the drawing is bigger than the paper inside its margins: parts will be cut off. Choose “Fit to the paper” or a bigger paper.');
 
   let ids = 0;
   const newId = () => `plot${++ids}`;
@@ -128,7 +146,7 @@ export function planPlot(project: Project, t: number, o: PlotOptions): PlotResul
 
   // Flatten to polylines on the paper, by pen.
   const tol = 0.02 * size;
-  const toMm = (p: Vec): Vec => ({ x: r3(p.x * k + ox), y: r3(p.y * k + oy) });
+  const toMm = (p: Vec): Vec => { const q = place.toPaper(p); return { x: r3(q.x), y: r3(q.y) }; };
   const pens = new Map<string, PlotPen>();
   for (const x of targets) {
     if (!x.stroked || x.kind === 'text' || x.shape.points.length < 2) continue;
@@ -172,9 +190,13 @@ export function planPlot(project: Project, t: number, o: PlotOptions): PlotResul
 const f = (n: number) => String(Math.round(n * 1000) / 1000);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-/** A plotter SVG: the paper in mm, one Inkscape layer per pen ("1 #000000", …), strokes only, in plot order. */
-export function plotSvg(r: PlotResult, name = 'plot'): string {
-  const layers = r.pens.map((p, i) => {
+/** Which pens a file holds: all, or the one at index `only` (a file per pen keeps the pen's number). */
+const pensOf = (r: PlotResult, only?: number) => r.pens.map((p, i) => ({ p, i })).filter((x) => only === undefined || x.i === only);
+
+/** A plotter SVG: the paper in mm, one Inkscape layer per pen ("1 #000000", …), strokes only, in plot order.
+ *  `only`: just that pen (index), for a file per pen. */
+export function plotSvg(r: PlotResult, name = 'plot', only?: number): string {
+  const layers = pensOf(r, only).map(({ p, i }) => {
     const paths = p.lines.map((l) => `<path d="M${l.pts.map((q) => `${f(q.x)} ${f(q.y)}`).join(' L')}${l.closed ? ' Z' : ''}"/>`).join('');
     return `<g inkscape:groupmode="layer" inkscape:label="${i + 1} ${esc(p.colour)}" id="pen${i + 1}" fill="none" stroke="${esc(p.colour)}" stroke-width="${f(p.width)}" stroke-linecap="round" stroke-linejoin="round">${paths}</g>`;
   }).join('\n');
@@ -192,19 +214,21 @@ function aci(hex: string): number {
   return best;
 }
 
-/** A DXF (R12, mm, y up): one layer per pen (PEN1, PEN2…), every line a POLYLINE, in plot order. */
-export function plotDxf(r: PlotResult): string {
+/** A DXF (R12, mm, y up): one layer per pen (PEN1, PEN2…), every line a POLYLINE, in plot order.
+ *  `only`: just that pen (index), for a file per pen; the paper and positions are the same in every file. */
+export function plotDxf(r: PlotResult, only?: number): string {
+  const pens = pensOf(r, only);
   const out: string[] = [];
   const g = (code: number, v: string | number) => { out.push(String(code), typeof v === 'number' ? f(v) : v); };
   g(0, 'SECTION'); g(2, 'HEADER'); g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$MEASUREMENT'); g(70, '1');
   g(9, '$EXTMIN'); g(10, 0); g(20, 0); g(9, '$EXTMAX'); g(10, r.width); g(20, r.height); g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'TABLES');
   g(0, 'TABLE'); g(2, 'LTYPE'); g(70, '1'); g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, '0'); g(3, 'Solid line'); g(72, '65'); g(73, '0'); g(40, 0); g(0, 'ENDTAB');
-  g(0, 'TABLE'); g(2, 'LAYER'); g(70, String(r.pens.length));
-  r.pens.forEach((p, i) => { g(0, 'LAYER'); g(2, `PEN${i + 1}`); g(70, '0'); g(62, String(aci(p.colour))); g(6, 'CONTINUOUS'); });
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, String(pens.length));
+  pens.forEach(({ p, i }) => { g(0, 'LAYER'); g(2, `PEN${i + 1}`); g(70, '0'); g(62, String(aci(p.colour))); g(6, 'CONTINUOUS'); });
   g(0, 'ENDTAB'); g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'ENTITIES');
-  r.pens.forEach((p, i) => {
+  pens.forEach(({ p, i }) => {
     for (const l of p.lines) {
       g(0, 'POLYLINE'); g(8, `PEN${i + 1}`); g(66, '1'); g(70, l.closed ? '1' : '0');
       for (const q of l.pts) { g(0, 'VERTEX'); g(8, `PEN${i + 1}`); g(10, q.x); g(20, r.height - q.y); }
@@ -214,3 +238,6 @@ export function plotDxf(r: PlotResult): string {
   g(0, 'ENDSEC'); g(0, 'EOF');
   return out.join('\n') + '\n';
 }
+
+/** A file name part for a pen: "pen2-ff0000". */
+export const penFileName = (r: PlotResult, i: number) => `pen${i + 1}-${r.pens[i].colour.replace(/[^\w]+/g, '')}`;

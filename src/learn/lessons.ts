@@ -503,7 +503,7 @@ const LESSON_LIST: Lesson[] = [
     steps: [
       { text: (s) => `Press **Export**${s.tabletMode ? '' : ' (⌘E)'} at the top right.`, target: '.topbar-actions .btn.primary', done: (s) => s.exportOpen },
       { text: 'Pick **For a plotter or cutter**. A few questions follow, one at a time, with a preview of the paper beside them. Press **Next**.', target: '.format-card:last-child' },
-      { text: 'Answer them with **Next**: the file type (plotter SVG or DXF), the paper, the pens, what to do with filled shapes (hatching), hidden lines, text (single-line letters, or stencil letters for a cutter), bridges that keep the middles of holes attached, tidy-ups and the plot order. Each says which polish script it uses. Press **Next**.', target: '.plot-wizard' },
+      { text: 'Answer them with **Next**: the file type (plotter SVG or DXF), the paper (turn the drawing a quarter if your plotter only takes paper one way round), the pens (one file, or a file per colour), what to do with filled shapes (hatching), hidden lines, text (single-line letters, or stencil letters for a cutter), bridges that keep the middles of holes attached, tidy-ups and the plot order. Each says which polish script it uses. Press **Next**.', target: '.plot-wizard' },
       { text: 'The last step shows lines, pens and about how long it takes to plot. Your drawing stays as it is, unless you tick **Also apply these changes to my drawing**. Press **Finish**.', target: '.plot-wizard' },
     ],
   },

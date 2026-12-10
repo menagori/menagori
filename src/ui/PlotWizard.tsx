@@ -5,7 +5,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { Project } from '../core/types';
-import { DEFAULT_PLOT, PAPERS, planPlot, plotDxf, plotSvg } from '../core/plot/plot';
+import { DEFAULT_PLOT, PAPERS, penFileName, planPlot, plotDxf, plotPlacement, plotSvg } from '../core/plot/plot';
+import { makeZip } from '../core/zip';
 import { HERSHEY_FACES } from '../core/plot/hersheyData';
 import type { PlotOptions, PlotResult } from '../core/plot/plot';
 import { collectTargets } from '../core/polish/targets';
@@ -18,6 +19,7 @@ function loadOptions(): PlotOptions {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (raw && typeof raw === 'object' && !HERSHEY_FACES.some((f) => f.value === raw.face)) raw.face = DEFAULT_PLOT.face; // Serif was removed
+    if (raw && typeof raw === 'object' && ![0, 90, -90].includes(raw.turn)) raw.turn = DEFAULT_PLOT.turn;
     if (raw && typeof raw === 'object') return { ...DEFAULT_PLOT, ...raw, hatch: { ...DEFAULT_PLOT.hatch, ...(raw.hatch ?? {}) }, tidy: { ...DEFAULT_PLOT.tidy, ...(raw.tidy ?? {}) }, bridges: { ...DEFAULT_PLOT.bridges, ...(raw.bridges ?? {}) }, paper: { ...DEFAULT_PLOT.paper, ...(raw.paper ?? {}) } };
   } catch { /* defaults */ }
   return DEFAULT_PLOT;
@@ -57,15 +59,26 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
   const landscape = o.paper.w >= o.paper.h;
   const setPaper = (w: number, h: number, land = landscape) => set({ paper: land ? { w: Math.max(w, h), h: Math.min(w, h) } : { w: Math.min(w, h), h: Math.max(w, h) } });
 
+  // The drawing on the paper upright and turned, to show which is bigger.
+  const upright = plotPlacement(project, { ...o, turn: 0 });
+  const turned = plotPlacement(project, { ...o, turn: 90 });
+  const split = o.split && o.pens === 'colour' && (plan?.pens.length ?? 0) > 1;
+
   const exportNow = () => {
     if (!plan) return;
     const base = (name || 'plot').replace(/[^\w.-]+/g, '-');
-    const text = o.format === 'svg' ? plotSvg(plan, name) : plotDxf(plan);
-    downloadBlob(new Blob([text], { type: o.format === 'svg' ? 'image/svg+xml' : 'application/dxf' }), `${base}-plot.${o.format}`);
+    const write = (only?: number) => (o.format === 'svg' ? plotSvg(plan, name, only) : plotDxf(plan, only));
+    let file = `${base}-plot.${o.format}`;
+    if (split) {
+      // A file per pen, zipped: the same paper and positions in each, so the colours line up.
+      file = `${base}-plot-${o.format}.zip`;
+      const enc = new TextEncoder();
+      const files = plan.pens.map((_, i) => ({ name: `${base}-plot/${base}-${penFileName(plan, i)}.${o.format}`, data: enc.encode(write(i)) }));
+      downloadBlob(new Blob([makeZip(files) as BlobPart], { type: 'application/zip' }), file);
+    } else downloadBlob(new Blob([write()], { type: o.format === 'svg' ? 'image/svg+xml' : 'application/dxf' }), file);
     if (apply) {
       // The same scripts on the drawing itself, one undo step (sizes from mm to the drawing's units).
-      const k = Math.min((o.paper.w - 2 * o.margin) / project.width, (o.paper.h - 2 * o.margin) / project.height);
-      const perMm = o.scale === 'fit' ? 1 / k : 96 / 25.4;
+      const perMm = 1 / plotPlacement(project, o).k;
       runPolishChain([
         ...(o.text === 'strokes' && has.text ? [{ id: 'text', values: { face: o.face, width: o.penWidth * perMm } }] : []),
         ...(o.text === 'stencil' && has.text ? [{ id: 'cutout', values: {} }] : []),
@@ -78,7 +91,7 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
         ...(o.order ? [{ id: 'order', values: {} }] : []),
       ]);
     }
-    showToast(`Exported ${base}-plot.${o.format}: ${plan.stats.lines} lines, ${plan.pens.length} pen${plan.pens.length > 1 ? 's' : ''}, about ${time(plan.stats.seconds)} to plot.${apply ? ' Your drawing got the same changes (⌘Z takes them back).' : ''}`);
+    showToast(`Exported ${file}${split ? ` (${plan.pens.length} files)` : ''}: ${plan.stats.lines} lines, ${plan.pens.length} pen${plan.pens.length > 1 ? 's' : ''}, about ${time(plan.stats.seconds)} to plot.${apply ? ' Your drawing got the same changes (⌘Z takes them back).' : ''}`);
     setUi({ exportOpen: false });
   };
 
@@ -115,6 +128,19 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
             </div>
           </div>
           <div className="plot-row">
+            <span className="muted">The drawing</span>
+            <div className="seg">
+              <button type="button" className={o.turn === 0 ? 'on' : ''} title="Upright, made smaller or bigger to fit the paper" onClick={() => set({ turn: 0 })}>Upright</button>
+              <button type="button" className={o.turn === 90 ? 'on' : ''} title="Turned a quarter clockwise on the paper: for a plotter that only takes paper one way round. The file is turned too, so it goes in as it is" onClick={() => set({ turn: 90 })}>Turn ↻</button>
+              <button type="button" className={o.turn === -90 ? 'on' : ''} title="Turned a quarter anticlockwise on the paper: for a plotter that only takes paper one way round. The file is turned too, so it goes in as it is" onClick={() => set({ turn: -90 })}>Turn ↺</button>
+            </div>
+          </div>
+          <p className="muted">
+            {o.turn === 0 ? 'Upright' : 'Turned'} it comes out {Math.round((o.turn ? turned : upright).w)} × {Math.round((o.turn ? turned : upright).h)} mm.
+            {o.scale === 'fit' && o.turn === 0 && turned.k > upright.k * 1.05 && ` Turned it would be ${Math.round(turned.w)} × ${Math.round(turned.h)} mm: handy when your plotter only takes ${landscape ? 'landscape' : 'portrait'} paper.`}
+            {o.scale === 'fit' && o.turn !== 0 && upright.k > turned.k * 1.05 && ` Upright it would be bigger (${Math.round(upright.w)} × ${Math.round(upright.h)} mm).`}
+          </p>
+          <div className="plot-row">
             <label className="opt">Width <input type="number" min={20} max={2000} value={o.paper.w} onChange={(e) => set({ paper: { ...o.paper, w: Math.max(20, +e.target.value || 20) } })} /> mm</label>
             <label className="opt">Height <input type="number" min={20} max={2000} value={o.paper.h} onChange={(e) => set({ paper: { ...o.paper, h: Math.max(20, +e.target.value || 20) } })} /> mm</label>
             <label className="opt">Margin <input type="number" min={0} max={100} value={o.margin} onChange={(e) => set({ margin: Math.max(0, +e.target.value || 0) })} /> mm</label>
@@ -132,6 +158,15 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
           {radio('one', o.pens, 'One pen for everything', 'Everything in one layer, drawn in black.', () => set({ pens: 'one' }))}
           {plan && o.pens === 'colour' && (
             <ul className="plot-pens">{plan.pens.map((p, i) => <li key={p.colour}><span className="plot-swatch" style={{ background: p.colour }} /> Pen {i + 1} · {p.colour} · {p.lines.length} lines</li>)}</ul>
+          )}
+          {o.pens === 'colour' && (
+            <div className="plot-row">
+              <span className="muted">Files</span>
+              <div className="seg">
+                <button type="button" className={!o.split ? 'on' : ''} title="One file with a layer per pen" onClick={() => set({ split: false })}>One file</button>
+                <button type="button" className={o.split ? 'on' : ''} title="Each colour in a file of its own (in a zip), for plotter apps that draw one file at a time. The paper and positions are the same in every file, so the colours line up" onClick={() => set({ split: true })}>A file per colour</button>
+              </div>
+            </div>
           )}
           <label className="opt">Pen width <input type="number" min={0.05} max={5} step={0.05} value={o.penWidth} onChange={(e) => set({ penWidth: Math.max(0.05, +e.target.value || 0.5) })} /> mm</label>
         </>
@@ -234,7 +269,7 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
               <li>{plan.stats.lines} lines, {mm(plan.stats.drawn)} of drawing, {plan.pens.length} pen{plan.pens.length > 1 ? 's' : ''}</li>
               <li>Pen-up travel {mm(plan.stats.travelAfter)}</li>
               <li>About {time(plan.stats.seconds)} at {o.speed} mm/s</li>
-              <li>{o.format === 'svg' ? 'Plotter SVG' : 'DXF'} · {o.paper.w} × {o.paper.h} mm</li>
+              <li>{o.format === 'svg' ? 'Plotter SVG' : 'DXF'} · {o.paper.w} × {o.paper.h} mm{o.turn ? ` · drawing turned ${o.turn === 90 ? '↻' : '↺'}` : ''}{split ? ` · ${plan.pens.length} files (zip)` : ''}</li>
             </ul>
           )}
           {plan?.notes.map((n) => <p key={n} className="plot-note">{n}</p>)}
@@ -259,7 +294,7 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
         <span className="spacer" />
         <button type="button" className="btn" disabled={at === 0} onClick={() => setStep(steps[at - 1])}>Back</button>
         {step === 'check'
-          ? <button type="button" className="btn primary" disabled={!plan?.stats.lines} onClick={exportNow}>Export .{o.format}</button>
+          ? <button type="button" className="btn primary" disabled={!plan?.stats.lines} onClick={exportNow}>Export {split ? `${plan?.pens.length} .${o.format} files` : `.${o.format}`}</button>
           : <button type="button" className="btn primary" onClick={() => setStep(steps[at + 1])}>Next</button>}
       </div>
     </div>

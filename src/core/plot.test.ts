@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { hatchLines, hersheyLines, planOrder, travelLength } from './polish/plotScripts';
 import { polishScript } from './polish';
 import type { PolishTarget } from './polish';
-import { DEFAULT_PLOT, planPlot, plotDxf, plotSvg } from './plot/plot';
+import { DEFAULT_PLOT, penFileName, planPlot, plotDxf, plotPlacement, plotSvg } from './plot/plot';
 import { parseProject } from './projectFile';
 import { emptyProject } from './sample';
 import { pathNode, makeText } from './shapes';
@@ -107,4 +107,45 @@ test('plot: tidy-ups count what they fix on the sketch, the project is not chang
   big.width = 3000; big.height = 2000;
   big.nodes.push(pathNode('l', [P(0, 0), P(3000, 2000)], false, { fill: 'none', stroke: '#000', strokeWidth: 2 }));
   assert.ok(planPlot(big, 0, { ...DEFAULT_PLOT, scale: 'actual' }).notes.length === 1);
+});
+
+test('plot: the drawing turned a quarter on the paper, for plotters that take paper one way only', () => {
+  // A wide drawing with a line along its top edge, from the left corner to the right.
+  const p = emptyProject();
+  p.width = 400; p.height = 200;
+  p.nodes.push(pathNode('l', [P(0, 0), P(400, 0)], false, { fill: 'none', stroke: '#000', strokeWidth: 2 }));
+  const paper = { ...DEFAULT_PLOT, paper: { w: 210, h: 297 }, margin: 10, tidy: { duplicates: false, join: false, cleanUp: false }, order: false };
+  // Upright on portrait paper it is scaled down to the width; turned it fills the height.
+  const up = plotPlacement(p, { ...paper, turn: 0 }), cw = plotPlacement(p, { ...paper, turn: 90 });
+  assert.ok(Math.abs(up.w - 190) < 1e-6 && Math.abs(up.h - 95) < 1e-6);
+  assert.ok(Math.abs(cw.w - 138.5) < 1e-6 && Math.abs(cw.h - 277) < 1e-6, `${cw.w} × ${cw.h}`);
+  // Clockwise: the top edge becomes the right edge, left corner at the top.
+  const line = (turn: 0 | 90 | -90) => planPlot(p, 0, { ...paper, turn }).pens[0].lines[0].pts;
+  const [a, b] = line(90);
+  assert.ok(Math.abs(a.x - b.x) < 1e-3 && a.x > 150 && a.y < b.y, JSON.stringify([a, b]));
+  assert.ok(Math.abs(a.y - 10) < 1e-3 && Math.abs(b.y - 287) < 1e-3);
+  // Anticlockwise: the top edge becomes the left edge, left corner at the bottom.
+  const [c, d] = line(-90);
+  assert.ok(Math.abs(c.x - d.x) < 1e-3 && c.x < 60 && c.y > d.y, JSON.stringify([c, d]));
+  // At actual size the turn keeps the size: 400 px = 105.8 mm along the paper's height.
+  const actual = plotPlacement(p, { ...paper, scale: 'actual', turn: 90 });
+  assert.ok(Math.abs(actual.h - 400 * 25.4 / 96) < 1e-6 && actual.fits);
+});
+
+test('plot: a file per pen holds only that pen, with its number, on the same paper', () => {
+  const p = parseProject(readFileSync(new URL('../../examples/23-still-illustration.velori.json', import.meta.url), 'utf8'));
+  const r = planPlot(p, 0, DEFAULT_PLOT);
+  assert.ok(r.pens.length >= 2);
+  let lines = 0;
+  r.pens.forEach((pen, i) => {
+    const dxf = plotDxf(r, i);
+    lines += (dxf.match(/\nPOLYLINE\n/g) ?? []).length;
+    assert.equal((dxf.match(/\nPOLYLINE\n/g) ?? []).length, pen.lines.length);
+    assert.ok(dxf.includes(`\nPEN${i + 1}\n`) && !dxf.includes(`\nPEN${i === 0 ? 2 : 1}\n`));
+    const svg = plotSvg(r, 'still', i);
+    assert.equal((svg.match(/inkscape:groupmode="layer"/g) ?? []).length, 1);
+    assert.ok(svg.includes(`inkscape:label="${i + 1} ${pen.colour}"`) && svg.includes('width="297mm"'));
+    assert.match(penFileName(r, i), new RegExp(`^pen${i + 1}-[0-9a-f]+$`));
+  });
+  assert.equal(lines, r.stats.lines);
 });
