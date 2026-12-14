@@ -2,6 +2,8 @@
 
 A friendly, no-code animation editor for SVG. Import artwork, add keyframes or one-click effects on a timeline, and play it back. Everything runs in your browser.
 
+**Try it:** https://menagori.github.io/menagori/ (published from `main` on every push, see [docs/deploy.md](docs/deploy.md)).
+
 > **Status: 0.14 (drawing tools, full timeline, effects, text, export, morphing, shape builder, resize/rotate handles, rulers/guides/snapping, reference images, motion paths, masks, onion skin, graph editor, stroke styles, width tool, WebP/APNG/sprite/transparent video export, lessons).** See the roadmap below.
 
 ## Run it

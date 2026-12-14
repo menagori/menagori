@@ -8,6 +8,9 @@ import { resolve } from 'node:path';
 export default defineConfig(({ mode }) => {
   const foxpack = loadEnv(mode, process.cwd(), '').VITE_FOXPACK === '1';
   return {
+    // Where the site is served from: / in dev and locally, /menagori/ on GitHub Pages (set by
+    // .github/workflows/pages.yml). Runtime URLs to public/ files use import.meta.env.BASE_URL.
+    base: process.env.PAGES_BASE ?? '/',
     plugins: [react()],
     server: { open: true },
     build: {

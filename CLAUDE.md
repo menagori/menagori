@@ -67,6 +67,7 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 - [docs/foxpack.md](docs/foxpack.md): scenes, instances, camera and shots, look and lighting, effects, particles, sound, bundles, WebGL renderer, video render.
 - [docs/lessons.md](docs/lessons.md): how lessons and tips work and when they must be updated.
 - [docs/testing.md](docs/testing.md): unit tests, typecheck gate, examples, parity page, checking things in a browser.
+- [docs/deploy.md](docs/deploy.md): GitHub Pages: every push to `main` is tested, built and published; runtime URLs to `public/` start from `BASE_URL`.
 - [docs/rigging.md](docs/rigging.md): rigs as nested groups, bones and chains, the IK solver, the Pose tool (J), joint limits.
 - [docs/physics.md](docs/physics.md): physical layers, solid guides, the planck.js engine, simulation and baking, squash, the editor UI.
 - [docs/plans/physics-and-ik.md](docs/plans/physics-and-ik.md): the plan for Stretch, generators, physics, IK, constraints and rigging (phases, decisions, status).
