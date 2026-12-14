@@ -162,7 +162,7 @@ buttons keep the gradient of the shape they take their look from. Effects that a
 (colour pulses) leave a gradient fill alone; the Effects panel greys them out with a tooltip.
 Stroke gradients come later.
 
-Example `24-gradients.velori.json` (a sky that goes from day to sunset: animated stops and
+Example `24-gradients.menagori.json` (a sky that goes from day to sunset: animated stops and
 line), added to the parity list. Lesson: a short *Gradients* lesson (make one, aim it, key a
 second look).
 

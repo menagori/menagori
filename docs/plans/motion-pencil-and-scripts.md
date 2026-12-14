@@ -49,9 +49,9 @@ Custom motion scripts). Decided while building: one list of custom scripts with 
 second store (one editor, file format, trust flow and recipe sharing); the sandbox injects the
 helpers by kind; scripts may set numbers and fill / stroke colours, not outlines or path data;
 `h.follow` is damped by its own speed (it trails; with no wobble it never overshoots); a `fewer`
-flag lets a script write a key every frame and leave the thinning to Velori; the Settings tab is
+flag lets a script write a key every frame and leave the thinning to menagori; the Settings tab is
 now *Motion scripts*; Follow-through ships as an example custom script
-(`examples/scripts/follow-through.velori-script.json`) rather than a built-in, since *Springy*
+(`examples/scripts/follow-through.menagori-script.json`) rather than a built-in, since *Springy*
 covers bones; `h.spring` became `h.follow`, and the key fits are the `fewer` flag. Not built:
 scripts reading outlines or setting shapes, a sample of curved motion paths in `h.sample`.
 (Index: [CLAUDE.md](../../CLAUDE.md). Builds on [polish.md](../polish.md): the same contract,
@@ -231,7 +231,7 @@ script…*, hover preview, Enter runs.
 Separate data, shared code:
 
 - The layout, recipes, Recent and open groups are stored on their own
-  (`velori.ui.motionLayout.v1`, `velori.motionRecipes.v1`, `velori.ui.motionRecent.v1`), with
+  (`menagori.ui.motionLayout.v1`, `menagori.motionRecipes.v1`, `menagori.ui.motionRecent.v1`), with
   their own default groups (Tidy up, Feel alive, Many layers, Makers, My recipes).
 - Settings gets a **Motion scripts** tab next to *Polish scripts*.
 - `PolishMenuList`, `core/polish/recipes.ts` (layout and recipe functions), the setting controls
@@ -293,7 +293,7 @@ with *Make rig*). Random ones take a *Variation* seed so the preview is what *Ru
 - Effect settings can be offered as **Duration**, **Distance**, **Direction** and **Strength**,
   which scale the stored offsets and times.
 - It shows in the Effects panel under *My effects*, applies like any preset (an `EffectClip`
-  bar), and can be shared as `.velori-effect.json`. Like recipes, the file is data only, so it
+  bar), and can be shared as `.menagori-effect.json`. Like recipes, the file is data only, so it
   is safe to share.
 - Same for **easing curves**: *Save this curve* in the curve editor, a *My curves* row, and
   import / export.
@@ -322,7 +322,7 @@ script on just that range:
 - **Recipes** (Phase 6): planned in detail in [motion-recipes.md](motion-recipes.md). Motion
   recipes stay apart from polish recipes, with the same step shape `{ script, values }` (for
   example, *Stagger → Overshoot → On twos*), run as one undo step and are shared as
-  `.velori-motion-recipe.json`. Widened (2026-12-01): they may also hold polish, physics, select
+  `.menagori-motion-recipe.json`. Widened (2026-12-01): they may also hold polish, physics, select
   and ask steps; select steps hand on the layers a step made (*Shatter → Burst*,
   *Slice → physics*). Record and *Make
   recipe from History* work as they do for polish. Recipes or scripts as tools of their own

@@ -303,7 +303,7 @@ import { applyMat, layerMatrices } from './worldPoints';
 import { walk } from './tree';
 
 test('polish: the sketch example has something for every script to fix', () => {
-  const p = parseProject(readFileSync(new URL('../../examples/22-sketch-to-polish.velori.json', import.meta.url), 'utf8'));
+  const p = parseProject(readFileSync(new URL('../../examples/22-sketch-to-polish.menagori.json', import.meta.url), 'utf8'));
   assert.equal(p.mode, 'still');
   const mats = layerMatrices(drawList(p, 0).items);
   const targets: PolishTarget[] = [];

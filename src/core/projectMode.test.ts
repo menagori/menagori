@@ -11,7 +11,7 @@ import type { Project, SceneNode, Vec } from './types';
 import { flatten, parsePathD } from './flatten';
 
 const dir = new URL('../../examples/', import.meta.url).pathname;
-const examples = readdirSync(dir).filter((f) => f.endsWith('.velori.json')).map((f) => ({ f, p: parseProject(readFileSync(dir + f, 'utf8')) }));
+const examples = readdirSync(dir).filter((f) => f.endsWith('.menagori.json')).map((f) => ({ f, p: parseProject(readFileSync(dir + f, 'utf8')) }));
 
 /** The project without things that only exist in motion (smear echoes and trails). */
 function withoutMotionOnly(p: Project): Project {

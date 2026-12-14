@@ -40,12 +40,12 @@ export function lookShowcase(): Project {
     { id: 'ball-2', time: 1.5, value: 0, easing: 'easeInOut' },
     { id: 'ball-3', time: 3, value: 24, easing: 'linear' },
   ];
-  return { format: 'velori', version: 1, name: 'blend-shadow-blur-slant', mode: 'animated', width: 800, height: 450, fps: 30, duration: 3, background: '#fdf6e3', nodes: [bg, ...inks, glow, card, title, ball] };
+  return { format: 'menagori', version: 1, name: 'blend-shadow-blur-slant', mode: 'animated', width: 800, height: 450, fps: 30, duration: 3, background: '#fdf6e3', nodes: [bg, ...inks, glow, card, title, ball] };
 }
 
 if (process.argv[1]?.includes('makeLookShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/26-blend-shadow-blur-slant.velori.json`, serializeProject(lookShowcase()));
-  console.log(`${out}/26-blend-shadow-blur-slant.velori.json`);
+  writeFileSync(`${out}/26-blend-shadow-blur-slant.menagori.json`, serializeProject(lookShowcase()));
+  console.log(`${out}/26-blend-shadow-blur-slant.menagori.json`);
 }

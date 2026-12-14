@@ -1,0 +1,299 @@
+{
+  "format": "menagori",
+  "version": 1,
+  "name": "gradients",
+  "mode": "animated",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 4,
+  "background": "#e0f2fe",
+  "nodes": [
+    {
+      "id": "sky",
+      "name": "sky",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#7dd3fc",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0,
+        "fillGradient": "linear 0 0 0 330|0 #38bdf8 1|1 #e0f2fe 1"
+      },
+      "anchor": {
+        "x": 400,
+        "y": 225
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 800,
+            "y": 0
+          },
+          {
+            "x": 800,
+            "y": 450
+          },
+          {
+            "x": 0,
+            "y": 450
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "fillGradient": [
+          {
+            "id": "sky-1",
+            "time": 0,
+            "value": "linear 0 0 0 330|0 #38bdf8 1|1 #e0f2fe 1",
+            "easing": "easeInOut"
+          },
+          {
+            "id": "sky-2",
+            "time": 2,
+            "value": "linear 0 0 0 330|0 #1e3a8a 1|0.55 #f97316 1|1 #fde68a 1",
+            "easing": "easeInOut"
+          },
+          {
+            "id": "sky-3",
+            "time": 4,
+            "value": "linear 0 0 0 330|0 #38bdf8 1|1 #e0f2fe 1",
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "glow",
+      "name": "glow",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#fde68a",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0,
+        "fillGradient": "radial 560 210 730 210|0 #fde68a 0.7|1 #fde68a 0"
+      },
+      "anchor": {
+        "x": 560,
+        "y": 210
+      },
+      "geom": {
+        "cx": 560,
+        "cy": 210,
+        "rx": 170,
+        "ry": 170
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "glow-y1",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "glow-y2",
+            "time": 2,
+            "value": 110,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "glow-y3",
+            "time": 4,
+            "value": 0,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sun",
+      "name": "sun",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#fcd34d",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0,
+        "fillGradient": "radial 545 195 612 195|0 #fffbeb 1|0.5 #fcd34d 1|1 #f59e0b 1"
+      },
+      "anchor": {
+        "x": 560,
+        "y": 210
+      },
+      "geom": {
+        "cx": 560,
+        "cy": 210,
+        "rx": 52,
+        "ry": 52
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "sun-y1",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "sun-y2",
+            "time": 2,
+            "value": 110,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "sun-y3",
+            "time": 4,
+            "value": 0,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nmwufmlst2y76g",
+      "name": "far hills",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#4d7c5f",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0,
+        "fillGradient": "linear 0 262 0 450|0 #6b9e7d 1|1 #2f5d43 1"
+      },
+      "anchor": {
+        "x": 400,
+        "y": 356
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 330
+          },
+          {
+            "x": 140,
+            "y": 270,
+            "radius": 90
+          },
+          {
+            "x": 330,
+            "y": 320
+          },
+          {
+            "x": 520,
+            "y": 262,
+            "radius": 110
+          },
+          {
+            "x": 800,
+            "y": 310
+          },
+          {
+            "x": 800,
+            "y": 450
+          },
+          {
+            "x": 0,
+            "y": 450
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwufmlst3kcsh",
+      "name": "near hills",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#3f6b4f",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0,
+        "fillGradient": "linear 0 330 300 450|0 #5a8f63 1|1 #1f3d2b 1"
+      },
+      "anchor": {
+        "x": 400,
+        "y": 390
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 380
+          },
+          {
+            "x": 260,
+            "y": 330,
+            "radius": 160
+          },
+          {
+            "x": 560,
+            "y": 392
+          },
+          {
+            "x": 800,
+            "y": 350
+          },
+          {
+            "x": 800,
+            "y": 450
+          },
+          {
+            "x": 0,
+            "y": 450
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    }
+  ]
+}

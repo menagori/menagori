@@ -146,7 +146,7 @@ export function matchesSearch(query: string, name: string, groupName = ''): bool
 
 // ---------- Recipe files ----------
 
-const FILE_TAG = 'velori-recipe';
+const FILE_TAG = 'menagori-recipe';
 
 /** A recipe as a file to share (only script ids and settings: no code). */
 export function recipeToFile(r: PolishRecipe): string {
@@ -154,7 +154,7 @@ export function recipeToFile(r: PolishRecipe): string {
 }
 
 /**
- * A recipe read from a file, with a new id. Steps whose script this Velori doesn't have are left
+ * A recipe read from a file, with a new id. Steps whose script this menagori doesn't have are left
  * out and listed in `unknown`. Null when the text is not a recipe.
  */
 export function recipeFromFile(text: string, scriptIds: string[], newId: string): { recipe: PolishRecipe; unknown: string[] } | null {

@@ -47,7 +47,7 @@ export function sampleProject(): Project {
   };
   const square = pathNode('Square', [{ x: 160, y: 50 }, { x: 230, y: 50 }, { x: 230, y: 130 }, { x: 160, y: 130 }].map((p) => ({ x: p.x * k, y: p.y * k, radius: 10 * k })), true, { fill: '#1971c2', stroke: 'none', strokeWidth: 1 });
   square.id = 'sample-square';
-  return { format: 'velori', version: 1, name: 'Recipe preview', mode: 'still', width: 320 * k, height: 200 * k, fps: 30, duration: 1, background: '#ffffff', nodes: [ring, square] };
+  return { format: 'menagori', version: 1, name: 'Recipe preview', mode: 'still', width: 320 * k, height: 200 * k, fps: 30, duration: 1, background: '#ffffff', nodes: [ring, square] };
 }
 
 function circlePts(cx: number, cy: number, r: number) {

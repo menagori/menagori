@@ -1,5 +1,5 @@
 // Your own motion recipes: checking a recipe that comes from storage or a file (nothing in it is
-// trusted: unknown steps and values are dropped), the share file (.velori-motion-recipe.json, with
+// trusted: unknown steps and values are dropped), the share file (.menagori-motion-recipe.json, with
 // the code of any custom polish or motion scripts it uses), and the recorder's rule for the select steps
 // between recorded steps. Pure. See docs/motion-scripts.md → Recipes.
 
@@ -49,7 +49,7 @@ const BODY_KEYS: Record<string, 'n' | 'b' | string[]> = { start: ['time', 'hit',
 const FORCE_KEYS: Record<string, 'n' | 'b' | string[]> = { kind: ['push', 'pull'], when: ['once', 'pulse', 'steady'], strength: 'n', at: 'n', until: 'n', reach: 'n', fade: 'n', swirl: 'n', every: 'n', spread: 'n' };
 const vec = (v: unknown): Vec | null => (isObj(v) && num(v.x) && num(v.y) ? { x: v.x, y: v.y } : null);
 
-/** One step, rebuilt from known fields; null when it is not a step this Velori knows. */
+/** One step, rebuilt from known fields; null when it is not a step this menagori knows. */
 export function cleanStep(raw: unknown): MotionRecipeStep | null {
   if (!isObj(raw)) return null;
   const values = cleanValues(raw.values);
@@ -112,7 +112,7 @@ export function cleanMotionRecipe(raw: unknown, newId?: () => string): MotionRec
 /** A custom polish script a shared recipe uses: its code comes along (and comes in untrusted). */
 /** A custom script a shared recipe brings (`kind: 'motion'` for a motion step's; else a polish step's). */
 export interface SharedScript { id: string; name: string; tip: string; code: string; kind?: 'motion' }
-const FILE_TAG = 'velori-motion-recipe';
+const FILE_TAG = 'menagori-motion-recipe';
 
 export function motionRecipeToFile(r: MotionRecipe, scripts: SharedScript[] = []): string {
   return JSON.stringify({ [FILE_TAG]: 1, name: r.name, ...(r.tip ? { tip: r.tip } : {}), steps: r.steps, ...(r.preview ? { preview: r.preview } : {}), ...(scripts.length ? { scripts } : {}) }, null, 2);

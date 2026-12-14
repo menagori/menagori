@@ -1,6 +1,6 @@
 # Plan: plotter scripts and the plot export wizard
 
-Status: **built** (2026-11-23): all of the below, with tests (`core/plot.test.ts`), a lesson (*Plot it with a pen plotter*) and docs ([polish.md](../polish.md)). Decided while building: tidy-up distances in the export are in pen widths; hatch lines of all shapes sit on one grid; new groups (hatching, letters) start folded in Layers; a layer left with no fill and no stroke is removed in the drawing (kept as an invisible occluder in the export). Velori drawings are meant to be drawn by pen plotters
+Status: **built** (2026-11-23): all of the below, with tests (`core/plot.test.ts`), a lesson (*Plot it with a pen plotter*) and docs ([polish.md](../polish.md)). Decided while building: tidy-up distances in the export are in pen widths; hatch lines of all shapes sit on one grid; new groups (hatching, letters) start folded in Layers; a layer left with no fill and no stroke is removed in the drawing (kept as an invisible occluder in the export). menagori drawings are meant to be drawn by pen plotters
 (AxiDraw, iDraw, Saxi / vpype users, laser cutters via DXF). The Polish tool's clean-ups are the
 start; this adds the plotter steps and an export that asks its way through them.
 
@@ -53,7 +53,7 @@ Decisions made with the owner:
 ## Known limits (v1)
 
 - Text in the export is single-stroke, stencil letters (one bundled stencil font, no kerning) or
-  left out: Velori has no outlines for the editor's own fonts.
+  left out: menagori has no outlines for the editor's own fonts.
 - Add bridges makes polygon pieces of filled shapes (no Bézier handles); lines get gaps.
 - Remove hidden lines in the drawing cuts stroke-only paths (cutting a filled shape would lose
   its fill); the export cuts everything, since fills are hatched or outlined there.

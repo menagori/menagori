@@ -74,7 +74,7 @@ const byId = (project: Project) => {
 const canRun = (g: Generator): boolean => { const im = impls.get(g.kind); return !!im && im.ready?.(g) !== false; };
 
 /**
- * A driven prop is frozen when one of its generators can't run here (a kind from a newer Velori,
+ * A driven prop is frozen when one of its generators can't run here (a kind from a newer menagori,
  * or a live script whose script isn't on this device): it is left exactly as it is. (A generator
  * that is gone is not a reason: its props get their input back.)
  */

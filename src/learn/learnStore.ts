@@ -7,7 +7,7 @@ import type { EditorState } from '../state/store';
 import { TIPS, lessonById } from './lessons';
 import type { StepCtx } from './lessons';
 
-const STORE_KEY = 'velori.learn.v1';
+const STORE_KEY = 'menagori.learn.v1';
 
 interface Saved {
   done: string[];
@@ -122,7 +122,7 @@ export function startLearnEngine(): () => void {
     setTimeout(() => {
       if (state.active || state.welcomed) return;
       if (!state.asked) set({ welcome: true });
-      else set({ offer: { lessonId: 'basics', text: 'New to Velori? Learn the basics by doing them.' } });
+      else set({ offer: { lessonId: 'basics', text: 'New to menagori? Learn the basics by doing them.' } });
     }, 800);
   }
   return subscribeEditor(() => {

@@ -1,4 +1,4 @@
-// ⌘K: one search box for everything Velori can do: tools, actions, effects, view switches,
+// ⌘K: one search box for everything menagori can do: tools, actions, effects, view switches,
 // layer and project settings, Settings pages and lessons. Things that can't be done right now
 // stay in the list, greyed, with the reason ("Select a layer first"), so the search also
 // teaches what each needs. See docs/editor-ui.md → Search (⌘K).

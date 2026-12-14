@@ -58,7 +58,7 @@ async function run(): Promise<void> {
   const canvas = document.createElement('canvas');
   const r = new GLRenderer(canvas);
   for (const name of EXAMPLES) {
-    const res = await fetch(`/examples/${name}.velori.json`);
+    const res = await fetch(`/examples/${name}.menagori.json`);
     if (!res.ok) continue;
     const p = parseProject(await res.text());
     const w = W, h = Math.round((W * p.height) / p.width);

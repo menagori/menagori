@@ -23,11 +23,11 @@ import { setUi, showToast } from '../state/store';
 import { scriptsChanged } from '../state/liveScripts';
 import { downloadBlob } from './exporter';
 
-const LAYOUT_KEY = 'velori.ui.polishLayout.v1';
-const RECIPES_KEY = 'velori.polishRecipes.v1';
-const SCRIPTS_KEY = 'velori.polishScripts.v1';
-const RECENT_KEY = 'velori.ui.polishRecent.v1';
-const OPEN_KEY = 'velori.ui.polishOpenGroups.v1';
+const LAYOUT_KEY = 'menagori.ui.polishLayout.v1';
+const RECIPES_KEY = 'menagori.polishRecipes.v1';
+const SCRIPTS_KEY = 'menagori.polishScripts.v1';
+const RECENT_KEY = 'menagori.ui.polishRecent.v1';
+const OPEN_KEY = 'menagori.ui.polishOpenGroups.v1';
 
 const scriptIds = () => [...POLISH_SCRIPTS.map((s) => s.id), ...getCustomScripts().map((s) => s.id)];
 
@@ -141,9 +141,9 @@ export function deleteRecipe(id: string): void {
   changed();
 }
 
-/** Downloads a recipe as a .velori-recipe.json file (script names and settings only). */
+/** Downloads a recipe as a .menagori-recipe.json file (script names and settings only). */
 export function exportRecipe(r: PolishRecipe): void {
-  downloadBlob(new Blob([recipeToFile(r)], { type: 'application/json' }), `${r.name.replace(/[^\w\- ]+/g, '').trim() || 'recipe'}.velori-recipe.json`);
+  downloadBlob(new Blob([recipeToFile(r)], { type: 'application/json' }), `${r.name.replace(/[^\w\- ]+/g, '').trim() || 'recipe'}.menagori-recipe.json`);
 }
 
 /** Reads a recipe file and adds it to My recipes. */
@@ -151,10 +151,10 @@ export async function importRecipeFile(file: File): Promise<void> {
   let text = '';
   try { text = await file.text(); } catch { showToast(`Could not read ${file.name}.`, 'error'); return; }
   const got = recipeFromFile(text, scriptIds(), `${RECIPE_PREFIX}${newId('r')}`);
-  if (!got) { showToast(`${file.name} is not a Velori recipe.`, 'error'); return; }
+  if (!got) { showToast(`${file.name} is not a menagori recipe.`, 'error'); return; }
   recipes = [...recipes, got.recipe];
   changed();
-  const skipped = got.unknown.length ? ` Left out (this Velori doesn't have them): ${[...new Set(got.unknown)].join(', ')}.` : '';
+  const skipped = got.unknown.length ? ` Left out (this menagori doesn't have them): ${[...new Set(got.unknown)].join(', ')}.` : '';
   showToast(`Recipe “${got.recipe.name}” added to the Polish menu.${skipped}`);
 }
 
@@ -163,7 +163,7 @@ export async function importRecipeFile(file: File): Promise<void> {
 export const getStoredScript = (id: string): StoredScript | undefined => scripts.find((s) => s.id === id);
 
 /** What a new script starts as: a working example to change. */
-export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(input, h) and uses what it returns.
+export const SCRIPT_TEMPLATE = `// A custom polish script. menagori calls run(input, h) and uses what it returns.
 //
 // INPUT
 //   input.targets  the layers the lasso touches (or the selection, or the whole drawing):
@@ -196,7 +196,7 @@ export const SCRIPT_TEMPLATE = `// A custom polish script. Velori calls run(inpu
 //   answers only hold layers the script works on. At most 8 asks.
 //
 // SHAPES WITH HOLES OR SEVERAL PARTS: left out unless you add one of these lines:
-//   const parts = 'each';   run() gets every part as a shape of its own and Velori puts the
+//   const parts = 'each';   run() gets every part as a shape of its own and menagori puts the
 //                           layer back together (for scripts that tidy one outline at a time)
 //   const parts = 'whole';  run() gets them whole, with parts (use h.pieces, h.split, h.clip)
 //
@@ -294,15 +294,15 @@ export function deleteCustomScript(id: string): void {
 }
 
 export function exportCustomScript(s: StoredScript): void {
-  downloadBlob(new Blob([scriptToFile(s)], { type: 'application/json' }), `${s.name.replace(/[^\w\- ]+/g, '').trim() || 'script'}.velori-script.json`);
+  downloadBlob(new Blob([scriptToFile(s)], { type: 'application/json' }), `${s.name.replace(/[^\w\- ]+/g, '').trim() || 'script'}.menagori-script.json`);
 }
 
-/** Reads a .velori-script.json: added (not allowed to run yet) and opened in the editor, which shows the code and asks. */
+/** Reads a .menagori-script.json: added (not allowed to run yet) and opened in the editor, which shows the code and asks. */
 export async function importScriptFile(file: File): Promise<void> {
   let text = '';
   try { text = await file.text(); } catch { showToast(`Could not read ${file.name}.`, 'error'); return; }
   const got = scriptFromFile(text);
-  if (!got) { showToast(`${file.name} is not a Velori script.`, 'error'); return; }
+  if (!got) { showToast(`${file.name} is not a menagori script.`, 'error'); return; }
   const entry: StoredScript = { id: `${CUSTOM_PREFIX}${newId('s')}`, name: got.name, tip: got.tip, code: got.code, settings: [], approved: false, imported: true, ...(got.kind ? { kind: got.kind } : {}) };
   scripts = [...scripts, entry];
   changed();
@@ -322,9 +322,9 @@ export function importSharedScript(s: { name: string; tip: string; code: string;
 
 /** A file from Import… in the Polish menu: a script or a recipe. */
 export async function importPolishFile(file: File): Promise<void> {
-  if (/\.velori-script\.json$/i.test(file.name)) { await importScriptFile(file); return; }
+  if (/\.menagori-script\.json$/i.test(file.name)) { await importScriptFile(file); return; }
   let tag = false;
-  try { tag = /"velori-script"\s*:/.test(await file.text()); } catch { /* read again below */ }
+  try { tag = /"menagori-script"\s*:/.test(await file.text()); } catch { /* read again below */ }
   await (tag ? importScriptFile(file) : importRecipeFile(file));
 }
 

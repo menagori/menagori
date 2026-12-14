@@ -756,7 +756,7 @@ export async function polishStepOn(p: Project, scriptId: string, values: Record<
     return { made, changed: [...changed], ...(notes.length ? { note: notes.join(' ') } : {}) };
   }
   const script = polishScript(scriptId);
-  if (!script) return { error: `There is no polish script “${scriptId}” in this Velori.` };
+  if (!script) return { error: `There is no polish script “${scriptId}” in this menagori.` };
   const found = collectTargets(p, t, { only: new Set(ids), text: true, compound: true });
   const prep = prepare(script, found);
   // The box round the layers: where scripts that make shapes work.

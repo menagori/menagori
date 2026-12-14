@@ -94,7 +94,7 @@ export const PRESETS: Record<Exclude<PresetId, 'custom'>, { label: string; tip: 
 
 // ---------- Stored settings ----------
 
-const KEY = 'velori.ui.views.v1';
+const KEY = 'menagori.ui.views.v1';
 const fromPreset = (id: Exclude<PresetId, 'custom'>): ViewPrefs => ({ preset: id, hidden: { draw: [...PRESETS[id].hidden.draw], animate: [...PRESETS[id].hidden.animate] } });
 let prefs: ViewPrefs = fromPreset('everything');
 try {

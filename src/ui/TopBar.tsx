@@ -97,7 +97,7 @@ export function TopBar() {
 }
 
 /**
- * The Velori logo opens the app menu: lessons, projects, new, open and save. The ⋯ next to the
+ * The menagori logo opens the app menu: lessons, projects, new, open and save. The ⋯ next to the
  * logo hints that it is a button. The lesson count shows on the logo while lessons are left.
  */
 /**
@@ -189,12 +189,12 @@ function AppMenu({ onOpen }: { onOpen: () => void }) {
           <rect width="28" height="28" rx="7" fill="var(--accent)" />
           <path d={ICONS.logoFox} fill="none" stroke="#fff" strokeWidth="1.8" strokeLinejoin="round" />
         </svg>
-        <span className="brand-name">Velori</span>
+        <span className="brand-name">menagori</span>
         <span className="app-menu-dots" aria-hidden="true">⋯</span>
         {left > 0 && <span className="learn-count app-menu-count" aria-label={`${left} lessons to go`}>{left}</span>}
       </button>
       {open && (
-        <div ref={listRef} className="ctx-menu app-menu-list" role="menu" aria-label="Velori menu" onKeyDown={arrows}>
+        <div ref={listRef} className="ctx-menu app-menu-list" role="menu" aria-label="menagori menu" onKeyDown={arrows}>
           <button type="button" role="menuitem" className="learn-btn" onClick={pick(() => openLessons(true))} title="Hands-on lessons">
             <span>Learn</span>{left > 0 && <span className="learn-count">{left}</span>}
           </button>

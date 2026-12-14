@@ -22,7 +22,7 @@ test('a name as an SVG id', () => {
 
 test('an id that is only the label cleaned up', () => {
   assert.ok(idMatchesLabel('Layer_1', 'Layer 1'));
-  assert.ok(idMatchesLabel('arm_2', 'arm')); // unique suffix (Velori, Figma)
+  assert.ok(idMatchesLabel('arm_2', 'arm')); // unique suffix (menagori, Figma)
   assert.ok(idMatchesLabel('Layer_1_1_', 'Layer 1')); // Illustrator
   assert.ok(idMatchesLabel('Page-1-2', 'Page-1')); // Sketch
   assert.ok(!idMatchesLabel('arm-l', 'Left arm'));
@@ -54,7 +54,7 @@ test('imported names: label first, own id and classes kept in the name', () => {
   // A group's <title> when nothing else names it.
   assert.equal(importedName({ id: 'g12', title: '  Fox  head ' }), 'Fox head');
   assert.equal(importedName({ label: 'Head', title: 'Ignored' }), 'Head');
-  // Classes: styled ones, Velori's own and odd ones left out; no repeats.
+  // Classes: styled ones, menagori's own and odd ones left out; no repeats.
   assert.equal(importedName({ label: 'Tail', className: 'st0 wag wag kfc 3d' }, new Set(['st0'])), 'Tail.wag');
   // Classes alone.
   assert.equal(importedName({ className: 'spin slow' }), '.spin.slow');
@@ -62,7 +62,7 @@ test('imported names: label first, own id and classes kept in the name', () => {
   assert.equal(importedName({ id: 'my arm', label: 'Arm' }), 'Arm');
 });
 
-test('unique ids, in writing order; Velori-like ids kept apart', () => {
+test('unique ids, in writing order; menagori-like ids kept apart', () => {
   const b = new IdBook();
   assert.deepEqual(['arm', 'arm', 'leg', 'arm', 'kfg-1', 'path12', ''].map((w) => b.take(w)), ['arm', 'arm_2', 'leg', 'arm_3', '_kfg-1', '_path12', '']);
   assert.ok(!isGeneratedId('_kfg-1') && !isGeneratedId('_path12'));
@@ -91,7 +91,7 @@ test('names go on the one outer element, else on a group round the markup', () =
   assert.equal(nameMarkup('<g id="kf-1"/>', { id: 'x', label: 'x' }), '<g id="x"><g id="kf-1"/></g>');
 });
 
-const examples = readdirSync('examples').filter((f) => f.endsWith('.velori.json')).sort();
+const examples = readdirSync('examples').filter((f) => f.endsWith('.menagori.json')).sort();
 const nameAll = (nodes: SceneNode[]) => nodes.forEach((n, i) => { n.name = i % 3 ? 'part' : `Part ${n.name}`; n.named = true; if (n.children) nameAll(n.children); });
 const ids = (svg: string) => [...svg.matchAll(/<[a-zA-Z][^>]*?\sid="([^"]*)"/g)].map((m) => m[1]);
 
@@ -109,7 +109,7 @@ test('every example: names off writes no names; on, every id is unique and every
   }
 });
 
-const art = (): Project => ({ format: 'velori', version: 1, name: 't', width: 200, height: 200, fps: 30, duration: 1, background: '#fff', nodes: [] });
+const art = (): Project => ({ format: 'menagori', version: 1, name: 't', width: 200, height: 200, fps: 30, duration: 1, background: '#fff', nodes: [] });
 
 test('named layers: not merged, titles on groups, masks named round the mask', () => {
   const p = art();
@@ -151,7 +151,7 @@ test('developer names: #id and .class at the end', () => {
   assert.deepEqual(t('logo.svg'), ['logo', '', 'svg']);
 });
 
-test('developer names: asked-for ids win, classes kept clear of Velori\'s, notes for repeats', () => {
+test('developer names: asked-for ids win, classes kept clear of menagori\'s, notes for repeats', () => {
   const b = new IdBook(['arm']);
   // A layer labelled "arm" comes first, but "#arm" asked for it.
   assert.deepEqual(layerName({ name: 'arm', named: true }, b, 'dev'), { id: 'arm_2', dataName: 'arm', label: 'arm' });
@@ -187,7 +187,7 @@ test('developer names in the SVG, the export check and Lottie', () => {
   // The animation keeps its own class (prefixed kf); the user's class sits on a group round it.
   assert.match(anim, /<g id="arm-l" class="limb" data-name="Left arm"><g class="kfc0">/);
   assert.match(anim, /id="arm" data-name="arm"|id="arm"/);
-  assert.ok(!/class="c0"/.test(anim), 'Velori classes are prefixed in developer mode');
+  assert.ok(!/class="c0"/.test(anim), 'menagori classes are prefixed in developer mode');
   assert.ok(!anim.includes('Rectangle'), 'made-up names stay out');
   const still = staticSvg(p, 0, { names: 'dev' });
   assert.match(still, /id="arm-l" class="limb" data-name="Left arm"/);

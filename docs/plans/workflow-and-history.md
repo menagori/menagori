@@ -29,7 +29,7 @@ owner (see *Decided with the owner* at the end). Phase 1: see [editor-ui.md](../
 Copy, paste and files coming in. Decided while building: *every* paste (not only in place) keeps
 layers where they were on the artboard when they land in another group or project; several
 dropped files cascade from the drop point (their sizes aren't known before import) instead of a
-row; a dropped `.velori.json` opens without asking (the open project is saved to Projects first,
+row; a dropped `.menagori.json` opens without asking (the open project is saved to Projects first,
 so nothing is lost; to add another project's layers, copy and paste them across tabs); Paste in
 place is not in the pen bar (no room; it is in the right-click menu); a picture or SVG copied in
 another app wins over layers copied earlier in the tab.
@@ -40,7 +40,7 @@ another app wins over layers copied earlier in the tab.
 |---|---|---|
 | Copy / paste layers | ⌘V pastes above the selection, **offset by `PASTE_OFFSET`** when the originals are still in the project; ⌘D duplicates with the same offset | `pasteLayers`, `duplicateSelection` in `state/actions.ts` |
 | Dropping files | On the canvas only: `.svg` → `importSvgFile` (into the open group, **not at the drop point**), PNG / JPEG / WebP / GIF → `addReferenceImage` at the drop point; anything else a toast. A drop elsewhere in the window is not handled | `Canvas.tsx` `onDrop` |
-| Pasting from the system clipboard | Text only (Velori layers or keys); a copied image or SVG markup does nothing | `App.tsx` `onPaste` |
+| Pasting from the system clipboard | Text only (menagori layers or keys); a copied image or SVG markup does nothing | `App.tsx` `onPaste` |
 | Copy style | An action: ⌥⌘C / ⌥⌘V and the right-click menu; the style stays in memory in the tab | `copyStyle`, `pasteStyle` in `state/actions.ts` |
 | Erase | An **Erase chip in the Pencil bar** (a pen's eraser end switches to it); erases lines and filled shapes | essentials plan, phase 5 |
 | Polish menu | A fixed list; sections "For plotters" / "For cutters" come from hard-coded sets (`PLOTTER_SCRIPTS`, `CUTTER_SCRIPTS`); `polishLast` remembers the last script | `ui/PolishOverlay.tsx`, `state/polish.ts` |
@@ -60,7 +60,7 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
 | Drop target | The **whole window** accepts drops (no more browser opening the file and leaving the app); the canvas places things at the drop point, elsewhere at the view centre |
 | SVG drop / paste | Import **placed at the drop point** (its box centred there); several files land side by side. SVG markup pasted as text (from Figma, Illustrator, a code editor) imports the same way |
 | Raster drop / paste | A reference image, as now; add AVIF and BMP; a copied image on the clipboard (screenshot) pastes as a reference image at the view centre |
-| `.velori.json` dropped | Asks: *Open as a project* / *Add its layers here* |
+| `.menagori.json` dropped | Asks: *Open as a project* / *Add its layers here* |
 | Erase | Its own tool, **X** (rub out), in the toolbar after Pencil; the Pencil bar keeps a small Erase chip that just switches tool. A pen's eraser end still erases with any drawing tool |
 | Copy style | A **Style tool, I**, working like a colour eyedropper: select the shapes to change, then with the Style tool **click the shape whose style they should take**; the selected shapes get it at once (one undo step) and stay selected, so another click tries another look. With nothing selected, a click only picks the style (for ⌥⌘V). Chips in the bar choose what is carried: Fill, Stroke, Width profile, Effects (blend / shadow / blur). The ⌥⌘C / ⌥⌘V actions stay and share the same stored style |
 | Action history | A **History panel** (a tab beside Layers, plus ⌥⌘Z opens it): one row per undo step with a plain name ("Moved Circle", "Polish: Join ends", "Pasted 3 layers"), click a row to jump there (undo / redo several steps). Steps get names by `edit(fn, { label })`; without a label a cheap diff names it ("Changed Star", "Changed 4 layers") |
@@ -137,7 +137,7 @@ Free single-key shortcuts: B, C, H, I, S, U, X, Y, Z (E is Extend, D the drawing
   `{ script, values }` to the draft recipe (a counter shows on the button); Stop asks for a name.
 - **From history:** history rows carry `meta.kind = 'polish'`; select consecutive rows → *Make
   recipe*.
-- **Share:** export / import a recipe as `.velori-recipe.json` (only script ids and settings, no
+- **Share:** export / import a recipe as `.menagori-recipe.json` (only script ids and settings, no
   code: safe to share). Unknown script ids (a newer version, a custom script you don't have)
   are listed and skipped.
 - Docs: polish.md (groups, recipes, record), README, lessons: a step in the Polish lesson for
@@ -150,7 +150,7 @@ As built: stores `versions` + `versionMeta` (DB version 5); images are never del
 saves a named one, a clock button on each card in Projects; other projects: *Open as a copy*
 only) with the chosen version's picture beside *Now*. The "save dialog" choice is a per-device
 checkbox in the Versions window (*Put versions in saved project files*, on by default), also in
-the Velori menu under Save as *Include versions* (2026-12-10); ⌘S stays one keystroke. There is no Bake action to hook; restore keeps the project's current name.
+the menagori menu under Save as *Include versions* (2026-12-10); ⌘S stays one keystroke. There is no Bake action to hook; restore keeps the project's current name.
 Original plan:
 
 
@@ -168,7 +168,7 @@ Original plan:
   name; *Restore* (replaces the open project as one undo step, after saving the current state
   as an automatic version) or *Open as a copy*. A side-by-side thumbnail compare.
 - **In the project file:** *Save project file* includes the versions (an optional `versions`
-  array in the `.velori.json`, each a full project; `core/projectFile.ts` reads files without
+  array in the `.menagori.json`, each a full project; `core/projectFile.ts` reads files without
   it as before). A choice in the save dialog leaves them out for a small file; opening a file
   with versions puts them back in the library. Examples and showcases are saved without.
 - Docs: architecture (library and autosave), README, a tip the first time a version is restored.
@@ -206,7 +206,7 @@ and must not freeze the editor.
 - **Editor:** a small code editor dialog (textarea with line numbers; no new heavy dependency)
   with *Test on the lasso* (preview) and errors with line numbers. Scripts are stored app-wide in
   IndexedDB, can be put in groups and used in recipes.
-- **Sharing:** `.velori-script.json`; on import show the code and *This runs code you got from
+- **Sharing:** `.menagori-script.json`; on import show the code and *This runs code you got from
   someone else* before the first run.
 - Not run during export or by the plot wizard unless picked there.
 
@@ -233,8 +233,8 @@ sluggish).
   next assistant, nothing).
 - **Settings UI:** a *Pen buttons* section in `SettingsDialog.tsx`: a small table, rows = *All
   tools* + each tool shown in the toolbar, columns = the four slots, each a select; a tool row's
-  choices start as *Same as all tools*. Stored in `localStorage` (`velori.ui.penButtons.v1`)
-  next to the view settings, with *Reset to default*. A note says the buttons only reach Velori
+  choices start as *Same as all tools*. Stored in `localStorage` (`menagori.ui.penButtons.v1`)
+  next to the view settings, with *Reset to default*. A note says the buttons only reach menagori
   in tablet mode and when the pen's driver sends them as middle / right clicks (Wacom and others
   can remap them first).
 - **Lessons:** the tablet lesson steps that say what a button does (`kp(…)` texts) read the

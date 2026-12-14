@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_PEN_BUTTONS, readPenButtons } from '../core/penButtons';
 import type { PenButtonMap } from '../core/penButtons';
 
-const KEY = 'velori.ui.penButtons.v1';
+const KEY = 'menagori.ui.penButtons.v1';
 let map: PenButtonMap = structuredClone(DEFAULT_PEN_BUTTONS);
 try { map = readPenButtons(JSON.parse(localStorage.getItem(KEY) ?? 'null')); } catch { /* defaults */ }
 

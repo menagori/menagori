@@ -14,7 +14,7 @@ import { defaultBase } from '../types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
 const FLOOR = 400;
-const proj = (nodes: SceneNode[], duration = 4): Project => ({ format: 'velori', version: 1, name: 'p', width: 800, height: 450, fps: 30, duration, background: '#fff', nodes, guides: [{ id: 'floor', axis: 'y', pos: FLOOR, solid: true }] } as Project);
+const proj = (nodes: SceneNode[], duration = 4): Project => ({ format: 'menagori', version: 1, name: 'p', width: 800, height: 450, fps: 30, duration, background: '#fff', nodes, guides: [{ id: 'floor', axis: 'y', pos: FLOOR, solid: true }] } as Project);
 const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
 const ball = (cx: number, cy: number, r = 20, name = 'ball') => { const b = makeShape('ellipse', { x: cx - r, y: cy - r }, { x: cx + r, y: cy + r }, o, name); b.base.stroke = 'none'; return b; };
 const box = (x: number, y: number, w: number, h: number, name = 'box') => { const b = makeShape('rect', { x, y }, { x: x + w, y: y + h }, o, name); b.base.stroke = 'none'; return b; };

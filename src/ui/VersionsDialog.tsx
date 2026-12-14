@@ -52,7 +52,7 @@ export function VersionsDialog() {
           <button type="button" className="icon-btn" aria-label="Close" onClick={close}><Icon d={ICONS.close} /></button>
         </div>
         {list && !list.length ? (
-          <p className="versions-empty">No versions yet. Velori keeps one when you open the project, every 10 minutes while you edit and before big changes. {open ? <>Or save one now with <strong>Save version…</strong>.</> : null}</p>
+          <p className="versions-empty">No versions yet. menagori keeps one when you open the project, every 10 minutes while you edit and before big changes. {open ? <>Or save one now with <strong>Save version…</strong>.</> : null}</p>
         ) : (
           <div className="versions-body">
             <ul className="versions-list" aria-label="Saved versions" aria-busy={!list}>
@@ -88,7 +88,7 @@ export function VersionsDialog() {
           </div>
         )}
         <div className="versions-foot">
-          <label title="Saved project files (.velori.json) carry the versions, so opening the file elsewhere brings them back. Off: smaller files">
+          <label title="Saved project files (.menagori.json) carry the versions, so opening the file elsewhere brings them back. Off: smaller files">
             <input type="checkbox" id="versions-in-file" checked={inFile} onChange={(e) => { setVersionsInFile(e.target.checked); setInFile(e.target.checked); }} />
             Put versions in saved project files
           </label>

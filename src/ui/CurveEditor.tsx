@@ -97,7 +97,7 @@ function MyCurves({ current }: { current: Bezier | null }) {
       <div className="my-curves-head">
         <span>My curves</span>
         {current && <button type="button" className="btn-chip small" title="Keep this curve, to use it again on other keys (in every project)" onClick={() => saveCurve(current)}>+ Save</button>}
-        <button type="button" className="btn-chip small" title="Add curves from a .velori-curves.json file" onClick={() => fileRef.current?.click()}>Import</button>
+        <button type="button" className="btn-chip small" title="Add curves from a .menagori-curves.json file" onClick={() => fileRef.current?.click()}>Import</button>
         {list.length > 0 && <button type="button" className="btn-chip small" title="Save your curves to a file, to share or keep" onClick={exportCurves}>Export</button>}
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importCurvesFile(f); e.target.value = ''; }} />
       </div>

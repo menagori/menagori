@@ -8,7 +8,7 @@ import { valueAt } from './interpolate';
 import { lookupNode } from './tree';
 import type { Project, SceneNode } from './types';
 
-const load = (): Project => JSON.parse(readFileSync(new URL('../../examples/09-rigged-figure.velori.json', import.meta.url), 'utf8'));
+const load = (): Project => JSON.parse(readFileSync(new URL('../../examples/09-rigged-figure.menagori.json', import.meta.url), 'utf8'));
 const idOf = (p: Project, name: string) => { let id = ''; const visit = (ns: SceneNode[]) => { for (const n of ns) { if (n.name === name) id = n.id; if (n.children) visit(n.children); } }; visit(p.nodes); return id; };
 /** The figure with its own animation taken off, so only the walk moves it. */
 function still(): Project {

@@ -11,7 +11,7 @@ import { resolveProps } from './interpolate';
 import type { Project, SceneNode } from './types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
 const close = (a: number[], b: number[], eps = 1e-9) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < eps, `${a} vs ${b}`));
 const ap = (m: number[], x: number, y: number) => ({ x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] });
 
@@ -67,7 +67,7 @@ test('animated stretch: stops at the frames where a straight CSS blend would be 
   const stops = (svg.match(/scale\([\d.]+,[\d.]+\)/g) ?? []).length;
   assert.ok(stops >= 4 && stops <= 18, `stops: ${stops}`); // 0.5 s of change at 30 fps, then one hold
   assert.match(svg, /transform-origin/);
-  // At a frame the stop is exactly Velori's value.
+  // At a frame the stop is exactly menagori's value.
   const p = resolveProps(b, 0.1);
   const sx = (1 + p.stretch!).toFixed(4).replace(/0+$/, '');
   assert.ok(svg.includes(`scale(${sx},`), `has ${sx}`);

@@ -14,7 +14,7 @@ export const SHAPE_LABELS: Record<ShapeKind, string> = {
   star: 'Star',
   line: 'Line',
   arrow: 'Arrow',
-  logo: 'Velori logo',
+  logo: 'menagori logo',
 };
 
 export interface ShapeOptions {
@@ -23,7 +23,7 @@ export interface ShapeOptions {
   starPoints: number;
   /** 0.1 … 0.95, inner radius of a star relative to the outer one. */
   innerRatio: number;
-  /** The project's style defaults (Project → Style defaults); missing: Velori's own. */
+  /** The project's style defaults (Project → Style defaults); missing: menagori's own. */
   lineWidth?: number;
   lineColor?: string;
   fillColor?: string;
@@ -66,7 +66,7 @@ export function makeShape(kind: ShapeKind, a: Vec, b: Vec, opts: ShapeOptions, n
     // Without an outline the width is kept for when it gets one (⇧X, a stroke colour).
     strokeWidth: opts.lineWidth ?? 2,
   };
-  if (kind === 'logo') return veloriLogo(x, y, w, h, name);
+  if (kind === 'logo') return menagoriLogo(x, y, w, h, name);
   switch (kind) {
     case 'rect':
       return pathNode(name, rectPoints(x, y, w, h, opts.cornerRadius), true, fill);
@@ -153,14 +153,14 @@ export function makeText(at: Vec, name: string, color = LINE_STROKE): SceneNode 
   return { id: newId(), name, type: 'text', base: defaultBase({ fill: color }), anchor: textCenter(geom), geom, tracks: {} };
 }
 
-/** Width and height the Velori logo is drawn at (its natural proportions). */
+/** Width and height the menagori logo is drawn at (its natural proportions). */
 export const LOGO_SIZE = { w: 120, h: 172 };
 
 /**
- * The Velori logo fitted into a box, as a group of separate layers (two ears, the head outline,
+ * The menagori logo fitted into a box, as a group of separate layers (two ears, the head outline,
  * two eyes) so each part can be coloured and animated on its own.
  */
-export function veloriLogo(x: number, y: number, w: number, h: number, name: string): SceneNode {
+export function menagoriLogo(x: number, y: number, w: number, h: number, name: string): SceneNode {
   const sx = w / LOGO_SIZE.w, sy = h / LOGO_SIZE.h;
   // The artwork is drawn in a box from (60, 26) to (180, 198).
   const pt = (px: number, py: number): PathPoint => ({ x: Math.round((x + (px - 60) * sx) * 100) / 100, y: Math.round((y + (py - 26) * sy) * 100) / 100 });

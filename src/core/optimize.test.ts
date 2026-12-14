@@ -10,7 +10,7 @@ import { parseProject } from './projectFile';
 import type { Project, SceneNode } from './types';
 
 const opts = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 3, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 3, background: '#fff', nodes } as Project);
 
 test('keys that change nothing go; a held value becomes plain', () => {
   const n = makeShape('ellipse', { x: 0, y: 0 }, { x: 100, y: 100 }, opts, 'e');
@@ -81,7 +81,7 @@ test('straight motion path curves are flattened', () => {
 
 test('examples look the same after optimizing (sampled frames)', () => {
   const dir = new URL('../../examples/', import.meta.url).pathname;
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.velori.json'))) {
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.menagori.json'))) {
     const p = parseProject(readFileSync(dir + f, 'utf8'));
     const o = optimizeProject(p).project;
     for (const t of [0, 0.37, 1.1, 2.2, p.duration - 0.01]) {

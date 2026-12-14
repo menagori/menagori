@@ -8,7 +8,7 @@ too: `core/fillRule.ts`, see [architecture.md](../architecture.md) → The proje
 - `cleanResult` sets `shape` to `parts[0]` (one part: a plain shape), as decided in Phase 1.
 - `const parts` is read in the sandbox when a script is saved or trusted, and stored with it;
   an imported script has none until it is trusted.
-- Shatter lives in the repo as `examples/scripts/shatter.velori-script.json` (its test reads it).
+- Shatter lives in the repo as `examples/scripts/shatter.menagori-script.json` (its test reads it).
 - No lesson line: there is no lesson step about custom scripts to add one to.
 
 Decided while building Phase 2:
@@ -59,7 +59,7 @@ and it just works. Polish scripts no longer skip a shape because it has a hole o
   (see Open questions).
 - Only `bridges` / `cutout` reason about holes today, and only **across** layers (`core/bridges.ts`
   `inkPieces`, `evenOddPieces`), never inside one layer.
-- Custom scripts can't see compound shapes at all. The Shatter script (`shatter.velori-script.json`)
+- Custom scripts can't see compound shapes at all. The Shatter script (`shatter.menagori-script.json`)
   has its own multi-part line split, but it only gets single outlines to work on.
 - Found on the way, not part of this plan: SVG import ignores `fill-rule="evenodd"`, so an
   imported even-odd path whose hole winds the same way as its outside is drawn filled in.
@@ -139,7 +139,7 @@ and it just works. Polish scripts no longer skip a shape because it has a hole o
   - Bridges / Cut-out: rings go into `inkPieces` as they are.
 - Tests: hatching a letter *O* leaves the hole empty. A line behind a ring shows through the
   hole after Hidden lines. Dot fill on a donut puts no dot in the hole.
-- Example: add a compound shape to `examples/27-polish-scripts.velori.json`. Built: Hatch fills
+- Example: add a compound shape to `examples/27-polish-scripts.menagori.json`. Built: Hatch fills
   on a ring and Sunflower on a disc with a hole. Not added to FoxPack's parity list
   (example 27 isn't in it): nothing new is drawn, since compound paths (combine, Erase) were
   already drawn by every renderer.

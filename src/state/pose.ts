@@ -148,7 +148,7 @@ export function makeRig(ids = getState().selectedIds): void {
   const layers = layerMatrices(drawList(s.project, s.time).items);
   const parts: RigPart[] = ids.flatMap((id) => { const l = layers.get(id); return l ? [{ id, outlines: contentOutlines(l.item.body, l.world) }] : []; });
   const plan = planRig(parts);
-  if (!plan.links.length) { showToast('These parts don’t touch or overlap, so Velori can’t tell where the joints are. Move them so each part overlaps the one it hangs from.'); return; }
+  if (!plan.links.length) { showToast('These parts don’t touch or overlap, so menagori can’t tell where the joints are. Move them so each part overlaps the one it hangs from.'); return; }
   const P = parent ? layers.get(parent.id)?.world ?? null : null;
   const Pi = P ? invert(P) : null;
   const toLocal = (p: Vec) => (Pi ? applyMat(Pi, p) : p);

@@ -9,7 +9,7 @@ import { resolveProps } from './interpolate';
 import type { Project, SceneNode } from './types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[], duration = 3): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[], duration = 3): Project => ({ format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration, background: '#fff', nodes } as Project);
 const ball = () => {
   const b = makeShape('ellipse', { x: 0, y: 0 }, { x: 20, y: 20 }, o, 'ball');
   for (const [t, v] of [[0, 0], [0.5, 10], [1, 0], [1.5, -80], [2, 0], [3, 0]] as const) upsertKey(b, 'y', t, v, 'easeInOut');

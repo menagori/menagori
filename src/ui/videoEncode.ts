@@ -1,5 +1,5 @@
 // Video files from frames, with the browser's own encoder (WebCodecs): H.264 in MP4 or VP9 in
-// WebM, muxed by Velori's own writers. Shared by Velori (animation export) and FoxPack (scenes).
+// WebM, muxed by menagori's own writers. Shared by menagori (animation export) and FoxPack (scenes).
 
 import type { AudioTrack, VideoSample } from '../core/mp4';
 import { muxMp4 } from '../core/mp4';

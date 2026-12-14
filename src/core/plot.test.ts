@@ -76,7 +76,7 @@ test('single-stroke text: letters become single lines in the text colour, where 
 });
 
 test('plot: the still illustration becomes hatched, ordered pen layers on the paper', () => {
-  const p = parseProject(readFileSync(new URL('../../examples/23-still-illustration.velori.json', import.meta.url), 'utf8'));
+  const p = parseProject(readFileSync(new URL('../../examples/23-still-illustration.menagori.json', import.meta.url), 'utf8'));
   const r = planPlot(p, 0, DEFAULT_PLOT);
   assert.ok(r.pens.length >= 6, `${r.pens.length} pens`);
   assert.ok(r.steps.hatch >= 10);
@@ -98,7 +98,7 @@ test('plot: the still illustration becomes hatched, ordered pen layers on the pa
 });
 
 test('plot: tidy-ups count what they fix on the sketch, the project is not changed', () => {
-  const p = parseProject(readFileSync(new URL('../../examples/22-sketch-to-polish.velori.json', import.meta.url), 'utf8'));
+  const p = parseProject(readFileSync(new URL('../../examples/22-sketch-to-polish.menagori.json', import.meta.url), 'utf8'));
   const before = JSON.stringify(p);
   const r = planPlot(p, 0, DEFAULT_PLOT);
   assert.ok(r.steps.duplicates >= 1 && r.steps.join >= 1 && r.steps.cleanUp >= 1, JSON.stringify(r.steps));
@@ -134,7 +134,7 @@ test('plot: the drawing turned a quarter on the paper, for plotters that take pa
 });
 
 test('plot: a file per pen holds only that pen, with its number, on the same paper', () => {
-  const p = parseProject(readFileSync(new URL('../../examples/23-still-illustration.velori.json', import.meta.url), 'utf8'));
+  const p = parseProject(readFileSync(new URL('../../examples/23-still-illustration.menagori.json', import.meta.url), 'utf8'));
   const r = planPlot(p, 0, DEFAULT_PLOT);
   assert.ok(r.pens.length >= 2);
   let lines = 0;

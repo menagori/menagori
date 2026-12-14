@@ -305,14 +305,14 @@ function CleanNote({ project, time, transparent, names }: { project: Project; ti
 }
 
 /** Clean animated SVG turned on on this device. */
-const CLEAN_ANIM_KEY = 'velori.export.cleanAnimated';
+const CLEAN_ANIM_KEY = 'menagori.export.cleanAnimated';
 /** Clean still SVG turned off on this device. */
-const NO_CLEAN_KEY = 'velori.export.noClean';
+const NO_CLEAN_KEY = 'menagori.export.noClean';
 
 /** Keep layer names (SVG export): remembered on this device. */
-const KEEP_NAMES_KEY = 'velori.export.keepNames';
+const KEEP_NAMES_KEY = 'menagori.export.keepNames';
 /** Read #id and .class from names (SVG and Lottie export): remembered on this device. */
-const DEV_NAMES_KEY = 'velori.export.devNames';
+const DEV_NAMES_KEY = 'menagori.export.devNames';
 function readFlag(key: string): boolean {
   try { return localStorage.getItem(key) === '1'; } catch { return false; }
 }

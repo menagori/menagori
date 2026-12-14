@@ -11,7 +11,7 @@ import type { Generator, Keyframe, Project, SceneNode } from './types';
 import { defaultBase } from './types';
 
 const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
-const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'velori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'menagori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration, background: '#fff', nodes } as Project);
 const group = (id: string, pivot: { x: number; y: number }, children: SceneNode[]): SceneNode => ({ id, name: id, type: 'group', base: defaultBase({}), anchor: pivot, geom: {}, tracks: {}, children });
 const line = (id: string, x0: number, x1: number): SceneNode => { const n = pathNode(id, [{ x: x0, y: 0 }, { x: x1, y: 0 }], false, { fill: 'none', stroke: '#000', strokeWidth: 4 }); n.id = id; return n; };
 const key = (time: number, value: number, easing: Keyframe['easing'] = 'linear'): Keyframe => ({ id: `k${time}`, time, value, easing });

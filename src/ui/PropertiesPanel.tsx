@@ -509,7 +509,7 @@ function NameField({ id, name }: { id: string; name: string }) {
 }
 
 /** Fit to content's margin: remembered on this device. */
-const MARGIN_KEY = 'velori.artboard.fitMargin';
+const MARGIN_KEY = 'menagori.artboard.fitMargin';
 function readMargin(): string {
   try { return localStorage.getItem(MARGIN_KEY) ?? '0'; } catch { return '0'; }
 }
@@ -581,7 +581,7 @@ function ArtboardSection() {
   );
 }
 
-const STRETCH_KEY = 'velori.ui.stretchKeys';
+const STRETCH_KEY = 'menagori.ui.stretchKeys';
 function ProjectDuration({ duration }: { duration: number }) {
   const [v, setV] = useState(String(duration));
   const [stretch, setStretch] = useState(() => { try { return localStorage.getItem(STRETCH_KEY) === '1'; } catch { return false; } });
@@ -864,8 +864,8 @@ function TextSection({ node }: { node: SceneNode }) {
   // The Text tool and double-clicking a text on the canvas jump here.
   useEffect(() => {
     const focus = () => { ref.current?.focus(); ref.current?.select(); };
-    window.addEventListener('velori:edit-text', focus);
-    return () => window.removeEventListener('velori:edit-text', focus);
+    window.addEventListener('menagori:edit-text', focus);
+    return () => window.removeEventListener('menagori:edit-text', focus);
   }, []);
 
   const setGeom = (patch: Partial<SceneNode['geom']>) =>
@@ -1601,7 +1601,7 @@ function MotionLinesFields({ node }: { node: SceneNode }) {
   );
 }
 
-/** Heights of path points, for low-poly lighting in FoxPack (not drawn in Velori or its SVG). */
+/** Heights of path points, for low-poly lighting in FoxPack (not drawn in menagori or its SVG). */
 function HeightsSection({ nodes }: { nodes: SceneNode[] }) {
   const [o, setO] = useState(HEIGHT_NOISE_DEFAULTS);
   let lo = Infinity, hi = -Infinity, paths = 0;
@@ -1615,7 +1615,7 @@ function HeightsSection({ nodes }: { nodes: SceneNode[] }) {
   const has = lo <= hi;
   return (
     <Sec id="heights" title="Heights" summary={has ? `${Math.round(lo)} to ${Math.round(hi)}` : 'flat'}
-      info="How far each point stands out of the picture. Velori and its SVG ignore heights; in FoxPack, the scene light shades each face by how it turns towards the light, for a low-poly look. Corners that touch get the same height, so faces stay joined. Set one point's height with the Direct selection tool.">
+      info="How far each point stands out of the picture. menagori and its SVG ignore heights; in FoxPack, the scene light shades each face by how it turns towards the light, for a low-poly look. Corners that touch get the same height, so faces stay joined. Set one point's height with the Direct selection tool.">
       <div className="grid-2">
         <PlainNumber id="height-scale" label="Size" value={o.scale} min={10} max={2000} step={10} onChange={(v) => setO({ ...o, scale: v })} title="How big the hills and valleys are, in pixels" />
         <PlainNumber id="height-strength" label="Height" value={o.strength} min={0} max={500} step={5} onChange={(v) => setO({ ...o, strength: v })} title="How high the hills are, in pixels" />
@@ -2002,7 +2002,7 @@ function ConstraintsSection({ node }: { node: SceneNode }) {
   const { project } = useEditor();
   const list = constraintsOn(project, node.id);
   if (!list.length) return null;
-  const info = 'Ties this layer to something for a while: a foot that stays on the spot, a head that keeps facing something, a ball that moves with a hand. Velori writes ordinary keys and makes them again when anything they follow changes. Your own keys stay underneath.';
+  const info = 'Ties this layer to something for a while: a foot that stays on the spot, a head that keeps facing something, a ball that moves with a hand. menagori writes ordinary keys and makes them again when anything they follow changes. Your own keys stay underneath.';
   return (
     <Sec id="constraints" title="Constraints" summary={list.length === 1 ? list[0].label : `${list.length}`} info={info}>
       {list.map((g) => {
@@ -2095,7 +2095,7 @@ function SpringRows({ node }: { node: SceneNode }) {
   const sp = g ? springSettings(g) : null;
   return (
     <>
-      <label className="check pouch-check" title="It lags behind when the body moves and wobbles back: tails, hair, antennas, ears. Velori writes its Rotation keys; your own keys are what it springs towards">
+      <label className="check pouch-check" title="It lags behind when the body moves and wobbles back: tails, hair, antennas, ears. menagori writes its Rotation keys; your own keys are what it springs towards">
         <input id="joint-springy" type="checkbox" checked={!!g} onChange={(e) => setSpringy([node.id], e.target.checked)} /> Springy
       </label>
       {sp && (
@@ -2122,7 +2122,7 @@ function SkinSection({ node }: { node: SceneNode }) {
   if (!g) return null;
   const s = skinSettings(g);
   const names = s.bones.map((id) => findNode(project.nodes, id)?.name ?? '?');
-  const info = 'This shape bends smoothly with a chain of bones: pose them with the Pose tool (J), pin them, make them springy. Velori writes the bent outlines as keys, and makes them again when the bones move. Its own outline (and outline keys) stay underneath.';
+  const info = 'This shape bends smoothly with a chain of bones: pose them with the Pose tool (J), pin them, make them springy. menagori writes the bent outlines as keys, and makes them again when the bones move. Its own outline (and outline keys) stay underneath.';
   return (
     <Sec id="skin" title="Bends with bones" summary={`${s.bones.length} ${s.bones.length === 1 ? 'bone' : 'bones'}`} info={info}>
       <p className="note" style={{ marginTop: 0 }}>Bones: {names.join(' → ')}</p>

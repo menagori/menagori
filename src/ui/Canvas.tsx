@@ -1155,7 +1155,7 @@ export function Canvas() {
         editId = t.id; fresh = true;
       }
       setTool('select');
-      if (hitNode?.geom.onPath) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('velori:edit-text')));
+      if (hitNode?.geom.onPath) requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('menagori:edit-text')));
       else setUi({ textEdit: { id: editId, fresh } });
       return;
     }
@@ -2044,7 +2044,7 @@ export function Canvas() {
         const n = lookupNode(getState().project.nodes, id);
         // Text: type on the canvas (text along a path: in Properties, its letters don't sit on a line).
         if (n?.type === 'text') {
-          if (n.geom.onPath) window.dispatchEvent(new CustomEvent('velori:edit-text'));
+          if (n.geom.onPath) window.dispatchEvent(new CustomEvent('menagori:edit-text'));
           else { selectNode(n.id); setUi({ textEdit: { id: n.id, fresh: false } }); }
         }
       }}

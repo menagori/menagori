@@ -5,7 +5,7 @@ import { lerpColor, normalizeColor, parseHex } from './color';
 import { resolveProps, valueAt } from './interpolate';
 import { applyPreset, PRESETS } from './presets';
 import { moveKey, setPropValue, snapTime, toggleKeyAt, upsertKey } from './keyframes';
-import { parseProject, serializeProject, withCurrentFormat } from './projectFile';
+import { parseProject, serializeProject } from './projectFile';
 import { sampleProject } from './sample';
 import { findNode, flattenForPanel } from './tree';
 import type { Keyframe, SceneNode } from './types';
@@ -94,12 +94,12 @@ test('presets write plain keyframes', () => {
 test('sample project round-trips through the file format', () => {
   const p = sampleProject();
   const back = parseProject(serializeProject(p));
-  assert.equal(back.nodes.length, 2);
+  assert.equal(back.nodes.length, 3);
   const head = flattenForPanel(back).find((r) => r.node.name === 'fox-head');
   assert.ok(head);
   assert.ok(findNode(back.nodes, head!.node.id));
   near(resolveProps(head!.node, 0.6).draw, ease('easeOut', 0.5));
-  assert.throws(() => parseProject('{"format":"other"}'), /not a Velori project/);
+  assert.throws(() => parseProject('{"format":"other"}'), /not a menagori project/);
 });
 
 test('shifting moves a whole group animation and stays inside the timeline', async () => {
@@ -127,8 +127,8 @@ test('shifting moves a whole group animation and stays inside the timeline', asy
 test('several keyframes move, retime and delete together', async () => {
   const { moveKeysFrom, deleteKeys, allKeyRefs, setKeysEasing, liveRefs } = await import('./multiKey');
   const p = sampleProject();
-  const refs = allKeyRefs(p.nodes).filter((r) => r.prop === 'opacity'); // ears + wordmark
-  assert.equal(refs.length, 6);
+  const refs = allKeyRefs(p.nodes).filter((r) => r.prop === 'opacity'); // ears + wordmark + tagline
+  assert.equal(refs.length, 8);
   const target = structuredClone(p.nodes);
   moveKeysFrom(target, p.nodes, refs, 0.5);
   const wm = target[1];
@@ -187,11 +187,10 @@ test('flip: a layer mirrors about a line in its parent, position and rotation to
   assert.deepEqual(n.geom.points!.map((q) => q.y), [0, 0, 20]);
 });
 
-test('projects saved as Keyfox (before the rename) open as Velori projects', () => {
-  const old = { format: 'keyfox', version: 1, name: 'old', width: 100, height: 80, fps: 30, duration: 2, background: '#fff', nodes: [] };
-  assert.equal(parseProject(JSON.stringify(old)).format, 'velori');
-  assert.equal(withCurrentFormat(old).format, 'velori');
-  assert.throws(() => parseProject(JSON.stringify({ ...old, format: 'other' })), /not a Velori project/);
+test('a file of another format is not opened as a project', () => {
+  const p = { format: 'menagori', version: 1, name: 'p', width: 100, height: 80, fps: 30, duration: 2, background: '#fff', nodes: [] };
+  assert.equal(parseProject(JSON.stringify(p)).format, 'menagori');
+  assert.throws(() => parseProject(JSON.stringify({ ...p, format: 'other' })), /not a menagori project/);
 });
 
 test('colours to hue / saturation / value and back', async () => {

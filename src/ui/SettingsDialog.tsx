@@ -1,4 +1,4 @@
-// Settings window (Velori menu → Settings…): which tools, Properties sections and buttons the Draw
+// Settings window (menagori menu → Settings…): which tools, Properties sections and buttons the Draw
 // and Animate views show, with presets (ui/viewItems.ts), what the pen's buttons do per tool
 // (ui/penButtonPrefs.ts), motion recipes (ui/MotionRecipeSettings.tsx) and the Polish menu's list, recipes and own scripts (ui/polishPrefs.ts,
 // drawn by PolishListSettings in ui/PolishOverlay.tsx; a script opened from there is edited in

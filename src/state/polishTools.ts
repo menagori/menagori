@@ -35,7 +35,7 @@ export interface PolishTool {
   values: PolishValues;
 }
 
-const KEY = 'velori.polishTools.v1';
+const KEY = 'menagori.polishTools.v1';
 
 export const isPolishTool = (t: ToolId | string | null | undefined): t is PolishToolId => (POLISH_TOOL_IDS as readonly string[]).includes(t ?? '');
 

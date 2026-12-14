@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react';
 import { DEFAULT_QUICK_MENU, pushRecentTool, readQuickMenu } from '../core/quickMenu';
 import type { QuickMenuPrefs } from '../core/quickMenu';
 
-const KEY = 'velori.ui.quickMenu.v1';
-const RECENT_KEY = 'velori.ui.recentTools.v1';
+const KEY = 'menagori.ui.quickMenu.v1';
+const RECENT_KEY = 'menagori.ui.recentTools.v1';
 
 let prefs: QuickMenuPrefs = structuredClone(DEFAULT_QUICK_MENU);
 let recent: string[] = [];

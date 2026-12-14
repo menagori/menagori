@@ -10,7 +10,7 @@ import { parseProject } from './projectFile';
 import { staticSvg } from './svgExport';
 import type { Project, SceneNode, ShapeValue } from './types';
 
-const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
 
 test('a rectangle morph that only grows becomes Width keys, pivot on the edge it grows from', () => {
   const n = pathNode('bar', rectPoints(50, 100, 10, 20, 4), true, { fill: '#000' });
@@ -47,7 +47,7 @@ test('a morph that also moves is not offered', () => {
 });
 
 test('examples: brush draw-on gets the light mask suggestion, with a big saving', () => {
-  const p = parseProject(readFileSync(new URL('../../examples/07-title-card.velori.json', import.meta.url), 'utf8'));
+  const p = parseProject(readFileSync(new URL('../../examples/07-title-card.menagori.json', import.meta.url), 'utf8'));
   const list = listSuggestions(p);
   const s = list.find((x) => x.kind === 'maskDraw' && x.fix)!;
   assert.ok(s, list.map((x) => x.kind).join());

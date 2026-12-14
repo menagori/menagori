@@ -1,6 +1,6 @@
 // Animated SVG import: reads the animations of an SVG (CSS @keyframes through the browser's
 // animation API, and SMIL <animate>, <animateTransform>, <animateMotion>, <set>) and turns them
-// into Velori keyframes. The browser does the parsing of CSS; this file maps what it reports.
+// into menagori keyframes. The browser does the parsing of CSS; this file maps what it reports.
 // Pure functions where possible (tested without a browser); the DOM readers are at the end.
 
 import { lerpColor, normalizeColor } from './color';
@@ -19,7 +19,7 @@ const NAMED: Record<string, [number, number, number, number]> = {
   'ease-in-out': [0.42, 0, 0.58, 1],
 };
 
-/** A CSS easing (or SMIL key spline "x1 y1 x2 y2") as a Velori easing. Steps hold. */
+/** A CSS easing (or SMIL key spline "x1 y1 x2 y2") as a menagori easing. Steps hold. */
 export function cssEase(s: string | undefined | null): { ease: Ease; exact: boolean } {
   const v = (s ?? 'linear').trim().toLowerCase();
   if (v === 'linear' || v === '') return { ease: { easing: 'linear' }, exact: true };
@@ -75,7 +75,7 @@ export function parseTransformList(s: string): Fn[] | null {
 }
 
 /**
- * A transform (functions applied around `origin`, as CSS and SVG do) as a Velori pose around
+ * A transform (functions applied around `origin`, as CSS and SVG do) as a menagori pose around
  * the same point as pivot: position, turn and uniform scale. Null for skew or uneven scale.
  * Functions in the order translate… rotate scale are read directly (so 360° stays 360°);
  * anything else is worked out from the matrix.
@@ -220,7 +220,7 @@ export function expandAnim(a: AnimDesc, total: number, prop: PropName): { time: 
   return out;
 }
 
-/** Keyframes as Velori stores them. */
+/** Keyframes as menagori stores them. */
 export function toKeys(list: { time: number; value: PropValue; ease: Ease }[]): Keyframe[] {
   return list.map((k) => ({ id: newId(), time: Math.round(k.time * 1e6) / 1e6, value: k.value, easing: k.ease.easing, ...(k.ease.bezier ? { bezier: k.ease.bezier } : {}) }));
 }

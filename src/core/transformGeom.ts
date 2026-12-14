@@ -202,7 +202,7 @@ export function cloneWithNewIds(node: SceneNode): SceneNode {
 }
 
 /** Clipboard text for layers, so they can be pasted into another project or browser tab. */
-export const LAYERS_MIME_TAG = 'velori-layers';
+export const LAYERS_MIME_TAG = 'menagori-layers';
 
 /**
  * `parents`: each layer's parent coordinates → artboard when it was copied, so a paste can put it

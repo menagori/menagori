@@ -54,7 +54,7 @@ export function polishShowcase(): Project {
     shaky('ground left', P(120, 380), P(400, 381), 12, 1.2, 3),
     shaky('ground right', P(400.8, 381), P(680, 379), 12, 1.2, 7),
   ];
-  return { format: 'velori', version: 1, name: 'sketch-to-polish', mode: 'still', width: 800, height: 450, fps: 30, duration: 3, background: '#fbf8f3', nodes };
+  return { format: 'menagori', version: 1, name: 'sketch-to-polish', mode: 'still', width: 800, height: 450, fps: 30, duration: 3, background: '#fbf8f3', nodes };
 }
 
 const fill = (name: string, points: PathPoint[], color: string, closed = true): SceneNode =>
@@ -85,13 +85,13 @@ export function stillShowcase(): Project {
     fill('tree 2', [P(229, 290), P(258, 364, { radius: 5 }), P(200, 364, { radius: 5 })], '#3d7d5c'),
     pathNode('bird', [P(470, 150), P(482, 142, { radius: 3 }), P(494, 150), P(506, 142, { radius: 3 }), P(518, 150)], false, { fill: 'none', stroke: '#44403c', strokeWidth: 2.5 }),
   ];
-  return { format: 'velori', version: 1, name: 'still-illustration', mode: 'still', width: 800, height: 450, fps: 30, duration: 3, background: '#e0f2fe', nodes };
+  return { format: 'menagori', version: 1, name: 'still-illustration', mode: 'still', width: 800, height: 450, fps: 30, duration: 3, background: '#e0f2fe', nodes };
 }
 
 if (process.argv[1]?.includes('makePolishShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/22-sketch-to-polish.velori.json`, serializeProject(polishShowcase()));
-  writeFileSync(`${out}/23-still-illustration.velori.json`, serializeProject(stillShowcase()));
-  console.log(`${out}/22-sketch-to-polish.velori.json, ${out}/23-still-illustration.velori.json`);
+  writeFileSync(`${out}/22-sketch-to-polish.menagori.json`, serializeProject(polishShowcase()));
+  writeFileSync(`${out}/23-still-illustration.menagori.json`, serializeProject(stillShowcase()));
+  console.log(`${out}/22-sketch-to-polish.menagori.json, ${out}/23-still-illustration.menagori.json`);
 }

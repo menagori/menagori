@@ -11,9 +11,9 @@ import type { Bezier } from '../core/types';
 import { getState, showToast } from '../state/store';
 import { downloadBlob } from './exporter';
 
-const FX_KEY = 'velori.myEffects.v1';
-const SET_KEY = 'velori.ui.myEffectSettings.v1';
-const CURVES_KEY = 'velori.myCurves.v1';
+const FX_KEY = 'menagori.myEffects.v1';
+const SET_KEY = 'menagori.ui.myEffectSettings.v1';
+const CURVES_KEY = 'menagori.myCurves.v1';
 
 const load = <T>(key: string, read: (v: string) => T, fallback: T): T => {
   try { const v = localStorage.getItem(key); return v ? read(v) : fallback; } catch { return fallback; }
@@ -83,7 +83,7 @@ export function deleteEffect(id: string): void {
 
 export function exportEffects(list: UserEffect[] = effects): void {
   if (!list.length) return;
-  downloadBlob(new Blob([effectsToFile(list)], { type: 'application/json' }), fileName(list.length === 1 ? list[0].name : 'my effects', 'velori-effect.json'));
+  downloadBlob(new Blob([effectsToFile(list)], { type: 'application/json' }), fileName(list.length === 1 ? list[0].name : 'my effects', 'menagori-effect.json'));
 }
 
 /** Adds the effects in a file (new ids, so nothing is replaced). */
@@ -109,7 +109,7 @@ export function saveCurve(bezier: Bezier): void {
 export function deleteCurve(id: string): void { setCurves(curves.filter((c) => c.id !== id)); }
 
 export function exportCurves(): void {
-  if (curves.length) downloadBlob(new Blob([curvesToFile(curves)], { type: 'application/json' }), 'my curves.velori-curves.json');
+  if (curves.length) downloadBlob(new Blob([curvesToFile(curves)], { type: 'application/json' }), 'my curves.menagori-curves.json');
 }
 
 export async function importCurvesFile(file: File): Promise<void> {

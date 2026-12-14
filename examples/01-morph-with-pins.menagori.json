@@ -1,0 +1,492 @@
+{
+  "format": "menagori",
+  "version": 1,
+  "name": "Showcase 1 · Morph with pins",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 4.5,
+  "background": "#ffffff",
+  "nodes": [
+    {
+      "id": "nmwgq17ur2hu1z",
+      "name": "morphing shape",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 205
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 510,
+            "y": 205,
+            "in": {
+              "x": 510,
+              "y": 144.247
+            },
+            "out": {
+              "x": 510,
+              "y": 265.753
+            }
+          },
+          {
+            "x": 400,
+            "y": 315,
+            "in": {
+              "x": 460.753,
+              "y": 315
+            },
+            "out": {
+              "x": 339.247,
+              "y": 315
+            },
+            "pin": "B"
+          },
+          {
+            "x": 290,
+            "y": 205,
+            "in": {
+              "x": 290,
+              "y": 265.753
+            },
+            "out": {
+              "x": 290,
+              "y": 144.247
+            }
+          },
+          {
+            "x": 400,
+            "y": 95,
+            "in": {
+              "x": 339.247,
+              "y": 95
+            },
+            "out": {
+              "x": 460.753,
+              "y": 95
+            },
+            "pin": "A"
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "shape": [
+          {
+            "id": "kmwgq17us3ns6p",
+            "time": 0.2,
+            "value": {
+              "closed": true,
+              "points": [
+                {
+                  "x": 510,
+                  "y": 205,
+                  "in": {
+                    "x": 510,
+                    "y": 144.247
+                  },
+                  "out": {
+                    "x": 510,
+                    "y": 265.753
+                  }
+                },
+                {
+                  "x": 400,
+                  "y": 315,
+                  "in": {
+                    "x": 460.753,
+                    "y": 315
+                  },
+                  "out": {
+                    "x": 339.247,
+                    "y": 315
+                  },
+                  "pin": "B"
+                },
+                {
+                  "x": 290,
+                  "y": 205,
+                  "in": {
+                    "x": 290,
+                    "y": 265.753
+                  },
+                  "out": {
+                    "x": 290,
+                    "y": 144.247
+                  }
+                },
+                {
+                  "x": 400,
+                  "y": 95,
+                  "in": {
+                    "x": 339.247,
+                    "y": 95
+                  },
+                  "out": {
+                    "x": 460.753,
+                    "y": 95
+                  },
+                  "pin": "A"
+                }
+              ]
+            },
+            "easing": "backOut"
+          },
+          {
+            "id": "kmwgq17us4pf69",
+            "time": 1.2,
+            "value": {
+              "closed": true,
+              "points": [
+                {
+                  "x": 400,
+                  "y": 75,
+                  "radius": 6,
+                  "pin": "A"
+                },
+                {
+                  "x": 434.39,
+                  "y": 157.67,
+                  "radius": 6
+                },
+                {
+                  "x": 523.64,
+                  "y": 164.83,
+                  "radius": 6
+                },
+                {
+                  "x": 455.64,
+                  "y": 223.08,
+                  "radius": 6
+                },
+                {
+                  "x": 476.41,
+                  "y": 310.17,
+                  "radius": 6
+                },
+                {
+                  "x": 400,
+                  "y": 263.5,
+                  "radius": 6,
+                  "pin": "B"
+                },
+                {
+                  "x": 323.59,
+                  "y": 310.17,
+                  "radius": 6
+                },
+                {
+                  "x": 344.36,
+                  "y": 223.08,
+                  "radius": 6
+                },
+                {
+                  "x": 276.36,
+                  "y": 164.83,
+                  "radius": 6
+                },
+                {
+                  "x": 365.61,
+                  "y": 157.67,
+                  "radius": 6
+                }
+              ]
+            },
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17us5qtir",
+            "time": 2.2,
+            "value": {
+              "closed": true,
+              "points": [
+                {
+                  "x": 400,
+                  "y": 70,
+                  "radius": 18,
+                  "pin": "A"
+                },
+                {
+                  "x": 520,
+                  "y": 205,
+                  "radius": 18
+                },
+                {
+                  "x": 400,
+                  "y": 340,
+                  "radius": 18,
+                  "pin": "B"
+                },
+                {
+                  "x": 280,
+                  "y": 205,
+                  "radius": 18
+                }
+              ]
+            },
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17us69zzh",
+            "time": 3.2,
+            "value": {
+              "closed": true,
+              "points": [
+                {
+                  "x": 400,
+                  "y": 85,
+                  "in": {
+                    "x": 310.9,
+                    "y": 81.7
+                  },
+                  "out": {
+                    "x": 489.1,
+                    "y": 88.3
+                  },
+                  "pin": "A"
+                },
+                {
+                  "x": 540,
+                  "y": 175,
+                  "in": {
+                    "x": 516.9,
+                    "y": 99.1
+                  },
+                  "out": {
+                    "x": 563.1,
+                    "y": 250.9
+                  }
+                },
+                {
+                  "x": 470,
+                  "y": 315,
+                  "in": {
+                    "x": 545.9,
+                    "y": 272.1
+                  },
+                  "out": {
+                    "x": 394.1,
+                    "y": 357.9
+                  }
+                },
+                {
+                  "x": 310,
+                  "y": 305,
+                  "in": {
+                    "x": 376,
+                    "y": 354.5
+                  },
+                  "out": {
+                    "x": 244,
+                    "y": 255.5
+                  },
+                  "pin": "B"
+                },
+                {
+                  "x": 270,
+                  "y": 165,
+                  "in": {
+                    "x": 240.3,
+                    "y": 237.60000000000002
+                  },
+                  "out": {
+                    "x": 299.7,
+                    "y": 92.39999999999999
+                  }
+                }
+              ]
+            },
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17us7uuch",
+            "time": 4.2,
+            "value": {
+              "closed": true,
+              "points": [
+                {
+                  "x": 510,
+                  "y": 205,
+                  "in": {
+                    "x": 510,
+                    "y": 144.247
+                  },
+                  "out": {
+                    "x": 510,
+                    "y": 265.753
+                  }
+                },
+                {
+                  "x": 400,
+                  "y": 315,
+                  "in": {
+                    "x": 460.753,
+                    "y": 315
+                  },
+                  "out": {
+                    "x": 339.247,
+                    "y": 315
+                  },
+                  "pin": "B"
+                },
+                {
+                  "x": 290,
+                  "y": 205,
+                  "in": {
+                    "x": 290,
+                    "y": 265.753
+                  },
+                  "out": {
+                    "x": 290,
+                    "y": 144.247
+                  }
+                },
+                {
+                  "x": 400,
+                  "y": 95,
+                  "in": {
+                    "x": 339.247,
+                    "y": 95
+                  },
+                  "out": {
+                    "x": 460.753,
+                    "y": 95
+                  },
+                  "pin": "A"
+                }
+              ]
+            },
+            "easing": "easeInOut"
+          }
+        ],
+        "fill": [
+          {
+            "id": "kmwgq17us85scb",
+            "time": 0.2,
+            "value": "#f97316",
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17us9l08y",
+            "time": 1.2,
+            "value": "#eab308",
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17usa9cy8",
+            "time": 2.2,
+            "value": "#0ea5e9",
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17usbxtqv",
+            "time": 3.2,
+            "value": "#a855f7",
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uscgyvf",
+            "time": 4.2,
+            "value": "#f97316",
+            "easing": "easeInOut"
+          }
+        ],
+        "rotation": [
+          {
+            "id": "kmwgq17usdb0b0",
+            "time": 0.2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17usev6g0",
+            "time": 4.2,
+            "value": 360,
+            "easing": "easeInOut"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nmwgq17usfini3",
+      "name": "title",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#57534e",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 396
+      },
+      "geom": {
+        "text": "Morph · with pins A and B",
+        "x": 400,
+        "y": 405,
+        "fontSize": 26,
+        "fontWeight": 500,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "middle",
+        "letterSpacing": 0
+      },
+      "tracks": {
+        "opacity": [
+          {
+            "id": "kmwgq17usgrbtg",
+            "time": 0,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17ushh0mk",
+            "time": 0.6,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17usial3g",
+          "presetId": "fadeIn",
+          "label": "Fade in",
+          "keys": [
+            {
+              "prop": "opacity",
+              "keyId": "kmwgq17usgrbtg"
+            },
+            {
+              "prop": "opacity",
+              "keyId": "kmwgq17ushh0mk"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

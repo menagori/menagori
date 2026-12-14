@@ -73,7 +73,7 @@ test('shape keyframes on a layer: key, morph, export', () => {
   assert.equal(n.tracks.shape?.length, 1);
   n.tracks.shape!.push({ id: 'b', time: 2, value: { points: starPoints(50, 50, 60, 60, 5, 0.45), closed: true }, easing: 'easeInOut' });
   assert.ok(resolveProps(n, 1).shape);
-  const project = { format: 'velori' as const, version: 1 as const, name: 't', width: 200, height: 200, fps: 30, duration: 3, background: '#fff', nodes: [n] };
+  const project = { format: 'menagori' as const, version: 1 as const, name: 't', width: 200, height: 200, fps: 30, duration: 3, background: '#fff', nodes: [n] };
   assert.match(staticSvg(project, 1), /<path d="M[^"]+ C/);
   const svg = animatedSvg(project);
   assert.match(svg, /<animate attributeName="d" dur="3s" begin="0s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0\.667;1"/);

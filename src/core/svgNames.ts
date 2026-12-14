@@ -28,7 +28,7 @@ const TAG_IDS = /^(path|rect|circle|ellipse|line|polyline|polygon|text|tspan|tex
 
 /**
  * Ids a program made up rather than the author: Inkscape's (`path1234`, `g12`, `layer1`),
- * Illustrator's unnamed objects (`_x3C_Path_x3E_`, "<Path>"), and Velori's own (`kf…`,
+ * Illustrator's unnamed objects (`_x3C_Path_x3E_`, "<Path>"), and menagori's own (`kf…`,
  * `g-n…` / `b-n…` with a clip prefix).
  */
 export function isGeneratedId(id: string): boolean {
@@ -150,13 +150,13 @@ export function devNameNotes(nodes: readonly { name: string; children?: readonly
   return notes;
 }
 
-/** Classes Velori writes itself (animation classes with the `kf` prefix, clip classes): a user class like that gets a `_` in front. */
-const isVeloriClass = (c: string) => /^kf/.test(c) || /^k\d+[ac][0-9a-z]+$/.test(c);
+/** Classes menagori writes itself (animation classes with the `kf` prefix, clip classes): a user class like that gets a `_` in front. */
+const isMenagoriClass = (c: string) => /^kf/.test(c) || /^k\d+[ac][0-9a-z]+$/.test(c);
 
 /**
  * Hands out unique ids in the order layers are written: the first `arm` keeps it, then
- * `arm_2`, `arm_3`. An id that looks like one a program makes up (Velori's own `kf…`, `g-n…`,
- * Inkscape's `path12`) gets a `_` in front, so it never clashes with Velori's ids and comes back
+ * `arm_2`, `arm_3`. An id that looks like one a program makes up (menagori's own `kf…`, `g-n…`,
+ * Inkscape's `path12`) gets a `_` in front, so it never clashes with menagori's ids and comes back
  * as a name on import.
  */
 export class IdBook {
@@ -187,7 +187,7 @@ export function layerName(node: { name: string; named?: true }, book: IdBook, mo
   if (!exportsName(node, mode)) return null;
   const p = mode === 'dev' ? parseLayerName(node.name) : { label: node.name.replace(/\s+/g, ' ').trim(), ids: [], classes: [] } as ParsedName;
   const id = p.id ? book.take(p.id, true) : book.take(svgIdFrom(p.label));
-  const classes = p.classes.map((c) => (isVeloriClass(c) ? `_${c}` : c));
+  const classes = p.classes.map((c) => (isMenagoriClass(c) ? `_${c}` : c));
   return {
     ...(id ? { id } : {}),
     ...(p.label && p.label !== id ? { dataName: p.label } : {}),
@@ -231,7 +231,7 @@ export function nameMarkup(markup: string, a: NameAttrs, title = false): string 
   const el = outerElement(markup);
   if (el && !(el.selfClosing && t)) {
     const open = markup.slice(0, el.openEnd);
-    // An element with a class of its own (Velori's animation) keeps it alone: the user's class goes
+    // An element with a class of its own (menagori's animation) keeps it alone: the user's class goes
     // on a group round it, so the user's CSS can't change what the animation does.
     if (!/\s(id|data-name)="/.test(open) && !(a.classes?.length && /\sclass="/.test(open))) {
       const cut = el.openEnd - (el.selfClosing ? 2 : 1);

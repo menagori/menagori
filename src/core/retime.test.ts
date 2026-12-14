@@ -7,7 +7,7 @@ import { resolveProps } from './interpolate';
 import type { Project, SceneNode } from './types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration, background: '#fff', nodes } as Project);
 const box = (name = 'b') => makeShape('rect', { x: 0, y: 0 }, { x: 10, y: 10 }, o, name);
 const times = (n: SceneNode, prop: 'x' | 'opacity' | 'fill' = 'x') => n.tracks[prop]!.map((k) => k.time);
 const x = (n: SceneNode, t: number) => resolveProps(n, t).x;

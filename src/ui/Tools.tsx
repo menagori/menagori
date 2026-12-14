@@ -484,7 +484,7 @@ export function ToolOptionsBar() {
           )}
           {/* Height is for FoxPack's lighting of low-poly faces: only there (or once a point has one). */}
           {FOXPACK && node?.type === 'path' && sel.length > 0 && (node.autoFill !== undefined || !!node.meshRole || (pts ?? []).some((q) => q.z)) && (
-            <span title="How far the point stands out of the picture: FoxPack's light shades the faces from it (not drawn in Velori). Joined points of other shapes get it too.">
+            <span title="How far the point stands out of the picture: FoxPack's light shades the faces from it (not drawn in menagori). Joined points of other shapes get it too.">
               <NumberOption label="Height" value={Math.round(sharedZ * 10) / 10} min={-999} max={999} onChange={(v) => setPointHeight(v || undefined)} />
             </span>
           )}
@@ -925,7 +925,7 @@ export function ToolOptionsBar() {
           )}
           <MirrorChip />
           <AreaChip />
-          <Hint>{o.shape === 'logo' ? 'Drag to draw the Velori logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</Hint>
+          <Hint>{o.shape === 'logo' ? 'Drag to draw the menagori logo (a group of layers) · Shift: keep its proportions · Alt: from centre' : 'Drag to draw · Shift: equal sides / 45° · Alt: from centre'}</Hint>
         </>
       );
       break;

@@ -8,7 +8,7 @@ import { setPropValue } from './keyframes';
 import { findNode } from './tree';
 import type { Project, SceneNode, Vec } from './types';
 
-const load = (): Project => JSON.parse(readFileSync(new URL('../../examples/09-rigged-figure.velori.json', import.meta.url), 'utf8'));
+const load = (): Project => JSON.parse(readFileSync(new URL('../../examples/09-rigged-figure.menagori.json', import.meta.url), 'utf8'));
 const byName = (p: Project, name: string) => { let out: SceneNode | null = null; const v = (ns: SceneNode[]) => { for (const n of ns) { if (n.name === name) out = n; if (n.children) v(n.children); } }; v(p.nodes); return out! as SceneNode; };
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 

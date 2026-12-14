@@ -26,7 +26,7 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
 | `core/motionScripts/validate.ts` | Custom motion scripts: `toSandboxInput` (plain data in), `cleanMotionResult` (nothing coming back is trusted), `fewerInside` |
 | `core/motionScripts/template.ts` | `MOTION_SCRIPT_TEMPLATE`: what a new custom motion script starts as (Shake) |
 | `core/motionScripts/index.ts` | `MOTION_SCRIPTS`, `MOTION_GROUPS` (the menu: Tidy up, Feel alive, Many layers (with Burst); the *Ready-made* recipes come after them; the order in each is the menu's), `motionScript(id)`, `motionSettingValue` / `motionValues` (stored values, clamped, over defaults) |
-| `state/motion.ts` | `motionScope()` (ids + range from the scope), `runMotion(id)` (one `edit`, labelled with the script's name; a toast with its note), `previewMotion(id)` (ghosts: `motionPreview`), recent scripts (`velori.ui.motionRecent.v1`), `setMotionValue`, `motionScopeText` |
+| `state/motion.ts` | `motionScope()` (ids + range from the scope), `runMotion(id)` (one `edit`, labelled with the script's name; a toast with its note), `previewMotion(id)` (ghosts: `motionPreview`), recent scripts (`menagori.ui.motionRecent.v1`), `setMotionValue`, `motionScopeText` |
 | `core/liveScripts.ts` | Live scripts (§ Live scripts): the `'script'` generator, `liveSettings`, `liveKey`, `putLiveResult` / `liveError` / `liveHas`, `setLiveRequester`, `seedLive` |
 | `state/liveScripts.ts` | `keepLive(id)`, the sandbox runner for live scripts (one run at a time each, newest waiting), `liveSettled()` (exports wait), `scriptsChanged()`, `setLiveValue` / `setLiveRange` / `setLiveOff` / `makeLiveEditable` / `removeLive`, `liveOn` |
 | `ui/MotionOverlay.tsx` | `MotionMenu` (the menu), `MotionSettings` (a script's inputs), `MotionPreviewGhosts` (in the artboard, under the scene) |
@@ -53,7 +53,7 @@ check, recipes, custom scripts and generators): [plans/motion-pencil-and-scripts
   bar), **Run** / **Run again** (the last one run: `motionLast`), **Scripts…** (the menu).
 - **Menu:** *Find a script…* (Enter runs the first match), Recent (last 5 run), the groups
   (open and close on a click of their name; which are open is kept on this device,
-  `velori.ui.motionOpenGroups.v1`; until then, as the Polish menu: the first one, or none when
+  `menagori.ui.motionOpenGroups.v1`; until then, as the Polish menu: the first one, or none when
   Recent shows: `openGroupIds`), a row's ▸ shows what it does and its settings,
   **Run**. Hovering a row previews it.
 - **Preview:** green ghosts of the layers the script changes (`pruned`: only those, inside the
@@ -172,7 +172,7 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
 
 ### Your own recipes
 
-- **Stored** (`ui/motionRecipePrefs.ts`): `velori.motionRecipes.v1`, ids `mrecipe:my-…`, told to
+- **Stored** (`ui/motionRecipePrefs.ts`): `menagori.motionRecipes.v1`, ids `mrecipe:my-…`, told to
   core with `setMyMotionRecipes` (so `motionRecipe(id)` finds them). Everything read back goes
   through `cleanMotionRecipe` / `cleanStep` (`core/motionRecipeFiles.ts`, tested): unknown steps
   dropped, values only numbers, toggles and short words, physics settings only known fields, at
@@ -200,7 +200,7 @@ the last step worked on are selected. Recipes are not previewed on hover (runnin
   gravity, length, backwards, floor, walls; ask question, *One or more lines* / *points*, *Keep the answer as* (its key), and
   for settings asks the later steps' settings to ask; a polish step whose script asks: each ask
   *Ask at this step* or *Use “key”*; a force point *At “key”*). *Add a step* offers every kind. *Import…*.
-- **Files** (`.velori-motion-recipe.json`, `motionRecipeToFile` / `motionRecipeFromFile`): name,
+- **Files** (`.menagori-motion-recipe.json`, `motionRecipeToFile` / `motionRecipeFromFile`): name,
   tip, steps, and the code of your own polish and motion scripts it uses (`SharedScript.kind:
   'motion'` for a motion script's). On import those scripts come in
   untrusted (`importSharedScript` in `ui/polishPrefs.ts`) with new ids the steps are pointed to;
@@ -264,10 +264,10 @@ motion helpers instead of shape ones.
   `describeInSandbox` take the kind, and the frame is told how many prelude lines each source has
   (they differ: error lines are shifted back by them).
 - **Storage**: the same list as custom polish scripts (`StoredScript` in `ui/polishPrefs.ts`,
-  `velori.polishScripts.v1`) with `kind: 'motion'`; `register()` gives each registry its own
+  `menagori.polishScripts.v1`) with `kind: 'motion'`; `register()` gives each registry its own
   (`setCustomScripts` polish, `setCustomMotionScripts` motion), so the Polish menu, its layout
   and tools never see motion scripts. Ids start with `custom:` as polish ones do (each registry
-  looks up its own). Script files (`.velori-script.json`) carry `kind: 'motion'`; older files
+  looks up its own). Script files (`.menagori-script.json`) carry `kind: 'motion'`; older files
   have none and are polish scripts.
 - **Input** (`toSandboxInput`): plain data: `range`, `fps`, `duration`, `values`, and per layer
   `id`, `name`, `type`, `order` (Layers, top first), `at` (pivot on the artboard at the start),
@@ -314,18 +314,18 @@ motion helpers instead of shape ones.
 - **Editor** (`ui/ScriptEditor.tsx`): the polish editor, kind-aware (`motion` from the stored
   script or the `'new-motion'` id): the motion template, *Test* on the Motion tool's scope (time
   lasso, selection or whole animation: counts layers and tracks; changes nothing), and its labels.
-- **Examples**: *Parallel slices* (`examples/scripts/parallel-slices.velori-script.json`, a polish
+- **Examples**: *Parallel slices* (`examples/scripts/parallel-slices.menagori-script.json`, a polish
   script: asks for a line and cuts the shapes into strips along it, one cut every *Spacing*, your
-  line being one of them; holes too) and *Slide apart* (`slide-apart.velori-script.json`, motion:
+  line being one of them; holes too) and *Slide apart* (`slide-apart.menagori-script.json`, motion:
   the strips slide along their cuts, every other one the other way, hold and slide back; the cut
   direction from `ax` … `by` when the recipe step is *Along your line*, else guessed from the
   strips' boxes, right only for upright or level cuts). Made for a recipe: Parallel slices (asking its
   *Cut* at its step) → Slide apart (*Along your line*); no Ask step is needed. *Merge every nth*
-  (`merge-every-nth.velori-script.json`, polish) can go between them: it asks for a helper line,
+  (`merge-every-nth.menagori-script.json`, polish) can go between them: it asks for a helper line,
   counts the shapes by where their box middles fall along it (or *Across* it, to reuse the cut
   line) and merges every Nth into one layer of several parts (Every 2: odd and even strips), so
   each set takes its own smear or effect. Tests run them on a slanted cut through a shape with a
-  hole. And `examples/scripts/follow-through.velori-script.json` (*Follow-through*: turns, and
+  hole. And `examples/scripts/follow-through.menagori-script.json` (*Follow-through*: turns, and
   with *Moves too* moves, lag behind and swing past, more for each layer down the list, landing
   back on their own over the range's last fifth); `motionCustom.test.ts` runs it, and the
   template, through the real worker source.
@@ -405,7 +405,7 @@ frames (a fix must not cause a new finding; a test checks Fix pops and Soften fl
   the plan's *Makers* group would only repeat them.
 - Make seamless, Ping-pong and Play backwards stay in Properties → Timing (they work on the whole
   project or the play range, not on a lasso).
-- Follow-through ships as an example custom script (`examples/scripts/follow-through.velori-script.json`);
+- Follow-through ships as an example custom script (`examples/scripts/follow-through.menagori-script.json`);
   for bones, *Springy* ([rigging.md](rigging.md) → Springy parts) does it as a generator. Walk
   cycle needs a design on top of the rig code and comes later.
 

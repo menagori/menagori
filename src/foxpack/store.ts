@@ -1,5 +1,5 @@
 // FoxPack's editor state: the open scene, what is selected, the playhead, the loaded assets,
-// undo / redo, and autosave of scenes to the browser's database (next to Velori's projects).
+// undo / redo, and autosave of scenes to the browser's database (next to menagori's projects).
 
 import { useSyncExternalStore } from 'react';
 import { listLibrary, loadFromLibrary, saveToLibrary } from '../state/library';
@@ -80,7 +80,7 @@ function liveKeys(s: Scene, sel: KeySel[]): KeySel[] {
   return sel.filter((k) => Object.entries(keyOwner(s, k.owner)?.tracks ?? {}).some(([p, ks]) => (!k.prop || k.prop === p) && ks?.some((x) => Math.abs(x.time - k.time) < 1e-4)));
 }
 
-// ---------- values with keyframes (same rule as Velori: once a value has keys, changing it keys it at the playhead) ----------
+// ---------- values with keyframes (same rule as menagori: once a value has keys, changing it keys it at the playhead) ----------
 
 type Keyed<P extends string> = { base: Record<P, number>; tracks: Partial<Record<P, Keyframe[]>> };
 
@@ -156,7 +156,7 @@ export function setSeq(T: number): void {
 
 // ---------- assets ----------
 
-/** Reads the library and loads every asset the scene uses (again, so changes made in Velori show up). */
+/** Reads the library and loads every asset the scene uses (again, so changes made in menagori show up). */
 export async function refreshAssets(): Promise<void> {
   const library = await listLibrary().catch(() => [] as ProjectMeta[]);
   const ids = new Set([...state.scene.instances.map((i) => i.asset), ...library.map((m) => m.id)]);
@@ -258,7 +258,7 @@ export async function startFoxPack(): Promise<void> {
   if (last && state.scenes.some((s) => s.id === last)) await openScene(last);
   else if (state.scenes[0]) await openScene(state.scenes[0].id);
   else { createScene(); await refreshAssets(); }
-  // Sent from Velori (Use in FoxPack): place that asset in the open scene.
+  // Sent from menagori (Use in FoxPack): place that asset in the open scene.
   const url = new URL(location.href);
   const add = url.searchParams.get('add');
   if (add) {

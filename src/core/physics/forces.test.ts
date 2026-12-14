@@ -14,7 +14,7 @@ import { FORCES, forcePresetOf } from './presets';
 import type { Project, SceneNode } from '../types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'velori', version: 1, name: 'p', width: 800, height: 450, fps: 30, duration, background: '#fff', nodes, guides: [] } as Project);
+const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'menagori', version: 1, name: 'p', width: 800, height: 450, fps: 30, duration, background: '#fff', nodes, guides: [] } as Project);
 const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
 const ball = (cx: number, cy: number, r = 10, name = 'ball') => { const b = makeShape('ellipse', { x: cx - r, y: cy - r }, { x: cx + r, y: cy + r }, o, name); b.base.stroke = 'none'; return b; };
 const point = (x: number, y: number, name = 'force') => emptyGroup(name, { x, y });

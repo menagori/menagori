@@ -46,12 +46,12 @@ export function gradientShowcase(): Project {
   const near = pathNode('near hills', [P(0, 380), P(260, 330, { radius: 160 }), P(560, 392), P(800, 350), P(800, 450), P(0, 450)], true,
     { fill: '#3f6b4f', stroke: 'none', fillGradient: G({ kind: 'linear', a: P(0, 330), b: P(300, 450), stops: [stop(0, '#5a8f63'), stop(1, '#1f3d2b')] }) });
 
-  return { format: 'velori', version: 1, name: 'gradients', mode: 'animated', width: W, height: H, fps: 30, duration: 4, background: '#e0f2fe', nodes: [sky, glow, sun, far, near] };
+  return { format: 'menagori', version: 1, name: 'gradients', mode: 'animated', width: W, height: H, fps: 30, duration: 4, background: '#e0f2fe', nodes: [sky, glow, sun, far, near] };
 }
 
 if (process.argv[1]?.includes('makeGradientShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/24-gradients.velori.json`, serializeProject(gradientShowcase()));
-  console.log(`${out}/24-gradients.velori.json`);
+  writeFileSync(`${out}/24-gradients.menagori.json`, serializeProject(gradientShowcase()));
+  console.log(`${out}/24-gradients.menagori.json`);
 }

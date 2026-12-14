@@ -1,4 +1,4 @@
-// Velori's colour button: the colour picker with the editor's undo and recent colours.
+// menagori's colour button: the colour picker with the editor's undo and recent colours.
 // A drag in the picker is one undo step (beginGesture, then the live changes are held);
 // a single pick is its own step. Every picked colour goes into the recent colours.
 

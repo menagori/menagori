@@ -58,22 +58,28 @@ export function sampleProject(): Project {
   const wordmark: SceneNode = {
     id: newId(), name: 'wordmark', type: 'text',
     base: defaultBase({ fill: '#1c1917', y: 0 }), anchor: { x: 400, y: 312 },
-    geom: { text: 'VELORI', x: 400, y: 330, fontSize: 56, fontWeight: 700, letterSpacing: 8, textAnchor: 'middle', fontFamily: 'Inter, system-ui, sans-serif' },
+    geom: { text: 'menagori', x: 400, y: 330, fontSize: 56, fontWeight: 700, letterSpacing: 8, textAnchor: 'middle', fontFamily: 'Inter, system-ui, sans-serif' },
     tracks: {
       opacity: keys([1.6, 0, 'easeOut'], [2.2, 1]),
       y: keys([1.6, 30, 'easeOut'], [2.3, 0]),
     },
   };
+  const tagline: SceneNode = {
+    id: newId(), name: 'tagline', type: 'text',
+    base: defaultBase({ fill: '#78716c' }), anchor: { x: 400, y: 366 },
+    geom: { text: 'A vectory factory', x: 400, y: 372, fontSize: 20, fontWeight: 400, letterSpacing: 2, textAnchor: 'middle', fontFamily: 'Inter, system-ui, sans-serif' },
+    tracks: { opacity: keys([2.2, 0, 'easeOut'], [2.8, 1]) },
+  };
   return {
-    format: 'velori', version: 1, name: 'fox-logo-intro', mode: 'animated',
+    format: 'menagori', version: 1, name: 'fox-logo-intro', mode: 'animated',
     width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff',
-    nodes: [logo, asEffect(wordmark, 'slideUp', 'Slide up')],
+    nodes: [logo, asEffect(wordmark, 'slideUp', 'Slide up'), asEffect(tagline, 'fadeIn', 'Fade in')],
   };
 }
 
 export function emptyProject(): Project {
   return {
-    format: 'velori', version: 1, name: 'untitled', mode: 'still',
+    format: 'menagori', version: 1, name: 'untitled', mode: 'still',
     width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff',
     nodes: [],
   };

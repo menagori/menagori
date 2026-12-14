@@ -3,7 +3,6 @@
 
 import type { StylePart } from '../core/style';
 import type { CombineOp } from '../core/combine';
-import { withCurrentFormat } from '../core/projectFile';
 import { findNode } from '../core/tree';
 import { isStill } from '../core/projectMode';
 import { spreadEdit } from '../core/spreadEdit';
@@ -163,7 +162,7 @@ export interface CanvasPrefs {
   onionStep: number;
 }
 
-const CANVAS_PREFS_KEY = 'velori.ui.canvas';
+const CANVAS_PREFS_KEY = 'menagori.ui.canvas';
 const DEFAULT_CANVAS_PREFS: CanvasPrefs = { rulers: false, grid: false, snap: true, snapGrid: true, snapGuides: true, snapLayers: true, showRefs: true, showAssistants: true, onion: false, onionBefore: 2, onionAfter: 2, onionStep: 3 };
 function loadCanvasPrefs(): CanvasPrefs {
   try { return { ...DEFAULT_CANVAS_PREFS, ...JSON.parse(localStorage.getItem(CANVAS_PREFS_KEY) ?? '{}') }; } catch { return DEFAULT_CANVAS_PREFS; }
@@ -297,21 +296,21 @@ export interface EditorState {
   leftTab: 'layers' | 'history';
 }
 
-const AUTOSAVE_KEY = 'velori.autosave.v1';
+const AUTOSAVE_KEY = 'menagori.autosave.v1';
 const HISTORY_LIMIT = 200;
 
 function loadAutosave(): Project | null {
   try {
     const raw = localStorage.getItem(AUTOSAVE_KEY);
     if (!raw) return null;
-    const p = withCurrentFormat(JSON.parse(raw) as Project);
-    return p && p.format === 'velori' && Array.isArray(p.nodes) ? p : null;
+    const p = JSON.parse(raw) as Project;
+    return p && p.format === 'menagori' && Array.isArray(p.nodes) ? p : null;
   } catch {
     return null;
   }
 }
 
-const CURRENT_ID_KEY = 'velori.currentProjectId';
+const CURRENT_ID_KEY = 'menagori.currentProjectId';
 const makeProjectId = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 function loadCurrentId(): string {
   try { return localStorage.getItem(CURRENT_ID_KEY) || makeProjectId(); } catch { return makeProjectId(); }
@@ -319,7 +318,7 @@ function loadCurrentId(): string {
 
 // ---------- Draw / Animate ----------
 
-const PHASE_KEY = 'velori.ui.phase.v1';
+const PHASE_KEY = 'menagori.ui.phase.v1';
 function loadPhase(projectId: string): 'draw' | 'animate' {
   try { return (JSON.parse(localStorage.getItem(PHASE_KEY) ?? '{}') as Record<string, string>)[projectId] === 'draw' ? 'draw' : 'animate'; } catch { return 'animate'; }
 }
@@ -357,8 +356,8 @@ let state: EditorState = {
   expanded: {},
   collapsed: {},
   timelineZoom: 1,
-  tabletMode: (() => { try { return localStorage.getItem('velori.ui.tabletMode') === '1'; } catch { return false; } })(),
-  penBarOpen: (() => { try { return localStorage.getItem('velori.ui.penBarOpen') !== '0'; } catch { return true; } })(),
+  tabletMode: (() => { try { return localStorage.getItem('menagori.ui.tabletMode') === '1'; } catch { return false; } })(),
+  penBarOpen: (() => { try { return localStorage.getItem('menagori.ui.penBarOpen') !== '0'; } catch { return true; } })(),
   quickMenu: null,
   contextMenu: null,
   combinePreview: null,
@@ -366,9 +365,9 @@ let state: EditorState = {
   gradientHandles: null,
   textEdit: null,
   repeatOpen: null,
-  recentColors: (() => { try { const v = JSON.parse(localStorage.getItem('velori.ui.recentColors') ?? '[]'); return Array.isArray(v) ? v.filter((c) => typeof c === 'string').slice(0, 8) : []; } catch { return []; } })(),
+  recentColors: (() => { try { const v = JSON.parse(localStorage.getItem('menagori.ui.recentColors') ?? '[]'); return Array.isArray(v) ? v.filter((c) => typeof c === 'string').slice(0, 8) : []; } catch { return []; } })(),
   timelineMode: 'bars',
-  timelineCollapsed: (() => { try { return localStorage.getItem('velori.ui.timelineCollapsed') === '1'; } catch { return false; } })(),
+  timelineCollapsed: (() => { try { return localStorage.getItem('menagori.ui.timelineCollapsed') === '1'; } catch { return false; } })(),
   exportOpen: false,
   canvasPrefs: loadCanvasPrefs(),
   view: { fit: true, zoom: 1, x: 0, y: 0 },
@@ -881,5 +880,5 @@ export function rememberColor(color: string): void {
   const next = [c, ...state.recentColors.filter((x) => x !== c)].slice(0, 8);
   if (next.join() === state.recentColors.join()) return;
   setUi({ recentColors: next });
-  try { localStorage.setItem('velori.ui.recentColors', JSON.stringify(next)); } catch { /* ignore */ }
+  try { localStorage.setItem('menagori.ui.recentColors', JSON.stringify(next)); } catch { /* ignore */ }
 }

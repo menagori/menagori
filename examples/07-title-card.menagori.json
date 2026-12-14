@@ -1,0 +1,838 @@
+{
+  "format": "menagori",
+  "version": 1,
+  "name": "Showcase 7 · Title card",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 4,
+  "background": "#ffffff",
+  "nodes": [
+    {
+      "id": "nmwgq17uv4tfh5z",
+      "name": "star",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#eab308",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 120,
+        "y": 96.755
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 120,
+            "y": 66,
+            "radius": 3
+          },
+          {
+            "x": 128.99,
+            "y": 87.62,
+            "radius": 3
+          },
+          {
+            "x": 152.34,
+            "y": 89.49,
+            "radius": 3
+          },
+          {
+            "x": 134.55,
+            "y": 104.73,
+            "radius": 3
+          },
+          {
+            "x": 139.98,
+            "y": 127.51,
+            "radius": 3
+          },
+          {
+            "x": 120,
+            "y": 115.3,
+            "radius": 3
+          },
+          {
+            "x": 100.02,
+            "y": 127.51,
+            "radius": 3
+          },
+          {
+            "x": 105.45,
+            "y": 104.73,
+            "radius": 3
+          },
+          {
+            "x": 87.66,
+            "y": 89.49,
+            "radius": 3
+          },
+          {
+            "x": 111.01,
+            "y": 87.62,
+            "radius": 3
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "scale": [
+          {
+            "id": "kmwgq17uv4x2j1m",
+            "time": 2.2,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv4yintl",
+            "time": 2.45,
+            "value": 1.12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv4z33ba",
+            "time": 2.6,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwgq17uv51nudp",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv52rp75",
+            "time": 1,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv538vju",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv541mtv",
+            "time": 3,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv55h0i4",
+            "time": 4,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17uv50r8bd",
+          "presetId": "pop",
+          "label": "Pop",
+          "keys": [
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv4x2j1m"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv4yintl"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv4z33ba"
+            }
+          ]
+        },
+        {
+          "id": "fxmwgq17uv56u0wq",
+          "presetId": "float",
+          "label": "Float",
+          "keys": [
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv51nudp"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv52rp75"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv538vju"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv541mtv"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv55h0i4"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uv4uxg1d",
+      "name": "circle",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#22c55e",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 680,
+        "y": 100
+      },
+      "geom": {
+        "cx": 680,
+        "cy": 100,
+        "rx": 30,
+        "ry": 30
+      },
+      "tracks": {
+        "scale": [
+          {
+            "id": "kmwgq17uv57qwl7",
+            "time": 2.35,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv58wres",
+            "time": 2.6,
+            "value": 1.12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv59kigf",
+            "time": 2.75,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwgq17uv5b7lqa",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5c304m",
+            "time": 1,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5dux1z",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5eeyf9",
+            "time": 3,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5fcbia",
+            "time": 4,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17uv5al6a9",
+          "presetId": "pop",
+          "label": "Pop",
+          "keys": [
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv57qwl7"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv58wres"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv59kigf"
+            }
+          ]
+        },
+        {
+          "id": "fxmwgq17uv5gaqeh",
+          "presetId": "float",
+          "label": "Float",
+          "keys": [
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5b7lqa"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5c304m"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5dux1z"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5eeyf9"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5fcbia"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uv4vj324",
+      "name": "triangle",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#0ea5e9",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 690,
+        "y": 340
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 690,
+            "y": 310,
+            "radius": 6
+          },
+          {
+            "x": 724.64,
+            "y": 370,
+            "radius": 6
+          },
+          {
+            "x": 655.36,
+            "y": 370,
+            "radius": 6
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "scale": [
+          {
+            "id": "kmwgq17uv5h26ys",
+            "time": 2.5,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv5i9d0r",
+            "time": 2.75,
+            "value": 1.12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5jhhge",
+            "time": 2.9,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwgq17uv5leumf",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5mywgg",
+            "time": 1,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5ntosh",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5o78tc",
+            "time": 3,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5p54pg",
+            "time": 4,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17uv5koizn",
+          "presetId": "pop",
+          "label": "Pop",
+          "keys": [
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv5h26ys"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv5i9d0r"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv5jhhge"
+            }
+          ]
+        },
+        {
+          "id": "fxmwgq17uv5qhqxj",
+          "presetId": "float",
+          "label": "Float",
+          "keys": [
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5leumf"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5mywgg"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5ntosh"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5o78tc"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5p54pg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uv4wwd9f",
+      "name": "square",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#a855f7",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 120,
+        "y": 350
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 90,
+            "y": 320,
+            "radius": 10
+          },
+          {
+            "x": 150,
+            "y": 320,
+            "radius": 10
+          },
+          {
+            "x": 150,
+            "y": 380,
+            "radius": 10
+          },
+          {
+            "x": 90,
+            "y": 380,
+            "radius": 10
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "scale": [
+          {
+            "id": "kmwgq17uv5rqdsx",
+            "time": 2.65,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv5sr0qr",
+            "time": 2.9,
+            "value": 1.12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5t40i2",
+            "time": 3.05,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ],
+        "y": [
+          {
+            "id": "kmwgq17uv5vi66k",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5wms20",
+            "time": 1,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5xb673",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5yrc6j",
+            "time": 3,
+            "value": -10,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv5z3103",
+            "time": 4,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17uv5uz4gx",
+          "presetId": "pop",
+          "label": "Pop",
+          "keys": [
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv5rqdsx"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv5sr0qr"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv5t40i2"
+            }
+          ]
+        },
+        {
+          "id": "fxmwgq17uv60165z",
+          "presetId": "float",
+          "label": "Float",
+          "keys": [
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5vi66k"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5wms20"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5xb673"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5yrc6j"
+            },
+            {
+              "prop": "y",
+              "keyId": "kmwgq17uv5z3103"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uv61o6oa",
+      "name": "underline",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#f97316",
+        "strokeWidth": 10,
+        "draw": 0,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 276.66999999999996
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 200,
+            "y": 280,
+            "out": {
+              "x": 266,
+              "y": 277.36
+            }
+          },
+          {
+            "x": 400,
+            "y": 272,
+            "in": {
+              "x": 268,
+              "y": 271.34
+            },
+            "out": {
+              "x": 532,
+              "y": 272.66
+            }
+          },
+          {
+            "x": 600,
+            "y": 282,
+            "in": {
+              "x": 534,
+              "y": 278.7
+            }
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {
+        "draw": [
+          {
+            "id": "kmwgq17uv62jj07",
+            "time": 2.6,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv634x95",
+            "time": 3.3,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "widthProfile": [
+        {
+          "at": 0,
+          "w": 0
+        },
+        {
+          "at": 0.5,
+          "w": 1
+        },
+        {
+          "at": 1,
+          "w": 0
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uv4lpmzk",
+      "name": "title",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#1c1917",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 175
+      },
+      "geom": {
+        "text": "Hello, menagori!",
+        "x": 400,
+        "y": 200,
+        "fontSize": 72,
+        "fontWeight": 800,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "middle",
+        "letterSpacing": 0,
+        "revealMode": "type"
+      },
+      "tracks": {
+        "reveal": [
+          {
+            "id": "kmwgq17uv4merx6",
+            "time": 0.2,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwgq17uv4nsdib",
+            "time": 1.18,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17uv4o80uj",
+          "presetId": "typewriter",
+          "label": "Typewriter",
+          "keys": [
+            {
+              "prop": "reveal",
+              "keyId": "kmwgq17uv4merx6"
+            },
+            {
+              "prop": "reveal",
+              "keyId": "kmwgq17uv4nsdib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uv4p4dej",
+      "name": "subtitle",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#78716c",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 242
+      },
+      "geom": {
+        "text": "A no-code animation tool for SVG, video and more",
+        "x": 400,
+        "y": 250,
+        "fontSize": 22,
+        "fontWeight": 500,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "middle",
+        "letterSpacing": 0,
+        "revealMode": "fade"
+      },
+      "tracks": {
+        "reveal": [
+          {
+            "id": "kmwgq17uv4qnrkp",
+            "time": 0.72,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv4rxwpg",
+            "time": 4,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17uv4s0wq2",
+          "presetId": "lettersFade",
+          "label": "Letters fade in",
+          "keys": [
+            {
+              "prop": "reveal",
+              "keyId": "kmwgq17uv4qnrkp"
+            },
+            {
+              "prop": "reveal",
+              "keyId": "kmwgq17uv4rxwpg"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

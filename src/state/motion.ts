@@ -56,7 +56,7 @@ export function setMotionValue(id: string, key: string, v: number | boolean | st
 
 // ---------- Recent scripts (this device) ----------
 
-const RECENT_KEY = 'velori.ui.motionRecent.v1';
+const RECENT_KEY = 'menagori.ui.motionRecent.v1';
 let recent: string[] = [];
 try { const r = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); if (Array.isArray(r)) recent = r.filter((x): x is string => typeof x === 'string'); } catch { /* none */ }
 export const motionRecent = (): string[] => recent.filter((id) => !!motionScript(id));

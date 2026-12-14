@@ -39,12 +39,12 @@ export function textShowcase(): Project {
   Object.assign(title.geom, { text: 'Text along a path', fontSize: 40, fontWeight: 800 });
   title.base = defaultBase({ fill: '#1c1917' });
 
-  return { format: 'velori', version: 1, name: 'text-on-path', mode: 'animated', width: 800, height: 450, fps: 30, duration: 4, background: '#f8fafc', nodes: [wave, ring, title, ride, round] };
+  return { format: 'menagori', version: 1, name: 'text-on-path', mode: 'animated', width: 800, height: 450, fps: 30, duration: 4, background: '#f8fafc', nodes: [wave, ring, title, ride, round] };
 }
 
 if (process.argv[1]?.includes('makeTextShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/25-text-on-path.velori.json`, serializeProject(textShowcase()));
-  console.log(`${out}/25-text-on-path.velori.json`);
+  writeFileSync(`${out}/25-text-on-path.menagori.json`, serializeProject(textShowcase()));
+  console.log(`${out}/25-text-on-path.menagori.json`);
 }

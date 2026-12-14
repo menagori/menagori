@@ -1,7 +1,7 @@
 // Bending low-poly parts. A part normally turns as one piece round its hinge, opening a gap where
 // it shares an edge with the body. Bending instead keeps the shared corners where they are and
 // turns the rest gradually (not at all at the joint, fully from `zone` away), so the triangles
-// between stretch and nothing opens. Velori's SVG has no skinning, so a bend is written as outline
+// between stretch and nothing opens. menagori's SVG has no skinning, so a bend is written as outline
 // keys on the part's faces (with in-between keys so long bends follow an arc).
 
 import type { BendData, SceneNode, Vec } from './types';

@@ -177,7 +177,7 @@ function LearnMenu() {
     <div className="modal-backdrop learn-backdrop" onPointerDown={(e) => e.target === e.currentTarget && setMenuOpen(false)}>
       <div className="modal learn-menu" role="dialog" aria-modal="true" aria-labelledby="learn-title">
         <div className="modal-head">
-          <h2 id="learn-title">Learn Velori</h2>
+          <h2 id="learn-title">Learn menagori</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={() => setMenuOpen(false)}><Icon d={ICONS.close} /></button>
         </div>
         <p className="note">Short hands-on lessons: you do each step in the real editor and the lesson moves on when you have done it. They work on your current project (undo takes anything back).</p>
@@ -231,7 +231,7 @@ function WelcomeCard() {
     setStep('tools');
   };
   const done = () => finishWelcome('Want a two-minute start? Draw a shape, move it and play, step by step.');
-  const skip = () => finishWelcome('New to Velori? Learn the basics by doing them.');
+  const skip = () => finishWelcome('New to menagori? Learn the basics by doing them.');
   const stepRef = useRef(step);
   stepRef.current = step;
   useEffect(() => {
@@ -262,7 +262,7 @@ function WelcomeCard() {
   return (
     <div className="modal-backdrop learn-backdrop">
       <div className="modal welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
-        <h2 id="welcome-title">Welcome to Velori</h2>
+        <h2 id="welcome-title">Welcome to menagori</h2>
         <p className="note">What would you like to make? This picks the tools you start with; next you can keep or hide each one. Nothing is locked away: <b>⌘K</b> finds any tool by name.</p>
         <div className="welcome-choices">
           {WELCOME_CHOICES.map((c, i) => (

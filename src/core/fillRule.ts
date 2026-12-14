@@ -1,4 +1,4 @@
-// SVG's fill-rule="evenodd" in a drawing filled by the nonzero rule (every Velori renderer, and
+// SVG's fill-rule="evenodd" in a drawing filled by the nonzero rule (every menagori renderer, and
 // polish scripts' hole marks). Even-odd makes every ring inside another a hole, whichever way it
 // runs; nonzero only when it runs the other way. An imported even-odd path is therefore turned
 // into the same picture under nonzero: each closed ring runs one way when it sits inside an even

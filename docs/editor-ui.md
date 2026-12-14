@@ -1,4 +1,4 @@
-# Velori editor UI
+# menagori editor UI
 
 Where the editor's parts live and how they behave. Update this file when tools, panels,
 overlays, shortcuts or tablet mode change. (Index: [CLAUDE.md](../CLAUDE.md).)
@@ -36,9 +36,9 @@ limit) stays visible as `.opt-editing` text.
 
 - An animated project has two views; a still is always in Draw. Read the view with
   `phaseOf(s)`, switch with `setPhase()` (top bar `.phase-switch`, ⇧Tab; ⇧Tab does nothing on a
-  still). Remembered per project id in `localStorage` (`velori.ui.phase.v1`); default Animate;
+  still). Remembered per project id in `localStorage` (`menagori.ui.phase.v1`); default Animate;
   Add animation opens Animate.
-- **Animate** works as Velori always has: edits key the playhead.
+- **Animate** works as menagori always has: edits key the playhead.
 - **Draw** (animated project): switching to it from Animate opens a question under the switch
   (`ScopeQuestion` in `TopBar.tsx`, `EditorState.scopeAsk`, set by `setPhase('draw')`; clicking
   Draw again reopens it): **The whole animation** or **Only this moment**
@@ -121,7 +121,7 @@ limit) stays visible as `.opt-editing` text.
 - **⇧⌘V** sets a flag on keydown that the following `paste` event reads (browsers fire `paste`
   for ⇧⌘V too), so paste in place also takes layers from other tabs. *Paste in place* is in both
   right-click menus (`pasteInPlace`). Not in the pen bar (no room).
-- **Paste order** (`App.tsx` `onPaste`): copied keyframes; Velori layer text; then files on the
+- **Paste order** (`App.tsx` `onPaste`): copied keyframes; menagori layer text; then files on the
   clipboard (pictures, SVG files) and SVG markup (`ui/fileDrop.looksLikeSvg`); only then the
   layers last copied in this tab, so something copied in another app since wins.
 - **Drop and paste of files** (`ui/fileDrop.ts`, `handleFiles(files, at?)`): SVG → `importSvgFile`
@@ -135,10 +135,10 @@ limit) stays visible as `.opt-editing` text.
 
 ## View settings (`ui/viewItems.ts`, `ui/SettingsDialog.tsx`)
 
-- Velori menu → **Settings…** (`EditorState.settingsOpen`, tab in `settingsTab`: *What the views
+- menagori menu → **Settings…** (`EditorState.settingsOpen`, tab in `settingsTab`: *What the views
   show*, *Pen buttons*, *Polish scripts* (the Polish menu's list, recipes and own scripts; see
   [polish](polish.md) → Groups and recipes)). What the views show: per device (`localStorage`
-  `velori.ui.views.v1`), a Draw and an Animate column of checkboxes for every tool
+  `menagori.ui.views.v1`), a Draw and an Animate column of checkboxes for every tool
   (`tool:<id>`), Properties section (`sec:<Sec id>`, names in `SECTION_LABELS`; a new `Sec` needs
   an entry there) and other item (`OTHER_ITEMS`: `effectsPanel`, `foxpack`). Stills use the Draw
   column. Select can't be hidden.
@@ -166,7 +166,7 @@ limit) stays visible as `.opt-editing` text.
   **Drawings** → preset *Simple drawing*, **Animations** → *Simple animation* (and Add animation
   on a still), **Everything** → *Everything*. The second step, *Your tools*, is the tool
   showcase with Keep / Hide already set by that preset (Back, Done; Esc = Done). *Skip* / Esc on
-  the first step keeps the preset. `finishWelcome` stores `asked` in `velori.learn.v1` and offers
+  the first step keeps the preset. `finishWelcome` stores `asked` in `menagori.learn.v1` and offers
   the basics lesson, as the old first-visit offer did.
 - **Tools you keep** (`core/toolbarItems.ts`, tested): every person uses different tools, so
   there are no fixed groups. The tools kept in this view (`toolKept`) get a button each, in
@@ -192,7 +192,7 @@ limit) stays visible as `.opt-editing` text.
   `inUse` (the layer has a shadow or blur, a mask or is one, a smear, a physics body, a pouch:
   `optionalInUse` in `PropertiesPanel.tsx`), after it was added from **+ More…** for this
   selection (`addSection(id)`: also unfolds it and scrolls to it), while a lesson runs, or with
-  *Always show every section* (`showAll` in `velori.ui.panel.v1`). `MoreSections` at the foot of
+  *Always show every section* (`showAll` in `menagori.ui.panel.v1`). `MoreSections` at the foot of
   the panel lists the optional sections that apply (`ids`), are not in use and that the view
   shows (`itemShown`). Optional now: Shadow and blur, Mask, Smear, Physics, Pouch
   (`OPTIONAL_SECTIONS`). Joint, Force point, Bend, Motion path and Morph were already shown only
@@ -222,7 +222,7 @@ limit) stays visible as `.opt-editing` text.
 | B | Fill (`tool: 'fill'`): a paint bucket that works like a brush, see *Fill* below. Its overlay takes the pointer (`Canvas` returns early) | `FillOverlay.tsx`, `state/fill.ts`, `core/fillArea.ts` |
 | I | Style: an eyedropper for looks, see *Copy / Paste style* below | `Canvas.tsx` (`tool === 'style'`), `styleFromLayer` in `state/actions.ts` |
 | W | Width tool | `WidthToolOverlay.tsx`, `core/widthStroke.ts` |
-| R | Shapes (rect, ellipse, polygon, star, line, arrow, Velori logo) | `core/shapes.ts` |
+| R | Shapes (rect, ellipse, polygon, star, line, arrow, menagori logo) | `core/shapes.ts` |
 | T | Text | `Canvas.tsx`, Text section |
 | M | Shape builder: drag across regions, or the one-click combine buttons in its bar (see below) | `ui/builder.ts`, `core/shapeBuilder.ts` (path-bool), `core/combine.ts` |
 | L | Low-poly. **L again** switches Connect ⇄ Move (`toolOptions.lpMode`, handled in the overlay's capture key listener before the tool keys) | `LowPolyOverlay.tsx`, see [low-poly.md](low-poly.md) |
@@ -519,7 +519,7 @@ animated widths; one undo step. Width fields are on 0.25 steps everywhere: `Numb
 scrub moves by the field's step (< 1) per pixel, Shift 10×.
 
 **Artboard → Fit to content** (`fitArtboardToContent(margin)` in `state/actions.ts`; Margin
-remembered in `localStorage` `velori.artboard.fitMargin`): `core/contentBox.ts` measures what the
+remembered in `localStorage` `menagori.artboard.fitMargin`): `core/contentBox.ts` measures what the
 draw list draws (so pouch skins, width strokes, smears and masks count) at every keyframe, the
 middle between keys, an even spread and the very end (`contentBox`; a still: t = 0). Curves are
 flattened finely (their real extremes, not their handles); strokes grow by half their width
@@ -564,7 +564,7 @@ slots (`upperClick`, `upperDrag`, `lowerClick`, `eraser`), an *All tools* row an
 overrides (`penAction(map, tool, slot)`: the tool's own, else All tools). `DEFAULT_PEN_BUTTONS`
 is the old fixed behaviour (Extend's upper click is `toolSwitch`; the eraser end erases only with
 the Pencil, the Pen and Erase), and the stored map starts as a copy of it, so default per-tool
-choices show in their rows. Saved per device (`velori.ui.penButtons.v1`, read with
+choices show in their rows. Saved per device (`menagori.ui.penButtons.v1`, read with
 `readPenButtons`, which drops anything unknown). `PenUi.runPenAction` runs click actions;
 `startUpperButton` pans or zooms (×2 per 150 px up, round where the drag began) as set; the
 eraser end is checked first in `Canvas.onPointerDown`: *Erase* erases whatever tool is picked
@@ -607,8 +607,8 @@ tools used last that are not fixed; until enough tools were used, the toolbar's 
 in (`quickMenuIds` in `core/quickMenu.ts`). Items that don't exist now are left out (Play in a
 still, tools hidden in this view). Every tool picked counts as used (`noteToolUsed`, from an
 effect in `QuickMenu`, which is always mounted; a mode counts as its tool, Extend → Point
-select). Both are saved on this device (`ui/quickMenuPrefs.ts`: `velori.ui.quickMenu.v1`,
-`velori.ui.recentTools.v1`). Default: Select, Play, Redo, Fit + 5 last used tools.
+select). Both are saved on this device (`ui/quickMenuPrefs.ts`: `menagori.ui.quickMenu.v1`,
+`menagori.ui.recentTools.v1`). Default: Select, Play, Redo, Fit + 5 last used tools.
 
 `PenUi.tsx` (side buttons, quick menu, pen bar with zoom/rotate sliders) and `TabletSlider.tsx`
 (a slider under any tapped number field). Fields that commit on blur get their value applied
@@ -724,7 +724,7 @@ Tidiness): the bar was too crowded.
   (`letterAdvances`); the SVG text is hidden by a generated style while it shows. The first
   change is `beginGesture()`, every key `editNode(…, false)`, so the edit is one undo step.
   Enter, Esc, blur finish; an empty text is removed. Text stays one line (newlines become
-  spaces), as in the model. Text along a path still jumps to Properties (`velori:edit-text`).
+  spaces), as in the model. Text along a path still jumps to Properties (`menagori:edit-text`).
 - **Along a path** (Properties → Text: `#text-path` *Along*, `TEXT_START` *Start %* with its ◇,
   *Other side*): `geom.onPath = { id, flip }`, candidates from `pathCandidates` (every layer with
   an outline). See [rendering-and-export.md](rendering-and-export.md) → Text along a path.
@@ -746,7 +746,7 @@ Tidiness): the bar was too crowded.
   uses it too): a button (`swatch-hit` fills a `.swatch`; `swatch-btn` is its own swatch) that
   opens a panel with a saturation / brightness square, a hue strip (both work with the arrow
   keys; Shift: bigger steps), the hex code, an eyedropper, recent colours and a palette. Esc or
-  a press outside closes it. **Eyedropper**: the app can give its own (`setScreenPicker`); Velori
+  a press outside closes it. **Eyedropper**: the app can give its own (`setScreenPicker`); menagori
   does (`ui/canvasPick.ts`, loaded by `ColorInput`), so it works in every browser: the pointer
   becomes a crosshair with a loupe showing the colour under it, a click on the canvas picks it,
   Esc or a click outside the canvas cancels (the panel stays open; while picking it ignores its
@@ -756,13 +756,13 @@ Tidiness): the bar was too crowded.
   count at full strength (their Opacity is a tracing aid), so a pick gives the picture's real
   colour; where nothing is drawn nothing is picked. FoxPack sets none and keeps the browser's
   EyeDropper (Chrome, Edge). It is the same in every browser (the
-  browser's own picker differed a lot). Velori uses it through `ui/ColorInput.tsx`: a drag in
+  browser's own picker differed a lot). menagori uses it through `ui/ColorInput.tsx`: a drag in
   the square or strip is one undo step (`beginGesture`, then the live changes under
   `holdHistory`), a single pick is its own step, and picked colours go into the recent colours.
   FoxPack's `FpColor` does the same with its own `beginGesture` / `endGesture`.
 - **Class names**: the ⌘K command palette owns `.palette*`; Properties → Colours lists its
   swatches in `.used-colors` (it was `.palette`, which picked up the command palette's box). Don't add
-  `<input type="color">`: use `ColorInput` (Velori) or `ColorPicker` (FoxPack).
+  `<input type="color">`: use `ColorInput` (menagori) or `ColorPicker` (FoxPack).
 
 ## UI rules
 

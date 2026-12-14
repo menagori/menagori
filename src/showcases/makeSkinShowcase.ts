@@ -59,7 +59,7 @@ export function skinShowcase(): Project {
   blob.tracks.stretchAngle = [key('ba0', 0, 90, 'linear')];
 
   let p: Project = {
-    format: 'velori', version: 1, name: 'noodle arms', mode: 'animated', width: W, height: H, fps: 30, duration: LOOP, background: '#faf5ff',
+    format: 'menagori', version: 1, name: 'noodle arms', mode: 'animated', width: W, height: H, fps: 30, duration: LOOP, background: '#faf5ff',
     nodes: [floor, shadow, blob],
   };
   const edit = (fn: (d: Project) => void) => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); p = d; };
@@ -90,6 +90,6 @@ export function skinShowcase(): Project {
 if (process.argv[1]?.includes('makeSkinShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/36-noodle-arms.velori.json`, serializeProject(skinShowcase()));
-  console.log(`${out}/36-noodle-arms.velori.json`);
+  writeFileSync(`${out}/36-noodle-arms.menagori.json`, serializeProject(skinShowcase()));
+  console.log(`${out}/36-noodle-arms.menagori.json`);
 }

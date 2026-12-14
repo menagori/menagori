@@ -1,6 +1,6 @@
 // Feature flags, decided when the app is built (Vite env vars). Off unless turned on.
 //
-// FOXPACK: the FoxPack app (scenes, camera, lighting, video) and everything in Velori that only
+// FOXPACK: the FoxPack app (scenes, camera, lighting, video) and everything in menagori that only
 // serves it: the "Use in FoxPack" button, Properties → Heights and Point select's Height (lighting
 // for FoxPack), and the lesson step about heights. It is not shipped yet.
 // Turn it on with VITE_FOXPACK=1 (npm run dev:foxpack / build:foxpack); vite.config.ts then also

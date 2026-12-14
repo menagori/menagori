@@ -7,7 +7,7 @@ import { shiftPosition } from './transformGeom';
 import { parseProject } from './projectFile';
 import type { Project, SceneNode } from './types';
 
-const art = (nodes: SceneNode[], mode: Project['mode'] = 'animated'): Project => ({ format: 'velori', version: 1, name: 't', width: 400, height: 400, fps: 30, duration: 2, background: '#fff', nodes, mode });
+const art = (nodes: SceneNode[], mode: Project['mode'] = 'animated'): Project => ({ format: 'menagori', version: 1, name: 't', width: 400, height: 400, fps: 30, duration: 2, background: '#fff', nodes, mode });
 const sq = (x0: number, y0: number, x1: number, y1: number) => {
   const n = makeShape('rect', { x: x0, y: y0 }, { x: x1, y: y1 }, {} as never, 'sq');
   n.base.fill = '#f00'; n.base.stroke = 'none';
@@ -74,7 +74,7 @@ test('fit plan: whole pixels, margin, moved so the content starts at the margin'
 });
 
 test('every example has a content box inside a sane range', () => {
-  for (const f of readdirSync('examples').filter((x) => x.endsWith('.velori.json'))) {
+  for (const f of readdirSync('examples').filter((x) => x.endsWith('.menagori.json'))) {
     const p = parseProject(readFileSync(`examples/${f}`, 'utf8'));
     const b = contentBox(p);
     assert.ok(b, f);

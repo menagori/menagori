@@ -1,5 +1,5 @@
 // What a pen's buttons do, per tool (Settings → Pen buttons; tablet mode). A map has an *All
-// tools* row and rows per tool that override it; the defaults are Velori's built-in behaviour
+// tools* row and rows per tool that override it; the defaults are menagori's built-in behaviour
 // (so a fresh map changes nothing). `stroke` is what the side buttons do while a Pencil stroke is
 // being drawn. The UI runs the actions (ui/PenUi.tsx, ui/Canvas.tsx).
 
@@ -85,7 +85,7 @@ export const SLOT_ACTIONS: Record<PenSlot, PenAction[]> = {
   eraser: ['erase', ...CLICKS],
 };
 
-/** Velori's built-in behaviour: undo / pan on the upper button, the quick menu on the lower one, erasing with drawing tools. */
+/** menagori's built-in behaviour: undo / pan on the upper button, the quick menu on the lower one, erasing with drawing tools. */
 export const DEFAULT_PEN_BUTTONS: PenButtonMap = {
   all: { upperClick: 'undo', upperDrag: 'pan', lowerClick: 'quickMenu', eraser: 'nothing' },
   tools: {

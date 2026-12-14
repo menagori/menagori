@@ -12,7 +12,7 @@ import type { Project, SceneNode, Vec } from './types';
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
 const rect = (name: string, x0: number, y0: number, x1: number, y1: number) => { const n = makeShape('rect', { x: x0, y: y0 }, { x: x1, y: y1 }, o, name); n.base.stroke = 'none'; return n; };
 const line = (name: string, a: Vec, b: Vec) => pathNode(name, [a, b], false, { fill: 'none', stroke: '#000', strokeWidth: 6 });
-const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 600, height: 500, fps: 30, duration: 2, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'menagori', version: 1, name: 'p', width: 600, height: 500, fps: 30, duration: 2, background: '#fff', nodes } as Project);
 
 function partsOf(p: Project, t = 0): RigPart[] {
   const layers = layerMatrices(drawList(p, t).items);

@@ -1,0 +1,708 @@
+{
+  "format": "menagori",
+  "version": 1,
+  "name": "sketch-to-polish",
+  "mode": "still",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 3,
+  "background": "#fbf8f3",
+  "nodes": [
+    {
+      "id": "nmwt57d9l1sfbg",
+      "name": "wall left",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 240,
+        "y": 274
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 240,
+            "y": 196
+          },
+          {
+            "x": 240,
+            "y": 352
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l2eqro",
+      "name": "floor",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 364,
+        "y": 360
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 248,
+            "y": 360
+          },
+          {
+            "x": 480,
+            "y": 360
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l3ne8d",
+      "name": "wall right",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 488,
+        "y": 278
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 488,
+            "y": 352
+          },
+          {
+            "x": 488,
+            "y": 204
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l4p5ma",
+      "name": "roof left",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 294.5,
+        "y": 157
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 232,
+            "y": 204
+          },
+          {
+            "x": 357,
+            "y": 110
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l5se1j",
+      "name": "roof right",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 433.5,
+        "y": 154.5
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 371,
+            "y": 111
+          },
+          {
+            "x": 496,
+            "y": 198
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l6943m",
+      "name": "door left",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 330,
+        "y": 322
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 330,
+            "y": 360
+          },
+          {
+            "x": 330,
+            "y": 284
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l720xb",
+      "name": "door right",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 390,
+        "y": 322
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 390,
+            "y": 360
+          },
+          {
+            "x": 390,
+            "y": 284
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l8pof4",
+      "name": "door top",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 360,
+        "y": 279
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 334,
+            "y": 279
+          },
+          {
+            "x": 386,
+            "y": 279
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9l9ca7v",
+      "name": "ridge",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 362,
+        "y": 158
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 292,
+            "y": 158
+          },
+          {
+            "x": 432,
+            "y": 158
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9la950q",
+      "name": "ridge again",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 360,
+        "y": 159.15
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 300,
+            "y": 159.5
+          },
+          {
+            "x": 420,
+            "y": 158.8
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9lbn8wc",
+      "name": "sill",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 440,
+        "y": 299.97
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 410,
+            "y": 300
+          },
+          {
+            "x": 416,
+            "y": 298.21
+          },
+          {
+            "x": 422,
+            "y": 301.04
+          },
+          {
+            "x": 428,
+            "y": 300.4
+          },
+          {
+            "x": 434,
+            "y": 298.42
+          },
+          {
+            "x": 440,
+            "y": 301.7
+          },
+          {
+            "x": 446,
+            "y": 299.31
+          },
+          {
+            "x": 452,
+            "y": 299.22
+          },
+          {
+            "x": 458,
+            "y": 301.73
+          },
+          {
+            "x": 464,
+            "y": 298.48
+          },
+          {
+            "x": 470,
+            "y": 300
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9lcb7gq",
+      "name": "window",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 443,
+        "y": 265
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 410,
+            "y": 240,
+            "radius": 6
+          },
+          {
+            "x": 470,
+            "y": 240,
+            "radius": 6
+          },
+          {
+            "x": 470,
+            "y": 290,
+            "radius": 6,
+            "in": {
+              "x": 476,
+              "y": 272
+            }
+          },
+          {
+            "x": 410,
+            "y": 290,
+            "radius": 6
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9ld652s",
+      "name": "speck",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 560.75,
+        "y": 120.5
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 560,
+            "y": 120
+          },
+          {
+            "x": 561.5,
+            "y": 121
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9ledtfs",
+      "name": "ground left",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 260,
+        "y": 380.44
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 120,
+            "y": 380
+          },
+          {
+            "x": 143.33,
+            "y": 380.35
+          },
+          {
+            "x": 166.67,
+            "y": 379.12
+          },
+          {
+            "x": 190,
+            "y": 381.38
+          },
+          {
+            "x": 213.33,
+            "y": 379.87
+          },
+          {
+            "x": 236.67,
+            "y": 379.9
+          },
+          {
+            "x": 260,
+            "y": 381.65
+          },
+          {
+            "x": 283.34,
+            "y": 379.57
+          },
+          {
+            "x": 306.67,
+            "y": 380.87
+          },
+          {
+            "x": 330,
+            "y": 381.5
+          },
+          {
+            "x": 353.34,
+            "y": 379.64
+          },
+          {
+            "x": 376.66,
+            "y": 381.76
+          },
+          {
+            "x": 400,
+            "y": 381
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwt57d9mf3q2p",
+      "name": "ground right",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#292524",
+        "strokeWidth": 3,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 540.4,
+        "y": 380.17499999999995
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 400.8,
+            "y": 381
+          },
+          {
+            "x": 424.06,
+            "y": 380.31
+          },
+          {
+            "x": 447.34,
+            "y": 381.82
+          },
+          {
+            "x": 470.59,
+            "y": 379.48
+          },
+          {
+            "x": 493.87,
+            "y": 380.53
+          },
+          {
+            "x": 517.14,
+            "y": 380.92
+          },
+          {
+            "x": 540.39,
+            "y": 378.8
+          },
+          {
+            "x": 563.67,
+            "y": 380.68
+          },
+          {
+            "x": 586.93,
+            "y": 379.74
+          },
+          {
+            "x": 610.19,
+            "y": 378.56
+          },
+          {
+            "x": 633.48,
+            "y": 380.52
+          },
+          {
+            "x": 656.73,
+            "y": 378.53
+          },
+          {
+            "x": 680,
+            "y": 379
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {}
+    }
+  ]
+}

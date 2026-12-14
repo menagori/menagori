@@ -13,7 +13,7 @@ import type { Keyframe, PathPoint, Project, SceneNode, ShapeValue, Vec } from '.
 import { defaultBase } from './types';
 
 const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
-const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'velori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[], duration = 2): Project => ({ format: 'menagori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration, background: '#fff', nodes } as Project);
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 const area = (pts: Vec[]) => Math.abs(pts.reduce((s, a, i) => { const b = pts[(i + 1) % pts.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2);
 
@@ -153,7 +153,7 @@ test('binding to a chain that is there; unbinding gives the outline back', () =>
 test('example 36: both noodle arms bend and loop without a jump', async () => {
   const { readFileSync } = await import('node:fs');
   const { parseProject } = await import('./projectFile');
-  const p = parseProject(readFileSync('examples/36-noodle-arms.velori.json', 'utf8'));
+  const p = parseProject(readFileSync('examples/36-noodle-arms.menagori.json', 'utf8'));
   for (const name of ['left arm', 'right arm']) {
     const n = p.nodes.flatMap((x) => [x, ...(x.children ?? [])]).find((x) => x.name === name)!;
     assert.ok(skinOf(p, n.id), `${name} is bound`);

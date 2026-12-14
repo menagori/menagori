@@ -526,7 +526,7 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow, editing =
             <button type="button" className="btn-chip small" onClick={() => { const name = window.prompt('Name of the new group:', 'My scripts'); if (name) setPolishLayout(addGroup(layout, name.trim() || 'My scripts', newId('g'))); }}>+ Group</button>
             <button type="button" className="btn-chip small" onClick={() => { const name = window.prompt('Name of the new recipe (add its steps below it):', 'My recipe'); if (name !== null) { setOpen(addRecipe(name, []).id); setOpenIn(null); } }}>+ Recipe</button>
             <button type="button" className="btn-chip small" id="polish-new-script" title="Write your own polish script (JavaScript)" onClick={() => openScriptEditor('new')}>+ Script</button>
-            <button type="button" className="btn-chip small" title="Add a recipe (.velori-recipe.json) or a script (.velori-script.json) from a file" onClick={() => fileRef.current?.click()}>Import…</button>
+            <button type="button" className="btn-chip small" title="Add a recipe (.menagori-recipe.json) or a script (.menagori-script.json) from a file" onClick={() => fileRef.current?.click()}>Import…</button>
             <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importPolishFile(f); e.target.value = ''; }} />
             <button type="button" className="btn-chip small" title="Put every script back in its first place, show them all (recipes stay, in My recipes)" onClick={() => window.confirm('Put the list back as it came? Your recipes stay.') && resetPolishLayout()}>Reset</button>
           </>
@@ -545,7 +545,7 @@ function PolishMenuList({ open, setOpen, hover, setHover, shown, slow, editing =
 /** A recipe's steps (in Settings: remove steps, add one with a script's current settings, rename, share, delete). */
 function RecipeBody({ recipe, editing }: { recipe: PolishRecipe; editing: boolean }) {
   const steps = recipe.steps;
-  const name = (id: string) => polishScript(id)?.name ?? `${id} (not in this Velori)`;
+  const name = (id: string) => polishScript(id)?.name ?? `${id} (not in this menagori)`;
   return (
     <>
       <ol className="recipe-steps">

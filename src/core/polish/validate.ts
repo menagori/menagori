@@ -157,13 +157,13 @@ export function cleanResult(raw: unknown, targetIds: Set<string>): Out<PolishRes
 
 /** `kind`: 'motion' for a custom motion script (missing: a polish script, as older files). */
 export interface CustomScriptFile { name: string; tip: string; code: string; kind?: 'motion' }
-const FILE_TAG = 'velori-script';
+const FILE_TAG = 'menagori-script';
 
 export function scriptToFile(s: CustomScriptFile): string {
   return JSON.stringify({ [FILE_TAG]: 1, ...(s.kind === 'motion' ? { kind: 'motion' } : {}), name: s.name, tip: s.tip, code: s.code }, null, 2);
 }
 
-/** A script read from a .velori-script.json, or null when the text is not one. */
+/** A script read from a .menagori-script.json, or null when the text is not one. */
 export function scriptFromFile(text: string): CustomScriptFile | null {
   try {
     const d = JSON.parse(text);

@@ -53,9 +53,9 @@ test('recipe files: round trip, unknown scripts left out, junk refused', () => {
   assert.equal(back.recipe.name, 'Clean sketch');
   assert.deepEqual(back.recipe.steps, [{ script: 'a', values: { tol: 3, keep: true } }]);
   assert.deepEqual(back.unknown, ['zzz']);
-  assert.equal(recipeFromFile('{"velori-layers":1}', ['a'], 'x'), null);
+  assert.equal(recipeFromFile('{"menagori-layers":1}', ['a'], 'x'), null);
   assert.equal(recipeFromFile('not json', ['a'], 'x'), null);
-  const odd = recipeFromFile(JSON.stringify({ 'velori-recipe': 1, steps: [{ script: 'a', values: { f: () => 1, o: { x: 1 } } }] }), ['a'], 'x')!;
+  const odd = recipeFromFile(JSON.stringify({ 'menagori-recipe': 1, steps: [{ script: 'a', values: { f: () => 1, o: { x: 1 } } }] }), ['a'], 'x')!;
   assert.deepEqual(odd.recipe.steps[0].values, {});
   assert.equal(odd.recipe.name, 'Imported recipe');
 });

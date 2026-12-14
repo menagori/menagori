@@ -1,4 +1,4 @@
-// Builds the physics example projects (examples/16–21) with Velori's own model code: the
+// Builds the physics example projects (examples/16–21) with menagori's own model code: the
 // layers, the physics settings, and the baked result, exactly as the editor would make them.
 // Run: npm run showcases:physics
 
@@ -21,7 +21,7 @@ const k = (time: number, value: PropValue, easing: EasingName = 'linear'): Keyfr
 const opts = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
 
 function project(name: string, nodes: SceneNode[], o: Partial<Project> = {}): Project {
-  return { format: 'velori', version: 1, name, width: 800, height: 450, fps: 30, duration: 4, background: '#f6f1e7', nodes, ...o };
+  return { format: 'menagori', version: 1, name, width: 800, height: 450, fps: 30, duration: 4, background: '#f6f1e7', nodes, ...o };
 }
 
 function shape(kind: ShapeKind, x: number, y: number, w: number, h: number, name: string, fill: string, stroke = 'none', strokeWidth = 0, o: Partial<typeof opts> = {}): SceneNode {
@@ -343,7 +343,7 @@ if (process.argv[1]?.includes('makePhysicsShowcases')) {
   mkdirSync(out, { recursive: true });
   for (const [file, make] of PHYSICS_SHOWCASES) {
     if (only && !file.includes(only)) continue;
-    writeFileSync(`${out}/${file}.velori.json`, serializeProject(make()));
-    console.log(`${out}/${file}.velori.json`);
+    writeFileSync(`${out}/${file}.menagori.json`, serializeProject(make()));
+    console.log(`${out}/${file}.menagori.json`);
   }
 }

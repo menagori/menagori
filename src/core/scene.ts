@@ -1,7 +1,7 @@
-// FoxPack scenes: Velori projects (assets) placed as instances, each playing one of its named
+// FoxPack scenes: menagori projects (assets) placed as instances, each playing one of its named
 // clips (or the whole animation) from a start time, at a speed, looping or not, at a depth.
 // A camera moves over the scene; layers further away move less (parallax) and zoom less.
-// sceneDrawList turns a scene at time t into a draw list, the same thing Velori draws, so
+// sceneDrawList turns a scene at time t into a draw list, the same thing menagori draws, so
 // FoxPack's WebGL renderer draws scenes and single assets alike.
 
 import { drawList, layerMatrix, mulMat } from './drawList';

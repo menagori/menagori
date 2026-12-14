@@ -1,7 +1,7 @@
-// Velori's own colour picker (the same in every browser): a swatch button that opens a small
+// menagori's own colour picker (the same in every browser): a swatch button that opens a small
 // panel with a saturation / brightness square, a hue strip, the hex code, an eyedropper (where the
 // browser has one, or the app's own: setScreenPicker), recent colours and a palette. It knows nothing about the editor's state:
-// Velori wraps it in ColorInput (undo, recent colours); FoxPack in its own wrapper.
+// menagori wraps it in ColorInput (undo, recent colours); FoxPack in its own wrapper.
 //
 // onChange(hex, live): live is true while dragging in the square or the strip (between
 // onDragStart and onDragEnd, so the caller can make the drag one undo step), false for a single
@@ -36,7 +36,7 @@ export interface ColorPickerProps {
   children?: ReactNode;
 }
 
-// Picking a colour from what is on screen: the app can give its own picker (Velori picks from the
+// Picking a colour from what is on screen: the app can give its own picker (menagori picks from the
 // canvas, reference images included, in every browser: ui/canvasPick.ts); without one, the
 // browser's EyeDropper where there is one (Chrome, Edge).
 let screenPicker: (() => Promise<string | null>) | null = null;

@@ -33,7 +33,7 @@ test('versions: hash tells changed text apart', () => {
 });
 
 const project = (refs: { id: string; src: string }[]): Project => ({
-  format: 'velori', version: 1, name: 'P', width: 100, height: 100, fps: 30, duration: 1, background: '#fff', nodes: [], mode: 'still',
+  format: 'menagori', version: 1, name: 'P', width: 100, height: 100, fps: 30, duration: 1, background: '#fff', nodes: [], mode: 'still',
   references: refs.map((r) => ({ ...r, x: 0, y: 0, width: 10, height: 10 })),
 } as unknown as Project);
 

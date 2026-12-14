@@ -244,7 +244,7 @@ export function App() {
       pasteInPlaceAt = -Infinity;
       e.preventDefault();
       if (text === KEYS_CLIPBOARD_TEXT) { pasteKeysAtPlayhead(); return; }
-      // Layers copied in Velori (this tab or another).
+      // Layers copied in menagori (this tab or another).
       if (layersFromClipboardText(text) && pasteLayers(text, { inPlace })) return;
       // From other apps: a picture or SVG file (a screenshot, a copied file), or SVG markup. These
       // come before the layers last copied in this tab: what was copied last elsewhere wins.

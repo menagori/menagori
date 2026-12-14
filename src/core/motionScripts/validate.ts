@@ -73,7 +73,7 @@ function key(v: unknown, prop: PropName, where: string, n: number): Out<Keyframe
     if (!Array.isArray(b) || b.length !== 4 || !b.every(num)) return { ok: false, error: `${where}: a custom easing needs bezier: [x1, y1, x2, y2]` };
     out.bezier = [Math.min(1, Math.max(0, b[0])), b[1], Math.min(1, Math.max(0, b[2])), b[3]] as Bezier;
   }
-  // Curved motion path handles, on X only (where Velori keeps them), carried as they came.
+  // Curved motion path handles, on X only (where menagori keeps them), carried as they came.
   if (prop === 'x') for (const h of ['pathIn', 'pathOut'] as const) {
     const p = v[h];
     if (isObj(p) && num(p.x) && num(p.y) && Math.abs(p.x) < MAX_VALUE && Math.abs(p.y) < MAX_VALUE) out[h] = { x: p.x, y: p.y };
@@ -100,7 +100,7 @@ export function cleanMotionResult(raw: unknown, input: { range: { start: number;
     if (!isObj(e) || typeof e.id !== 'string' || typeof e.prop !== 'string' || !Array.isArray(e.keys)) return { ok: false, error: `${where}: must be { id, prop, keys }` };
     if (!ids.has(e.id)) return { ok: false, error: `${where}: ${e.id} is not one of the layers it was given` };
     const prop = e.prop as PropName;
-    if (!NUMERIC.has(prop) && !COLOURS.has(prop)) return { ok: false, error: `${where}: Velori has no property “${e.prop}” a script can set (${[...NUMERIC, ...COLOURS].join(', ')})` };
+    if (!NUMERIC.has(prop) && !COLOURS.has(prop)) return { ok: false, error: `${where}: menagori has no property “${e.prop}” a script can set (${[...NUMERIC, ...COLOURS].join(', ')})` };
     if (e.keys.length > MAX_KEYS) return { ok: false, error: `${where}: too many keys (at most ${MAX_KEYS.toLocaleString('en')} a track)` };
     all += e.keys.length;
     if (all > MAX_ALL_KEYS) return { ok: false, error: `Too many keys (at most ${MAX_ALL_KEYS.toLocaleString('en')} in all)` };

@@ -95,7 +95,7 @@ export function constraintsShowcase(): Project {
   const ball = ellipse('ball', hx + 6, hy - 4, 9, 9, '#ef4444');
 
   const p: Project = {
-    format: 'velori', version: 1, name: 'constraints', mode: 'animated', width: W, height: H, fps: 30, duration: DURATION, background: '#e0f2fe',
+    format: 'menagori', version: 1, name: 'constraints', mode: 'animated', width: W, height: H, fps: 30, duration: DURATION, background: '#e0f2fe',
     nodes: [ground, figure, ball],
     guides: [{ id: 'floor', axis: 'y', pos: FLOOR, solid: true }, { id: 'wall', axis: 'x', pos: W - 4, solid: true }],
   };
@@ -125,6 +125,6 @@ export function constraintsShowcase(): Project {
 if (process.argv[1]?.includes('makeConstraintsShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/35-constraints.velori.json`, serializeProject(constraintsShowcase()));
-  console.log(`${out}/35-constraints.velori.json`);
+  writeFileSync(`${out}/35-constraints.menagori.json`, serializeProject(constraintsShowcase()));
+  console.log(`${out}/35-constraints.menagori.json`);
 }

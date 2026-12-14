@@ -55,11 +55,11 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
   handles; Strength the other offsets and how far factors are from 1; Flip negates x (or y) and
   turns. Opacities stay 0…1, sizes ≥ 0. `Step` in `core/presets.ts` carries `b` (custom curve)
   and `pi` / `po` (path handles) for this.
-- **Stored** in the browser for every project: `velori.myEffects.v1` (the effect file format),
-  `velori.ui.myEffectSettings.v1` (Length, Distance, Strength, Flip: one set for the Mine tab),
-  `velori.myCurves.v1`. Files: `.velori-effect.json` (`effectsToFile` / `effectsFromFile`:
+- **Stored** in the browser for every project: `menagori.myEffects.v1` (the effect file format),
+  `menagori.ui.myEffectSettings.v1` (Length, Distance, Strength, Flip: one set for the Mine tab),
+  `menagori.myCurves.v1`. Files: `.menagori-effect.json` (`effectsToFile` / `effectsFromFile`:
   checked, unknown properties and broken steps left out; imported effects get new ids) and
-  `.velori-curves.json` (`curvesToFile` / `curvesFromFile` / `readCurves`: a name and four
+  `.menagori-curves.json` (`curvesToFile` / `curvesFromFile` / `readCurves`: a name and four
   numbers, time handles 0…1).
 - **My curves** (under the curve editor in Properties): *+ Save* keeps the curve shown; a click on
   one gives it to the selected keys (`setSelectedKeysBezier`, one undo step).

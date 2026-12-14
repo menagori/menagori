@@ -1,5 +1,5 @@
 // Clean SVG: one moment of the project with every transform worked into the coordinates, the
-// same group structure (a Velori group is a <g>, a layer's own wrappers go), nothing unused, no
+// same group structure (a menagori group is a <g>, a layer's own wrappers go), nothing unused, no
 // default attributes, short path data. Looks exactly the same as staticSvg. Where a transform
 // can't be worked in exactly (a stroke under uneven scaling, turned or scaled text, blur and
 // shadows under uneven scaling), that one element keeps a transform and the report counts it.
@@ -341,7 +341,7 @@ function layerMarkup(it: DrawLayer, m: Mat2D, ctx: Ctx): string {
   const own = mulMat(m, layerMatrix(it));
   const inner = itemsMarkup(it.body, own, ctx);
   if (!inner) return '';
-  // A Velori group stays a group (the drawing's structure); a layer's own wrappers go.
+  // A menagori group stays a group (the drawing's structure); a layer's own wrappers go.
   const group = !!it.label?.group || it.body.some((b) => b.kind === 'layer' || b.kind === 'masked' || b.kind === 'fade');
   let out = group ? `<g${it.opacity < 0.9999 ? ` opacity="${r3(it.opacity)}"` : ''}>${inner}</g>` : withOpacity(inner, it.opacity);
   if (it.shadow) {

@@ -87,7 +87,7 @@ export function muxMp4(opts: { width: number; height: number; fps: number; avcC:
       .zeros(8).u16be(0).u16be(0).u16be(0).u16be(0).bytes(matrix())
       .u32be(width << 16).u32be(height << 16).toBytes());
     const mdhd = fullBox('mdhd', 0, 0, new ByteWriter().u32be(0).u32be(0).u32be(timescale).u32be(duration).u16be(0x55c4).u16be(0).toBytes());
-    const hdlr = fullBox('hdlr', 0, 0, new ByteWriter().u32be(0).ascii('vide').zeros(12).ascii('Velori video').u8(0).toBytes());
+    const hdlr = fullBox('hdlr', 0, 0, new ByteWriter().u32be(0).ascii('vide').zeros(12).ascii('menagori video').u8(0).toBytes());
     const vmhd = fullBox('vmhd', 0, 1, new ByteWriter().zeros(8).toBytes());
     const dref = fullBox('dref', 0, 0, new ByteWriter().u32be(1).toBytes(), fullBox('url ', 0, 1));
     const dinf = box('dinf', dref);
@@ -129,7 +129,7 @@ function audioTrak(a: AudioTrack, offset: number, movieDuration: number): Uint8A
     .zeros(8).u16be(0).u16be(1).u16be(0x0100).u16be(0).bytes(matrix())
     .u32be(0).u32be(0).toBytes());
   const mdhd = fullBox('mdhd', 0, 0, new ByteWriter().u32be(0).u32be(0).u32be(a.sampleRate).u32be(total).u16be(0x55c4).u16be(0).toBytes());
-  const hdlr = fullBox('hdlr', 0, 0, new ByteWriter().u32be(0).ascii('soun').zeros(12).ascii('Velori sound').u8(0).toBytes());
+  const hdlr = fullBox('hdlr', 0, 0, new ByteWriter().u32be(0).ascii('soun').zeros(12).ascii('menagori sound').u8(0).toBytes());
   const smhd = fullBox('smhd', 0, 0, new ByteWriter().u16be(0).u16be(0).toBytes());
   const dinf = box('dinf', fullBox('dref', 0, 0, new ByteWriter().u32be(1).toBytes(), fullBox('url ', 0, 1)));
   const entryHead = new ByteWriter().zeros(6).u16be(1).zeros(8).u16be(a.channels).u16be(16).u16be(0).u16be(0).u32be((a.sampleRate & 0xffff) * 65536).toBytes();

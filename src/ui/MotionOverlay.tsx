@@ -23,7 +23,7 @@ import { SettingInputs } from './SettingInputs';
 import { keepLive } from '../state/liveScripts';
 
 /** The groups the user opened (this device); null until they open or close one: then like the Polish menu. */
-const OPEN_KEY = 'velori.ui.motionOpenGroups.v1';
+const OPEN_KEY = 'menagori.ui.motionOpenGroups.v1';
 let openStored: string[] | null = null;
 try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) ?? 'null'); if (Array.isArray(v)) openStored = v.filter((x): x is string => typeof x === 'string'); } catch { /* none */ }
 function storeOpen(ids: string[]) { openStored = ids; try { localStorage.setItem(OPEN_KEY, JSON.stringify(ids)); } catch { /* storage unavailable */ } }

@@ -429,7 +429,7 @@ function transformAt(parts: { prop: PropName; keys: Keyframe[] }[], i: number): 
 /**
  * Curved motion paths (and turning along them) as one SVG <animateMotion>, instead of a move per
  * frame: the path through the X / Y keyframes, with keyPoints at each keyframe (the share of
- * the length travelled) and each stretch's easing as a key spline, which is exactly how Velori
+ * the length travelled) and each stretch's easing as a key spline, which is exactly how menagori
  * moves along a curve (speed measured along the length). Null when the motion can't be written
  * that way (X and Y keyed at different times, different easings on straight stretches, easings
  * that overshoot or hold): then it is written per frame as before.
@@ -725,7 +725,7 @@ const REDUCED_MOTION = '@media (prefers-reduced-motion:reduce){*{animation-play-
 
 /** The pieces of an animated SVG: its CSS rules, its markup, and whether it needs the mask filters. */
 export function animatedParts(project: Project, o: AnimatedSvgOptions = {}, book: IdBook | null = newBook(project.nodes, o.names)): { css: string[]; body: string; masks: boolean } {
-  // Developer names: Velori's own classes and animations get a `kf` prefix, so they can't meet the user's classes.
+  // Developer names: menagori's own classes and animations get a `kf` prefix, so they can't meet the user's classes.
   const ns = o.ns ?? (o.names === 'dev' ? 'kf' : '');
   // Neighbouring layers painted the same way are written as one path (the project is unchanged).
   const nodes = trailFrames(project.seams ? closeSeams(project.nodes) : project.nodes, project.fps, project.duration);
@@ -901,7 +901,7 @@ function morphSmil(keys: Keyframe[], ctx: Ctx): string {
 
 /**
  * Imported path data keyframes: blended where neighbouring keys match (spline timing), or
- * stepped when any don't (Velori holds those, and SVG can only step them).
+ * stepped when any don't (menagori holds those, and SVG can only step them).
  */
 function pathDataSmil(keys: Keyframe[], ctx: Ctx): string {
   const blend = keys.every((k, i) => i === 0 || pathDataMatch(keys[i - 1].value as string, k.value as string));

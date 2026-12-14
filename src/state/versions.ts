@@ -7,7 +7,6 @@
 // project is not saved again. Named versions (Save version…, ⌥⌘S) are kept until deleted. Which
 // automatic ones are kept: core/versions.ts.
 
-import { withCurrentFormat } from '../core/projectFile';
 import { hashText, slimReferences, versionsToPrune } from '../core/versions';
 import type { FileVersion, VersionMeta } from '../core/versions';
 import { newId } from '../core/ids';
@@ -117,7 +116,7 @@ export async function saveNamedVersion(name?: string): Promise<void> {
 
 /** A version's project, with its reference images filled back in. */
 async function loadVersion(id: string): Promise<Project | null> {
-  const p = withCurrentFormat(await idbGet<Project>('versions', id));
+  const p = await idbGet<Project>('versions', id);
   if (!p) return null;
   if (!p.references?.some((r) => r.src.startsWith('idb:'))) return p;
   const refs = await Promise.all(p.references.map(async (r) => {
@@ -178,7 +177,7 @@ export async function deleteVersionsOf(projectId: string): Promise<void> {
 
 // ---------- Project files ----------
 
-const IN_FILE_KEY = 'velori.ui.versionsInFile.v1';
+const IN_FILE_KEY = 'menagori.ui.versionsInFile.v1';
 /** Save project file includes the versions (on by default). Per device. */
 export function versionsInFile(): boolean {
   try { return localStorage.getItem(IN_FILE_KEY) !== '0'; } catch { return true; }
@@ -193,7 +192,7 @@ export async function versionsForSave(projectId: string): Promise<{ versions: Fi
   const versions: FileVersion[] = [];
   const images: Record<string, string> = {};
   for (const v of list) {
-    const p = withCurrentFormat(await idbGet<Project>('versions', v.id));
+    const p = await idbGet<Project>('versions', v.id);
     if (!p) continue;
     versions.push({ at: v.at, ...(v.name ? { name: v.name } : {}), auto: v.auto, ...(v.reason ? { reason: v.reason } : {}), project: p });
     for (const r of p.references ?? []) {

@@ -55,7 +55,7 @@ export function MotionRecipeSettings() {
         Make your own with <b>● Record</b> in that menu, <b>Make recipe</b> in History, or <b>Duplicate</b> below.
       </p>
       <div className="settings-presets">
-        <button type="button" className="btn-chip" title="Add a recipe someone shared (.velori-motion-recipe.json)" onClick={() => file.current?.click()}>Import…</button>
+        <button type="button" className="btn-chip" title="Add a recipe someone shared (.menagori-motion-recipe.json)" onClick={() => file.current?.click()}>Import…</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importMyRecipeFile(f); }} />
       </div>
       <MyMotionScripts />
@@ -96,7 +96,7 @@ function MyMotionScripts() {
       <p className="settings-intro">Motion scripts of your own, in JavaScript: they get the layers’ keys in the time lasso and give back new keys. They run in a sandbox and show in the Motion menu under My scripts.</p>
       <div className="settings-presets">
         <button type="button" className="btn-chip" id="motion-new-script" title="Write your own motion script (JavaScript), starting from a working example" onClick={() => setUi({ scriptEditor: 'new-motion' })}>+ Script</button>
-        <button type="button" className="btn-chip" title="Add a script someone shared (.velori-script.json): you read it and Trust it before it runs" onClick={() => file.current?.click()}>Import script…</button>
+        <button type="button" className="btn-chip" title="Add a script someone shared (.menagori-script.json): you read it and Trust it before it runs" onClick={() => file.current?.click()}>Import script…</button>
         <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importScriptFile(f); }} />
       </div>
       {mine.map((s) => (
@@ -105,7 +105,7 @@ function MyMotionScripts() {
             <b>{s.name}</b>{!s.approved && <span className="polish-slow">not trusted</span>}
             <span className="spacer" />
             <button type="button" className="btn-chip small" onClick={() => setUi({ scriptEditor: s.id })}>{s.approved ? 'Edit' : 'Read…'}</button>
-            {s.approved && <button type="button" className="btn-chip small" title="Download it as a .velori-script.json to share" onClick={() => exportCustomScript(s)}>Share…</button>}
+            {s.approved && <button type="button" className="btn-chip small" title="Download it as a .menagori-script.json to share" onClick={() => exportCustomScript(s)}>Share…</button>}
             <button type="button" className="btn-chip small" title="Delete this script" onClick={() => { if (window.confirm(`Delete “${s.name}”? Recipes that use it stop at that step.`)) deleteCustomScript(s.id); }}>Delete</button>
           </div>
           {s.tip && <p className="recipe-set-steps">{s.tip}</p>}
@@ -131,7 +131,7 @@ function RecipeEditor({ r }: { r: MotionRecipe }) {
   const loadPicture = async (f: File) => {
     const text = await f.text().catch(() => '');
     const svg = cleanPreviewSvg(text);
-    if (!svg) { showToast(`${f.name}: not a picture Velori can use (an SVG under ${Math.round(PREVIEW_MAX / 1000)} KB with no scripts or outside files).`, 'error'); return; }
+    if (!svg) { showToast(`${f.name}: not a picture menagori can use (an SVG under ${Math.round(PREVIEW_MAX / 1000)} KB with no scripts or outside files).`, 'error'); return; }
     updateMyRecipe(r.id, { preview: svg });
   };
   const setSteps = (steps: MotionRecipeStep[]) => updateMyRecipe(r.id, { steps });

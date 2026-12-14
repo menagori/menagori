@@ -94,7 +94,7 @@ Decisions made with the owner:
 ### 2.2 Add animation / Make still
 - **Add animation** (`addAnimation()` in `state/actions.ts`): sets `mode: 'animated'` and
   switches to the Animate view. One undo step. Where: a button in the top bar, in place of the
-  timeline toggle while the project is a still, and in the Velori menu.
+  timeline toggle while the project is a still, and in the menagori menu.
 - **Make still** (`makeStill(t)`): a confirmation dialog says what goes (keys, effects, clips,
   physics, motion paths) and that the picture at the playhead stays. The core function
   `flattenAt(project, t)` writes every resolved property at `t` into `base` / `geom`, clears
@@ -113,7 +113,7 @@ Decisions made with the owner:
 ### 2.4 FoxPack
 - FoxPack's asset picker lists stills too (backgrounds and props), drawn at time 0 with no
   timing of their own.
-- *Use in FoxPack* in Velori: always in the Animate view. In the Draw view it is a Settings item
+- *Use in FoxPack* in menagori: always in the Animate view. In the Draw view it is a Settings item
   (`foxpack` in `ui/viewItems.ts`, off by default); turned on, it shows in the top bar in Draw,
   for stills too (a still has no Animate view, so this is its only way). `sendToFoxPack` accepts a
   still and FoxPack places it as a static instance.
@@ -178,8 +178,8 @@ this table.
 ## 4. Phase 3: view settings and presets
 
 ### 4.1 Settings window
-- Velori menu → **Settings…** New `ui/SettingsDialog.tsx`, saved in `localStorage`
-  (`velori.ui.views.v1`) by `state/viewPrefs.ts`, which works like `PanelSection.tsx`'s prefs.
+- menagori menu → **Settings…** New `ui/SettingsDialog.tsx`, saved in `localStorage`
+  (`menagori.ui.views.v1`) by `state/viewPrefs.ts`, which works like `PanelSection.tsx`'s prefs.
 - Two columns (**Draw**, **Animate**), two groups (**Tools**, **Properties sections**), with a
   checkbox per item from `ui/viewItems.ts`. Items with `needsTime` are greyed out in Draw with
   "only in animated projects".

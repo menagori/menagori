@@ -1,6 +1,6 @@
-// Your own motion recipes, saved on this device (localStorage `velori.motionRecipes.v1`), told to
+// Your own motion recipes, saved on this device (localStorage `menagori.motionRecipes.v1`), told to
 // core (`setMyMotionRecipes`) so the Motion menu and the runner find them. Add (from Record or
-// History), duplicate a ready-made one, change, delete, share and import (.velori-motion-recipe.json:
+// History), duplicate a ready-made one, change, delete, share and import (.menagori-motion-recipe.json:
 // custom polish scripts it uses come along and come in untrusted). See docs/motion-scripts.md → Recipes.
 
 import { useSyncExternalStore } from 'react';
@@ -15,7 +15,7 @@ import { showToast } from '../state/store';
 import { downloadBlob } from './exporter';
 import { getStoredScript, importSharedScript } from './polishPrefs';
 
-const KEY = 'velori.motionRecipes.v1';
+const KEY = 'menagori.motionRecipes.v1';
 const uid = () => newId('r');
 
 function load(): MotionRecipe[] {
@@ -75,7 +75,7 @@ export function duplicateRecipe(r: MotionRecipe): MotionRecipe {
 
 export const isReadyMade = (id: string): boolean => READY_MADE.some((r) => r.id === id);
 
-/** Downloads a recipe as a .velori-motion-recipe.json (with the code of your own polish and motion scripts it uses). */
+/** Downloads a recipe as a .menagori-motion-recipe.json (with the code of your own polish and motion scripts it uses). */
 export function exportMyRecipe(r: MotionRecipe): void {
   const scripts: SharedScript[] = [];
   for (const st of r.steps) {
@@ -83,15 +83,15 @@ export function exportMyRecipe(r: MotionRecipe): void {
     const s = getStoredScript(st.script);
     if (s && !scripts.some((x) => x.id === s.id)) scripts.push({ id: s.id, name: s.name, tip: s.tip, code: s.code, ...(s.kind === 'motion' ? { kind: 'motion' as const } : {}) });
   }
-  downloadBlob(new Blob([motionRecipeToFile(r, scripts)], { type: 'application/json' }), `${r.name.replace(/[^\w\- ]+/g, '').trim() || 'recipe'}.velori-motion-recipe.json`);
+  downloadBlob(new Blob([motionRecipeToFile(r, scripts)], { type: 'application/json' }), `${r.name.replace(/[^\w\- ]+/g, '').trim() || 'recipe'}.menagori-motion-recipe.json`);
 }
 
-/** Reads a .velori-motion-recipe.json: the recipe is added; scripts it brings come in untrusted (run once you Trust them). */
+/** Reads a .menagori-motion-recipe.json: the recipe is added; scripts it brings come in untrusted (run once you Trust them). */
 export async function importMyRecipeFile(file: File): Promise<boolean> {
   let text = '';
   try { text = await file.text(); } catch { showToast(`Could not read ${file.name}.`, 'error'); return false; }
   const got = motionRecipeFromFile(text, uid);
-  if (!got) { showToast(`${file.name} is not a Velori motion recipe.`, 'error'); return false; }
+  if (!got) { showToast(`${file.name} is not a menagori motion recipe.`, 'error'); return false; }
   // Each script gets an id here; the recipe's steps point to the new ids.
   const ids = new Map<string, string>();
   for (const s of got.scripts) ids.set(s.id, importSharedScript(s));

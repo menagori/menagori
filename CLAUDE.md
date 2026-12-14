@@ -1,4 +1,4 @@
-# Velori: guide for coding agents
+# menagori: guide for coding agents
 
 Read this file first. It is a map, kept short on purpose: details live in `docs/`, one file per
 area. **Open only the docs for the area you are working on.**
@@ -9,27 +9,27 @@ Two browser apps built from one TypeScript + React code base (Vite, no backend):
 
 | App | URL | Target |
 |---|---|---|
-| **Velori** | `/` (`index.html`, `src/main.tsx`) | A friendly, no-code animation editor for SVG. Users draw or import artwork, animate it with keyframes and one-click effects, and export small animated SVGs, Lottie, video, GIF, WebP, APNG, PNG and sprite sheets. Aimed at people who are not animators: plain words, safe defaults, everything undoable. |
-| **FoxPack** | `/foxpack/` (`foxpack/index.html`, `src/foxpack/main.tsx`) | A scene editor for video. Velori projects become *assets*, placed as instances in a scene with a camera, parallax depth, shots, lighting, picture effects, particles and sound, then rendered with WebGL to MP4 / WebM. |
+| **menagori** | `/` (`index.html`, `src/main.tsx`) | A friendly, no-code animation editor for SVG. Users draw or import artwork, animate it with keyframes and one-click effects, and export small animated SVGs, Lottie, video, GIF, WebP, APNG, PNG and sprite sheets. Aimed at people who are not animators: plain words, safe defaults, everything undoable. |
+| **FoxPack** | `/foxpack/` (`foxpack/index.html`, `src/foxpack/main.tsx`) | A scene editor for video. menagori projects become *assets*, placed as instances in a scene with a camera, parallax depth, shots, lighting, picture effects, particles and sound, then rendered with WebGL to MP4 / WebM. |
 
-FoxPack reads Velori projects from the same browser library (IndexedDB). "Use in FoxPack" in
-Velori sends the open project there.
+FoxPack reads menagori projects from the same browser library (IndexedDB). "Use in FoxPack" in
+menagori sends the open project there.
 
 **FoxPack is behind a feature flag and not shipped** (`src/features.ts`, `FOXPACK`): off by
-default, Velori shows nothing of it (no *Use in FoxPack*, no Heights section or Height field, no
+default, menagori shows nothing of it (no *Use in FoxPack*, no Heights section or Height field, no
 lesson step about heights) and the build leaves its pages and that code out. Turn it on with
-`VITE_FOXPACK=1` (`npm run dev:foxpack`, `npm run build:foxpack`). New Velori UI that only
+`VITE_FOXPACK=1` (`npm run dev:foxpack`, `npm run build:foxpack`). New menagori UI that only
 serves FoxPack goes behind `FOXPACK` too, written so the bundler drops it (`FOXPACK && …`).
 
 ## Commands
 
 ```bash
 npm install
-npm run dev         # Velori (Vite); FoxPack is off (feature flag)
+npm run dev         # menagori (Vite); FoxPack is off (feature flag)
 npm run dev:foxpack # both apps, FoxPack at /foxpack/ (VITE_FOXPACK=1)
 npm test            # unit tests: tsx --test src/core/*.test.ts src/foxpack/*.test.ts
 npm run typecheck   # tsc --noEmit: must pass before every commit
-npm run build       # typecheck + production build of Velori (what ships)
+npm run build       # typecheck + production build of menagori (what ships)
 npm run build:foxpack # the same with FoxPack and its parity page
 npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowcases.ts
                     # (also showcases:physics → 16–21, showcases:polish → 22–23,
@@ -44,11 +44,11 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 |---|---|---|
 | `src/core/` | Pure TypeScript: the project model, interpolation, effects, geometry, every renderer's draw list, SVG import/export, encoders, FoxPack's scene model. No React, no DOM (except where noted). Unit-tested. | [architecture](docs/architecture.md) |
 | `src/state/` | The editor store (one state object, undo/redo, autosave), all editing actions, the project library (IndexedDB) | [architecture](docs/architecture.md) |
-| `src/ui/` | Velori's React UI: canvas, tools and overlays, panels, timeline, export dialog, tablet mode | [editor UI](docs/editor-ui.md) |
+| `src/ui/` | menagori's React UI: canvas, tools and overlays, panels, timeline, export dialog, tablet mode | [editor UI](docs/editor-ui.md) |
 | `src/learn/` | Built-in hands-on lessons and contextual tips | [lessons](docs/lessons.md) |
 | `src/foxpack/` | FoxPack's UI, store, WebGL renderer (`gl/`), picture effects, lighting, sound, video render, parity dev page (`dev/`) | [FoxPack](docs/foxpack.md) |
 | `src/showcases/` | Generator for example projects 01–09 | [testing](docs/testing.md) |
-| `examples/` | Example `.velori.json` projects (also used by tests and the parity page) | [testing](docs/testing.md) |
+| `examples/` | Example `.menagori.json` projects (also used by tests and the parity page) | [testing](docs/testing.md) |
 
 ## Docs index (open what you need)
 

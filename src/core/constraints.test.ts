@@ -17,12 +17,12 @@ import type { Generator, Keyframe, Project, SceneNode, Vec } from './types';
 const edit = (p: Project, fn: (d: Project) => void): Project => { const d = structuredClone(p); toInputView(d); fn(d); fromInputView(d); return d; };
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration: 3, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'menagori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration: 3, background: '#fff', nodes } as Project);
 const frames = (p: Project, a: number, b: number) => { const out: number[] = []; for (let f = Math.ceil(a * p.fps - 1e-9); f / p.fps <= b + 1e-9; f++) out.push(f / p.fps); return out; };
 const rotAt = (n: SceneNode, t: number, keys?: Keyframe[]) => valueAt(keys ?? n.tracks.rotation, t, n.base.rotation) as number;
 
 function figure() {
-  const p = parseProject(readFileSync('examples/09-rigged-figure.velori.json', 'utf8'));
+  const p = parseProject(readFileSync('examples/09-rigged-figure.menagori.json', 'utf8'));
   const bones = bonesOf(p.nodes);
   const id = (name: string) => [...bones.values()].find((b) => b.node.name === name)!.id;
   return { p, id };
@@ -175,7 +175,7 @@ test('hold then throw: physics takes the ball at the release with the hand\'s sp
 });
 
 test('example 35: every pinned foot stays on its spot through its step', () => {
-  const p = parseProject(readFileSync('examples/35-constraints.velori.json', 'utf8'));
+  const p = parseProject(readFileSync('examples/35-constraints.menagori.json', 'utf8'));
   const bones = bonesOf(p.nodes);
   const pins = (p.generators ?? []).filter((g) => g.kind === 'pin');
   assert.ok(pins.length >= 8);

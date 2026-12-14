@@ -58,7 +58,7 @@ export function pathArea(d: string): number {
 }
 
 /**
- * Library output as Velori path data: two decimals, every part closed, and holes turned to run
+ * Library output as menagori path data: two decimals, every part closed, and holes turned to run
  * against their outsides so the nonzero rule (what every renderer fills by) shows them.
  */
 function tidyD(d: string): string {

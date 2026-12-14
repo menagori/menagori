@@ -28,7 +28,7 @@ Decisions already made with the owner:
 
 ---
 
-## 1. Principles (how this fits Velori)
+## 1. Principles (how this fits menagori)
 
 1. **Everything is keyframes.** Physics, IK drags, pins, look at, hold, springs and skinning all
    write ordinary `x`, `y`, `rotation`, `stretch`, `stretchAngle` and `shape` keys. The draw
@@ -75,7 +75,7 @@ translate(x y) translate(anchor) rotate(a) scale(1+s, 1/(1+s)) rotate(-a) rotate
 - `ui/SceneSvg.tsx` and `svgExport.staticSvg`: the transform string above (only when
   `stretch ≠ 0`, so files stay unchanged).
 - `svgExport.animatedSvg`: `transformAt` writes `rotate(a) scale(sx,sy) rotate(-a)` at each stop.
-  CSS interpolates `sy` linearly, while Velori's `1/(1+s)` is curved, so the writer adds
+  CSS interpolates `sy` linearly, while menagori's `1/(1+s)` is curved, so the writer adds
   in-between stops where the two differ by more than 0.2 px on the layer's box (the same
   "sample where SVG can't say it" rule as other features).
 - Things that assume uniform scale: transform handles (`ui/transformHandles.ts`), the
@@ -256,7 +256,7 @@ included): the first runtime dependency besides React. It is the right trade: Bo
 solver keeps stacks standing, bullets (continuous collision) stop fast small bodies passing
 through each other, island sleeping settles piles without jitter, and its joints (revolute with
 limits, weld, distance, rope) are what ragdolls need later. Our own engine would have to port
-Box2D to match that. Everything Velori-specific stays our code.
+Box2D to match that. Everything menagori-specific stays our code.
 
 ```
 src/core/physics/
@@ -416,7 +416,7 @@ Select the separate shapes of a figure, then **Make rig** (right-click menu and 
 
 For one-piece shapes: a noodle arm, a worm, a tail, a sleeve.
 
-- **Add bones**: select a path, then *Add bones* (2–8, default 3). Velori lays a chain of
+- **Add bones**: select a path, then *Add bones* (2–8, default 3). menagori lays a chain of
   bone-only groups along the shape's centre line (the medial axis is approximated by the middle
   of the shape's cross-sections along its longest direction) and **binds** the shape to them.
   Or bind a shape to an existing rig: select the shape and bones, then *Bind to bones*.
@@ -470,9 +470,9 @@ The shortcut J goes in `README.md` and the Shortcuts section.
 
 - Everything but Stretch is keys, so all exports and FoxPack work unchanged. Stretch is drawn by
   all three paths (§2.1) and checked on the parity page.
-- `.velori.json` gains `generators`, `driven`, `joint`, `bone`, `Guide.solid` (+ its bounciness
+- `.menagori.json` gains `generators`, `driven`, `joint`, `bone`, `Guide.solid` (+ its bounciness
   / friction), `stretch`, `stretchAngle`. All optional, defaults on read (`projectFile.ts`).
-  Older Velori builds would show the baked result, since it lives in `tracks`.
+  Older menagori builds would show the baked result, since it lives in `tracks`.
 - FoxPack reads `tracks`; it never needs to run a generator. *Use in FoxPack* sends the baked state.
 - *Selected layers only* export, clips and clipboard copy the baked keys. Pasting a driven layer
   pastes plain keys (generators are not copied in v1).
@@ -546,7 +546,7 @@ Phases 2–3 can run in parallel with 1 once Phase 0 is in.
 
 1. **planck.js** behind `PhysicsBackend` (§3.4). Stacks stay stable, fast bodies don't pass
    through each other, piles settle, and its joints are ready for ragdolls. That beats a
-   home-made solver. Velori's own code keeps the baking, squash, IK, springs and skinning.
+   home-made solver. menagori's own code keeps the baking, squash, IK, springs and skinning.
 2. **Hand keys under a generator stay as `driven.input`** and remain editable, rather than being
    replaced. This is the most invasive part of Phase 0, because every key-editing action must
    respect it. It is also what keeps generators friendly.

@@ -1,0 +1,557 @@
+{
+  "format": "menagori",
+  "version": 1,
+  "name": "Showcase 6 · Loaders",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 2,
+  "background": "#fafaf9",
+  "nodes": [
+    {
+      "id": "nmwgq17uv3iyrcq",
+      "name": "dot 1",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 122,
+        "y": 217
+      },
+      "geom": {
+        "cx": 122,
+        "cy": 217,
+        "rx": 12,
+        "ry": 12
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "kmwgq17uv3j8ktr",
+            "time": 0,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv3kowk6",
+            "time": 0.3,
+            "value": -26,
+            "easing": "easeIn"
+          },
+          {
+            "id": "kmwgq17uv3lzptm",
+            "time": 0.6,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwgq17uv3mwbne",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ],
+        "x": [
+          {
+            "id": "kmwgq17uv3npx66",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv3opd8f",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nmwgq17uv3pm4g1",
+      "name": "dot 2",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 162,
+        "y": 217
+      },
+      "geom": {
+        "cx": 162,
+        "cy": 217,
+        "rx": 12,
+        "ry": 12
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "kmwgq17uv3qjr3c",
+            "time": 0.15,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv3rjwie",
+            "time": 0.44999999999999996,
+            "value": -26,
+            "easing": "easeIn"
+          },
+          {
+            "id": "kmwgq17uv3s95m8",
+            "time": 0.75,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwgq17uv3twssd",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ],
+        "x": [
+          {
+            "id": "kmwgq17uv3uvfxu",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv3vfv0m",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nmwgq17uv3wpg6a",
+      "name": "dot 3",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 202,
+        "y": 217
+      },
+      "geom": {
+        "cx": 202,
+        "cy": 217,
+        "rx": 12,
+        "ry": 12
+      },
+      "tracks": {
+        "y": [
+          {
+            "id": "kmwgq17uv3xe2xw",
+            "time": 0.3,
+            "value": 0,
+            "easing": "easeOut"
+          },
+          {
+            "id": "kmwgq17uv3y9mkw",
+            "time": 0.6,
+            "value": -26,
+            "easing": "easeIn"
+          },
+          {
+            "id": "kmwgq17uv3zc46y",
+            "time": 0.8999999999999999,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwgq17uv40nhsj",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ],
+        "x": [
+          {
+            "id": "kmwgq17uv416zmx",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv42fgfr",
+            "time": 2,
+            "value": 0,
+            "easing": "easeInOut"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nmwgq17uv44gvjp",
+      "name": "spinner arc",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#0ea5e9",
+        "strokeWidth": 8,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 217
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 440,
+            "y": 217,
+            "in": {
+              "x": 440,
+              "y": 194.90800000000002
+            },
+            "out": {
+              "x": 440,
+              "y": 239.09199999999998
+            }
+          },
+          {
+            "x": 400,
+            "y": 257,
+            "in": {
+              "x": 422.092,
+              "y": 257
+            },
+            "out": {
+              "x": 377.908,
+              "y": 257
+            }
+          },
+          {
+            "x": 360,
+            "y": 217,
+            "in": {
+              "x": 360,
+              "y": 239.09199999999998
+            },
+            "out": {
+              "x": 360,
+              "y": 194.90800000000002
+            }
+          },
+          {
+            "x": 400,
+            "y": 177,
+            "in": {
+              "x": 377.908,
+              "y": 177
+            },
+            "out": {
+              "x": 422.092,
+              "y": 177
+            }
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "rotation": [
+          {
+            "id": "kmwgq17uv45zun7",
+            "time": 0,
+            "value": 0,
+            "easing": "linear"
+          },
+          {
+            "id": "kmwgq17uv46lq8t",
+            "time": 2,
+            "value": 720,
+            "easing": "linear"
+          }
+        ],
+        "dashOffset": [
+          {
+            "id": "kmwgq17uv47zkqj",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv48z70r",
+            "time": 1,
+            "value": -120,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv4932ds",
+            "time": 2,
+            "value": -251.3,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "strokeStyle": {
+        "dash": [
+          90,
+          161.3
+        ],
+        "cap": "round"
+      }
+    },
+    {
+      "id": "nmwgq17uv4a2jok",
+      "name": "bar track",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#e7e5e4",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 640,
+        "y": 217
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 560,
+            "y": 210,
+            "radius": 7
+          },
+          {
+            "x": 720,
+            "y": 210,
+            "radius": 7
+          },
+          {
+            "x": 720,
+            "y": 224,
+            "radius": 7
+          },
+          {
+            "x": 560,
+            "y": 224,
+            "radius": 7
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "nmwgq17uv4brgpt",
+      "name": "bar",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "none",
+        "stroke": "#22c55e",
+        "strokeWidth": 14,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 640,
+        "y": 217
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 567,
+            "y": 217
+          },
+          {
+            "x": 713,
+            "y": 217
+          }
+        ],
+        "closed": false
+      },
+      "tracks": {
+        "draw": [
+          {
+            "id": "kmwgq17uv4c3upv",
+            "time": 0,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv4dspo0",
+            "time": 1.6,
+            "value": 1,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv4ewtij",
+            "time": 2,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ]
+      }
+    },
+    {
+      "id": "nmwgq17uv4fxyre",
+      "name": "pulse",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#a855f7",
+        "stroke": "none",
+        "strokeWidth": 2,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 320
+      },
+      "geom": {
+        "cx": 400,
+        "cy": 320,
+        "rx": 20,
+        "ry": 20
+      },
+      "tracks": {
+        "scale": [
+          {
+            "id": "kmwgq17uv4gjs6y",
+            "time": 0,
+            "value": 1,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv4hd75c",
+            "time": 0.8,
+            "value": 1.06,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "kmwgq17uv4iiyye",
+            "time": 1.6,
+            "value": 1,
+            "easing": "easeInOut"
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "fxmwgq17uv4jkdvf",
+          "presetId": "breathe",
+          "label": "Breathe",
+          "keys": [
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv4gjs6y"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv4hd75c"
+            },
+            {
+              "prop": "scale",
+              "keyId": "kmwgq17uv4iiyye"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nmwgq17uv4kxhnm",
+      "name": "caption",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#57534e",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 113
+      },
+      "geom": {
+        "text": "Loops: bouncing dots · spinner · progress · breathe",
+        "x": 400,
+        "y": 120,
+        "fontSize": 20,
+        "fontWeight": 500,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "middle",
+        "letterSpacing": 0
+      },
+      "tracks": {}
+    }
+  ]
+}

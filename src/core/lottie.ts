@@ -67,7 +67,7 @@ type ChainSlot = LayerSlot | FadeSlot;
 const newList = (): SlotList => ({ items: [], byKey: new Map() });
 const nulls = <T>(n: number): (T | null)[] => new Array(n).fill(null);
 
-/** FoxPack-only effects (tint, blur) never appear in Velori's draw list; their contents are drawn plain. */
+/** FoxPack-only effects (tint, blur) never appear in menagori's draw list; their contents are drawn plain. */
 function plain(items: DrawItem[]): DrawItem[] {
   return items.flatMap((it) => (it.kind === 'tint' || it.kind === 'blur' ? plain(it.body) : [it]));
 }
@@ -254,7 +254,7 @@ function layerTrs(slot: LayerSlot, withOpacity = true): LayerTrs {
   const a = vector(L.map((l) => [l.anchor.x, l.anchor.y]), 3, undefined, TOL.px);
   const sc = vector(L.map((l) => [l.scale * 100, l.scale * 100]), 3, undefined, TOL.pct);
   const stretched = L.some((l) => l.stretch);
-  // Slant: Lottie's skew goes between the turn and the scale, as Velori's (its sign the other way).
+  // Slant: Lottie's skew goes between the turn and the scale, as menagori's (its sign the other way).
   const sk = L.some((l) => l.skew) ? { sk: scalar(L.map((l) => -(l.skew ?? 0)), 3, undefined, TOL.deg) } : {};
   let out: LayerTrs;
   if (!stretched) out = { inner: { a, p, s: sc, r: scalar(L.map((l) => l.rotation), 3, undefined, TOL.deg), ...sk, ...(withOpacity ? { o } : {}) } };
@@ -664,7 +664,7 @@ export function* lottieSteps(project: Project, o: LottieOptions = {}): Generator
   const markers = (project.clips ?? []).map((c) => ({ tm: round(c.from * fps, 3), cm: c.name, dr: round((c.to - c.from) * fps, 3) }));
   const json: Json = {
     v: '5.7.4', fr: fps, ip: 0, op: F, w: W, h: H, nm: project.name || 'Animation', ddd: 0,
-    meta: { g: 'Velori' },
+    meta: { g: 'menagori' },
     assets: ctx.assets,
     ...(ctx.fonts.size ? { fonts: { list: [...ctx.fonts.values()] } } : {}),
     layers,

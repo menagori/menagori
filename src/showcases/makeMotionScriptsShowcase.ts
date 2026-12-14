@@ -66,7 +66,7 @@ export function motionScriptsShowcase(): Project {
   }
   nodes.push(...dots);
 
-  let p: Project = { format: 'velori', version: 1, name: 'motion scripts', mode: 'animated', width: W, height: H, fps: 30, duration: 3.4, background: '#fafaf9', nodes };
+  let p: Project = { format: 'menagori', version: 1, name: 'motion scripts', mode: 'animated', width: W, height: H, fps: 30, duration: 3.4, background: '#fafaf9', nodes };
   p = apply(p, 'overshoot', ['ball-1'], 0, 3.4, { amount: 14, bounces: 2, settle: 0.5 });
   p = apply(p, 'on-twos', ['ball-2'], 0.4, 1.6, { every: '3' });
   p = apply(p, 'smooth', ['ball-3'], 0.4, 1.6, { smoothing: 70 });
@@ -77,6 +77,6 @@ export function motionScriptsShowcase(): Project {
 if (process.argv[1]?.includes('makeMotionScriptsShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/34-motion-scripts.velori.json`, serializeProject(motionScriptsShowcase()));
-  console.log(`${out}/34-motion-scripts.velori.json`);
+  writeFileSync(`${out}/34-motion-scripts.menagori.json`, serializeProject(motionScriptsShowcase()));
+  console.log(`${out}/34-motion-scripts.menagori.json`);
 }

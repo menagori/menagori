@@ -1,4 +1,4 @@
-/* Velori's colour picker (ui/ColorPicker.tsx): used by Velori and FoxPack, so it carries its own
+/* menagori's colour picker (ui/ColorPicker.tsx): used by menagori and FoxPack, so it carries its own
    fallbacks for the theme colours. */
 
 .cp-trigger { cursor: pointer; font: inherit; }

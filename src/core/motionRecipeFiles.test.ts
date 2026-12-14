@@ -42,7 +42,7 @@ test('a recipe file carries the steps and the custom scripts it uses, and comes 
   assert.deepEqual(back.recipe.steps, r.steps);
   assert.equal(back.scripts.length, 1);
   assert.equal(back.scripts[0].id, 'custom:s1');
-  assert.equal(motionRecipeFromFile('{"velori-script":1}', uid), null);
+  assert.equal(motionRecipeFromFile('{"menagori-script":1}', uid), null);
   assert.equal(motionRecipeFromFile('not json', uid), null);
 });
 

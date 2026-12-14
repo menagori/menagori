@@ -2,7 +2,7 @@
 // effects, keys), all in one new group, ready to fly apart (the Burst motion script, physics).
 // Shapes with holes are cut too: a piece keeps a hole that is wholly inside it. Written with the
 // same helpers custom scripts get (`h`, sandboxApi.ts); the custom-script version in
-// examples/scripts/shatter.velori-script.json is the worked example of those helpers.
+// examples/scripts/shatter.menagori-script.json is the worked example of those helpers.
 
 import { sandboxApi } from './sandboxApi';
 import { settingValue } from './types';

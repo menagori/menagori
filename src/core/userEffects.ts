@@ -5,7 +5,7 @@
 // built-in effects, so a slide-in made at one spot slides any layer into its own place.
 // Settings when applying: Length (stretches the timing), Distance (moves and motion path
 // curves), Strength (turns, slants, size and fading), Flip (left ↔ right or up ↔ down).
-// Saved in the browser (ui/userEffectsPrefs.ts); shared as .velori-effect.json (data only).
+// Saved in the browser (ui/userEffectsPrefs.ts); shared as .menagori-effect.json (data only).
 
 import { resolveProps } from './interpolate';
 import type { Preset } from './presets';
@@ -125,9 +125,9 @@ export function userPreset(fx: UserEffect, settings: UserEffectSettings = {}): P
   };
 }
 
-// ---------- Files (.velori-effect.json) ----------
+// ---------- Files (.menagori-effect.json) ----------
 
-const FORMAT = 'velori-effect';
+const FORMAT = 'menagori-effect';
 
 /** One or more effects as a file's text. */
 export function effectsToFile(list: UserEffect[]): string {
@@ -141,7 +141,7 @@ const vec = (v: unknown): Vec | undefined => (v && typeof v === 'object' && isNu
 /** Effects read from a file's text, checked (unknown properties and broken steps are left out). Throws on a file that isn't one. */
 export function effectsFromFile(text: string): UserEffect[] {
   const data = JSON.parse(text);
-  if (!data || data.format !== FORMAT || !Array.isArray(data.effects)) throw new Error('This is not a Velori effect file.');
+  if (!data || data.format !== FORMAT || !Array.isArray(data.effects)) throw new Error('This is not a menagori effect file.');
   const out: UserEffect[] = [];
   for (const e of data.effects) {
     if (!e || typeof e.name !== 'string' || !e.tracks || typeof e.tracks !== 'object') continue;
@@ -167,7 +167,7 @@ export function effectsFromFile(text: string): UserEffect[] {
 
 export interface UserCurve { id: string; name: string; bezier: Bezier }
 
-const CURVES_FORMAT = 'velori-curves';
+const CURVES_FORMAT = 'menagori-curves';
 
 export function curvesToFile(list: UserCurve[]): string {
   return JSON.stringify({ format: CURVES_FORMAT, version: 1, curves: list }, null, 2);
@@ -182,6 +182,6 @@ export function readCurves(v: unknown): UserCurve[] {
 
 export function curvesFromFile(text: string): UserCurve[] {
   const data = JSON.parse(text);
-  if (!data || data.format !== CURVES_FORMAT) throw new Error('This is not a Velori curves file.');
+  if (!data || data.format !== CURVES_FORMAT) throw new Error('This is not a menagori curves file.');
   return readCurves(data.curves);
 }

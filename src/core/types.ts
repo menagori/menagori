@@ -1,4 +1,4 @@
-// Velori project model.
+// menagori project model.
 // Core rule: everything that moves is a keyframe. Presets only write keyframes.
 
 export type PropName =
@@ -50,7 +50,7 @@ export interface Keyframe {
   /** Shape keys only: shifts which point the morph starts from (in segments). */
   morphOffset?: number;
   /**
-   * Shape keyframes: blend point by point in order, without Velori's automatic matching
+   * Shape keyframes: blend point by point in order, without menagori's automatic matching
    * (how imported SVG morphs are played, so they look exactly as before).
    */
   morphByIndex?: boolean;
@@ -133,7 +133,7 @@ export interface PathPoint extends Vec {
   out?: Vec;
   /** Morph pin letter (A, B, C …): pinned points travel to the point with the same letter on the next shape. */
   pin?: string;
-  /** Height above the picture, for lighting in FoxPack (low-poly shading). Not drawn in Velori. */
+  /** Height above the picture, for lighting in FoxPack (low-poly shading). Not drawn in menagori. */
   z?: number;
 }
 
@@ -190,7 +190,7 @@ export interface SceneNode {
   id: string;
   name: string;
   /**
-   * The name is the user's (typed, or taken from an imported file's id / label), not one Velori
+   * The name is the user's (typed, or taken from an imported file's id / label), not one menagori
    * made up (`Rectangle 3`, `path-12`). Only these names go into an exported SVG. Copies keep it.
    */
   named?: true;
@@ -371,7 +371,7 @@ export interface StrokeStyle {
 }
 
 export interface Project {
-  format: 'velori';
+  format: 'menagori';
   version: 1;
   name: string;
   /**

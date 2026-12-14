@@ -1,5 +1,5 @@
 // Files that arrive by drag and drop or paste: SVG files and SVG markup are imported as layers,
-// pictures (PNG, JPEG, WebP, GIF, AVIF, BMP) become reference images, and a Velori project file
+// pictures (PNG, JPEG, WebP, GIF, AVIF, BMP) become reference images, and a menagori project file
 // opens (the open project is saved to Projects first). The canvas places things at the drop
 // point; a drop anywhere else in the window, or a paste, places them in the middle of the view.
 
@@ -30,11 +30,11 @@ export function viewCentre(): Vec | null {
 
 /** Brings in dropped or pasted files, one after another; `at` on the artboard (else the view's middle). */
 export async function handleFiles(files: File[], at?: Vec): Promise<void> {
-  // Polish recipes (.velori-recipe.json) go to the Polish menu.
-  const recipes = files.filter((f) => /\.velori-recipe\.json$/i.test(f.name));
+  // Polish recipes (.menagori-recipe.json) go to the Polish menu.
+  const recipes = files.filter((f) => /\.menagori-recipe\.json$/i.test(f.name));
   for (const f of recipes) await importRecipeFile(f);
-  // Custom polish scripts (.velori-script.json) open in the script editor, which shows the code first.
-  const scriptFiles = files.filter((f) => /\.velori-script\.json$/i.test(f.name));
+  // Custom polish scripts (.menagori-script.json) open in the script editor, which shows the code first.
+  const scriptFiles = files.filter((f) => /\.menagori-script\.json$/i.test(f.name));
   for (const f of scriptFiles) await importScriptFile(f);
   files = files.filter((f) => !recipes.includes(f) && !scriptFiles.includes(f));
   if (!files.length) return;
@@ -49,7 +49,7 @@ export async function handleFiles(files: File[], at?: Vec): Promise<void> {
   for (const f of files) {
     if (isSvg(f)) await importSvgFile(f, dropSpot(base, i++));
     else if (isPicture(f)) await addReferenceImage(f, dropSpot(base, i++));
-    else showToast(`${f.name}: drop SVG files to import them, pictures (PNG, JPG, WebP, GIF) to add a reference image, or a Velori project to open it.`, 'error');
+    else showToast(`${f.name}: drop SVG files to import them, pictures (PNG, JPG, WebP, GIF) to add a reference image, or a menagori project to open it.`, 'error');
   }
 }
 

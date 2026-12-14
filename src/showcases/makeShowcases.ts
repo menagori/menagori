@@ -1,4 +1,4 @@
-// Builds the showcase projects in examples/ with Velori's own model code, so they are always valid.
+// Builds the showcase projects in examples/ with menagori's own model code, so they are always valid.
 // Run: npm run showcases
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { defaultBase } from '../core/types';
 const k = (time: number, value: PropValue, easing: EasingName = 'easeInOut', extra: Partial<Keyframe> = {}): Keyframe => ({ id: newId('k'), time, value, easing, ...extra });
 
 function project(name: string, nodes: SceneNode[], o: Partial<Project> = {}): Project {
-  return { format: 'velori', version: 1, name, width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff', nodes, ...o };
+  return { format: 'menagori', version: 1, name, width: 800, height: 450, fps: 30, duration: 3, background: '#ffffff', nodes, ...o };
 }
 
 function text(name: string, s: string, x: number, y: number, size: number, o: { fill?: string; weight?: number; anchor?: 'start' | 'middle' | 'end'; spacing?: number } = {}): SceneNode {
@@ -210,7 +210,7 @@ function loaderShowcase(): Project {
 // ---------- 7. Title card ----------
 
 function titleShowcase(): Project {
-  const title = text('title', 'Hello, Velori!', 400, 200, 72, { fill: '#1c1917', weight: 800 });
+  const title = text('title', 'Hello, menagori!', 400, 200, 72, { fill: '#1c1917', weight: 800 });
   preset(title, 'typewriter', 0.2, 4);
   const sub = text('subtitle', 'A no-code animation tool for SVG, video and more', 400, 250, 22, { fill: '#78716c', weight: 500 });
   preset(sub, 'lettersFade', 1.4, 4);
@@ -422,8 +422,8 @@ if (process.argv[1]?.includes('makeShowcases')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
   for (const [file, make] of SHOWCASES) {
-    writeFileSync(`${out}/${file}.velori.json`, serializeProject(make()));
-    console.log(`${out}/${file}.velori.json`);
+    writeFileSync(`${out}/${file}.menagori.json`, serializeProject(make()));
+    console.log(`${out}/${file}.menagori.json`);
   }
 }
 

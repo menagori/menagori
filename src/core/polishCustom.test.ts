@@ -53,7 +53,7 @@ test('custom script code and files', () => {
   assert.match(checkCode('import ("x")')!, /import/);
   const back = scriptFromFile(scriptToFile({ name: 'Mine', tip: 'does it', code: 'function run(){}' }));
   assert.deepEqual(back, { name: 'Mine', tip: 'does it', code: 'function run(){}' });
-  assert.equal(scriptFromFile('{"velori-recipe":1}'), null);
+  assert.equal(scriptFromFile('{"menagori-recipe":1}'), null);
 });
 
 test('sandbox helpers work on their own (they are copied into the sandbox as text)', () => {

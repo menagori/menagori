@@ -24,7 +24,7 @@ test('drawing settings: line widths are on 0.25 steps; older files\' pencil widt
 test('style defaults: new shapes, lines and text follow them', () => {
   const base = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
   const a = { x: 0, y: 0 }, b = { x: 40, y: 30 };
-  // Velori's own look when none are given.
+  // menagori's own look when none are given.
   const plain = makeShape('rect', a, b, base, 'r');
   assert.equal(plain.base.fill, SHAPE_FILL);
   assert.equal(plain.base.stroke, 'none');

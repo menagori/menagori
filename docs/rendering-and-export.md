@@ -9,7 +9,7 @@ renderer, an export format, the optimizer or a per-frame cache changes.
 | Path | File | Used by |
 |---|---|---|
 | Draw list | `core/drawList.ts` (`drawList`, `nodeItems`, `layerItem`) | `staticSvg` (PNG, GIF, WebP, APNG, sprite sheet, video frames, thumbnails, visual check), the Lottie export (`core/lottie.ts`), FoxPack's WebGL renderer |
-| Editor SVG | `ui/SceneSvg.tsx` (`NodeView`) | The Velori canvas, onion skins, effect previews |
+| Editor SVG | `ui/SceneSvg.tsx` (`NodeView`) | The menagori canvas, onion skins, effect previews |
 | Animated SVG | `core/svgExport.ts` (`animatedSvg`, `animatedNode`, `clipsSvg`) | The `.svg` export: CSS `@keyframes` (works in `<img>`), SMIL where CSS can't (morphs, motion paths, pouch skins) |
 
 **A new visual feature needs all three**, plus a FoxPack check (the WebGL renderer draws draw-list
@@ -118,15 +118,15 @@ Feature hooks inside the draw list: width profiles become filled outlines
 - **Still and frame formats**: frames are `staticSvg(project, t)` drawn into a canvas, then
   encoded: PNG, PNG sequence (`zip.ts`), GIF (`gif.ts`), animated WebP (`webpAnim.ts`), APNG
   (`apng.ts`), sprite sheet (`spriteSheet.ts`).
-- **Video**: WebCodecs (`ui/videoEncode.ts`) muxed by Velori's own writers: MP4 / H.264
+- **Video**: WebCodecs (`ui/videoEncode.ts`) muxed by menagori's own writers: MP4 / H.264
   (`core/mp4.ts`), WebM / VP9 with optional alpha (`core/webm.ts`); audio tracks for FoxPack.
 - Options: scale or custom width, transparent background, loop / once, selected layers only,
   clips. `exportCheck` warns about things viewers may lack (fonts…).
 - **Layer names** (`SvgOptions.names`: `'off'` default, `'ids'`; *Keep layer names* in the dialog,
-  remembered in `localStorage` `velori.export.keepNames`): only `named` layers (see
+  remembered in `localStorage` `menagori.export.keepNames`): only `named` layers (see
   [architecture.md](architecture.md)). `core/svgNames.ts`: `svgIdFrom` cleans a name into an id,
   `IdBook` keeps ids unique per file (`arm`, `arm_2`; ids that look made up, like `kf…` or
-  `path12`, get a `_` in front so they can't clash with Velori's own), `layerName` gives
+  `path12`, get a `_` in front so they can't clash with menagori's own), `layerName` gives
   `{ id, dataName?, label }` (`data-name` only when it differs from the id), `nameMarkup` puts
   them on the markup's one outer element or on a `<g>` round it, plus `<title>` for groups.
   - Still SVG: `DrawLayer.label` (set by `layerItem` for named layers, removed from echo copies;
@@ -139,13 +139,13 @@ Feature hooks inside the draw list: width profiles become filled outlines
     `keepApart`). `clipsSvg` shares one `IdBook`, so a layer in the second clip is `arm_2`.
   - With names off the output is byte-for-byte what it was before (checked on every example).
   - **Developer names** (`'dev'`, *Read #id and .class from names*, `localStorage`
-    `velori.export.devNames`; SVG formats only with *Keep layer names*, Lottie on its own):
+    `menagori.export.devNames`; SVG formats only with *Keep layer names*, Lottie on its own):
     `parseLayerName` reads `#id` / `.class` tokens from the end of a name (a token starts with a
     letter or `_`; the last `#id` wins). `exportsName` (used for merging and naming): named
     layers, plus any layer whose name asks for an id or class (`DrawLayer.label` is set for
     names with `#` or `.` too). `IdBook(reserved)` is built from `explicitIds(nodes)`, so an
     asked-for id is kept for its layer and ids made from labels step round it. A user class that
-    looks like Velori's (`kf…`, `k1c2`) gets `_` in front; in `'dev'` the animated SVG's `ns`
+    looks like menagori's (`kf…`, `k1c2`) gets `_` in front; in `'dev'` the animated SVG's `ns`
     defaults to `kf` (classes `kfc0`, keyframes `kfa0`). `nameMarkup` doesn't add a class to an
     element that has one (the animation's): it wraps a `<g>` round it instead, so user CSS can't
     restyle the animated element. `exportCheck(project, format, names)` adds `devNameNotes`
@@ -163,7 +163,7 @@ Feature hooks inside the draw list: width profiles become filled outlines
 ## Clean SVG (`core/svgClean.ts`)
 
 - **Still** (`cleanSvg(project, t, o)` → `{ svg, report }`; Still SVG with *Clean file*, on by
-  default, `localStorage` `velori.export.noClean` when turned off): walks `drawList` carrying the
+  default, `localStorage` `menagori.export.noClean` when turned off): walks `drawList` carrying the
   matrix and writes each item with it worked in. Paths go through `transformPath` (absolute
   commands; H/V → L, S/T → C/Q; an arc stays an arc under a similarity, with the turn added and
   the sweep flipped by a mirror, else `arcCubics`) and `writePath` (per command the shorter of
@@ -174,7 +174,7 @@ Feature hooks inside the draw list: width profiles become filled outlines
   one on a group (`keepMatrix`), counted in `CleanReport`. Gradients: points through the matrix
   (similarity) or `gradientTransform`. Text: a plain move shifts `x` / `y` (and letters along a
   path), else `transform` on the `<text>`; `tidyText` drops `letter-spacing="0"`,
-  `text-anchor="start"` and stroke settings without a stroke. A layer that is a Velori group (or
+  `text-anchor="start"` and stroke settings without a stroke. A layer that is a menagori group (or
   holds layers, masks or echoes) stays a `<g>`; a shape layer's wrapper goes and its opacity
   moves onto the element (`withOpacity`). Left out: opacity 0, nothing painted, `draw` 0 without
   fill, empty groups. Defs (gradients, filters) go once into one `<defs>`, keyed by content hash.
@@ -184,7 +184,7 @@ Feature hooks inside the draw list: width profiles become filled outlines
   compared with `diffFrames` / `verdictOf`; *differs* saves the plain file with a note in the
   toast. The dialog shows the size before and after and `describeClean(report)` (`CleanNote`).
 - **Animated** (`AnimatedSvgOptions.clean`, *Clean file* off by default, `localStorage`
-  `velori.export.cleanAnimated`): `renderMaybeMerged` writes a layer that `neverChanges`
+  `menagori.export.cleanAnimated`): `renderMaybeMerged` writes a layer that `neverChanges`
   (no tracks, effects, smear, `dFrames`, generator, text on a path) through `cleanStill`:
   `layerDrawItems` (draw list for one layer) → `cleanItemsMarkup` at the file's own decimals, so
   the final `roundPathData` changes nothing. Not inside echo copies (their ids must stay apart).

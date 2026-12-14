@@ -368,7 +368,7 @@ export async function runRecipeOn(project: Project, recipe: MotionRecipe, scope:
       continue;
     }
     const sc = motionScript(step.script);
-    if (!sc) return { ok: false, error: `There is no motion script “${step.script}” in this Velori.` };
+    if (!sc) return { ok: false, error: `There is no motion script “${step.script}” in this menagori.` };
     // A still picture starts to move: it becomes an animation.
     if (project.mode !== 'animated') { project.mode = 'animated'; animated = true; }
     if (step.line === 'asked' && !lines.length) return { ok: false, error: `${sc.name}: it needs a line: drag one in an earlier step (an Ask: line step, or a script that asks for one).` };

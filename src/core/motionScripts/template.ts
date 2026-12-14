@@ -1,7 +1,7 @@
 // What a new custom motion script starts as: every input field, the result and every helper with a
 // line each, then a working script (Shake). A new helper in sandboxApi.ts goes in this list too.
 
-export const MOTION_SCRIPT_TEMPLATE = `// A custom motion script. Velori calls run(input, h) and uses what it returns.
+export const MOTION_SCRIPT_TEMPLATE = `// A custom motion script. menagori calls run(input, h) and uses what it returns.
 // It runs on what the Motion tool has: the time lasso, the selected layers, or the whole animation.
 //
 // INPUT
@@ -31,7 +31,7 @@ export const MOTION_SCRIPT_TEMPLATE = `// A custom motion script. Velori calls r
 //            replace(keys, input.range, inside): keys outside the range, yours inside (your
 //            keys on the edges count where the track has none there)
 //            between(keys, input.range): the keys inside the range
-//            set(out, target, prop, keys, { fewer: true }?): put a track in the result; fewer: Velori
+//            set(out, target, prop, keys, { fewer: true }?): put a track in the result; fewer: menagori
 //            keeps only the keys needed to look the same (for a key on every frame)
 //  Motion    ease(name, u, bezier?): 0…1 through an easing
 //            follow(values, fps, stiffness?, wobble?): one value per frame, as a spring chasing

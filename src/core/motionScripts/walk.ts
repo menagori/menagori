@@ -25,7 +25,7 @@ import type { MotionResult, MotionScript, MotionTarget } from './types';
 export interface Limbs { legs: string[][]; arms: string[][] }
 
 /** A rig on its own as a project (for its bones' places), at the range's start. */
-const alone = (node: SceneNode, fps: number, duration: number): Project => ({ format: 'velori', version: 1, name: '', width: 1, height: 1, fps, duration, background: '#fff', nodes: [node] } as Project);
+const alone = (node: SceneNode, fps: number, duration: number): Project => ({ format: 'menagori', version: 1, name: '', width: 1, height: 1, fps, duration, background: '#fff', nodes: [node] } as Project);
 
 /**
  * The legs and arms of a rig (each a chain of bone ids, top first), ordered from the back of the

@@ -27,7 +27,7 @@ function rig() {
 
 test('world matrices are the renderers\' own (draw list layers multiplied)', () => {
   const { nodes, hand } = rig();
-  const p = { format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 1, background: '#fff', nodes } as Project;
+  const p = { format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 1, background: '#fff', nodes } as Project;
   const l0 = drawList(p, 0.5).items[0] as DrawLayer, l1 = l0.body[0] as DrawLayer, l2 = l1.body[0] as DrawLayer;
   const m = mulMat(mulMat(layerMatrix(l0), layerMatrix(l1)), layerMatrix(l2));
   worldMatrix(nodes, hand.id, 0.5).forEach((v, i) => near(v, m[i]));

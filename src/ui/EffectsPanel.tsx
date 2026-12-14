@@ -146,7 +146,7 @@ function MineTab({ many, apply }: { many: boolean; apply: (p: Preset) => void })
         <button type="button" className="btn-chip" disabled={!src.ok} title={src.ok ? (someKeys ? 'Save the selected keys as an effect of your own' : 'Save this layer’s animation as an effect of your own') : src.why} onClick={saveSelectionAsEffect}>
           {someKeys ? 'Save keys as effect…' : 'Save as effect…'}
         </button>
-        <button type="button" className="btn-chip" title="Add effects from a .velori-effect.json file" onClick={() => fileRef.current?.click()}>Import…</button>
+        <button type="button" className="btn-chip" title="Add effects from a .menagori-effect.json file" onClick={() => fileRef.current?.click()}>Import…</button>
         {list.length > 0 && <button type="button" className="btn-chip" title="Save all your effects to one file, to share or keep" onClick={() => exportEffects()}>Export all</button>}
         <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void importEffectsFile(f); e.target.value = ''; }} />
       </div>

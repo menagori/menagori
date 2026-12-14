@@ -15,7 +15,7 @@ const project = (use: 'skin' | 'clip' | 'both', reach: number | null = null): Pr
   const b = ellipseNode('Drop', 420, 200, 15, 15, { fill: '#7f77dd' });
   const box = rectNode('Box', 180, 260, 60, 40, { fill: '#afa9ec', stroke: '#534ab7', strokeWidth: 4 });
   const g: SceneNode = { id: 'pg', name: 'Pouch', type: 'group', base: defaultBase(), anchor: { x: 300, y: 200 }, geom: {}, tracks: {}, children: [a, b, box], pouch: { ...POUCH_DEFAULTS, use, anchor: a.id, reach } };
-  return { format: 'velori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration: 1, background: '#fff', nodes: [g] };
+  return { format: 'menagori', version: 1, name: 'p', width: 600, height: 400, fps: 30, duration: 1, background: '#fff', nodes: [g] };
 };
 const find = (items: DrawItem[], kind: string): DrawItem[] => items.flatMap((i) => (i.kind === kind ? [i] : 'body' in i ? find((i as DrawLayer).body, kind) : []));
 

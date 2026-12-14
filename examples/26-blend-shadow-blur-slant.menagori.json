@@ -1,0 +1,365 @@
+{
+  "format": "menagori",
+  "version": 1,
+  "name": "blend-shadow-blur-slant",
+  "mode": "animated",
+  "width": 800,
+  "height": 450,
+  "fps": 30,
+  "duration": 3,
+  "background": "#fdf6e3",
+  "nodes": [
+    {
+      "id": "paper",
+      "name": "paper",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#fdf6e3",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 400,
+        "y": 225
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "x": 800,
+            "y": 0
+          },
+          {
+            "x": 800,
+            "y": 450
+          },
+          {
+            "x": 0,
+            "y": 450
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {}
+    },
+    {
+      "id": "cyan",
+      "name": "cyan",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#22d3ee",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 150,
+        "y": 170
+      },
+      "geom": {
+        "cx": 150,
+        "cy": 170,
+        "rx": 80,
+        "ry": 80
+      },
+      "tracks": {},
+      "blend": "multiply"
+    },
+    {
+      "id": "magenta",
+      "name": "magenta",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f472b6",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 220,
+        "y": 170
+      },
+      "geom": {
+        "cx": 220,
+        "cy": 170,
+        "rx": 80,
+        "ry": 80
+      },
+      "tracks": {},
+      "blend": "multiply"
+    },
+    {
+      "id": "yellow",
+      "name": "yellow",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#facc15",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 185,
+        "y": 235
+      },
+      "geom": {
+        "cx": 185,
+        "cy": 235,
+        "rx": 80,
+        "ry": 80
+      },
+      "tracks": {},
+      "blend": "multiply"
+    },
+    {
+      "id": "glow",
+      "name": "glow",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#60a5fa",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 185,
+        "y": 200
+      },
+      "geom": {
+        "cx": 185,
+        "cy": 200,
+        "rx": 60,
+        "ry": 60
+      },
+      "tracks": {},
+      "blend": "screen"
+    },
+    {
+      "id": "card",
+      "name": "card",
+      "type": "path",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#ffffff",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 470,
+        "y": 330
+      },
+      "geom": {
+        "points": [
+          {
+            "x": 380,
+            "y": 130,
+            "radius": 18
+          },
+          {
+            "x": 560,
+            "y": 130,
+            "radius": 18
+          },
+          {
+            "x": 560,
+            "y": 330,
+            "radius": 18
+          },
+          {
+            "x": 380,
+            "y": 330,
+            "radius": 18
+          }
+        ],
+        "closed": true
+      },
+      "tracks": {
+        "skew": [
+          {
+            "id": "card-1",
+            "time": 0,
+            "value": -12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "card-2",
+            "time": 1.5,
+            "value": 12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "card-3",
+            "time": 3,
+            "value": -12,
+            "easing": "linear"
+          }
+        ]
+      },
+      "shadow": {
+        "color": "#1c1917",
+        "x": 8,
+        "y": 12,
+        "blur": 18,
+        "opacity": 0.35
+      }
+    },
+    {
+      "id": "title",
+      "name": "title",
+      "type": "text",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#1c1917",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 470,
+        "y": 330
+      },
+      "geom": {
+        "text": "Lean",
+        "x": 400,
+        "y": 190,
+        "fontSize": 40,
+        "fontWeight": 800,
+        "fontFamily": "Inter, system-ui, sans-serif",
+        "textAnchor": "start",
+        "letterSpacing": 0
+      },
+      "tracks": {
+        "skew": [
+          {
+            "id": "t-card-1",
+            "time": 0,
+            "value": -12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "t-card-2",
+            "time": 1.5,
+            "value": 12,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "t-card-3",
+            "time": 3,
+            "value": -12,
+            "easing": "linear"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ball",
+      "name": "ball",
+      "type": "ellipse",
+      "base": {
+        "x": 0,
+        "y": 0,
+        "rotation": 0,
+        "scale": 1,
+        "opacity": 1,
+        "fill": "#f97316",
+        "stroke": "none",
+        "strokeWidth": 1,
+        "draw": 1,
+        "fillOpacity": 1,
+        "reveal": 1,
+        "dashOffset": 0
+      },
+      "anchor": {
+        "x": 680,
+        "y": 230
+      },
+      "geom": {
+        "cx": 680,
+        "cy": 230,
+        "rx": 50,
+        "ry": 50
+      },
+      "tracks": {
+        "blur": [
+          {
+            "id": "ball-1",
+            "time": 0,
+            "value": 24,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "ball-2",
+            "time": 1.5,
+            "value": 0,
+            "easing": "easeInOut"
+          },
+          {
+            "id": "ball-3",
+            "time": 3,
+            "value": 24,
+            "easing": "linear"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -42,7 +42,7 @@ test('path data through a matrix: arcs stay arcs under turns, become curves unde
   assert.deepEqual(end(stretched), [40, 0]);
 });
 
-const art = (): Project => ({ format: 'velori', version: 1, name: 't', width: 200, height: 200, fps: 30, duration: 1, background: '#fff', nodes: [] });
+const art = (): Project => ({ format: 'menagori', version: 1, name: 't', width: 200, height: 200, fps: 30, duration: 1, background: '#fff', nodes: [] });
 const opts = { fill: '#f00', stroke: '#000', strokeWidth: 2 } as never;
 
 test('shapes: moved or scaled rectangles stay rectangles; turned ones become paths; uneven strokes keep a matrix', () => {
@@ -78,7 +78,7 @@ test('groups stay groups, wrappers and invisible things go, names land on what i
   assert.ok(!/opacity="0"|<g><\/g>/.test(out));
 });
 
-const examples = readdirSync('examples').filter((f) => f.endsWith('.velori.json')).sort();
+const examples = readdirSync('examples').filter((f) => f.endsWith('.menagori.json')).sort();
 
 test('every example: no transforms but the counted ones, no empty groups, every def used and every link found', () => {
   for (const f of examples) {

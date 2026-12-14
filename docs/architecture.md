@@ -1,11 +1,11 @@
 # Architecture
 
-How Velori is put together: the data model, the store, the draw path and storage.
+How menagori is put together: the data model, the store, the draw path and storage.
 Update this file when any of these change. (Index: [CLAUDE.md](../CLAUDE.md).)
 
 ## Two apps, one code base
 
-- `index.html` → `src/main.tsx` → `src/App.tsx`: **Velori**, the editor.
+- `index.html` → `src/main.tsx` → `src/App.tsx`: **menagori**, the editor.
 - `foxpack/index.html` → `src/foxpack/main.tsx`: **FoxPack**, the scene / video editor ([foxpack.md](foxpack.md)).
 - `foxpack/parity.html` → `src/foxpack/dev/parity.ts`: a developer page comparing FoxPack's WebGL drawing with SVG.
 - `vite.config.ts` builds all three as separate entry points.
@@ -18,7 +18,7 @@ IndexedDB (`src/state/library.ts`, `src/state/imageStore.ts`).
 Core rule: **everything that moves is a keyframe.** Presets, effects, loop tools and bends only
 write keyframes.
 
-- `Project`: `format: 'velori'`, `version`, `name`, `width`, `height`, `fps`, `duration` (s),
+- `Project`: `format: 'menagori'`, `version`, `name`, `width`, `height`, `fps`, `duration` (s),
   `background`, `nodes` (the layer tree, top of the list = front), `generators` (§ Generators), plus editor extras: `guides`,
   `references` (reference images; never exported), `assistants` (drawing assistants; never
   exported), `clips` (named stretches of the timeline), `seams` (hide seams between touching shapes).
@@ -61,7 +61,7 @@ write keyframes.
   `autoOrient`, `strokeStyle`, `widthProfile`, `smear`, `pouch` / `pouchContent`, low-poly
   `meshRole` / `bend` / `autoFill`, `hidden`, `locked`, `driven` (props a generator writes).
 - `SceneNode.named`: the name is the user's (set by `renameNode`, and by SVG import when the
-  file named the element), not one Velori made up (`Rectangle 3`, `path-12`). Copies, splits and
+  file named the element), not one menagori made up (`Rectangle 3`, `path-12`). Copies, splits and
   outlines keep it (they spread the node); Auto-rig's part groups take it from their layer. Only
   named layers will go into an exported SVG's ids (see
   [plans/svg-names-and-clean-export.md](plans/svg-names-and-clean-export.md)). Old projects have
@@ -91,7 +91,7 @@ write keyframes.
   per layer (`setFillKind` converts every key). Anything that moves an outline must move the
   gradient too: `transformGeometry` maps it (base and keys); the shape builder / combine map it by
   the shape's matrix; Copy style stores it as fractions of the layer's box (`outlineBox`).
-- Files: `core/projectFile.ts` (`parseProject` / `serializeProject`, `.velori.json`). *Save*
+- Files: `core/projectFile.ts` (`parseProject` / `serializeProject`, `.menagori.json`). *Save*
   writes compact JSON (`serializeProject(p, false)`; indentation made files about 2.5× bigger);
   the showcase generators keep one value per line so git diffs of `examples/` stay readable. The parser
   copies top-level fields one by one: **a new top-level field must be added there** (generators
@@ -149,7 +149,7 @@ preferences, play state, tablet mode, recent colours, toasts…
   the current ones (a project without them keeps what the editor has; its assistant is the first).
   Undo, redo, History jumps and restoring a version keep the open project's `drawing`
   (`keepDrawing`), so going back in time never changes the pencil or the grid. The device-wide
-  `velori.ui.canvas` still remembers the grid, as the start for projects without settings.
+  `menagori.ui.canvas` still remembers the grid, as the start for projects without settings.
 - Draw / Animate (`phase`, `phaseOf`, `setPhase`, `editScope`) and how edits in Draw are spread
   to the whole animation: see [editor-ui.md](editor-ui.md) → Draw and Animate.
 - Generators (below) run inside `edit()`: `toInputView` before `fn`, `fromInputView` after it.
@@ -226,15 +226,10 @@ stays keyframes:
   the current state as *Before restoring*; *Open as a copy* opens a new project. Deleting a
   project deletes its versions. *Save project file* writes them as an optional `versions` array
   (plus `versionImages` for images the project itself lacks) unless *Include versions*
-  (Velori menu, under Save; the same switch as *Put versions in saved project files* in the
+  (menagori menu, under Save; the same switch as *Put versions in saved project files* in the
   Versions window) is off (per device); `parseProject` ignores both, `openProjectFile` puts them
   back into the library (`versionsFromFile`).
 - Reference images and FoxPack media are stored as blobs (`state/imageStore.ts`, `idb*` helpers).
-- **Renamed from Keyfox**: the app was called Keyfox. Old data still opens: `parseProject`,
-  autosave and `loadFromLibrary` accept format `"keyfox"` (`withCurrentFormat`); the IndexedDB
-  database `keyfox` is copied into `velori` once (`moveLegacy` in `imageStore.ts`); and
-  `state/legacyNames.ts`, imported first by both apps, moves `keyfox.*` localStorage keys to
-  `velori.*`. These are the only places the old name should appear.
 
 ## The draw path (summary; details in [rendering-and-export.md](rendering-and-export.md))
 

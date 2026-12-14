@@ -227,7 +227,7 @@ function ScriptEditorBody({ id, embedded = false }: { id: string; embedded?: boo
             <button type="button" className="btn primary" id="script-trust" disabled={busy} onClick={() => void trust()}>Trust</button>
           )}
           <span className="spacer" />
-          {stored && trusted && <button type="button" className="btn" onClick={() => exportCustomScript(stored)} title="Download it as a .velori-script.json to share">Share…</button>}
+          {stored && trusted && <button type="button" className="btn" onClick={() => exportCustomScript(stored)} title="Download it as a .menagori-script.json to share">Share…</button>}
           {stored && (
             <button type="button" className="icon-btn" aria-label="Delete this script" title="Delete this script" onClick={() => { if (confirm(`Delete “${stored.name}”? Recipes that use it skip it.${usedByTool(stored.id)}`)) { deleteCustomScript(stored.id); setUi({ scriptEditor: null }); showToast(`Deleted ${stored.name}.`); } }}>
               <Icon d={ICONS.trash} size={16} />

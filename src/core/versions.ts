@@ -11,9 +11,9 @@ export interface VersionMeta {
   at: number;
   /** A name given by the user (named versions are kept until deleted). */
   name?: string;
-  /** Saved by Velori (on open, every 10 minutes of editing, before big changes). */
+  /** Saved by menagori (on open, every 10 minutes of editing, before big changes). */
   auto: boolean;
-  /** Why Velori saved it ("Before Polish: Join ends"); automatic versions only. */
+  /** Why menagori saved it ("Before Polish: Join ends"); automatic versions only. */
   reason?: string;
   /** Size of the stored project (JSON characters), for the size cap. */
   size: number;
@@ -76,7 +76,7 @@ export function slimReferences(p: Project): Project {
 
 // ---------- Versions in a project file ----------
 
-/** A version as written into a .velori.json (an optional `versions` array beside the project). */
+/** A version as written into a .menagori.json (an optional `versions` array beside the project). */
 export interface FileVersion { at: number; name?: string; auto: boolean; reason?: string; project: Project }
 
 /**

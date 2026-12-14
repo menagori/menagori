@@ -84,7 +84,7 @@ const EVERYWHERE = { add: [[P(-1e5, -1e5), P(1e5, -1e5), P(1e5, 1e5), P(-1e5, 1e
 /** Runs a script on the layers (all plain, untransformed) and returns the layers it leaves, plus pen-up moves (Plot order). */
 function runScript(id: string, nodes: SceneNode[], values: Record<string, number | boolean | string> = {}): { nodes: SceneNode[]; travel?: Vec[][] } {
   const script = polishScript(id)!;
-  const project: Project = { format: 'velori', version: 1, name: 'x', mode: 'still', width: 2000, height: 2000, fps: 30, duration: 1, background: BG, nodes };
+  const project: Project = { format: 'menagori', version: 1, name: 'x', mode: 'still', width: 2000, height: 2000, fps: 30, duration: 1, background: BG, nodes };
   const targets = collectTargets(project, 0, { text: true, compound: true }).map((f) => f.target);
   // The box round the drawing is the area patterns fill when there is no shape to fill (Dot fill).
   const all = targets.flatMap((t) => t.shape.points);
@@ -244,12 +244,12 @@ export function scriptsShowcase(): Project {
     cell.children = [...labels, beforeGroup, afterGroup];
     nodes.push(cell);
   });
-  return { format: 'velori', version: 1, name: 'polish-scripts', mode: 'still', width, height, fps: 30, duration: 3, background: '#f5f5f4', nodes };
+  return { format: 'menagori', version: 1, name: 'polish-scripts', mode: 'still', width, height, fps: 30, duration: 3, background: '#f5f5f4', nodes };
 }
 
 if (process.argv[1]?.includes('makeScriptsShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/27-polish-scripts.velori.json`, serializeProject(scriptsShowcase()));
-  console.log(`${out}/27-polish-scripts.velori.json`);
+  writeFileSync(`${out}/27-polish-scripts.menagori.json`, serializeProject(scriptsShowcase()));
+  console.log(`${out}/27-polish-scripts.menagori.json`);
 }

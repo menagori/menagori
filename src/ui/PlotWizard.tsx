@@ -14,7 +14,7 @@ import { setUi, showToast } from '../state/store';
 import { runPolishChain } from '../state/polish';
 import { downloadBlob } from './exporter';
 
-const KEY = 'velori.ui.plot.v1';
+const KEY = 'menagori.ui.plot.v1';
 function loadOptions(): PlotOptions {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');

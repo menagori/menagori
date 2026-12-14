@@ -97,7 +97,7 @@ test('layers survive the clipboard text round trip; other text is ignored', () =
   const back = layersFromClipboardText(layersToClipboardText([n]));
   assert.deepEqual(back, JSON.parse(JSON.stringify([n])));
   assert.equal(layersFromClipboardText('hello'), null);
-  assert.equal(layersFromClipboardText('{"velori-layers":1,"nodes":[{"id":1}]}'), null);
+  assert.equal(layersFromClipboardText('{"menagori-layers":1,"nodes":[{"id":1}]}'), null);
 });
 
 test('pivot: moving it keeps the layer in place, rotated and scaled, keyframes included', async () => {
@@ -136,7 +136,7 @@ test('clipboard text carries each layer\'s parent matrix (and reads text without
   assert.equal(back?.nodes[0].id, n.id);
   assert.equal(clipboardLayers(layersToClipboardText([n]))?.parents, undefined);
   // A wrong count or a bad matrix is ignored (the layers still paste).
-  const bad = JSON.stringify({ 'velori-layers': 1, nodes: [n], parents: [[1, 2, 3]] });
+  const bad = JSON.stringify({ 'menagori-layers': 1, nodes: [n], parents: [[1, 2, 3]] });
   assert.equal(clipboardLayers(bad)?.parents, undefined);
   assert.equal(clipboardLayers(bad)?.nodes.length, 1);
 });

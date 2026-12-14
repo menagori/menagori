@@ -141,11 +141,11 @@ working on still pictures. Motion recipes are only in the Motion menu.
   - Physics is a generator: its result is baked keyframes. planck loads on demand
     (`ensurePhysics`).
 - **The motion plan's Phase 6** planned motion recipes apart from polish recipes, with the step
-  shape `{ script, values }`, a *My recipes* group in the Motion menu (`velori.motionRecipes.v1`),
+  shape `{ script, values }`, a *My recipes* group in the Motion menu (`menagori.motionRecipes.v1`),
   Record and *Make recipe from History*. Not built, and there is no Motion scripts tab in
   Settings yet.
 - **History** records what a step was only for polish (`StepMeta = { kind: 'polish', steps }`).
-- **Shatter** exists only as a custom script (`examples/scripts/shatter.velori-script.json`).
+- **Shatter** exists only as a custom script (`examples/scripts/shatter.menagori-script.json`).
   There is no line cut, but `h.split` (`core/polish/sandboxApi.ts`) already cuts shapes, holes
   included, along a line.
 - **The Grow / shrink panel** shows the pattern ask steps need: it previews by really applying
@@ -303,7 +303,7 @@ to change.
 - **Settings → Motion scripts** (the tab the motion plan's Phase 6 needed anyway): the list, groups and recipes,
   like the Polish scripts tab. Each recipe's steps can be moved, removed and changed, and *Add
   step* offers all five kinds.
-- **Files**: `.velori-motion-recipe.json`. Polish steps that use your own scripts carry their
+- **Files**: `.menagori-motion-recipe.json`. Polish steps that use your own scripts carry their
   code, which comes in untrusted until *Trust*, like imported scripts.
 
 ## Named asks in polish scripts (Phase 6)

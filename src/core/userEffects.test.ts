@@ -87,7 +87,7 @@ test('effect files round-trip and broken parts are left out', () => {
   const fx = effectFromNode(slideIn(), 'Slide in', 'e1')!;
   const back = effectsFromFile(effectsToFile([fx]));
   assert.deepEqual(back, [fx]);
-  const broken = JSON.stringify({ format: 'velori-effect', version: 1, effects: [{ name: 'Odd', tracks: { x: { kind: 'offset', steps: [{ t: 0, v: 1, e: 'linear' }, { t: 'no', v: 2, e: 'linear' }] }, nonsense: { kind: 'offset', steps: [] } } }] });
+  const broken = JSON.stringify({ format: 'menagori-effect', version: 1, effects: [{ name: 'Odd', tracks: { x: { kind: 'offset', steps: [{ t: 0, v: 1, e: 'linear' }, { t: 'no', v: 2, e: 'linear' }] }, nonsense: { kind: 'offset', steps: [] } } }] });
   const got = effectsFromFile(broken);
   assert.equal(got.length, 1);
   assert.deepEqual(Object.keys(got[0].tracks), ['x']);

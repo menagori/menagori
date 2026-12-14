@@ -118,7 +118,7 @@ export function motionShowcase(): Project {
 
   const duration = Number((Math.ceil(Math.max(beeEndT, dotsEnd) * 10) / 10 + 0.4).toFixed(1));
   return {
-    format: 'velori', version: 1, name: 'motion pencil', mode: 'animated', width: W, height: H, fps: 30, duration, background: '#e0f2fe',
+    format: 'menagori', version: 1, name: 'motion pencil', mode: 'animated', width: W, height: H, fps: 30, duration, background: '#e0f2fe',
     nodes: [ground, stem, ...petals, middle, ...dots, bee],
   };
 }
@@ -126,6 +126,6 @@ export function motionShowcase(): Project {
 if (process.argv[1]?.includes('makeMotionShowcase')) {
   const out = process.argv[2] ?? 'examples';
   mkdirSync(out, { recursive: true });
-  writeFileSync(`${out}/33-motion-pencil.velori.json`, serializeProject(motionShowcase()));
-  console.log(`${out}/33-motion-pencil.velori.json`);
+  writeFileSync(`${out}/33-motion-pencil.menagori.json`, serializeProject(motionShowcase()));
+  console.log(`${out}/33-motion-pencil.menagori.json`);
 }

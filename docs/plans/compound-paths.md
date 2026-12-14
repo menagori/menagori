@@ -1,7 +1,7 @@
 # Plan: paths of several parts (any SVG)
 
 Most SVGs drawn elsewhere (icons, Inkscape and Illustrator drawings) are paths of several parts:
-pieces side by side, holes, or both, in one `<path d>`. Velori keeps them as path data
+pieces side by side, holes, or both, in one `<path d>`. menagori keeps them as path data
 (`geom.d`) because a points layer (`geom.points`) holds one outline. Until this plan they could
 not be resized, and the shape builder read them as one outline (the browser's
 `getPointAtLength` walking every part in a row), which joined the parts with stray lines and
@@ -36,7 +36,7 @@ gave odd or very slow results.
 
 - path-bool **pinned exactly** (`1.0.4`): which inputs cover a face is read from its internal
   face flags (not public API); `shapeBuilder.test.ts` checks them. It adds about 41 kB
-  (14 kB gzipped) to the Velori bundle.
+  (14 kB gzipped) to the menagori bundle.
 - Every input part is closed for the builder (a filled part closes by itself). Open outlines
   take part only when filled (`takesPart` in `ui/builder.ts`): Pencil drawings with a fill have
   no Z, and leaving them out made the builder and Join refuse them.

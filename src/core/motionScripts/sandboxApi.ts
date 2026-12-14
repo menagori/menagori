@@ -164,7 +164,7 @@ export function motionSandboxApi() {
   const result = () => ({ set: [] as any[], note: '' as string, duration: undefined as number | undefined });
 
   /**
-   * Puts a whole new track in the result. fewer: Velori keeps only the keys needed to look the
+   * Puts a whole new track in the result. fewer: menagori keeps only the keys needed to look the
    * same inside the range (for a key on every frame).
    */
   function set(out: { set: any[] }, target: Target | string, prop: string, list: Key[], options?: { fewer?: boolean }) {

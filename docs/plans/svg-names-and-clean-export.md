@@ -2,9 +2,9 @@
 
 Status: **Phase 1 built** (2026-11-26): `SceneNode.named`, the import order and `#id.class` in
 imported names (`core/svgNames.ts`, `importedName`, tested in `svgNames.test.ts`). Decided while
-building: ids programs make up (Inkscape's `path1234`, Illustrator's `_x3C_Path_x3E_`, Velori's
+building: ids programs make up (Inkscape's `path1234`, Illustrator's `_x3C_Path_x3E_`, menagori's
 `kf…` / `g-n…`) don't name a layer and aren't kept; classes the file's own `<style>` names
-(`.st0`, `.cls-1`, animation classes) aren't kept either, so Velori's own exports and
+(`.st0`, `.cls-1`, animation classes) aren't kept either, so menagori's own exports and
 Illustrator files import with plain names; an id that is the label plus a unique suffix (`arm_2`,
 `Layer_1_1_`, `Page-1-2`) counts as the label; a group's `<title>` names it when nothing else
 does (read already, from phase 2); a mask nobody named is called `mask`. The import wrapper group
@@ -25,7 +25,7 @@ Developer names. Decided while building: instead of a one-time tip (tips follow 
 this is a dialog setting), a hint line under the checkbox shows an example while it is on; the
 checkbox also shows for Lottie, on its own; asked-for ids are reserved before writing
 (`IdBook(reserved)`), not handed out in a first pass; a user class on an animated element goes on
-a `<g>` round it and Velori's classes get a `kf` prefix in this mode, so user CSS can't fight the
+a `<g>` round it and menagori's classes get a `kf` prefix in this mode, so user CSS can't fight the
 animation; the export check (not a suggestion) reports repeated and doubled ids. Lottie: `ln` /
 `cl` on layers only (lottie-web ignores them on shape groups), so such a layer is a Lottie layer
 of its own; a group with text or masks inside gets none.
@@ -93,7 +93,7 @@ Touches `core/svgExport.ts`, `core/importSvg.ts`, `core/lottie.ts`, `ui/ExportDi
 
 ## Phase 1: names the user gave
 
-- **Model**: `SceneNode.named?: true`, set when the name is the user's and not one Velori made
+- **Model**: `SceneNode.named?: true`, set when the name is the user's and not one menagori made
   up. Set by `renameNode` (`state/actions.ts`), by import when the name came from `id`,
   `inkscape:label` or `data-name` (`niceName` in `core/importSvg.ts`), and kept by copy and paste,
   split and combine (a copy of a named layer is still named: `Arm copy`). Not set by
@@ -117,7 +117,7 @@ Touches `core/svgExport.ts`, `core/importSvg.ts`, `core/lottie.ts`, `ui/ExportDi
     keeps letters (Unicode is fine in ids), digits, `-`, `_`; adds `_` in front when it would start
     with a digit or `-`; empty → no id.
   - `IdBook`: hands out unique ids in tree order (the first `arm` keeps it, then `arm_2`, `arm_3`)
-    and refuses Velori's own patterns (see *Clashes* below).
+    and refuses menagori's own patterns (see *Clashes* below).
   - `layerNameAttrs(node, book, opts)` → `{ id?, className?, dataName? }`; `data-name` only when
     it differs from the id, so there's no noisy `id="hero" data-name="hero"`.
 - **Option**: `SvgOptions.names?: 'off' | 'ids' | 'dev'` (`'dev'` is phase 3). It is used by
@@ -141,7 +141,7 @@ Touches `core/svgExport.ts`, `core/importSvg.ts`, `core/lottie.ts`, `ui/ExportDi
   no `data-name`, label or id, and doesn't turn the `<title>` into a layer.
 - **Clashes**: internal ids and classes (`kfc…`, `kfb-…`, `kfp-…`, `${ns}${idp}g-…`, animation
   names) all start with `k` plus a known prefix. `IdBook` adds `_2` when a user id matches one
-  of those patterns. Animations only ever target Velori's own classes, so a user class can't
+  of those patterns. Animations only ever target menagori's own classes, so a user class can't
   restyle them by accident.
 - **UI** (`ExportDialog.tsx`, SVG formats only, a checkbox under the size row):
   *☐ Keep layer names*: tooltip "Puts the names you gave your layers into the file as IDs, for
@@ -208,8 +208,8 @@ become paths").
   - **Text**: plain moves become `x` / `y`. Rotation or scale keeps a `transform` on the
     `<text>` (outlining letters is a separate choice, not this one).
   - **Masks**: body and mask both baked; the mask's `<defs>` stay next to their use.
-  - **Groups**: a user group (a group layer in Velori) stays a `<g>`, so structure and names
-    are kept. Wrappers Velori adds for itself (transform-only, opacity 1, no name) go away. A
+  - **Groups**: a user group (a group layer in menagori) stays a `<g>`, so structure and names
+    are kept. Wrappers menagori adds for itself (transform-only, opacity 1, no name) go away. A
     group with one child and only opacity merges onto the child if the child has no opacity of
     its own.
   - **Leaves out**: empty groups, `<defs>` nothing uses, identical filters and gradients written

@@ -13,7 +13,7 @@ import { lookupNode } from './tree';
 import type { EasingName, Keyframe, Project, SceneNode } from './types';
 
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[]): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
+const proj = (nodes: SceneNode[]): Project => ({ format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration: 2, background: '#fff', nodes } as Project);
 
 /** Runs a custom motion script the way the sandbox's worker does (the same source text, `kind: 'motion'`). */
 async function runInWorker(code: string, input: unknown, type: 'run' | 'describe' = 'run'): Promise<{ ok: boolean; value?: unknown; error?: string; line?: number }> {
@@ -103,7 +103,7 @@ test('errors come back with the script\'s own line; script files say they are mo
 
 test('examples/scripts/follow-through: turns lag behind, more down the list, and land back on their own by the end', async () => {
   const { readFileSync } = await import('node:fs');
-  const file = scriptFromFile(readFileSync('examples/scripts/follow-through.velori-script.json', 'utf8'))!;
+  const file = scriptFromFile(readFileSync('examples/scripts/follow-through.menagori-script.json', 'utf8'))!;
   assert.equal(file.kind, 'motion');
   const mk = (name: string) => { const n = makeShape('rect', { x: 0, y: 0 }, { x: 10, y: 40 }, o, name); upsertKey(n, 'rotation', 0, 0, 'easeInOut'); upsertKey(n, 'rotation', 0.6, 60, 'easeInOut'); upsertKey(n, 'rotation', 2, 60, 'linear'); return n; };
   const a = mk('a'), b = mk('b');
@@ -140,7 +140,7 @@ test('examples: Parallel slices cuts strips along the line, Slide apart slides t
   const sq = (x: number, y: number, w: number, hh: number, rev = false) => { const p = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + hh }, { x, y: y + hh }]; return { points: rev ? p.reverse() : p, closed: true }; };
   const area = (r: { points: { x: number; y: number }[] }) => Math.abs(r.points.reduce((s, a, i) => { const b = r.points[(i + 1) % r.points.length]; return s + a.x * b.y - b.x * a.y; }, 0) / 2);
   // A 200 × 100 box with a hole, cut along a slanted line every 40.
-  const slices = scriptFromFile(readFileSync('examples/scripts/parallel-slices.velori-script.json', 'utf8'))!;
+  const slices = scriptFromFile(readFileSync('examples/scripts/parallel-slices.menagori-script.json', 'utf8'))!;
   assert.equal(slices.kind, undefined, 'a polish script');
   const polish = new Function(slices.code + '\nreturn { run, settings, parts, asks };')();
   assert.equal(polish.asks[0].ask, 'line');
@@ -157,7 +157,7 @@ test('examples: Parallel slices cuts strips along the line, Slide apart slides t
   // The strips as layers, slid along the line.
   const nodes = added.map((a, i) => { const nd = pathNode(`strip ${i}`, a.shape.points, true, { fill: '#3b82f6', stroke: 'none' }); nd.id = `s${i}`; nd.anchor = { x: 200, y: 150 }; return nd; });
   const p = proj(nodes);
-  const slide = scriptFromFile(readFileSync('examples/scripts/slide-apart.velori-script.json', 'utf8'))!;
+  const slide = scriptFromFile(readFileSync('examples/scripts/slide-apart.menagori-script.json', 'utf8'))!;
   assert.equal(slide.kind, 'motion');
   const input = motionInput(p, nodes.map((x) => x.id), { start: 0, end: 2 }, { distance: 60, hold: 30, swap: false, ax: line[0].x, ay: line[0].y, bx: line[1].x, by: line[1].y });
   const { toSandboxInput: sb } = await import('./motionScripts/validate');
@@ -197,7 +197,7 @@ test('examples: Merge every nth counts the slices along a line and merges every 
   const { sandboxApi } = await import('./polish/sandboxApi');
   const { cleanResult } = await import('./polish/validate');
   const h = new Function(`const __name = (f) => f; return (${sandboxApi.toString()})();`)();
-  const load = (name: string) => new Function(scriptFromFile(readFileSync(`examples/scripts/${name}.velori-script.json`, 'utf8'))!.code + '\nreturn { run, settings, parts, asks };')();
+  const load = (name: string) => new Function(scriptFromFile(readFileSync(`examples/scripts/${name}.menagori-script.json`, 'utf8'))!.code + '\nreturn { run, settings, parts, asks };')();
   const sq = (x: number, y: number, w: number, hh: number, rev = false) => { const p = [{ x, y }, { x: x + w, y }, { x: x + w, y: y + hh }, { x, y: y + hh }]; return { points: rev ? p.reverse() : p, closed: true }; };
   // The strips Parallel slices makes from a box with a hole, cut along a slanted line every 40.
   const cut = [{ x: 150, y: 80 }, { x: 170, y: 220 }];

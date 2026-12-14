@@ -380,7 +380,7 @@ test('Shatter (the worked example): a shape with a hole breaks into pieces that 
   const { readFileSync } = await import('node:fs');
   const { cleanResult } = await import('./polish/validate');
   const h = await sandboxHelpers();
-  const code = readFileSync(new URL('../../examples/scripts/shatter.velori-script.json', import.meta.url), 'utf8');
+  const code = readFileSync(new URL('../../examples/scripts/shatter.menagori-script.json', import.meta.url), 'utf8');
   const script = new Function(JSON.parse(code).code + '\nreturn { run, settings, parts };')();
   assert.equal(script.parts, 'whole');
   const values = (v: Record<string, unknown>) => ({ ...Object.fromEntries(script.settings.map((s: { key: string; default: unknown }) => [s.key, s.default])), ...v });

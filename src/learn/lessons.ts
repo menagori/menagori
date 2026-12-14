@@ -1,6 +1,6 @@
 // Hands-on lessons. Every step asks the learner to do something in the real editor; `done`
 // watches the editor state and the lesson moves on by itself when it is true. Steps without
-// `done` show a "Next" button (things Velori cannot see, like a file download).
+// `done` show a "Next" button (things menagori cannot see, like a file download).
 
 import { isPolishTool } from '../state/polishTools';
 import { PEN_ACTIONS, penAction } from '../core/penButtons';
@@ -199,7 +199,7 @@ const LESSON_LIST: Lesson[] = [
   {
     id: 'tweens',
     title: 'Animate with keyframes',
-    summary: 'Key a property, change it later in time, and Velori fills in the motion.',
+    summary: 'Key a property, change it later in time, and menagori fills in the motion.',
     minutes: 3,
     next: 'views',
     animated: true,
@@ -241,8 +241,8 @@ const LESSON_LIST: Lesson[] = [
       },
       { text: 'The message after the change offers the other way (**Only this key instead**). To change your choice for good, click **Draw** again. Press **Next**.', target: '.phase-switch [data-phase="draw"]' },
       { text: 'Back to **Animate** to key moments again.', target: '.phase-switch [data-phase="animate"]', done: (s) => phaseOf(s) === 'animate' },
-      { text: 'Done animating and only need a picture? **Make still…** in the Velori menu keeps what is at the playhead and removes the animation (⌘Z brings it back). Press **Next**.', target: '.app-menu-btn' },
-      { text: 'Want fewer buttons while drawing? **Settings…** in the Velori menu shows every tool at work: **Keep** gives it a button, **Hide** puts it under **More tools** (its key still works), for each view. It also picks which sections each view shows (presets: Everything, Simple drawing, Simple animation, Animator). Rarely used sections (Shadow, Mask, Smear, Physics, Pouch) show once a layer uses them, and wait under **More…** at the foot of Properties until then. Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
+      { text: 'Done animating and only need a picture? **Make still…** in the menagori menu keeps what is at the playhead and removes the animation (⌘Z brings it back). Press **Next**.', target: '.app-menu-btn' },
+      { text: 'Want fewer buttons while drawing? **Settings…** in the menagori menu shows every tool at work: **Keep** gives it a button, **Hide** puts it under **More tools** (its key still works), for each view. It also picks which sections each view shows (presets: Everything, Simple drawing, Simple animation, Animator). Rarely used sections (Shadow, Mask, Smear, Physics, Pouch) show once a layer uses them, and wait under **More…** at the foot of Properties until then. Lessons always show everything. Press **Finish**.', target: '.app-menu-btn' },
     ],
   },
   {
@@ -393,7 +393,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'fill',
     steps: [
       { text: (s) => `Pick the **Pencil**${quick(s)}.`, target: tool('pencil'), done: (s) => s.tool === 'pencil' },
-      { text: 'Draw a stroke on the artboard. Velori turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
+      { text: 'Draw a stroke on the artboard. menagori turns it into an editable path.', target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
       { text: 'Switch the output to **Points with radius** (the middle icon of the three above the canvas; hover them to see their names) and draw again: fewer points, rounded corners.', target: '.tool-options', done: (s, c) => s.toolOptions.pencilMode === 'radius' && addedSince(s, c.start).length > 0 },
       { text: 'Pick **Lines & arcs** (the third icon) and draw a rough square or a wobbly circle: it comes out as clean straight lines and arcs, at any angle. **Tidiness** sets how much it straightens. Press **Next**.', target: '.tool-options' },
       { text: 'Draw a loop that ends near where it started: it closes by itself. **Close within** sets how near is near enough (0: never). Press **Alt** while drawing to do the opposite when you let go. Press **Next**.', target: '.tool-options' },
@@ -490,7 +490,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'A menu of scripts opens by the lasso (click a group’s name to open it, or type in **Find a script…**). Hover one to see what it would do (red goes, green comes), click its name for its settings, then press **Run** on **Close corners** or **Remove duplicates**.', target: '.polish-menu', done: (s, c) => !!s.polishLast && (s.polishLast !== c.start.polishLast || !same(s.project.nodes, c.start.project.nodes)) },
       { text: 'The lasso stays, so you can run more: **Run again** in the bar repeats the last script, **Scripts…** opens the menu. Shift-drag adds to the lasso, Alt-drag takes away, Esc lets go; **Polygon** in the bar draws the lasso by clicking corners. Pick a script under **Script** in the bar to run it on every lasso straight away. Press **Next**.', target: '.tool-options' },
       { text: 'No lasso needed: **Selection** or **Whole drawing** at the left of the bar runs scripts on those (hover one in the menu to preview it). **Merge points** moves points close together to one spot; **Snap to angles** turns lines to set directions (every 90° for level and upright, 30° for 0°, 30°, 60°…). The menu’s **For plotters** scripts get a drawing ready for a pen plotter, **For cutters** for a laser or vinyl cutter. Press **Next**.', target: '.tool-options .seg' },
-      { text: 'Doing the same clean-up often? Open the menu, press **● Record**, run the scripts you use, then **■ Stop** and give it a name: it is a **recipe** under *My recipes*, one click from then on. What you ran last is always under **Recent** at the top. **Settings…** at the foot of the menu (also *Velori → Settings… → Polish scripts*) moves, hides and renames scripts and groups. Press **Next**.', target: '.tool-options' },
+      { text: 'Doing the same clean-up often? Open the menu, press **● Record**, run the scripts you use, then **■ Stop** and give it a name: it is a **recipe** under *My recipes*, one click from then on. What you ran last is always under **Recent** at the top. **Settings…** at the foot of the menu (also *menagori → Settings… → Polish scripts*) moves, hides and renames scripts and groups. Press **Next**.', target: '.tool-options' },
       { text: 'Use one script or recipe a lot? Click its name in the menu and press **Make a tool**: it gets a button of its own in the top bar, after Polish (**⇧1**). With it, drag a lasso, check the preview, and press **Enter** to run it. Press **Finish**.', target: '.toolbar' },
     ],
   },
@@ -866,7 +866,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'The **⊕** in the middle of the arm is its pivot. Drag it up to the top edge (it snaps there): that is the shoulder. The arm itself does not move.', target: '.pivot-mark, svg.artboard', done: (s, c) => { const n = sel(s), o = byId(c.start, s.selectedId); return !!n && !!o && (Math.abs(n.anchor.x - o.anchor.x) > 1 || Math.abs(n.anchor.y - o.anchor.y) > 1); } },
       { text: 'Type a **Rotation** (R) in Properties, or drag the round knob: the arm swings around the shoulder now.', target: '#f-rotation', done: (s) => !!sel(s) && (sel(s)!.base.rotation !== 0 || !!sel(s)!.tracks.rotation?.length) },
       { text: 'Under **Transform**, **Pivot** has X / Y fields and a little grid: click a square to put the pivot on a corner, an edge or the centre. Press **Next**.', target: '.pivot-row' },
-      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Quicker: select all the parts of a figure and right-click → **Make rig**: Velori builds the groups, with pivots where the parts overlap. Then pose it with the **Pose** tool (**J**): the next lesson. Press **Next**.', target: 'svg.artboard' },
+      { text: 'To make a limb **bend**: draw a lower arm, select it with the hand and press **⌘G**; put that group\'s pivot at the elbow. Then group it with the upper arm and put that group\'s pivot at the shoulder. Turning the shoulder carries the elbow and hand along. Open **examples/09-rigged-figure** to see a whole figure built this way. Quicker: select all the parts of a figure and right-click → **Make rig**: menagori builds the groups, with pivots where the parts overlap. Then pose it with the **Pose** tool (**J**): the next lesson. Press **Next**.', target: 'svg.artboard' },
     ],
   },
   {
@@ -930,7 +930,7 @@ const LESSON_LIST: Lesson[] = [
     animated: true,
     steps: [
       { text: (s) => `Pick the **Shapes** tool${quick(s)} (key **R**) and draw a long, thin box: a noodle arm. (A shape drawn with the Pencil or the Pen works too.)`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
-      { text: 'Pick the **Select** tool (**V**), right-click the box → **Add bones (bend it smoothly)**. Velori puts 3 bones along its middle and switches to the **Pose** tool.', target: 'svg.artboard', done: (s) => skins(s).length > 0 },
+      { text: 'Pick the **Select** tool (**V**), right-click the box → **Add bones (bend it smoothly)**. menagori puts 3 bones along its middle and switches to the **Pose** tool.', target: 'svg.artboard', done: (s) => skins(s).length > 0 },
       { text: 'Drag the **round handle at the end** of the box: the bones turn and the box bends smoothly with them, staying as thick as it was.', target: 'svg.artboard', done: (s, c) => rotated(s, c.start) },
       { text: 'Select the box again (Select tool), and in **Properties → Bends with bones** change **Softness**: low makes sharp bends at the joints, high spreads them into long curves.', target: '#skin-softness', done: (s, c) => skins(s).some((k) => { const o = skins(c.start).find((x) => x.layer === k.layer); return !!o && o.softness !== k.softness; }) },
       { text: 'The bones are ordinary bones: pose them at different moments to animate, **Pin** an end, or make them **Springy** for a floppy tail. **examples/36-noodle-arms** has a waving arm and a springy one. Press **Finish**.', target: '.tool-options' },

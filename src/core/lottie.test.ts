@@ -13,7 +13,7 @@ import type { Project, SceneNode } from './types';
 
 type J = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const o = { cornerRadius: 0, sides: 6, starPoints: 5, innerRatio: 0.5 };
-const proj = (nodes: SceneNode[], duration = 1): Project => ({ format: 'velori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration, background: '#ffffff', nodes } as Project);
+const proj = (nodes: SceneNode[], duration = 1): Project => ({ format: 'menagori', version: 1, name: 'p', width: 400, height: 300, fps: 30, duration, background: '#ffffff', nodes } as Project);
 const box = (name = 'box') => { const b = makeShape('rect', { x: 0, y: 0 }, { x: 40, y: 20 }, o, name); b.base.fill = '#ff0000'; return b; };
 const group = (name: string, children: SceneNode[]): SceneNode => ({ id: `g-${name}`, name, type: 'group', base: defaultBase(), anchor: { x: 0, y: 0 }, geom: {}, tracks: {}, children });
 

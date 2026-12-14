@@ -186,7 +186,7 @@ export function startResize(e: PointerEvent, ids: string[], frame: Frame, hx: nu
         release();
       }
     }
-    if (failed) showToast('Some layers could not be resized (paths Velori cannot edit as points).');
+    if (failed) showToast('Some layers could not be resized (paths menagori cannot edit as points).');
   };
   target.addEventListener('pointermove', move as EventListener);
   target.addEventListener('pointerup', up);
