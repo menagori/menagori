@@ -89,6 +89,7 @@ test('plot: the still illustration becomes hatched, ordered pen layers on the pa
   const dxf = plotDxf(r);
   assert.ok(dxf.startsWith('0\nSECTION') && dxf.trim().endsWith('EOF'));
   assert.equal((dxf.match(/\nPOLYLINE\n/g) ?? []).length, r.stats.lines);
+  assert.ok(!dxf.includes('PAPER'), 'one file: no corner points');
   // Outline only: no hatch lines; nothing: fills without a stroke are left out.
   const outline = planPlot(p, 0, { ...DEFAULT_PLOT, fills: 'outline' });
   assert.ok(outline.stats.lines < r.stats.lines);
@@ -142,10 +143,24 @@ test('plot: a file per pen holds only that pen, with its number, on the same pap
     lines += (dxf.match(/\nPOLYLINE\n/g) ?? []).length;
     assert.equal((dxf.match(/\nPOLYLINE\n/g) ?? []).length, pen.lines.length);
     assert.ok(dxf.includes(`\nPEN${i + 1}\n`) && !dxf.includes(`\nPEN${i === 0 ? 2 : 1}\n`));
+    // The paper's corners, so every file is the same size even where the header is ignored.
+    assert.ok(dxf.includes(`POINT\n8\nPAPER\n10\n0\n20\n0\n`) && dxf.includes(`POINT\n8\nPAPER\n10\n${r.width}\n20\n${r.height}\n`));
     const svg = plotSvg(r, 'still', i);
     assert.equal((svg.match(/inkscape:groupmode="layer"/g) ?? []).length, 1);
     assert.ok(svg.includes(`inkscape:label="${i + 1} ${pen.colour}"`) && svg.includes('width="297mm"'));
     assert.match(penFileName(r, i), new RegExp(`^pen${i + 1}-[0-9a-f]+$`));
   });
   assert.equal(lines, r.stats.lines);
+});
+
+test('plot: with a pen per colour, lines of different colours on each other are both kept', () => {
+  const p = emptyProject();
+  p.nodes.push(pathNode('a', [P(100, 100), P(500, 100)], false, { fill: 'none', stroke: '#000000', strokeWidth: 2 }));
+  p.nodes.push(pathNode('b', [P(100, 100), P(500, 100)], false, { fill: 'none', stroke: '#ff0000', strokeWidth: 2 }));
+  p.nodes.push(pathNode('c', [P(100, 100), P(500, 100)], false, { fill: 'none', stroke: '#ff0000', strokeWidth: 2 }));
+  const r = planPlot(p, 0, DEFAULT_PLOT);
+  assert.deepEqual(r.pens.map((pen) => [pen.colour, pen.lines.length]).sort(), [['#000000', 1], ['#ff0000', 1]]);
+  assert.equal(r.steps.duplicates, 1, 'only the second red line is a double');
+  // One pen: all three are the same line.
+  assert.equal(planPlot(p, 0, { ...DEFAULT_PLOT, pens: 'one' }).stats.lines, 1);
 });

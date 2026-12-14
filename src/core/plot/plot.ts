@@ -75,6 +75,8 @@ export interface PlotResult {
 }
 
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
+/** The pen a target is drawn with, with a pen per colour: its stroke colour. */
+const penColour = (x: PolishTarget) => (x.style?.stroke ?? '#000000').toLowerCase();
 
 /** How the drawing lies on the paper: `k` mm per artboard unit, its size on the paper (mm, as
  *  turned) and `toPaper`, artboard → paper mm (turned, scaled, centred). */
@@ -106,8 +108,9 @@ export function planPlot(project: Project, t: number, o: PlotOptions): PlotResul
   const size = 1 / k; // artboard units per mm
   const unit = 0.1 * size; // "px" tolerances become tenths of a mm
   const steps = { text: 0, bridges: 0, hatch: 0, hidden: 0, duplicates: 0, join: 0, cleanUp: 0 };
-  const run = (s: PolishScript, values: Record<string, number | boolean | string>) => {
-    const prep = forScript(s, targets.map((target) => ({ target })));
+  /** Runs a script on the targets (or those `only` picks) and applies its result to all of them. */
+  const run = (s: PolishScript, values: Record<string, number | boolean | string>, only?: (x: PolishTarget) => boolean) => {
+    const prep = forScript(s, (only ? targets.filter(only) : targets).map((target) => ({ target })));
     const byId = new Map(targets.map((x) => [x.id, x]));
     const raw = s.run({ lasso, targets: prep.found.map((f) => f.target), values, unit, size, background: project.background });
     const r = foldResult(raw, prep.rings, (id) => byId.get(id)?.parts);
@@ -137,7 +140,13 @@ export function planPlot(project: Project, t: number, o: PlotOptions): PlotResul
   const pw = o.penWidth / 0.1;
   // Ends closer than this are joined: never as far as half a bridge, or the gaps close again.
   const joinGap = o.bridges.on ? Math.max(0.5, Math.min(pw, (o.bridges.width / 0.1) * 0.4)) : Math.max(1, pw);
-  if (o.tidy.duplicates) { const r = run(removeDuplicates, { distance: Math.max(1, pw), length: Math.max(10, pw * 4) }); steps.duplicates = r.changed.length + r.removed.length; }
+  if (o.tidy.duplicates) {
+    // With a pen per colour, lines of different colours that lie on each other are both drawn
+    // (each by its own pen, or in its own file): only lines of one colour are doubles.
+    const dupes = { distance: Math.max(1, pw), length: Math.max(10, pw * 4) };
+    const colours = o.pens === 'colour' ? [...new Set(targets.map(penColour))] : [null];
+    for (const c of colours) { const r = run(removeDuplicates, dupes, c === null ? undefined : (x) => penColour(x) === c); steps.duplicates += r.changed.length + r.removed.length; }
+  }
   if (o.tidy.join) {
     // Joins happen once per path per run: a few rounds join chains.
     for (let i = 0; i < 4; i++) { const r = run(joinEnds, { gap: joinGap }); const n = r.removed.length + r.changed.filter((c) => c.shape.closed).length; steps.join += n; if (!n) break; }
@@ -150,7 +159,7 @@ export function planPlot(project: Project, t: number, o: PlotOptions): PlotResul
   const pens = new Map<string, PlotPen>();
   for (const x of targets) {
     if (!x.stroked || x.kind === 'text' || x.shape.points.length < 2) continue;
-    const colour = o.pens === 'one' ? '#000000' : (x.style?.stroke ?? '#000000').toLowerCase();
+    const colour = o.pens === 'one' ? '#000000' : penColour(x);
     if (!pens.has(colour)) pens.set(colour, { colour, width: o.penWidth, lines: [] });
     // Every ring of a shape with holes or several parts is a line of its own.
     for (const ring of x.parts ?? [x.shape]) {
@@ -215,7 +224,9 @@ function aci(hex: string): number {
 }
 
 /** A DXF (R12, mm, y up): one layer per pen (PEN1, PEN2…), every line a POLYLINE, in plot order.
- *  `only`: just that pen (index), for a file per pen; the paper and positions are the same in every file. */
+ *  `only`: just that pen (index), for a file per pen; the paper and positions are the same in every
+ *  file, and two POINTs at opposite paper corners (layer PAPER) make every file the same size in
+ *  apps that size a DXF by what is in it rather than by its header. */
 export function plotDxf(r: PlotResult, only?: number): string {
   const pens = pensOf(r, only);
   const out: string[] = [];
@@ -224,10 +235,13 @@ export function plotDxf(r: PlotResult, only?: number): string {
   g(9, '$EXTMIN'); g(10, 0); g(20, 0); g(9, '$EXTMAX'); g(10, r.width); g(20, r.height); g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'TABLES');
   g(0, 'TABLE'); g(2, 'LTYPE'); g(70, '1'); g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, '0'); g(3, 'Solid line'); g(72, '65'); g(73, '0'); g(40, 0); g(0, 'ENDTAB');
-  g(0, 'TABLE'); g(2, 'LAYER'); g(70, String(pens.length));
+  const corners = only !== undefined;
+  g(0, 'TABLE'); g(2, 'LAYER'); g(70, String(pens.length + (corners ? 1 : 0)));
   pens.forEach(({ p, i }) => { g(0, 'LAYER'); g(2, `PEN${i + 1}`); g(70, '0'); g(62, String(aci(p.colour))); g(6, 'CONTINUOUS'); });
+  if (corners) { g(0, 'LAYER'); g(2, 'PAPER'); g(70, '0'); g(62, '8'); g(6, 'CONTINUOUS'); }
   g(0, 'ENDTAB'); g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'ENTITIES');
+  if (corners) for (const [x, y] of [[0, 0], [r.width, r.height]]) { g(0, 'POINT'); g(8, 'PAPER'); g(10, x); g(20, y); }
   pens.forEach(({ p, i }) => {
     for (const l of p.lines) {
       g(0, 'POLYLINE'); g(8, `PEN${i + 1}`); g(66, '1'); g(70, l.closed ? '1' : '0');

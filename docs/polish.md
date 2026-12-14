@@ -437,7 +437,7 @@ margins or actual size, centred; `k` mm per artboard unit, size as it lies, `fit
 wizard's size hints and *Also apply*'s mm → units use it too; the turn is export only) →
 `collectTargets` → Single-stroke text or Cutout text (or text dropped) → Add bridges (if on,
 while fills are still fills; `background` = the project's) → Hatch fills (or fills turned into outlines / dropped) → Remove hidden lines → tidy-ups measured
-in pen widths (duplicates within one pen width, ends within one joined, specks under two dropped;
+in pen widths (duplicates within one pen width, of the same colour when there is a pen per colour, ends within one joined, specks under two dropped;
 Join ends runs up to four rounds) → flatten to polylines (0.02 mm) → pens by stroke colour →
 Plot order per pen → stats (lines, drawn length, travel before / after, time = drawn / speed +
 travel / (3 × speed) + 0.3 s per line). Scripts get `size` = artboard units per mm and `unit` =
@@ -448,7 +448,11 @@ labelled "1 #colour" — AxiDraw plots layers by their leading number — stroke
 paths in plot order) and `plotDxf` (R12 ASCII, mm, y up, a layer per pen `PEN1`… with the nearest
 colour index, every line a POLYLINE). Both take `only` (a pen index) for a file per pen: that pen
 alone, keeping its number (`PEN3`, "3 #colour") and the same paper, so the files line up when
-plotted one after another; `penFileName(r, i)` names them.
+plotted one after another; `penFileName(r, i)` names them. A per-pen DXF also has two `POINT`s at
+opposite paper corners on a layer `PAPER`: many DXF apps ignore `$EXTMIN` / `$EXTMAX` and size the
+file by its contents, which would give every colour a different size and place (the SVG's
+width / height / viewBox already fix it). With a pen per colour, Remove duplicates runs within
+each colour only: lines of different colours lying on each other are both kept, one per pen / file.
 
 Performance: the illustration example (10 hatched fills, about 750 lines before tidy-up) plans in
 about 0.3 s; the wizard re-plans 120 ms after each change.

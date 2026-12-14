@@ -164,7 +164,7 @@ export function PlotWizard({ project, time: t, name }: { project: Project; time:
               <span className="muted">Files</span>
               <div className="seg">
                 <button type="button" className={!o.split ? 'on' : ''} title="One file with a layer per pen" onClick={() => set({ split: false })}>One file</button>
-                <button type="button" className={o.split ? 'on' : ''} title="Each colour in a file of its own (in a zip), for plotter apps that draw one file at a time. The paper and positions are the same in every file, so the colours line up" onClick={() => set({ split: true })}>A file per colour</button>
+                <button type="button" className={o.split ? 'on' : ''} title="Each colour in a file of its own (in a zip), for plotter apps that draw one file at a time. The paper and positions are the same in every file, so the colours line up; lines of different colours on top of each other are each kept, in their own file" onClick={() => set({ split: true })}>A file per colour</button>
               </div>
             </div>
           )}
