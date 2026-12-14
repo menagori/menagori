@@ -31,7 +31,7 @@ smears, timing, clips, joints, lowpoly, pouch, physics, rigging, pose, constrain
   miss, a tip that offers it the first time it applies. Link it with `next` so lessons chain.
 - **A feature removed or renamed**: remove or rewrite its steps; never leave a step that cannot
   be completed.
-- Keep `README.md` → "Learn (built-in lessons)" in step (count and list).
+- Keep [features.md](features.md) → "Learn (built-in lessons)" in step (count and list).
 
 ## Lessons that animate
 

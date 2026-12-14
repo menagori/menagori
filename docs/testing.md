@@ -37,7 +37,7 @@ same", rather than internals.
   `polish.test.ts` runs every polish script on `22`.
 - Examples are part of the checks: some tests load them, the FoxPack parity page draws them, and
   export hashes of the examples are a quick way to see that a change did not alter other output.
-- A new feature that is best seen in action gets an example, a row in the README examples table,
+- A new feature that is best seen in action gets an example, a row in the examples table in [features.md](features.md),
   and an entry in the parity page's `EXAMPLES` list (`src/foxpack/dev/parity.ts`).
 
 ## Visual and browser checks

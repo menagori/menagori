@@ -52,6 +52,7 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
 
 ## Docs index (open what you need)
 
+- [docs/features.md](docs/features.md): every feature as users see it, the example projects, shortcuts, lessons and roadmap (the README is only the short pitch).
 - [docs/architecture.md](docs/architecture.md): data model (Project, SceneNode, tracks), store and undo, the shared draw path, library and autosave.
 - [docs/rendering-and-export.md](docs/rendering-and-export.md): draw list vs editor SVG vs animated SVG; every export format; Optimize, suggestions and the visual check; quality and performance.
 - [docs/editor-ui.md](docs/editor-ui.md): tools, canvas overlays, Properties sections, timeline and graph editor, tablet mode, shortcuts.
@@ -116,7 +117,9 @@ Docs are part of the change, not an afterthought:
 - **When you add an area**, add a doc for it and link it from the index above. Keep this file
   short; put details in the area's doc.
 - **User-visible changes also update**:
-  - `README.md` (the feature list, shortcuts, examples table),
+  - [docs/features.md](docs/features.md) (the feature list, shortcuts, examples table, lessons);
+    `README.md` only when the pitch changes (it is kept short: what menagori is, its goals,
+    what sets it apart),
   - **the lessons** in `src/learn/lessons.ts`: a changed feature must keep its lesson working
     (selectors, wording, `done` checks); a new feature gets a lesson or a step, and a tip if it
     is easy to miss. See [docs/lessons.md](docs/lessons.md).

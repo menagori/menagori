@@ -3,7 +3,7 @@
 Where the editor's parts live and how they behave. Update this file when tools, panels,
 overlays, shortcuts or tablet mode change. (Index: [CLAUDE.md](../CLAUDE.md).)
 
-User-facing descriptions of every feature are in `README.md`; keep both in step.
+User-facing descriptions of every feature are in [features.md](features.md); keep both in step.
 
 ## Layout (`src/App.tsx`)
 
@@ -771,4 +771,4 @@ Tidiness): the bar was too crowded.
 - The selected option of a choice must be visible (segmented `.seg` buttons with `.on`, not
   look-alike plain buttons).
 - Narrow panel: one setting per row when labels and values would not fit; units next to numbers.
-- Shortcuts are listed in `README.md` and the Shortcuts section; update both.
+- Shortcuts are listed in [features.md](features.md) and the Shortcuts section; update both.

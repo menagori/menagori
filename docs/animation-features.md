@@ -23,7 +23,7 @@ Shape Pouch have their own docs: [low-poly.md](low-poly.md), [shape-pouch.md](sh
 | Timing and loops | Stretch, Plays in, make seamless, repeat, ping-pong, play backwards, cut / keep only | `core/retime.ts`, `core/shift.ts` |
 | Fewer keyframes | Number tracks become a few of their own keys with fitted custom curves, within a closeness (default 0.2 px, 0.1°, 1/255 opacity: looks the same; bigger simplifies any motion) | `core/keyReduce.ts` |
 | Joints | Points of different shapes on the same spot move together (found by position, not stored); seams hidden | `core/joints.ts` |
-| Rigging | Nested groups with pivots at the joints; pivot moves keep the layer in place | `actions.ts` (pivot), README "Pivots and rigging" |
+| Rigging | Nested groups with pivots at the joints; pivot moves keep the layer in place | `actions.ts` (pivot), features.md "Pivots and rigging" |
 | Pose tool and IK | Drag a hand or foot and the limb follows; joint limits, stiffness, flip bend; writes Rotation keys. Make rig builds a rig from a figure's separate parts | `core/rig.ts`, `core/ik.ts`, `core/autoRig.ts`, `ui/PoseOverlay.tsx` ([rigging](rigging.md)) |
 | Import of animated SVG | CSS and SMIL animations become keyframes | `core/importSvg.ts`, `core/importAnim.ts` |
 
