@@ -115,11 +115,14 @@ limit) stays visible as `.opt-editing` text.
   them still pastes as before). `pasteLayers(text, { inPlace })` moves each copy from that parent
   into where it lands (`core/groups.moveBetween`: next to the selection, else into the entered
   group, else on top), so it looks the same on the artboard. Next to its original (still in the
-  project) it is offset by `PASTE_OFFSET` on the artboard, unless in place. `moveBetween` moves
+  project) it is offset by `PASTE_OFFSET` (10 px right and down, one ⇧-arrow nudge, so ⇧← ⇧↑
+  puts it back; ⌘D uses it too) on the artboard, unless in place. `moveBetween` moves
   position keys too when the two places only differ by a move; otherwise only the base position,
   turn and size change (as `placeInside`, which is built on it).
-- **⇧⌘V** sets a flag on keydown that the following `paste` event reads (browsers fire `paste`
-  for ⇧⌘V too), so paste in place also takes layers from other tabs. *Paste in place* is in both
+- **⇧⌘V** sets a flag on keydown that the following `paste` event reads, so paste in place also
+  takes layers from other tabs where the browser sends that event. Chrome takes ⇧⌘V as *Paste and
+  match style* and sends no `paste` outside a text field: when none comes within 120 ms, the
+  keydown handler's timer calls `pasteInPlace()` (the layers last copied in this tab). *Paste in place* is in both
   right-click menus (`pasteInPlace`). Not in the pen bar (no room).
 - **Paste order** (`App.tsx` `onPaste`): copied keyframes; menagori layer text; then files on the
   clipboard (pictures, SVG files) and SVG markup (`ui/fileDrop.looksLikeSvg`); only then the
@@ -213,7 +216,7 @@ limit) stays visible as `.opt-editing` text.
 
 | Key | Tool | Main code |
 |---|---|---|
-| V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; `toolOptions.moveWhole` (*Whole animation* in the bar; Alt + arrows reverse it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`). **Alt-drag moves a copy**, and Alt counts whenever it goes down or up during the drag (also with the pointer still: a window key listener; a lone Alt's keyup is prevented so Windows doesn't open the menu bar): `setCopying` puts the project back as the drag began (`restoreDuringGesture(startProject)`; the drag keeps its own snapshot because any keyup runs `finishScopedEdit`, which clears `gestureBefore`), then either makes copies on the same spot with `duplicateInPlace()` (unlocked, selected) or reselects the originals, and moves them the whole way from the start. All one undo step. Copies move with their whole animation, converting the move through the originals' elements (`moves[].via`, as the copies aren't drawn yet) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
+| V | Select: click, box, move, resize/rotate handles, pivot. Moving an animated layer keys the playhead; `toolOptions.moveWhole` (*Whole animation* in the bar; Alt + arrows reverse it) shifts the whole animation (`measure.moveByScreen(…, whole)` → `shiftPosition`). **Alt-drag moves a copy**, and Alt counts whenever it goes down or up during the drag (also with the pointer still: a window key listener; a lone Alt's keyup is prevented so Windows doesn't open the menu bar): `setCopying` puts the project back as the drag began (`restoreDuringGesture(startProject)`; the drag keeps its own snapshot because any keyup runs `finishScopedEdit`, which clears `gestureBefore`), then either makes copies on the same spot with `duplicateInPlace()` (unlocked, selected) or reselects the originals, and moves them the whole way from the start. All one undo step. Copies move with their whole animation, converting the move through the originals' elements (`moves[].via`, as the copies aren't drawn yet). **Alt on the rotate knob turns a copy** the same way (`startRotate` in `transformHandles.ts`: its own `setCopying`, then each move puts back the turning layers as they were and turns them from there; the label says *copy*) | `Canvas.tsx`, `transformHandles.ts`, `snapping.ts`, `measure.ts` |
 | A | Point select: points, handles, arcs, bend segments, morph pins, joints | `Canvas.tsx`, `core/arcEdit.ts`, `core/joints.ts` |
 | P | Pen | `Canvas.tsx`, `PenUi.tsx` |
 | A again | Extend / Shorten (a mode of Point select; A in Point select switches to it and back, `App.tsx`, key repeat ignored: `TOOLS` entry with `modeOf: 'direct'`, no toolbar button; `PointMode` in both bars switches; its visibility follows Point select through `toolKey`): click an open line's end to grow it to the next crossing (other layers, itself, ruler/circle assistants, artboard edge) or cut it back to the nearest one (a line that *ends* on it, a T junction, counts too). `Obstacles.touch` (≈1.5 screen px, from the overlay) is how near counts as touching: open obstacle lines reach that much further at their ends when shortening, and extending skips anything that near (the end is already on it). Without it, stems that stop a hair short (2-decimal rounding, layer transforms) were missed. `toolOptions.extendMode`; Alt held flips; tablet upper button flips (`PenUi.penUndo`). Edits via `editShape` at the playhead | `ExtendToolOverlay.tsx`, `core/extendTrim.ts` |
@@ -453,6 +456,10 @@ circle and handle) · `AssistantsLayer.tsx` · `ContextMenu.tsx` (right-click).
   it for exact outlines, as the Fill tool's). Nearly straight pieces lose their handles. A loop
   without corners is one fit with a shared tangent across the seam; a loop
   with corners starts at one.
+- **Lines & arcs output** (`fitLinesAndArcs`): an arc piece whose ends (nearly) meet, such as the
+  outside edge of a ring from Outline stroke (`core/outlineStroke.ts`: outside edge, seam, inside
+  edge, seam), is written as two half arcs: three points can't say which way a full turn goes, and
+  one arc from a point to itself would draw nothing.
 - The three outputs are icon buttons in the bar (`ICONS.pencilCurves`, `pencilRadius`,
   `pencilLinesArcs`); their names and what they do are in the tooltips (`aria-label` too, for
   lessons and screen readers). They are two-tone: `Icon`'s `helper` prop draws the helper shapes

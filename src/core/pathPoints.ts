@@ -319,14 +319,15 @@ export function parseSubpaths(d: string): { points: PathPoint[]; closed: boolean
   let closed = false;
   const finish = () => {
     if (!pts.length) return;
-    // A closing segment that returns exactly to the start: merge the duplicate point.
-    if (closed && pts.length > 1) {
+    // A closing segment that returns exactly to the start: merge the duplicate point. Data like
+    // "… C … P L P Z" returns twice (a curve, then a line of no length): both go, and the
+    // curve's handle moves to the first point.
+    while (closed && pts.length > 1) {
       const a = pts[0];
       const b = pts[pts.length - 1];
-      if (Math.abs(a.x - b.x) < 0.01 && Math.abs(a.y - b.y) < 0.01) {
-        if (b.in) a.in = b.in;
-        pts.pop();
-      }
+      if (Math.abs(a.x - b.x) >= 0.01 || Math.abs(a.y - b.y) >= 0.01) break;
+      if (b.in) a.in = b.in;
+      pts.pop();
     }
     parts.push({ points: pts, closed });
     pts = [];

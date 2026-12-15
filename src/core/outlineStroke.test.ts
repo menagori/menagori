@@ -50,3 +50,22 @@ test('outline stroke: an arc gives an arc-shaped band', () => {
   assert.ok(Math.abs(area(o.points) - (Math.PI / 4) * (110 * 110 - 90 * 90)) < 15, String(area(o.points)));
   assert.ok(o.points.length <= 6, JSON.stringify(o.points.length));
 });
+
+test('a stroked circle outlines to a ring (its outside edge all the way round is not lost)', () => {
+  const cx = 100, cy = 100, r = 50, k = r * 0.5523;
+  const circle = [
+    { x: cx + r, y: cy, in: { x: cx + r, y: cy - k }, out: { x: cx + r, y: cy + k } },
+    { x: cx, y: cy + r, in: { x: cx + k, y: cy + r }, out: { x: cx - k, y: cy + r } },
+    { x: cx - r, y: cy, in: { x: cx - r, y: cy + k }, out: { x: cx - r, y: cy - k } },
+    { x: cx, y: cy - r, in: { x: cx - k, y: cy - r }, out: { x: cx + k, y: cy - r } },
+  ];
+  for (const w of [1, 3, 10]) {
+    const res = outlineStroke({ points: circle, closed: true }, w, { join: 'miter' })!;
+    assert.ok(res, `width ${w}`);
+    // A ring's area: π((r + w/2)² − (r − w/2)²) = 2πrw.
+    const want = 2 * Math.PI * r * w;
+    assert.ok(Math.abs(Math.abs(area(res.points)) - want) < want * 0.05, `width ${w}: area ${Math.abs(area(res.points))} ≈ ${want}`);
+    const xs = res.points.map((p) => p.x);
+    assert.ok(Math.max(...xs) > cx + r && Math.min(...xs) < cx - r, `width ${w}: spans the circle`);
+  }
+});

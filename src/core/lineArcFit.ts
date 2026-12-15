@@ -525,7 +525,15 @@ export function fitLinesAndArcs(segments: Vec[][], unit: number, tolPx: number, 
     const a = starts[k], b = ends[k];
     let piece: PathPoint[];
     if (p.fit.kind === 'line') piece = [{ x: r2(a.x), y: r2(a.y) }, { x: r2(b.x), y: r2(b.y) }];
-    else piece = arcThrough(a, projectOnto(p.fit, p.samples[Math.floor(p.samples.length / 2)]), b, maxR);
+    else if (dist(a, b) < radius(p.fit) * 0.5 && p.samples.length >= 5) {
+      // (Nearly) all the way round, as in the outside edge of a ring: three points can't tell
+      // which way, so the arc is drawn as two halves, through the samples at a quarter and three quarters.
+      const s = p.samples, at = (u: number) => projectOnto(p.fit, s[Math.round((s.length - 1) * u)]);
+      const mid = at(0.5);
+      const h1 = arcThrough(a, at(0.25), mid, maxR), h2 = arcThrough(mid, at(0.75), b, maxR);
+      const join: PathPoint = { ...h1[h1.length - 1], ...(h2[0].out ? { out: h2[0].out } : {}) };
+      piece = [...h1.slice(0, -1), join, ...h2.slice(1)];
+    } else piece = arcThrough(a, projectOnto(p.fit, p.samples[Math.floor(p.samples.length / 2)]), b, maxR);
     add(piece);
   });
   if (closed && fillets[0]) add(fillets[0]); // ... and ends with it

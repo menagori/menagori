@@ -8,8 +8,9 @@ import { setPropValue } from '../core/keyframes';
 import { apply, conjugate, followAnchor, inv, mul, scaleAbout, transformGeometry } from '../core/transformGeom';
 import type { Mat } from '../core/transformGeom';
 import { findNode, replaceNode, walk, lookupNode } from '../core/tree';
-import type { SceneNode, Vec } from '../core/types';
-import { beginGesture, edit, getState, showToast } from '../state/store';
+import type { Project, SceneNode, Vec } from '../core/types';
+import { beginGesture, edit, getState, restoreDuringGesture, setUi, showToast } from '../state/store';
+import { duplicateInPlace } from '../state/actions';
 import { nodeEl, screenBox, union } from './measure';
 import { buildSnapper } from './snapping';
 import type { Box } from './measure';
@@ -194,7 +195,9 @@ export function startResize(e: PointerEvent, ids: string[], frame: Frame, hx: nu
 
 /**
  * Rotate with the knob. One layer turns around its pivot; several turn together around their
- * common centre. Shift snaps to 15°. Animated rotation gets a keyframe at the playhead.
+ * common centre. Shift snaps to 15°. Animated rotation gets a keyframe at the playhead. Alt turns
+ * copies instead (the originals stay as they were): Alt can go down or up at any time during the
+ * drag, like Alt-drag with Select, and it is all one undo step.
  */
 export function startRotate(e: PointerEvent, ids: string[], frame: Frame, onLabel: (l: DragLabel) => void): void {
   const s = getState();
@@ -215,24 +218,57 @@ export function startRotate(e: PointerEvent, ids: string[], frame: Frame, onLabe
   const a0 = Math.atan2(e.clientY - C.y, e.clientX - C.x);
   let delta = 0;
   const r2 = (n: number) => Math.round(n * 100) / 100;
-  const run = liveEdit(ids, (nodes) => {
-    const rad = (delta * Math.PI) / 180;
-    for (const it of items) {
-      const n = findNode(nodes, it.id);
-      if (!n) continue;
-      setPropValue(n, 'rotation', t, r2(it.rot0 + delta));
-      if (single) continue;
-      // Swing the layer's pivot around the common centre.
-      const dx = it.pivot.x - C.x, dy = it.pivot.y - C.y;
-      const to = { x: C.x + dx * Math.cos(rad) - dy * Math.sin(rad), y: C.y + dx * Math.sin(rad) + dy * Math.cos(rad) };
-      const a = apply(it.parentInv, it.pivot), b = apply(it.parentInv, to);
-      if (Math.abs(b.x - a.x) > 1e-6) setPropValue(n, 'x', t, r2(it.pos0.x + b.x - a.x));
-      if (Math.abs(b.y - a.y) > 1e-6) setPropValue(n, 'y', t, r2(it.pos0.y + b.y - a.y));
+
+  // What turns: the layers themselves, or (Alt) their copies. original id → the layer that turns,
+  // and that layer as it was when the drag (or the copying) began.
+  let began = false;
+  let startProject: Project | null = null;
+  let copying = false;
+  let turning = new Map(items.map((it) => [it.id, it.id]));
+  let before = new Map<string, SceneNode>();
+  const remember = () => {
+    before = new Map();
+    for (const id of turning.values()) { const n = lookupNode(getState().project.nodes, id); if (n) before.set(id, structuredClone(n)); }
+  };
+  const setCopying = (on: boolean) => {
+    if (began && on === copying) return;
+    if (!began) { beginGesture(); began = true; startProject = getState().project; }
+    else restoreDuringGesture(startProject!); // the originals as they were, earlier copies gone
+    copying = on;
+    if (on) {
+      setUi({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null });
+      const made = duplicateInPlace(); // copy id → original id
+      turning = new Map([...made].map(([copy, orig]) => [orig, copy]));
+    } else {
+      turning = new Map(items.map((it) => [it.id, it.id]));
+      setUi({ selectedIds: ids, selectedId: ids[ids.length - 1] ?? null, selectedKeys: [] });
     }
-  });
+    remember();
+  };
+  const run = () => {
+    const rad = (delta * Math.PI) / 180;
+    edit((p) => {
+      for (const o of before.values()) replaceNode(p.nodes, structuredClone(o));
+      for (const it of items) {
+        const n = findNode(p.nodes, turning.get(it.id) ?? it.id);
+        if (!n) continue;
+        setPropValue(n, 'rotation', t, r2(it.rot0 + delta));
+        if (single) continue;
+        // Swing the layer's pivot around the common centre.
+        const dx = it.pivot.x - C.x, dy = it.pivot.y - C.y;
+        const to = { x: C.x + dx * Math.cos(rad) - dy * Math.sin(rad), y: C.y + dx * Math.sin(rad) + dy * Math.cos(rad) };
+        const a = apply(it.parentInv, it.pivot), b = apply(it.parentInv, to);
+        if (Math.abs(b.x - a.x) > 1e-6) setPropValue(n, 'x', t, r2(it.pos0.x + b.x - a.x));
+        if (Math.abs(b.y - a.y) > 1e-6) setPropValue(n, 'y', t, r2(it.pos0.y + b.y - a.y));
+      }
+    }, { history: false, only: [...before.keys()] });
+  };
   const target = e.target as Element;
   target.setPointerCapture?.(e.pointerId);
-  const move = (ev: PointerEvent) => {
+  let last: Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'> | null = null;
+  type Ptr = Pick<PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'altKey'>;
+  const move = (ev: Ptr) => {
+    last = { clientX: ev.clientX, clientY: ev.clientY, shiftKey: ev.shiftKey, altKey: ev.altKey };
     let d = ((Math.atan2(ev.clientY - C.y, ev.clientX - C.x) - a0) * 180) / Math.PI;
     while (d > 180) d -= 360;
     while (d < -180) d += 360;
@@ -242,15 +278,27 @@ export function startRotate(e: PointerEvent, ids: string[], frame: Frame, onLabe
     while (d - prev > 180) d -= 360;
     while (d - prev < -180) d += 360;
     delta = d;
+    setCopying(ev.altKey);
     run();
     const shown = single ? items[0].rot0 + delta : delta;
-    onLabel({ x: ev.clientX, y: ev.clientY, text: `${Math.round(shown * 10) / 10}°` });
+    onLabel({ x: ev.clientX, y: ev.clientY, text: `${Math.round(shown * 10) / 10}°${copying ? ' copy' : ''}` });
+  };
+  const onMove = (ev: Event) => move(ev as PointerEvent);
+  // Alt pressed or let go while the pointer stands still switches too.
+  const onKey = (ev: KeyboardEvent) => {
+    if (ev.key !== 'Alt') return;
+    ev.preventDefault(); // Windows: a lone Alt would open the browser's menu bar
+    if (began && last) move({ ...last, altKey: ev.type === 'keydown' });
   };
   const up = () => {
-    target.removeEventListener('pointermove', move as EventListener);
+    target.removeEventListener('pointermove', onMove);
     target.removeEventListener('pointerup', up);
+    window.removeEventListener('keydown', onKey);
+    window.removeEventListener('keyup', onKey);
     onLabel(null);
   };
-  target.addEventListener('pointermove', move as EventListener);
+  target.addEventListener('pointermove', onMove);
   target.addEventListener('pointerup', up);
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('keyup', onKey);
 }

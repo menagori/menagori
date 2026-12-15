@@ -164,3 +164,20 @@ test('plot: with a pen per colour, lines of different colours on each other are 
   // One pen: all three are the same line.
   assert.equal(planPlot(p, 0, { ...DEFAULT_PLOT, pens: 'one' }).stats.lines, 1);
 });
+
+test('rings whose data ends "… C … P L P Z" keep their closing curve (clean-up, plot)', () => {
+  // A circle as imported SVG data, with a line of no length back to its start, plus a hole so it is compound.
+  const d = 'M300 200 C300 144.77 255.23 100 200 100 C144.77 100 100 144.77 100 200 C100 255.23 144.77 300 200 300 C255.23 300 300 255.23 300 200 L300 200 Z M150 190 L250 190 L250 210 L150 210 Z';
+  const p = emptyProject();
+  const n = pathNode('c', [P(0, 0), P(1, 1)], true, { fill: 'none', stroke: '#000000', strokeWidth: 2 });
+  n.geom = { d };
+  p.nodes.push(n);
+  const r = planPlot(p, 0, { ...DEFAULT_PLOT, fills: 'none' });
+  const ring = r.pens[0].lines.reduce((a, b) => (b.pts.length > a.pts.length ? b : a));
+  // Every point of the circle's polyline lies on the circle (in mm: centre and radius from its extremes).
+  const xs = ring.pts.map((q) => q.x), ys = ring.pts.map((q) => q.y);
+  const c = { x: (Math.max(...xs) + Math.min(...xs)) / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 };
+  const rad = (Math.max(...xs) - Math.min(...xs)) / 2;
+  for (const q of ring.pts) assert.ok(Math.abs(Math.hypot(q.x - c.x, q.y - c.y) - rad) < rad * 0.01, `(${q.x}, ${q.y}) off the circle`);
+  assert.ok(Math.abs((Math.max(...ys) - Math.min(...ys)) / 2 - rad) < rad * 0.01, 'as tall as wide');
+});

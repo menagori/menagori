@@ -12,7 +12,7 @@ import { ContextMenu } from './ui/ContextMenu';
 import { GrowPanel } from './ui/GrowPanel';
 import { RepeatPanel, openRepeat } from './ui/RepeatPanel';
 import { useEffect } from 'react';
-import { copyStyle, pasteStyle, selectAllLayers, leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
+import { copyStyle, pasteStyle, selectAllLayers, leaveGroup, newGroup, pickAssistant, setPlayRangeEdge, toggleLockSelection, arrangeSelection, cutSelectedLayers, groupSelection, ungroupSelection, swapFillStroke, KEYS_CLIPBOARD_TEXT, copySelectedKeys, copySelectedLayers, duplicateSelection, pasteLayers, pasteInPlace, deleteSelectedKeys, deleteSelectedNode, pasteKeysAtPlayhead, saveProjectFile, selectAllKeys, setTool, stepFrames, toggleFullscreen, toggleTimelineCollapsed, togglePlay } from './state/actions';
 import { getState, insideGroupOf, phaseOf, redo, setCanvasPrefs, setPhase, setTime, setUi, undo, useEditor } from './state/store';
 import { pinBone } from './state/constraints';
 import { Canvas } from './ui/Canvas';
@@ -118,8 +118,15 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'a' && !e.altKey && !isTyping(e.target)) { e.preventDefault(); if (phaseOf(getState()) === 'draw') selectAllLayers(); else selectAllKeys(); return; }
       // ⌥⌘C / ⌥⌘V: copy and paste the look of a layer (before ⌘C / ⌘V, which go through the browser's events).
       if (mod && e.altKey && (e.code === 'KeyC' || e.code === 'KeyV') && !isTyping(e.target)) { e.preventDefault(); if (e.code === 'KeyC') copyStyle(); else pasteStyle(); return; }
-      // ⇧⌘V pastes in place: the paste event (below) comes right after this key.
-      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v' && !isTyping(e.target)) { pasteInPlaceAt = performance.now(); return; }
+      // ⇧⌘V pastes in place. Where the browser sends a paste event for it (below), that event
+      // pastes; Chrome takes ⇧⌘V as "Paste and match style" and sends none outside a text field,
+      // so when none comes, the layers last copied in this tab are pasted in place.
+      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v' && !isTyping(e.target)) {
+        const at = performance.now();
+        pasteInPlaceAt = at;
+        window.setTimeout(() => { if (pasteInPlaceAt === at) { pasteInPlaceAt = -Infinity; pasteInPlace(); } }, 120);
+        return;
+      }
       // ⌘C / ⌘V go through the browser's copy and paste events (below), so layers can travel between tabs.
       if (mod && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v') && !isTyping(e.target)) return;
       if (mod && e.key.toLowerCase() === 'd' && !isTyping(e.target)) { e.preventDefault(); if (e.shiftKey) openRepeat(); else duplicateSelection(); return; }

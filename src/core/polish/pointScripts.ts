@@ -192,7 +192,14 @@ export const cleanUp: PolishScript = {
         }
         out.push(p);
       }
-      if (t.shape.closed && out.length > 1 && dist(out[0], out[out.length - 1]) < 0.5 * input.unit) out.pop();
+      // A closed ring that ends on its start: the last point goes, its curve handle (the one the
+      // closing curve comes in with) moves to the first point, or the closing curve changes shape.
+      while (t.shape.closed && out.length > 1 && dist(out[0], out[out.length - 1]) < 0.5 * input.unit) {
+        const last = out.pop()!;
+        const first: PathPoint = { ...out[0] };
+        if (last.in) first.in = last.in; else delete first.in;
+        out[0] = first;
+      }
       if (out.length < 2) { res.removed.push(t.id); continue; }
       if (out.length !== pts.length) res.changed.push({ id: t.id, shape: { ...t.shape, points: out } });
     }

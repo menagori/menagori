@@ -854,7 +854,8 @@ function findParentOf(nodes: SceneNode[], id: string): SceneNode | null {
   return found;
 }
 
-const PASTE_OFFSET = 16;
+/** How far a pasted or duplicated copy lands from its original (right and down): one ⇧-arrow nudge, so ⇧← ⇧↑ puts it back. */
+const PASTE_OFFSET = 10;
 
 /** ⌘D: copies of the selected layers (with their animation), slightly offset, right above them. */
 export function duplicateSelection(): void {
