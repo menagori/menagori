@@ -35,7 +35,8 @@ npm run showcases   # regenerates examples/01–09 from src/showcases/makeShowca
                     # (also showcases:physics → 16–21, showcases:polish → 22–23,
                     #  showcases:motion → 33, showcases:motion-scripts → 34,
                     #  showcases:constraints → 35, showcases:skin → 36,
-                    #  showcases:recipes → public/recipe-previews/)
+                    #  showcases:recipes → public/recipe-previews/,
+                    #  showcases:readme → docs/readme/, the README's gallery)
 ```
 
 ## Map of the code

@@ -5,6 +5,44 @@ runs in your browser. It is small and opinionated, and you can shape most of it 
 
 **Try it:** https://menagori.github.io/menagori/ (no account, no install; your work stays in your browser)
 
+<table>
+  <tr>
+    <td><img src="docs/readme/07-title-card.svg" width="260" alt="A title card: Hello, menagori! types itself in while shapes pop up around it"></td>
+    <td><img src="docs/readme/36-noodle-arms.svg" width="260" alt="A purple blob waving two floppy noodle arms"></td>
+    <td><img src="docs/readme/21-physics-falling-shapes.svg" width="260" alt="Coloured shapes tumbling down ramps into a pile, simulated with physics"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/readme/01-morph-with-pins.svg" width="260" alt="A circle morphing into a star, a square and a blob"></td>
+    <td><img src="docs/readme/14-shape-pouch.svg" width="260" alt="Blobs inside a stretchy skin: one pulls away, pinches off and comes back"></td>
+    <td><img src="docs/readme/10-smears.svg" width="260" alt="Fast moves with smear frames and motion trails"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/readme/recipe-slice-slide.svg" width="260" alt="The Slice &amp; slide recipe: a ring and a square are cut, and the parts above slide off one after another"></td>
+    <td><img src="docs/readme/32-physics-go-home.svg" width="260" alt="Blocks spelling HI fly apart and spring back home"></td>
+    <td><img src="docs/readme/31-physics-black-hole.svg" width="260" alt="Confetti pulled into a black hole"></td>
+  </tr>
+</table>
+
+Every picture above is an animated SVG exported by menagori, from its [example projects](examples/)
+and the _Slice & slide_ recipe: CSS only, no JavaScript, a few KB to a couple of hundred.
+
+## Is it for you?
+
+menagori might be what you're looking for if you:
+
+- want to **animate an icon, logo or illustration** for a website and get one small SVG file,
+  free, with no JavaScript and no paid plan;
+- need **Lottie animations** for an app or site;
+- draw for a **pen plotter or cutter** and want clean files: joined ends, no doubled lines, hatched
+  fills and a short pen path;
+- **sketch freehand** and would rather tidy the wobbles with one click than redraw them;
+- are **new to animation** and want your moves to feel alive (anticipation, overshoot, arcs)
+  without learning the theory first;
+- like to **tinker**, and would rather write a 20-line script than make the same fix by hand
+  every time.
+
+If one of these sounds like you, [give it a try](https://menagori.github.io/menagori/).
+
 ## Goals
 
 - **Small and friendly.** Plain words instead of jargon, safe defaults, and everything can be
@@ -31,7 +69,7 @@ them**, the way a code formatter tidies code:
 - **Preview before you commit.** Hover a script to see what it would change, and each run is one
   undo step. Motion outside the time you picked stays exactly as it was.
 - **Recipes** chain scripts, physics and questions (pick a point, drag a line) into one click:
-  *Shatter & burst*, *Assemble*, *Crumble*, *Slice & slide*. Record your own, or make one from
+  _Shatter & burst_, _Assemble_, _Crumble_, _Slice & slide_. Record your own, or make one from
   your History.
 - **Write your own** in a few lines of JavaScript with built-in helpers. Scripts run in a
   sandbox, are shared as files, and only run once you've read them and pressed **Trust**. A motion

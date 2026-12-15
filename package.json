@@ -24,7 +24,8 @@
     "showcases:motion": "tsx src/showcases/makeMotionShowcase.ts examples",
     "showcases:constraints": "tsx src/showcases/makeConstraintsShowcase.ts examples",
     "showcases:skin": "tsx src/showcases/makeSkinShowcase.ts examples",
-    "showcases:motion-scripts": "tsx src/showcases/makeMotionScriptsShowcase.ts examples"
+    "showcases:motion-scripts": "tsx src/showcases/makeMotionScriptsShowcase.ts examples",
+    "showcases:readme": "tsx src/showcases/makeReadmeAnimations.ts docs/readme"
   },
   "dependencies": {
     "path-bool": "1.0.4",

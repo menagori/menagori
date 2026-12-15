@@ -32,6 +32,12 @@ same", rather than internals.
 - The ready-made motion recipes' preview pictures (`public/recipe-previews/`) are made by
   `src/showcases/makeRecipePreviews.ts` (`npm run showcases:recipes`); `recipePreview.test.ts`
   fails when a ready-made recipe has no picture file, so run it after changing or adding one.
+- The animated gallery in `README.md` (`docs/readme/`) is made by
+  `src/showcases/makeReadmeAnimations.ts` (`npm run showcases:readme`): examples exported as
+  animated SVG (`README_EXAMPLES`) and ready-made recipes run on the recipe previews' sample
+  drawing on a 960×540 artboard, standing on the floor (`README_RECIPES`, `recipe-<name>.svg`).
+  GitHub plays them in `<img>` (CSS only), so keep them free of scripts and outside fonts or
+  links. Run it after changing one of those examples or recipes, or the animated SVG export.
 - Every example must open as what it is: `projectMode.test.ts` checks that the ones that move
   open as animated and the others as stills, and that *Make still* of each draws its frame;
   `polish.test.ts` runs every polish script on `22`.
