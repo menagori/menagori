@@ -826,7 +826,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'physics',
     steps: [
       { text: 'You need a few shapes near each other: draw three or four with the **Shapes** tool, or open **examples/14-shape-pouch** and skip ahead. Press **Next** when they are there.', target: 'svg.artboard' },
-      { text: 'Select them all (drag a box round them with **Select**), right-click one and choose **Wrap in a pouch**. One skin now wraps them.', target: 'svg.artboard', done: (s) => allNodes(s).some((n) => !!n.pouch) },
+      { text: 'Select them all (drag a box round them with **Select**), right-click one, open **Rig & physics** and choose **Wrap in a pouch** (or Properties → Pouch). One skin now wraps them.', target: 'svg.artboard', done: (s) => allNodes(s).some((n) => !!n.pouch) },
       { text: 'Under **Pouch** in Properties, set **Tension** to 10: the skin hugs each shape with thin tendrils. Then 90: taut, like shrink-wrap.', target: '[data-sec="pouch"]', done: (s, c) => pouches(s).some((p) => { const o = pouches(c.start).find((q) => q.id === p.id); return !!o && p.pouch!.tension !== o.pouch!.tension; }) },
       { text: 'Tick **Limit the reach**: a dashed circle appears round the anchor (the cross). Drag its handle so one shape is outside it, or move a shape out.', target: '[data-sec="pouch"]', done: (s) => pouches(s).some((p) => p.pouch!.reach !== null) },
       { text: 'Move a shape slowly out across the circle (or animate it): its bridge thins and parts at zero width, never with a pop. **Let go** sets how gradually. Press **Next**.', target: 'svg.artboard' },
@@ -877,7 +877,7 @@ const LESSON_LIST: Lesson[] = [
     next: 'constraints',
     animated: true,
     steps: [
-      { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), use your own from the rigging lesson, or draw a figure from separate parts (body, head, arms, legs, each overlapping the one it hangs from), select them all and right-click → **Make rig**. Press **Next** when it is there.', target: 'svg.artboard' },
+      { text: 'You need a rig: groups inside groups with pivots at the joints. Open **examples/09-rigged-figure** (Open… in the top bar), use your own from the rigging lesson, or draw a figure from separate parts (body, head, arms, legs, each overlapping the one it hangs from), select them all and right-click → **Rig & physics** → **Make rig** (or **Make rig** in the bar of the Pose tool). Press **Next** when it is there.', target: 'svg.artboard' },
       { text: (s) => `Pick the **Pose** tool (key **J**${quick(s)}). Every rig shows its skeleton: a bone from each joint to the next, round handles at the hands and feet.`, target: tool('pose'), done: (s) => s.tool === 'pose' },
       { text: 'Drag a **hand** (the filled round handle at the end of an arm): the arm turns at the shoulder and the elbow to follow it. That is IK.', target: '.pose-tip', done: (s, c) => rotated(s, c.start) },
       { text: 'Click the **elbow** (the joint between the upper arm and the forearm), then in Properties → **Joint** press **Bends one way**. A wedge shows how far it may turn.', target: '[data-sec="joint"]', done: (s) => allNodes(s).some((n) => n.joint?.min !== undefined || n.joint?.max !== undefined) },
@@ -900,7 +900,7 @@ const LESSON_LIST: Lesson[] = [
       { text: 'The pin shows as a bar on the leg\'s row in the timeline. **Properties → Constraints** sets how long it lasts: change **To**. **Blend** eases it in and out so the leg never snaps.', target: '[data-sec="constraints"]', optional: true, done: (s, c) => constraints(s, 'pin').some((g) => { const o = constraints(c.start, 'pin').find((x) => x.id === g.id); return !!o && Math.abs(o.to - g.to) > 1e-3; }) },
       { text: 'Now a head that watches something: click the **neck** joint to select the head, press **Look at…** in the tool bar, click a **hand** on the canvas, then **Continue**.', target: '#pose-look', done: (s) => constraints(s, 'lookAt').length > 0 },
       { text: (s) => `Draw a small **circle** next to a hand: a ball (**Shapes** tool${quick(s)}, key **R**).`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
-      { text: 'Pick the **Select** tool (**V**), right-click the ball → **Hold…**, click the **hand**, then **Continue**. From the playhead the ball moves with the hand.', target: 'svg.artboard', done: (s) => constraints(s, 'hold').length > 0 },
+      { text: 'Pick the **Select** tool (**V**), right-click the ball → **Rig & physics** → **Hold…**, click the **hand**, then **Continue**. From the playhead the ball moves with the hand.', target: 'svg.artboard', done: (s) => constraints(s, 'hold').length > 0 },
       { text: 'With the ball selected, in **Properties → Constraints** set **Lets go** to a moment the arm swings, and tick **Then throw**. Press **Play**: physics takes the ball when it lets go, with the hand\'s speed.', target: '[data-sec="constraints"]', done: (s) => constraints(s, 'hold').some((g) => !!(g.settings as { throw?: boolean }).throw) },
       { text: 'Each constraint can be turned off, made into ordinary keys (**Make editable**) or removed. Your own keys stay underneath until then. **examples/35-constraints** shows a whole walk made this way: only the hips and the leg swings are keyed, pins keep the feet down. Press **Finish**.', target: '[data-sec="constraints"]' },
     ],
@@ -930,7 +930,7 @@ const LESSON_LIST: Lesson[] = [
     animated: true,
     steps: [
       { text: (s) => `Pick the **Shapes** tool${quick(s)} (key **R**) and draw a long, thin box: a noodle arm. (A shape drawn with the Pencil or the Pen works too.)`, target: 'svg.artboard', done: (s, c) => addedSince(s, c.start).length > 0 },
-      { text: 'Pick the **Select** tool (**V**), right-click the box → **Add bones (bend it smoothly)**. menagori puts 3 bones along its middle and switches to the **Pose** tool.', target: 'svg.artboard', done: (s) => skins(s).length > 0 },
+      { text: 'Pick the **Select** tool (**V**), right-click the box → **Rig & physics** → **Add bones (bend it smoothly)**. menagori puts 3 bones along its middle and switches to the **Pose** tool.', target: 'svg.artboard', done: (s) => skins(s).length > 0 },
       { text: 'Drag the **round handle at the end** of the box: the bones turn and the box bends smoothly with them, staying as thick as it was.', target: 'svg.artboard', done: (s, c) => rotated(s, c.start) },
       { text: 'Select the box again (Select tool), and in **Properties → Bends with bones** change **Softness**: low makes sharp bends at the joints, high spreads them into long curves.', target: '#skin-softness', done: (s, c) => skins(s).some((k) => { const o = skins(c.start).find((x) => x.layer === k.layer); return !!o && o.softness !== k.softness; }) },
       { text: 'The bones are ordinary bones: pose them at different moments to animate, **Pin** an end, or make them **Springy** for a floppy tail. **examples/36-noodle-arms** has a waving arm and a springy one. Press **Finish**.', target: '.tool-options' },

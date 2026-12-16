@@ -75,7 +75,7 @@ playhead with the Rotation (`setBoneRotations(…, more)`: keyed like the pose).
 ## Auto rig (`core/autoRig.ts`, `state/pose.ts` → `makeRig`)
 
 Select the parts of a figure (layers side by side in one group, or at the top level), then
-right-click → **Make rig** or the Pose tool bar's **Make rig**.
+right-click → *Rig & physics* → **Make rig** or the Pose tool bar's **Make rig**.
 
 1. **Joints** (`findJoint`): where two parts overlap, the middle of the overlap: points of each
    inside the other or lying on its outline (same-width parts stacked end to end overlap only
@@ -143,15 +143,16 @@ keep their shape; turning it off gives them back exactly).
 - **Checks** (`followProblem`): a layer can't follow itself, something inside it, or one of its
   own groups; two layers can't follow each other.
 - **Editor**: Pose tool bar **Pin** (`#pose-pin`) and **P** while the Pose tool is on (`pinBone`:
-  1 s from the playhead) and **Look at…** (`#pose-look`, for the selected bone: right-click works
-  only with the Select tool and picks the whole rig); right-click → *Pin* (a bone that isn't a hub), **Look at…** and **Hold…**
+  1 s from the playhead), **Look at…** (`#pose-look`), **Look at a spot…** (`#pose-look-spot`) and
+  **Hold…** (`#pose-hold`), for the selected bone or layer (right-click works only with the Select
+  tool and picks the whole rig); right-click → *Rig & physics* → *Pin* (a bone that isn't a hub), **Look at…** and **Hold…**
   (`addLookAt`, `addHold`: the target is clicked through the ask panel, `askUser` in
   `state/asking.ts`). **Properties → Constraints** (`ConstraintsSection`) lists the layer's
   constraints with From / To (*Lets go* for Hold), Blend, Strength, Turn more, Then throw, and
   Turn off / Make editable / Remove. Each shows as a generator bar on the timeline rows it
   writes, over its From–To: drag the bar to move it in time, its ends to change when it starts
   and stops (`startGenDrag` in `ui/Timeline.tsx`, one undo step; live scripts' bars too).
-- **Look at a spot…** (right-click, `addLookAtPoint`): the target is a point clicked through
+- **Look at a spot…** (right-click → *Rig & physics*, or the Pose bar; `addLookAtPoint`): the target is a point clicked through
   the ask panel (`settings.point`, label *Keeps facing a spot*); Properties shows Spot X / Y.
 - **Canvas marks** (`ui/ConstraintMarks.tsx`, shown with the Pose tool, the Skeleton view or
   when the constrained layer is selected, not while playing): a pushpin where a pinned end stays
@@ -222,13 +223,13 @@ figure cut into parts.
   coordinates; `rigPose` uses it for a bone with no child bone). They draw nothing; Layers shows
   them with a bone icon. Otherwise they are ordinary bones: the Pose tool, limits, Pin, Look at
   and Springy all work on them.
-- **Add bones** (`addBones`; right-click → *Add bones (bend it smoothly)*, Pose tool bar → *Add
+- **Add bones** (`addBones`; right-click → *Rig & physics* → *Add bones (bend it smoothly)*, Pose tool bar → *Add
   bones*, `#pose-add-bones`): 3 bones (1–8) along the shape's middle line (`middleLine`: the middle
   of cross-sections across its longest direction, the principal axis of its flattened outline;
   closed shapes' end sections are inset 6 %; the end nearer the pivot is the root, else the left or
   top one), as a chain of nested bone-only groups placed right after the shape in its group, and
   the shape bound to them. The Pose tool comes up with the last bone selected.
-- **Bind to bones** (`bindSkin`; right-click → *Bind to bones* with one drawn shape and a chain of
+- **Bind to bones** (`bindSkin`; right-click → *Rig & physics* → *Bind to bones*, or the Pose bar's `#pose-bind` (select them in Layers), with one drawn shape and a chain of
   bones selected, `chainOf`): the bones must be one chain, root first, and must not contain the
   shape. The pose at the playhead is the rest. The last bone's end is its `bone.tip`, else its
   drawn tip (`rigPose`).

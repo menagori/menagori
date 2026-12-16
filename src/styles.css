@@ -125,6 +125,12 @@ kbd { font: 11px/1 Inter, sans-serif; background: var(--muted-fill); border: 1px
 .ctx-row-btns { display: inline-flex; gap: 2px; }
 .ctx-menu .ctx-row button { width: auto; padding: 4px 7px; white-space: nowrap; justify-content: center; font-size: 12px; color: var(--text-2); }
 .ctx-menu .ctx-row button:hover:not(:disabled) { color: var(--text); }
+.ctx-row-full { padding: 2px 4px; }
+.ctx-row-full .ctx-row-btns { display: flex; width: 100%; }
+.ctx-menu .ctx-row-full button { flex: 1; font-size: 13px; color: var(--text); padding: 5px 4px; }
+.ctx-menu .ctx-more { color: var(--text-2); }
+.ctx-menu .ctx-more[aria-expanded='true'] { color: var(--text); font-weight: 600; }
+.ctx-menu button.ctx-sub { padding-left: 22px; }
 .layer-row.drop-above { box-shadow: inset 0 2px 0 var(--accent); }
 .layer-row.drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
 .layer-row.drop-into { box-shadow: inset 0 0 0 2px var(--accent); }

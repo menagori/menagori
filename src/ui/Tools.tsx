@@ -18,9 +18,9 @@ import { toolbarLayout } from '../core/toolbarLayout';
 import { toolbarItems } from '../core/toolbarItems';
 import { createPortal } from 'react-dom';
 import { chainNow, flipBend, makeRig } from '../state/pose';
-import { addLookAt, pinBone } from '../state/constraints';
+import { addHold, addLookAt, addLookAtPoint, pinBone } from '../state/constraints';
 import { toggleSpringyBelow } from '../state/springs';
-import { addBonesTo } from '../state/skin';
+import { addBonesTo, bindToBones, canBindSelection } from '../state/skin';
 import { canSkin } from '../core/skin';
 import { canBeSpringy, springOf } from '../core/springs';
 import { bonesOf } from '../core/rig';
@@ -711,8 +711,11 @@ export function ToolOptionsBar() {
           }}>Flip bend</button>
           <button type="button" id="pose-pin" className="btn-chip" disabled={!selectedId || !bonesOf(getState().project.nodes).has(selectedId)} title="The selected hand or foot stays where it is on the artboard from the playhead for 1 s, while the body moves (P). Change how long under Properties → Constraints." onClick={() => pinBone(selectedId)}>Pin</button>
           <button type="button" id="pose-look" className="btn-chip" disabled={!selectedId} title="The selected bone (a head, an eye) keeps facing a layer you click next, from the playhead on, the way it faces it now" onClick={() => void addLookAt(selectedId)}>Look at…</button>
+          <button type="button" id="pose-look-spot" className="btn-chip" disabled={!selectedId} title="The selected bone (a head, an eye) keeps facing a spot you click next, from the playhead on; drag the spot's mark to move it later" onClick={() => void addLookAtPoint(selectedId)}>Look at a spot…</button>
+          <button type="button" id="pose-hold" className="btn-chip" disabled={!selectedId} title="The selected layer (a ball, a cup) moves with a layer you click next (a hand), from the playhead on" onClick={() => void addHold(selectedId)}>Hold…</button>
           <button type="button" id="pose-springy" className={`btn-chip${selectedId && springOf(getState().project, selectedId) ? ' on' : ''}`} aria-pressed={!!(selectedId && springOf(getState().project, selectedId))} disabled={!selectedId || !canBeSpringy(getState().project, selectedId)} title="The selected bone and every bone hanging from it lag behind when the body moves and wobble back: a tail, hair, an antenna. Settings under Properties → Joint" onClick={() => toggleSpringyBelow(selectedId)}>Springy</button>
           <button type="button" id="pose-add-bones" className="btn-chip" disabled={!selectedId || !canSkin(lookupNode(getState().project.nodes, selectedId))} title="The selected shape (a noodle arm, a tail, drawn in one piece) gets 3 bones along its middle and bends smoothly with them" onClick={() => addBonesTo(selectedId)}>Add bones</button>
+          <button type="button" id="pose-bind" className="btn-chip" disabled={!canBindSelection(getState().selectedIds)} title="In Layers, select a drawn shape and the chain of bones it should follow (⌘-click or Shift-click), then press this: the shape bends with the bones, as they are now" onClick={() => bindToBones(getState().selectedIds)}>Bind to bones</button>
           <button type="button" className="btn-chip" title="The selected parts of a figure (body, head, arms, legs… side by side) become a rig: groups with pivots where the parts overlap. Make sure each part overlaps the one it hangs from." onClick={() => makeRig()}>Make rig</button>
           <button type="button" className={`btn-chip${o.poseKeyAll ? ' on' : ''}`} aria-pressed={!!o.poseKeyAll} title="Key every joint you turn, even ones that aren't animated yet (so poses at different moments don't change each other)" onClick={() => setToolOptions({ poseKeyAll: !o.poseKeyAll })}>Key every joint</button>
           <Hint>{hasRig() ? 'Drag a hand or foot: the limb follows · drag a bone to turn it · Shift: only that bone · drag the root to move the figure · click a joint for its limits' : 'Nothing to pose yet: select the parts of a figure and press Make rig (or group them by hand, pivots at the joints)'}</Hint>

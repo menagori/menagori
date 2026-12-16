@@ -307,10 +307,22 @@ lines say where the edges are. Plan and decisions: [plans/fill-tool](plans/fill-
   selection (`resolveClick`, like Select); a click on empty canvas does nothing (a near miss must
   not drop the selection). Cursor: an eyedropper (`.canvas.style-tool`).
 - **Right-click** (`ContextMenu.tsx`): with nothing selected, only *Paste*, *Paste in place* and *Select all*
-  (`aria-label` *Canvas menu*); otherwise the layer menu. To keep that menu short, related
-  actions share one compact row (`{ row, buttons }` items, `.ctx-row`): *Style* (Copy, Paste),
-  *Turn, flip* (four icons) and, at the end, *Select* (Same fill, Same stroke, Invert). The menu
-  scrolls when the window is shorter than it. Add new actions to a row where they fit.
+  (`aria-label` *Canvas menu*); otherwise the layer menu. To keep that menu short:
+  - **only what applies is listed**, nothing greyed out: *Ungroup* with a group selected, *Join
+    paths* with two layers, *Outline stroke* when something has a stroke, *Separate parts* for
+    path data with several parts, the mask items when they would work;
+  - related actions share one compact row (`{ row, buttons }` items, `.ctx-row`; with no `row`
+    name the buttons take the whole width, `.ctx-row-full`): Cut / Copy / Paste / In place,
+    *Style* (Copy, Paste), *Order* (front, forward, backward, back: `ICONS.order*`), *Turn, flip*
+    (four icons) and *Select* (Same fill, Same stroke, Invert). Shortcuts are in their tooltips;
+  - **Rig & physics** (`{ more, open, toggle }`, `.ctx-more`) opens and closes the occasional
+    ones in place: Wrap in a pouch, Make rig, Pin, Add bones, Bind to bones, Look at…, Look at a
+    spot…, Hold…, Make physical / Remove physics, Add force point. It stays open or closed as
+    you left it while menagori is open (`rigOpenNow`). Every one of them also has a button
+    elsewhere: Properties (Pouch, Physics) or the Pose tool's bar.
+
+  The menu scrolls when the window is shorter than it. Add new actions to a row where they fit,
+  or under *Rig & physics* when they are occasional.
 
 ## Combine and Grow / shrink
 
